@@ -239,6 +239,14 @@ build/lightsim > build/lightsim.log || { cat build/lightsim.log; exit 1; }; tail
 echo "== simulated pedal"
 $CC -O1 -Wall -Wno-unused-function -o build/devsim tests/devsim.c
 if [ -n "$1" ]; then echo "== packages"; python3 tests/test_pxpkg.py "$1"; fi
+echo "== Bluetooth LE stack (third_party/optimist_ble, Optimist's own tests)"
+for t in "ble_prim_test.c:" "ble_stack_test.c:" "ble_stack_test.c:-DBLE_LL_ENC=1" "ble_stack_test.c:-DBLE_LL_ENC=1 -DBLE_SMP_LEGACY=1" \
+         "ble_driver_test.c:-Itests/ble_fake" "ble_scan_test.c:" "ble_scan_driver_test.c:-Itests/ble_fake" "ble_central_test.c:" \
+         "ble_central_driver_test.c:-Itests/ble_fake" "ble_midi_test.c:"; do
+  src=${t%%:*}; fl=${t#*:}
+  (cd third_party/optimist_ble && $CC -w $fl -o ../../build/ble_t tests/$src) || { echo "FAIL build $src $fl"; status=1; continue; }
+  run_summary 1 build/ble_t
+done
 echo "== installer"
 node tests/test_installer.mjs "$1"
 echo "== version numbers agree (firmware, changelog, installer, docs, page test)"
