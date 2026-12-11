@@ -613,6 +613,9 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #define ED_PROF ((uint32_t)PX_PF_N)                 /* 0.11.0: + the output and input stages, the I/O */
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
+#if OP_BLE
+#include "px_ble.h"          /* Bluetooth LE MIDI in: the OP_BLE test image only (docs/research/BLUETOOTH-ROUTES.md) */
+#endif
 #include "px_midi_io.h"     /* musical MIDI over USB (docs/MIDI.md) */
 
 /* P3_RST_SRC as read at boot: why the chip last reset (fm1_sys.h) */
@@ -735,6 +738,9 @@ static void app_main(void)
         void (*volatile f)(void) = pxc_init;
         f();
     }
+#if OP_BLE
+    px_ble_boot(guard.failed);           /* the radio before the second core and the interrupts (px_ble.h) */
+#endif
 #if DSP_CPU1
     fm1_cpu1_bar_build(OP_CPU1_BUILD);   /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
@@ -744,6 +750,9 @@ static void app_main(void)
     lcd_rect(0, 0, 240, 240, UI_ACC);
     ft_box(12, 70, 228, "YAFX", &FT_HG, UI_BG, UI_ACC, 0);
     ft_box(12, 128, 228, OP_VERSION, &FT_MD, UI_BG, UI_ACC, 0);
+#if OP_BLE
+    ft_box(12, 172, 228, px_ble_text(), &FT_SM, UI_BG, UI_ACC, 0);
+#endif
     {   /* the supplies as found (fm1_cstart) and why the chip last reset */
         char l[32]; l[0] = 0;
         b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0); b_str(l, " (BOOT LEVELS)");

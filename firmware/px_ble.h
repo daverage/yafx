@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * YAFX — Bluetooth LE MIDI in (OP_BLE test image only; docs/research/BLUETOOTH-ROUTES.md).
+ *
+ * The stack is Optimist's, pinned verbatim in third_party/optimist_ble (its README: the commit, the rules). This file is
+ * the glue, after Optimist's io/midi/midi_ble.c, cut to what the first milestone needs:
+ *   - BLE MIDI in only: Program Change and Control Change reach px_midi_in exactly as USB's do (px_midi_io.h). Nothing
+ *     is sent (ble_app_midi_peek has nothing), no pairing (BLE_SMP_LEGACY 0), no central role.
+ *   - The radio's calibration: stock's VM records 106 / 107 / 108 / 187, read in place (ble_vm.c, flash reads only).
+ *     Optimist's candidates are the FM-1's (0x0E8000); on our pedals that offset is the update loader's staging area,
+ *     so the reader answers only for the first candidate and reads our pedals' stock VM there (BT_VM_AREA, from the
+ *     flash map in docs/HARDWARE-HANDBOOK.md). No complete set: the radio is never started (Optimist's rule: nothing
+ *     is transmitted uncalibrated). A Pocket X whose VM the install overwrote shows BT NO CAL.
+ *   - Started once at boot, before the second core and before any interrupt is on (stock and Optimist start it before
+ *     the audio too; Optimist holds the second core while the start-up program runs, after CPU1 faults in BLE builds).
+ *   - The boot guard (openpocket.c guard): a boot after one that did not reach OP_BOOT_OK_MS leaves the radio off.
+ *   - The radio's interrupts at priority 2 (ble_hw_wl82.c), below the audio (3) and TIMER5 (4).
+ * In this image Bluetooth is always on (the release image has none of it); a MIDI page row comes later.
+ */
+#pragma once
+#define BLE_DEVICE_NAME "YAFX-"                    /* "YAFX-XXXX", XXXX from the address (ble_cfg.h) */
+#include "ble_stack.c"                             /* third_party/optimist_ble/firmware/src/ble (build.sh OP_BLE=1) */
+#include "ble_vm.c"
+
+#ifndef BT_VM_AREA
+#define BT_VM_AREA 0xA5000u                        /* stock VM on our pedals (HARDWARE-HANDBOOK.md, flash map) */
+#endif
+enum { BT_OFF, BT_ON, BT_NO_CAL, BT_SKIPPED };     /* bt_state: what this boot did */
+static uint8_t bt_state, bt_conn;
+#define BTQ 32u
+static uint32_t bt_in_q[BTQ];
+static volatile uint32_t bt_w, bt_r;               /* one producer (the BLE interrupts), one consumer (the main loop) */
+
+BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) { (void)pkt; (void)t_ms; return 0; }
+BLE_API void ble_app_midi_pop(void) {}
+BLE_API void ble_app_state(void) { bt_conn = (uint8_t)ble_connected(); }
+BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
+{
+    (void)ts; (void)last_ts;
+    const uint32_t cin = pkt & 15u;
+    if (cin != 0xBu && cin != 0xCu) return;       /* Control Change, Program Change: what the pedal answers */
+    if (bt_w - bt_r >= BTQ) return;
+    bt_in_q[bt_w % BTQ] = pkt;
+    RING_PUBLISH();
+    bt_w++;
+}
+static int px_ble_pop(uint32_t *pkt)               /* main loop */
+{
+    if (bt_r == bt_w) return 0;
+    RING_PUBLISH();
+    *pkt = bt_in_q[bt_r % BTQ];
+    RING_PUBLISH();
+    bt_r++;
+    return 1;
+}
+
+static int bt_vm_rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    (void)ctx;
+    if (off < BLE_VM_HW || off + n > BLE_VM_HW + BLE_VM_HW_SIZE) return -1;   /* the other candidates: none here */
+    return ota_fread(off - BLE_VM_HW + BT_VM_AREA, dst, n) ? -1 : 0;
+}
+
+static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: interrupts off, the second core not started */
+{
+    struct ble_vm_info seen;
+    struct ble_rf_trims vm, use;
+    static uint8_t copy[BLE_RF_COPY_SIZE];         /* (no copy kept yet: zero, so the VM's set or none) */
+    uint8_t a[6];
+    int save;
+    const int complete = ble_vm_scan(bt_vm_rd, 0, &seen, &vm, 0, 0);
+    const int src = ble_rf_choose(complete, &vm, seen.area, copy, &use, &save);
+    ble_hw_wl82_attach();                          /* the two vectors, masked: no BLE / RF register written */
+    if (src == BLE_RF_NONE) { bt_state = BT_NO_CAL; return; }
+    if (!ble_boot_radio(1, boot_failed, 1)) { bt_state = BT_SKIPPED; return; }
+    fm1_wdt_feed();
+    fm1_ble_step(FM1_BLE_STEP_STACK_INIT);
+    const uint8_t rnd = ble_hw_addr(a);
+    ble_init(a, rnd);
+    ble_hw_wl82_start(&use);                       /* the radio and the baseband */
+    fm1_ble_step(FM1_BLE_STEP_STARTED);
+    fm1_wdt_feed();
+    ble_enable(1);                                 /* advertising */
+    fm1_ble_irqs_hold(0);                          /* (the global enable comes with the audio: audio_start) */
+    fm1_ble_step(FM1_BLE_STEP_RUNNING);
+    bt_state = BT_ON;
+}
+static const char *px_ble_text(void)               /* the boot screen */
+{
+    switch (bt_state) {
+    case BT_ON: return "BT ON (YAFX-XXXX)";
+    case BT_NO_CAL: return "BT OFF: NO RADIO CALIBRATION";
+    case BT_SKIPPED: return "BT OFF: LAST START FAILED";
+    default: return "BT OFF";
+    }
+}

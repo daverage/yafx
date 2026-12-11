@@ -62,6 +62,9 @@ static void px_midi_service(void)
         mi_r++;
         px_midi_in(pkt, free_ui, &touched);
     }
+#if OP_BLE
+    for (uint32_t pkt; px_ble_pop(&pkt); ) px_midi_in(pkt, free_ui, &touched);   /* Bluetooth MIDI: as USB's */
+#endif
     if (midi_in_overflow && mi_r == mi_w) midi_in_overflow = 0;   /* usb.c stopped queueing on overflow: start over */
     if (touched) px_midi_tx_sync(&mid_tx, &PRESET, cur_preset);   /* what the host sent is not sent back */
     if (!usb_midi_out_ready()) { px_midi_tx_sync(&mid_tx, &PRESET, cur_preset); return; }

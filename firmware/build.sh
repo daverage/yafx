@@ -19,6 +19,14 @@ if [ ! -x "$TC/pi32v2/bin/ld" ]; then
 fi
 GUARD_STACK=1
 O="$HERE/build"; APP="$HERE/openpocket.bin"; PKG="$HERE/../docs/firmware"
+# OP_BLE=1: the Bluetooth LE MIDI test image (firmware/px_ble.h, the stack pinned in third_party/optimist_ble). Its own
+# outputs: firmware/openpocket-ble.bin and build/ble/ (the release image and docs/firmware are left alone).
+BLEDEF=""
+if [ "${OP_BLE:-0}" = 1 ]; then
+  OB="$HERE/../third_party/optimist_ble/firmware"
+  BLEDEF="-DOP_BLE=1 -I$OB/src/ble -I$OB/hal -I$HERE/ble"
+  APP="$HERE/openpocket-ble.bin"; PKG="$HERE/../build/ble"
+fi
 rm -rf "$O"; mkdir -p "$O"
 CC="$TC/pi32v2/bin/clang -target pi32v2"
 $CC -c "$BSP/chip/crt0.S"    -o "$O/crt0.o"
@@ -34,7 +42,7 @@ FP="-mcpu=r3 -mfprev1"
 DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4 $OP_DSP_EXTRA"   # OP_DSP_EXTRA: extra engine defines for a test build, e.g. -DPXE_DIAG (ENHANCE: SENS and VOICE controls)
 # OpenPocket Synth (v70): one engine recipe. The v66 poly-test flags are part of the engine source now (engine/).
 INC="-I$HERE/inc -I$HERE/../engine"
-$CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF -DOP_GUARD_STACK=$GUARD_STACK $INC \
+$CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF -DOP_GUARD_STACK=$GUARD_STACK $INC $BLEDEF \
     -I"$BSP/chip" -I"$BSP/boards/fm1" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
 $CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"

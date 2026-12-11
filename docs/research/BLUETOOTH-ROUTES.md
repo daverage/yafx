@@ -37,7 +37,7 @@ Licence: the stack is `GPL-3.0-only OR MPL-2.0`, the captured RF table Apache-2.
 ## Rules taken from them
 
 1. No vendor Bluetooth library, no imitated RTOS.
-2. Radio interrupts at priority 2, below the audio. Raise the audio above TIMER5 too (today ALNK0 3, TIMER5 above it: `px_audio.h`, `px_aorder.h`).
+2. Radio interrupts at priority 2, below the audio (ALNK0, 3) and TIMER5 (4), as Optimist. TIMER5 stays above the audio: it carries the USB poll (USB audio packets every 1 ms), the input scan and the ms count, and a DSP interrupt of up to 2.9 ms above it would starve them; v42 already handles its one side effect (`px_aorder.h`).
 3. Off by default; when off, no RF, BT or baseband register is written.
 4. Start the radio only when audio is held or quiet; a boot guard skips the radio after a failed start.
 5. Per-unit calibration: the unit's VM records, else measure; never the Pocket X fallback records alone.
@@ -49,14 +49,30 @@ Licence: the stack is `GPL-3.0-only OR MPL-2.0`, the captured RF table Apache-2.
 - No Route B project has shown a BlackBox or Pocket X **under heavy DSP load** with the radio linked.
 - The radio start-up table is the FM-1 V15 capture, the same as our failed attempt's.
 - MIDI only: no A2DP; the editor over BLE needs SysEx both ways later.
+- **The supplies.** We run at the boot loader's levels (v33: stock's levels slowed a Pocket X's DSP by ~25 %). The `ble-v41` work
+  found those levels were not enough with the radio on (CPU1 misread its jobs, CPU0 bus errors: HARDWARE-HANDBOOK.md). Optimist's
+  FM-1 build sets its own. If the radio-on image faults at boot, this is the first thing to test (stock's power set-up in the
+  OP_BLE image only), before any other change.
+- **The VM's place.** Optimist's VM candidates are the FM-1's; `firmware/px_ble.h` reads our pedals' stock VM at `0xA5000`
+  through the first one. That the BlackBox's records are there and intact after an OpenPocket install is unmeasured: the
+  boot screen's `BT OFF: NO RADIO CALIBRATION` says so. A Pocket X's were overwritten at install (`0xA1000`).
 
 ## Plan
 
 1. **Pin the stack.** `third_party/optimist_ble/` from Optimist (Onyx's pinned `fcdc488` or current `main`, after a diff), with Onyx's `PA-MOD` fixes considered one by one. Host tests from the stack built in `run_tests.sh`.
-2. **Audio priority.** ALNK0 above TIMER5, no radio. `tests/equiv.sh` and the DSP load figures before and after.
+2. ~~Audio priority above TIMER5~~: dropped (2026-12-11), see rule 2. UltraRig's order comes with an RTOS whose DSP runs in a task, not in the interrupt.
 3. **Glue** `firmware/px_ble.h` behind `OP_BLE` (off): VM trims and calibration, start when quiet, boot guard, BLE-MIDI packets into the existing `px_midi.h` decoder (PC / CC map as USB), MIDI page row and status. Flag off: release image byte-identical (SHA256SUMS).
 4. **Pedal gate (BlackBox, captain installs):** 20 cold starts with radio on; slots 18 / 27 / 28 held 10 min connected with 0 late blocks; Mac and a BLE footswitch; disconnect and reconnect; radio off = release behaviour.
 5. Then Pocket X; then editor SysEx over BLE.
+
+### Step 3, as built (2026-12-11)
+
+`OP_BLE=1 sh firmware/build.sh` (in the container) makes `firmware/openpocket-ble.bin` and `build/ble/*.fwsc`; the release
+build is byte-identical to `main`'s (`openpocket.bin` and `BlackBox_0.11.0.fwsc` SHA-256 compared). `firmware/px_ble.h`: BLE MIDI
+in only (Program and Control Change into `px_midi_in`, as USB), name `YAFX-XXXX`, no pairing, radio started once at boot
+before the second core and before interrupts, off after a failed boot (`guard.failed`), off without calibration, BLE IRQs at
+priority 2. The boot screen's line under STARTING says which. Always on in this image; no MIDI page row yet. +22 KB code,
+32.8 KB main RAM left.
 
 **Stop rule:** if step 4 fails and the cause is not found within the agreed number of pedal sessions, park Bluetooth and
 document a USB-host bridge for Bluetooth footswitches.
