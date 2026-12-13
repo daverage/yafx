@@ -738,9 +738,6 @@ static void app_main(void)
         void (*volatile f)(void) = pxc_init;
         f();
     }
-#if OP_BLE
-    px_ble_boot(guard.failed);           /* the radio before the second core and the interrupts (px_ble.h) */
-#endif
 #if DSP_CPU1
     fm1_cpu1_bar_build(OP_CPU1_BUILD);   /* a new build gives the 2nd core another chance (v40.4: its job and the blocks' loops changed) */
     fm1_cpu1_start();                    /* at boot, before audio and interrupts (Felucca) */
@@ -750,9 +747,6 @@ static void app_main(void)
     lcd_rect(0, 0, 240, 240, UI_ACC);
     ft_box(12, 70, 228, "YAFX", &FT_HG, UI_BG, UI_ACC, 0);
     ft_box(12, 128, 228, OP_VERSION, &FT_MD, UI_BG, UI_ACC, 0);
-#if OP_BLE
-    ft_box(12, 172, 228, px_ble_text(), &FT_SM, UI_BG, UI_ACC, 0);
-#endif
     {   /* the supplies as found (fm1_cstart) and why the chip last reset */
         char l[32]; l[0] = 0;
         b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0); b_str(l, " (BOOT LEVELS)");
@@ -778,8 +772,17 @@ static void app_main(void)
         ui_scene_mode = ui_scene_start && (st_ui & 2u);
         ui_stomp = !ui_scene_mode && (st_ui & 1u);
     }
+#if OP_BLE
+    /* the radio after the boot's flash reads, as Optimist does (settings first): started before them, the preset store's
+     * raw reads (px_store_boot) crashed the next flash-resident code (st_mode_of, 1074 ms, twice) */
+    px_ble_boot(guard.failed);
+    ft_box(12, 172, 228, px_ble_text(), &FT_SM, UI_BG, UI_ACC, 0);
+#endif
     px_usb_start();                      /* USB-MIDI device + update entry (web installer); v42: USB audio when set */
     audio_start();                       /* guitar -> DSP engine -> output, amp enabled */
+#if OP_BLE
+    px_ble_go();                         /* the radio's interrupts, now that the boot's flash reads are done */
+#endif
     leds_init();                         /* the button lights: all off loaded, then on (PC7 low), as stock */
     op_stage(ST_UI);
     lcd_rect(0, 0, 240, 240, UI_BG);

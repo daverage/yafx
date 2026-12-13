@@ -22,7 +22,7 @@
 #include "ble_vm.c"
 
 #ifndef BT_VM_AREA
-#define BT_VM_AREA 0xA5000u                        /* stock VM on our pedals (HARDWARE-HANDBOOK.md, flash map) */
+#define BT_VM_AREA 0xBD000u                        /* stock VM on a BlackBox: found here by the scan (4 KB, BTIF follows at 0xBE000, as on an FM-1) */
 #endif
 enum { BT_OFF, BT_ON, BT_NO_CAL, BT_SKIPPED };     /* bt_state: what this boot did */
 static uint8_t bt_state, bt_conn;
@@ -60,6 +60,7 @@ static int bt_vm_rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
     return ota_fread(off - BLE_VM_HW + BT_VM_AREA, dst, n) ? -1 : 0;
 }
 
+static void px_ble_diag(const struct ble_vm_info *s);
 static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: interrupts off, the second core not started */
 {
     struct ble_vm_info seen;
@@ -70,6 +71,7 @@ static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: int
     const int complete = ble_vm_scan(bt_vm_rd, 0, &seen, &vm, 0, 0);
     const int src = ble_rf_choose(complete, &vm, seen.area, copy, &use, &save);
     ble_hw_wl82_attach();                          /* the two vectors, masked: no BLE / RF register written */
+    px_ble_diag(&seen);
     if (src == BLE_RF_NONE) { bt_state = BT_NO_CAL; return; }
     if (!ble_boot_radio(1, boot_failed, 1)) { bt_state = BT_SKIPPED; return; }
     fm1_wdt_feed();
@@ -80,15 +82,33 @@ static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: int
     fm1_ble_step(FM1_BLE_STEP_STARTED);
     fm1_wdt_feed();
     ble_enable(1);                                 /* advertising */
-    fm1_ble_irqs_hold(0);                          /* (the global enable comes with the audio: audio_start) */
-    fm1_ble_step(FM1_BLE_STEP_RUNNING);
+    fm1_ble_step(FM1_BLE_STEP_RUNNING);            /* its interrupts stay held: px_ble_go, after audio_start. Not here:
+                                                      ota_fread's irq_restore is a bare sti, so the boot's flash reads (the
+                                                      preset store, ST_PRESET) would let them in early (crash at 1074 ms) */
     bt_state = BT_ON;
+}
+static void px_ble_go(void) { if (bt_state == BT_ON) fm1_ble_irqs_hold(0); }
+static char bt_diag[64];                           /* test image: what the calibration scan saw */
+static void bt_hex(char **p, uint32_t v, int n) { while (n--) *(*p)++ = "0123456789ABCDEF"[(v >> (n * 4)) & 15u]; }
+static void px_ble_diag(const struct ble_vm_info *s)
+{
+    char *p = bt_diag;
+    *p++ = 'A'; bt_hex(&p, s->area, 5); *p++ = ' '; *p++ = 'H'; bt_hex(&p, s->have, 1);
+    *p++ = ' '; *p++ = 'N'; bt_hex(&p, s->nrec, 3); *p++ = s->ok187 ? '+' : '-'; *p++ = s->read_err ? 'E' : ' ';
+    *p++ = 'V';                                    /* every 4 KB sector from 0xA3000 starting with the VM magic */
+    for (uint32_t o = 0xA3000u, k = 0; o < 0x100000u && k < 4; o += 0x1000u) {
+        uint8_t m[4];
+        if (ota_fread(o, m, 4) == 0 && m[0] == 0x55 && m[1] == 0xAA && m[2] == 0xAA && m[3] == 0x55) {
+            *p++ = ' '; bt_hex(&p, o >> 12, 3); k++;
+        }
+    }
+    *p = 0;
 }
 static const char *px_ble_text(void)               /* the boot screen */
 {
     switch (bt_state) {
     case BT_ON: return "BT ON (YAFX-XXXX)";
-    case BT_NO_CAL: return "BT OFF: NO RADIO CALIBRATION";
+    case BT_NO_CAL: return bt_diag;
     case BT_SKIPPED: return "BT OFF: LAST START FAILED";
     default: return "BT OFF";
     }
