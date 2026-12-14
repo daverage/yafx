@@ -20,6 +20,7 @@ static void pa_set(px_engine *e, const px_global_t *q, int ir_was, int rv_was)
 }
 /* an in-place complex FFT of PA_H = PA_M / 2 points (radix 2; twiddles from the PA_M-point table); inv: the inverse, unscaled */
 #define PA_H (PA_M / 2)
+#define PA_UNROLL _Pragma("clang loop unroll(full)")
 PX_HOT static void pa_fft(const pa_ir_t *s, float *re, float *im, int inv)
 {
     for (int i = 0; i < PA_H; i++) { const int j = s->rev[i]; if (j > i) { float t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
@@ -81,10 +82,15 @@ PX_HOT static void pa_ir_block(pa_ir_t *s)
     s->xk = s->xk ? s->xk - 1 : PA_K - 1;
     pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
     float *yr = s->yr, *yi = s->yi, *y = s->y;
-    for (int i = 0; i < PA_NB; i++) { yr[i] = 0.0f; yi[i] = 0.0f; }
-    for (int p = 0, x = s->xk; p < PA_K; p++, x = x + 1 < PA_K ? x + 1 : 0) {
-        const float *ar = s->xr[x], *ai = s->xi[x], *br = s->hr[p], *bi = s->hi[p];
-        for (int i = 0; i < PA_NB; i++) { yr[i] += ar[i] * br[i] - ai[i] * bi[i]; yi[i] += ar[i] * bi[i] + ai[i] * br[i]; }
+    const float *ar[PA_K], *ai[PA_K];
+    for (int p = 0, x = s->xk; p < PA_K; p++, x = x + 1 < PA_K ? x + 1 : 0) { ar[p] = s->xr[x]; ai[p] = s->xi[x]; }
+    for (int i = 0; i < PA_NB; i++) {                   /* bins outer, partitions inner: the sums stay in registers, same order */
+        float sr = 0.0f, si = 0.0f;
+        PA_UNROLL for (int p = 0; p < PA_K; p++) {
+            const float a = ar[p][i], b = ai[p][i], c = s->hr[p][i], d = s->hi[p][i];
+            sr += a * c - b * d; si += a * d + b * c;
+        }
+        yr[i] = sr; yi[i] = si;
     }
     pa_irfft(s, yr, yi, y);
     for (int i = 0; i < PA_B; i++) s->out[i] = y[PA_B + i];
@@ -103,7 +109,7 @@ PX_HOT static void pa_rv_run(pa_rv_t *r, float *xb, int n)
     for (int k = 0; k < n; k++) {
         float u = xb[k] * 0.5f;
         float *ap = r->ap;
-        for (int j = 0; j < 4; j++) {                   /* diffusion: all-passes, g 0.6 */
+        PA_UNROLL for (int j = 0; j < 4; j++) {                   /* diffusion: all-passes, g 0.6 */
             float *b = ap + r->apos[j];
             const float v = *b, w = u + 0.6f * v;
             *b = w; u = v - 0.6f * w;
@@ -113,7 +119,7 @@ PX_HOT static void pa_rv_run(pa_rv_t *r, float *xb, int n)
         float s[8];
         float *d = r->d;
         float *at[8];
-        for (int i = 0; i < 8; i++) {                   /* the lines' outputs, damped */
+        PA_UNROLL for (int i = 0; i < 8; i++) {                   /* the lines' outputs, damped */
             at[i] = d + r->pos[i];
             const float y = *at[i];
             r->lp[i] += (y - r->lp[i]) * r->damp;
@@ -123,10 +129,10 @@ PX_HOT static void pa_rv_run(pa_rv_t *r, float *xb, int n)
         const float out = ((s[0] + s[1]) + (s[2] + s[3])) + ((s[4] + s[5]) + (s[6] + s[7]));
         /* Hadamard 8, / sqrt 8 */
         float a[8];
-        for (int i = 0; i < 8; i += 2) { a[i] = s[i] + s[i + 1]; a[i + 1] = s[i] - s[i + 1]; }
-        for (int i = 0; i < 8; i += 4) { float t0 = a[i], t1 = a[i + 1]; a[i] = t0 + a[i + 2]; a[i + 1] = t1 + a[i + 3]; a[i + 2] = t0 - a[i + 2]; a[i + 3] = t1 - a[i + 3]; }
-        for (int i = 0; i < 4; i++) { float t = a[i]; a[i] = t + a[i + 4]; a[i + 4] = t - a[i + 4]; }
-        for (int i = 0; i < 8; i++) {
+        PA_UNROLL for (int i = 0; i < 8; i += 2) { a[i] = s[i] + s[i + 1]; a[i + 1] = s[i] - s[i + 1]; }
+        PA_UNROLL for (int i = 0; i < 8; i += 4) { float t0 = a[i], t1 = a[i + 1]; a[i] = t0 + a[i + 2]; a[i + 1] = t1 + a[i + 3]; a[i + 2] = t0 - a[i + 2]; a[i + 3] = t1 - a[i + 3]; }
+        PA_UNROLL for (int i = 0; i < 4; i++) { float t = a[i]; a[i] = t + a[i + 4]; a[i + 4] = t - a[i + 4]; }
+        PA_UNROLL for (int i = 0; i < 8; i++) {
             *at[i] = (a[i] * 0.35355339f + ((i & 1) ? -u : u)) * r->g[i];   /* the input with alternating signs */
             if (++r->pos[i] >= PA_RV_LEN[i]) r->pos[i] = 0;
         }
