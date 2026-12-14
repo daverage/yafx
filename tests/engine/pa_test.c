@@ -1,6 +1,6 @@
 /* The PA output (global settings: engine/px_pa.h): the cabinet IR and the room reverb.
  *  - both off (the defaults): the output is bit for bit the engine without globals
- *  - CAB IR alone: the output is the chain's convolved with PA_IR (an impulse gives PA_IR back)
+ *  - CAB IR alone: the output is the chain's convolved with PA_IR, PA_B samples late (FFT convolution)
  *  - the cabinet's level: 0 dB on average over 100 Hz .. 4 kHz (within 1 dB), highs above 8 kHz cut
  *  - ROOM: MIX 0 is the dry signal; a click leaves a tail that grows longer with DECAY and dies away
  *  - the room at its extremes (MIX, DECAY 100, a loud input): finite and bounded
@@ -44,8 +44,9 @@ int main(void)
     run(&e0, 0, x, z);
     px_global_default(&g); g.ir = 1; run(&e1, &g, x, y);
     { double err = 0, ref = 0;                          /* y = z convolved with PA_IR */
-      for (int i = 900; i < 1000 + 2 * PA_IR_N; i++) { double c = 0; for (int j = 0; j < PA_IR_N && j <= i; j++) c += (double)PA_IR[j] * z[i - j]; err += (c - y[i]) * (c - y[i]); ref += c * c; }
-      CHECK(err < 1e-8 * ref, "CAB IR: the chain convolved with PA_IR (error %.2e of %.2e)", err, ref); }
+      for (int i = 900; i < 1000 + 2 * PA_IR_N; i++) { double c = 0; for (int j = 0; j < PA_IR_N && j <= i; j++) c += (double)PA_IR[j] * z[i - j]; err += (c - y[i + PA_B]) * (c - y[i + PA_B]); ref += c * c; }
+      CHECK(err < 1e-8 * ref, "CAB IR: the chain convolved with PA_IR, PA_B samples late (error %.2e of %.2e)", err, ref);
+      for (int i = 0; i < 1000 + PA_B; i++) if (fabsf(y[i]) > 1e-6f) { CHECK(0, "CAB IR: nothing before the impulse's block"); break; } }
     { int lo_n = 0; double lo = 0, hi = 0;               /* the IR's own response */
       for (int j = 0; j < 40; j++) { const double w = 6.283185307179586 * 100.0 * pow(40.0, j / 39.0) / FS; double re = 0, im = 0;
         for (int k = 0; k < PA_IR_N; k++) { re += PA_IR[k] * cos(w * k); im += PA_IR[k] * sin(w * k); } lo += re * re + im * im; lo_n++; }

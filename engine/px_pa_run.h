@@ -3,10 +3,11 @@
 #pragma once
 #include "px_pa_ir.h"
 typedef char pa_ir_n_check[PA_IR_N == PA_IR_N_MAX ? 1 : -1];
+static void pa_ir_init(pa_ir_t *s);
 static void pa_set(px_engine *e, const px_global_t *q, int ir_was, int rv_was)
 {
     const float sr = e->sr;
-    if (q->ir && !ir_was) { memset(&e->pa_ir, 0, sizeof e->pa_ir); memcpy(e->pa_ir.h, PA_IR, sizeof PA_IR); }
+    if (q->ir && !ir_was) pa_ir_init(&e->pa_ir);
     if (q->rv) {
         pa_rv_t *r = &e->pa_rv;
         if (!rv_was) { memset(r, 0, sizeof *r); }
@@ -17,19 +18,84 @@ static void pa_set(px_engine *e, const px_global_t *q, int ir_was, int rv_was)
         r->wet = 0.6f * (float)q->rv_mix * 0.01f * 0.35355339f;                    /* the eight lines' sum, / sqrt 8 */
     }
 }
+/* an in-place complex FFT of PA_H = PA_M / 2 points (radix 2; twiddles from the PA_M-point table); inv: the inverse, unscaled */
+#define PA_H (PA_M / 2)
+PX_HOT static void pa_fft(const pa_ir_t *s, float *re, float *im, int inv)
+{
+    for (int i = 0; i < PA_H; i++) { const int j = s->rev[i]; if (j > i) { float t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (int len = 2; len <= PA_H; len <<= 1) {
+        const int h = len >> 1, step = PA_M / len;
+        for (int k = 0; k < h; k++) {
+            const float c = s->tw_c[k * step], sn = inv ? s->tw_s[k * step] : -s->tw_s[k * step];
+            for (int a = k; a < PA_H; a += len) {
+                const int b = a + h;
+                const float tr = re[b] * c - im[b] * sn, ti = re[b] * sn + im[b] * c;
+                re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+            }
+        }
+    }
+}
+/* the spectrum X[0 .. PA_H] of PA_M real samples, by one PA_H-point FFT of the even / odd samples as re / im */
+PX_HOT static void pa_rfft(const pa_ir_t *s, const float *x, float *xr, float *xi)
+{
+    float re[PA_H], im[PA_H];
+    for (int i = 0; i < PA_H; i++) { re[i] = x[2 * i]; im[i] = x[2 * i + 1]; }
+    pa_fft(s, re, im, 0);
+    xr[0] = re[0] + im[0]; xi[0] = 0.0f; xr[PA_H] = re[0] - im[0]; xi[PA_H] = 0.0f;
+    for (int k = 1; k < PA_H; k++) {
+        const float er = 0.5f * (re[k] + re[PA_H - k]), ei = 0.5f * (im[k] - im[PA_H - k]);    /* E: the even samples' spectrum */
+        const float or_ = 0.5f * (im[k] + im[PA_H - k]), oi = -0.5f * (re[k] - re[PA_H - k]);  /* O: the odd samples' */
+        const float c = s->tw_c[k], sn = -s->tw_s[k];   /* W^k = e^(-2 pi i k / PA_M) */
+        xr[k] = er + or_ * c - oi * sn; xi[k] = ei + or_ * sn + oi * c;
+    }
+}
+/* back: PA_M real samples from X[0 .. PA_H] (unscaled: x times PA_H) */
+PX_HOT static void pa_irfft(const pa_ir_t *s, const float *xr, const float *xi, float *x)
+{
+    float re[PA_H], im[PA_H];
+    for (int k = 0; k < PA_H; k++) {
+        const float ar = xr[k], ai = xi[k], br = xr[PA_H - k], bi = -xi[PA_H - k];   /* X[k], X[k + PA_H] = conj X[PA_H - k] */
+        const float er = ar + br, ei = ai + bi;          /* 2 E[k] */
+        const float dr = ar - br, di = ai - bi, c = s->tw_c[k], sn = s->tw_s[k];   /* 2 O[k] = (X[k] - X[k + PA_H]) W^-k */
+        const float or_ = dr * c - di * sn, oi = dr * sn + di * c;
+        re[k] = er - oi; im[k] = ei + or_;               /* 2 (E + i O) */
+    }
+    pa_fft(s, re, im, 1);
+    for (int i = 0; i < PA_H; i++) { x[2 * i] = re[i]; x[2 * i + 1] = im[i]; }
+}
+static void pa_ir_init(pa_ir_t *s)
+{
+    memset(s, 0, sizeof *s);
+    for (int k = 0; k < PA_M / 2; k++) { s->tw_c[k] = cosf(2.0f * PI_F * (float)k / (float)PA_M); s->tw_s[k] = sinf(2.0f * PI_F * (float)k / (float)PA_M); }
+    for (int i = 0; i < PA_H; i++) { int r = 0; for (int b = 1, v = i; b < PA_H; b <<= 1, v >>= 1) r = (r << 1) | (v & 1); s->rev[i] = (uint8_t)r; }
+    float x[PA_M];
+    for (int p = 0; p < PA_K; p++) {                    /* each partition, zero-padded to PA_M, scaled for the unscaled inverse (x 2 PA_H) */
+        for (int i = 0; i < PA_M; i++) x[i] = i < PA_B ? PA_IR[p * PA_B + i] * (1.0f / (float)PA_M) : 0.0f;
+        pa_rfft(s, x, s->hr[p], s->hi[p]);
+    }
+}
+/* one block: the spectrum of the last two input blocks, times each partition against the input PA_K blocks back, summed, back
+ * to time; the second half is the output (overlap-save) */
+PX_HOT static void pa_ir_block(pa_ir_t *s)
+{
+    s->xk = s->xk ? s->xk - 1 : PA_K - 1;
+    pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
+    float yr[PA_NB], yi[PA_NB], y[PA_M];
+    for (int i = 0; i < PA_NB; i++) { yr[i] = 0.0f; yi[i] = 0.0f; }
+    for (int p = 0, x = s->xk; p < PA_K; p++, x = x + 1 < PA_K ? x + 1 : 0) {
+        const float *ar = s->xr[x], *ai = s->xi[x], *br = s->hr[p], *bi = s->hi[p];
+        for (int i = 0; i < PA_NB; i++) { yr[i] += ar[i] * br[i] - ai[i] * bi[i]; yi[i] += ar[i] * bi[i] + ai[i] * br[i]; }
+    }
+    pa_irfft(s, yr, yi, y);
+    for (int i = 0; i < PA_B; i++) s->out[i] = y[PA_B + i];
+    for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
+}
 PX_HOT static void pa_ir_run(pa_ir_t *s, float *xb, int n)
 {
     for (int k = 0; k < n; k++) {
-        int p = s->p - 1; if (p < 0) p += PA_IR_N;
-        s->p = p;
-        s->x[p] = s->x[p + PA_IR_N] = xb[k];
-        const float *x = &s->x[p], *h = s->h;
-        float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
-        for (int i = 0; i < PA_IR_N; i += 4) {
-            a0 += h[i] * x[i]; a1 += h[i + 1] * x[i + 1];
-            a2 += h[i + 2] * x[i + 2]; a3 += h[i + 3] * x[i + 3];
-        }
-        xb[k] = (a0 + a1) + (a2 + a3);
+        s->in[PA_B + s->fill] = xb[k];
+        xb[k] = s->out[s->fill];
+        if (++s->fill == PA_B) { s->fill = 0; pa_ir_block(s); }
     }
 }
 PX_HOT static void pa_rv_run(pa_rv_t *r, float *xb, int n)

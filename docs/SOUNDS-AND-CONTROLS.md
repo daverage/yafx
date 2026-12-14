@@ -220,7 +220,7 @@ The defaults change nothing in the sound. Older stores read as the defaults (v99
 
 For the times the pedal goes straight into a PA, a desk or headphones with no amp after it. It runs after the whole chain (and after the leveller has measured it), before the output EQ and the limiter, so it is the same on every preset.
 
-- **CAB IR**: one cabinet impulse response, Origin Effects' Modern Boutique 4x12 (Medium Mix), 512 taps (about 12 ms). It is set to be about as loud as the signal without it across the guitar's range; the fizz above 8 kHz is cut. To use another IR, run `python3 tools/mk_pa_ir.py IR.wav > engine/px_pa_ir.h` and rebuild.
+- **CAB IR**: one cabinet impulse response, Origin Effects' Modern Boutique 4x12 (Medium Mix), 512 taps (about 12 ms), by partitioned FFT convolution like the stock firmware's cabinets (it adds 1.5 ms of delay). It is set to be about as loud as the signal without it across the guitar's range; the fizz above 8 kHz is cut. To use another IR, run `python3 tools/mk_pa_ir.py IR.wav > engine/px_pa_ir.h` and rebuild.
 - **ROOM REVERB**: a small room added on top of the dry signal. **MIX** is how much room (0 to 100, default 25), **DECAY** its length (about 0.25 s at 0 to 2.5 s at 100, default 35), **TONE** how bright the tail is (default 50).
 - Both start off. The settings are stored with the global settings and survive updates; an older store reads them as off.
 

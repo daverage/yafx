@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The PA output (global settings: px_global_t ir, rv, rv_mix, rv_dec, rv_tone): for playing straight into a PA or a desk.
  * After the chain and the leveller's measurement, before the global EQ and the limiters:
- *   CAB IR   one cabinet impulse response (engine/px_pa_ir.h, tools/mk_pa_ir.py), a direct FIR of PA_IR_N taps
+ *   CAB IR   one cabinet impulse response (engine/px_pa_ir.h, tools/mk_pa_ir.py), PA_IR_N taps by FFT convolution, PA_B samples late
  *   ROOM     a small room: four series all-passes, then an 8-line feedback delay network (Hadamard), a one-pole
  *            damping filter in each line; Dry stays at full level, the
  *            room is added on top (MIX). DECAY sets the RT60 (0.25 .. 2.5 s), TONE the damping (1.5 .. 9 kHz).
@@ -15,10 +15,20 @@
 static const int16_t PA_RV_LEN[8] = {601, 691, 773, 863, 947, 1031, 1129, 1213};   /* 13.6 .. 27.5 ms at 44.1 kHz */
 static const int16_t PA_AP_LEN[4] = {113, 167, 241, 337};
 
+/* the IR by uniformly partitioned FFT convolution (overlap-save): blocks of PA_B samples, PA_K partitions, a complex FFT of
+ * PA_M points; the output is PA_B samples late (1.45 ms) */
+#define PA_B 64
+#define PA_M 128
+#define PA_K (PA_IR_N_MAX / PA_B)
+#define PA_NB (PA_M / 2 + 1)                            /* the bins kept (the input is real) */
 typedef struct {
-    float h[PA_IR_N_MAX];                               /* PA_IR copied to RAM when the IR is switched on (no flash reads in the audio path) */
-    float x[2 * PA_IR_N_MAX];                               /* the IR's input, written twice so a run of PA_IR_N is always contiguous */
-    int p;
+    float hr[PA_K][PA_NB], hi[PA_K][PA_NB];             /* each partition's spectrum */
+    float xr[PA_K][PA_NB], xi[PA_K][PA_NB];             /* the last PA_K input blocks' spectra (a ring, xk the newest) */
+    float tw_c[PA_M / 2], tw_s[PA_M / 2];
+    uint8_t rev[PA_M / 2];
+    float in[PA_M];                                     /* the previous block and the one being filled */
+    float out[PA_B];                                    /* the block being played */
+    int fill, xk;
 } pa_ir_t;
 typedef struct {
     float d[PA_RV_TOT];
