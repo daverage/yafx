@@ -634,7 +634,7 @@ static inline float pxp_ff_tick(px_ff *r, float in)
     }
     r->last_out = out + r->switch_offset;
     r->switch_offset *= 1.0f - r->kv;
-    if (fabsf(r->switch_offset) < 1e-7f) r->switch_offset = 0.0f;
+    if (r->switch_offset < 1e-7f && r->switch_offset > -1e-7f) r->switch_offset = 0.0f;   /* (not fabsf: a call into the flash every sample) */
     return r->last_out;
 }
 /* v107: FUZZ FACE over a block, the circuit step and its solver inlined (the pedal pays about 90 cycles a call: six calls a sample before);

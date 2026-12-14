@@ -50,7 +50,7 @@ RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_bl
   bs_run bs_bank bs_chain organ_run hum_detect hum_input suppressor_detect suppressor_detect_block nr_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
   td_run td_whammy_run td_sample td_start td_job_run td_ujob_run td_align
-  triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run cn_block cn_pre3 cn_pre4"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
+  triode_block hb1_up hb1_down os_up os_down erb_octaves2 pxp_ep_solve signature_tick ap_tick pxrm_drop pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run cn_block cn_pre3 cn_pre4"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"
 case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_FW="$RAM_FW wp4_fork wp4_join"; RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_pass px_wp4_lane_b bs_chain_par bs_l_bands px_bs_lane_b eo_octaves_par eo_l_bands px_eo_lane_b";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does, and so do the hooks the engine's passes call through
