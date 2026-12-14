@@ -1396,6 +1396,9 @@ static void rc_flt(px_engine *e)
     default: pxp_vw_set(&e->vw, (float)q[0], (float)q[1], (float)q[2]); break;   /* POSITION, PEAK, LEVEL */
     }
 }
+#ifndef PX_OFZ_OS
+#define PX_OFZ_OS 2                       /* POLY OCT FUZZ's clipper's oversampling (YAFX: was PX_OVERSAMPLE, 4; judged by ear) */
+#endif
 /* POLY OCT FUZZ's clipper: the Fuzz Face voicing (FUZZ_FACE) with FUZZ 0..1, TONE and LEVEL at noon. The same
  * arithmetic as the v66 drive setup for that row, so the sound is unchanged. */
 static void fuzz_setup(px_drive_state *state, float sr, int os, float fuzz)
@@ -1618,7 +1621,7 @@ static void rc_drv(px_engine *e)
     case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
         const float a = f01(q[0]), b = f01(q[1]), d = f01(q[3]), f = f01(q[4]);
         erb_prepare(e);
-        fuzz_setup(&e->ofz.fuzz, sr, PX_OVERSAMPLE, f01(q[2]));   /* Fuzz Face at noon LEVEL */
+        fuzz_setup(&e->ofz.fuzz, sr, PX_OFZ_OS, f01(q[2]));   /* Fuzz Face at noon LEVEL */
         e->ofz.lvl[0] = octave_up_level(b, 1);
         e->ofz.lvl[1] = octave_down_level(a, 1);
         e->ofz.tone = d - 0.5f;
@@ -2741,7 +2744,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 const float x = xb[k];
                 xb[k] = x + erb_octaves(e, &e->ofz.erb, x, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL);
             }
-            drive_buffer(&e->ofz.fuzz, e->ofz.os, xb, n, PX_OVERSAMPLE);
+            drive_buffer(&e->ofz.fuzz, e->ofz.os, xb, n, PX_OFZ_OS);
             for (int k = 0; k < n; ++k) {
                 const float x = xb[k];
                 e->ofz.lp += e->ofz.lpk * (x - e->ofz.lp);
