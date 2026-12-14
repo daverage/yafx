@@ -46,33 +46,42 @@ static void nr_setup(px_engine *e, const uint8_t *q)
     r->sub = (unsigned)(0.25f * sr);
     r->off = q[1] == 0;
 }
-/* the clean input: the bands' power, the noise floor, the gains for this block */
+/* the clean input: the bands' power, the noise floor, the gains for this block.
+ * (Each measuring band filtered over the whole block, then each band's statistics over the block with its state in
+ * registers: the same operations in the same order per band as sample by sample, so the same result.) */
+static float nr_bd[NR_B][PX_MAX_BLOCK];                /* this block's measuring bands (static: CPU1's stack is small) */
 static __attribute__((noinline)) void nr_detect(px_engine *e, const float *x, int n)
 {
     px_nr *r = &e->nr;
     const float bias = 1.8f, cap = 1e-6f;             /* the minimum's bias (power); no band's noise over -60 dBFS */
-    for (int k = 0; k < n; ++k) {
-        /* the measuring bands are sharper than the audio's (12 dB an octave each side, in parallel): a low note does
-         * not leak into the treble bands and open them, so the hiss there is still turned down while it sounds */
-        float band[NR_B];
-        const float xi = x[k];
-        band[0] = bq_run(&r->dh[0], xi);
-        for (int b = 1; b < NR_B - 1; ++b) band[b] = bq_run(&r->dh[b], bq_run(&r->dl[b - 1], xi));
-        band[NR_B - 1] = bq_run(&r->dl[NR_B - 2], xi);
-        const int roll = ++r->cnt >= r->sub;
-        if (roll) { r->cnt = 0; r->ri = (r->ri + 1) % NR_SUB; }
-        for (int b = 0; b < NR_B; ++b) {
-            const float e2 = band[b] * band[b];
-            r->p[b] += (e2 - r->p[b]) * (b == NR_B - 1 ? r->kpl : r->kp);
-            r->pd[b] += (e2 - r->pd[b]) * r->kd;
-            r->ps[b] += (e2 - r->ps[b]) * r->ks;
-            if (r->ps[b] < r->cmin[b]) r->cmin[b] = r->ps[b];
-            if (r->ps[b] > r->cmax[b]) r->cmax[b] = r->ps[b];
-            if (roll) {
+    /* the measuring bands are sharper than the audio's (12 dB an octave each side, in parallel): a low note does
+     * not leak into the treble bands and open them, so the hiss there is still turned down while it sounds */
+    for (int b = 0; b < NR_B; ++b) memcpy(nr_bd[b], x, (unsigned)n * sizeof(float));
+    bq_block(&r->dh[0], nr_bd[0], n);
+    for (int b = 1; b < NR_B - 1; ++b) bq_block2(&r->dl[b - 1], &r->dh[b], nr_bd[b], n);
+    bq_block(&r->dl[NR_B - 2], nr_bd[NR_B - 1], n);
+    int rk = -1;                                       /* the sample where a sub-window ends (at most one a block: sub >> n) */
+    { unsigned c = r->cnt; for (int k = 0; k < n; ++k) if (++c >= r->sub) { c = 0; rk = k; } r->cnt = c; }
+    if (rk >= 0) r->ri = (r->ri + 1) % NR_SUB;
+    const float katt = r->katt, krel = r->krel, kd = r->kd, ks = r->ks, a = r->a, gmin = r->gmin;
+    const int off = r->off;
+    for (int b = 0; b < NR_B; ++b) {
+        const float *band = nr_bd[b];
+        float *gs = nr_gs[b];
+        const float kp = b == NR_B - 1 ? r->kpl : r->kp;
+        float p = r->p[b], pd = r->pd[b], ps = r->ps[b], cmin = r->cmin[b], cmax = r->cmax[b], g = r->g[b], tb = r->t[b], noise = r->noise[b];
+        for (int k = 0; k < n; ++k) {
+            const float e2 = band[k] * band[k];
+            p += (e2 - p) * kp;
+            pd += (e2 - pd) * kd;
+            ps += (e2 - ps) * ks;
+            if (ps < cmin) cmin = ps;
+            if (ps > cmax) cmax = ps;
+            if (k == rk) {
                 /* noise is steady within a sub-window too (its smoothed power within 6 dB); playing, even an even
                  * chug, is not: count the run of steady sub-windows */
-                r->flat[b] = r->cmax[b] < 4.0f * r->cmin[b] ? (r->flat[b] < NR_SUB ? r->flat[b] + 1 : NR_SUB) : 0;
-                r->ring[b][r->ri] = r->cmin[b]; r->cmin[b] = 1e30f; r->cmax[b] = 0.0f;
+                r->flat[b] = cmax < 4.0f * cmin ? (r->flat[b] < NR_SUB ? r->flat[b] + 1 : NR_SUB) : 0;
+                r->ring[b][r->ri] = cmin; cmin = 1e30f; cmax = 0.0f;
                 float m = r->ring[b][0], mx = m;
                 for (int i = 1; i < NR_SUB; ++i) { if (r->ring[b][i] < m) m = r->ring[b][i]; if (r->ring[b][i] > mx) mx = r->ring[b][i]; }
                 /* the estimate falls at once; it rises to the window's minimum at once only when the whole window was
@@ -81,26 +90,28 @@ static __attribute__((noinline)) void nr_detect(px_engine *e, const float *x, in
                 const int steady = mx < 2.0f * m && r->flat[b] >= NR_SUB;
                 m *= bias;
                 if (m > cap) m = cap;
-                const float up = r->noise[b] * 1.0593f;        /* 0.25 dB per 0.25 s */
-                r->noise[b] = steady || m < r->noise[b] ? m : r->g[b] > 0.5f ? r->noise[b] : m < up ? m : up;   /* (not while the band plays) */
+                const float up = noise * 1.0593f;        /* 0.25 dB per 0.25 s */
+                noise = steady || m < noise ? m : g > 0.5f ? noise : m < up ? m : up;   /* (not while the band plays) */
             }
-            if (k & 3) { r->g[b] += (r->t[b] - r->g[b]) * (r->t[b] > r->g[b] ? r->katt : r->krel); nr_gs[b][k] = r->g[b]; continue; }
-            float t = 1.0f;                            /* the target every fourth sample (0.09 ms), the glide every sample */
-            if (!r->off) {
-                const float nz = r->a * r->noise[b] + 1e-20f;   /* over-subtraction: STRENGTH */
-                /* the decision on a 30 ms reading, so a brief quiet burst (a USB poll's interference, a button's click,
-                 * a crackle) does not open a band and come through as a tick; a sound well above the noise (16 dB over
-                 * STRENGTH: a pick) opens it at once on the 8 ms reading */
-                const float pw = r->p[b] > 40.0f * nz ? r->p[b] : r->pd[b];
-                float snr = pw / nz - 1.0f;
-                if (snr < 0.0f) snr = 0.0f;
-                t = snr / (snr + 1.0f);
-                if (t < r->gmin) t = r->gmin;
+            if ((k & 3) == 0) {                        /* the target every fourth sample (0.09 ms), the glide every sample */
+                float t = 1.0f;
+                if (!off) {
+                    const float nz = a * noise + 1e-20f;   /* over-subtraction: STRENGTH */
+                    /* the decision on a 30 ms reading, so a brief quiet burst (a USB poll's interference, a button's click,
+                     * a crackle) does not open a band and come through as a tick; a sound well above the noise (16 dB over
+                     * STRENGTH: a pick) opens it at once on the 8 ms reading */
+                    const float pw = p > 40.0f * nz ? p : pd;
+                    float snr = pw / nz - 1.0f;
+                    if (snr < 0.0f) snr = 0.0f;
+                    t = snr / (snr + 1.0f);
+                    if (t < gmin) t = gmin;
+                }
+                tb = t;
             }
-            r->t[b] = t;
-            r->g[b] += (t - r->g[b]) * (t > r->g[b] ? r->katt : r->krel);
-            nr_gs[b][k] = r->g[b];
+            g += (tb - g) * (tb > g ? katt : krel);
+            gs[k] = g;
         }
+        r->p[b] = p; r->pd[b] = pd; r->ps[b] = ps; r->cmin[b] = cmin; r->cmax[b] = cmax; r->g[b] = g; r->t[b] = tb; r->noise[b] = noise;
     }
 }
 /* the signal where the block sits, sample k of the block */
