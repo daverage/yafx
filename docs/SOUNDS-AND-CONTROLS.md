@@ -207,7 +207,7 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 |---|---|
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
-| PA output | for playing straight into a PA or a desk: CAB IR (a 4x12 cabinet) and ROOM REVERB, each on or off, with REVERB MIX, DECAY and TONE (0 to 100). On the pedal only, not in the web editor yet. See below. |
+| PA output | for playing straight into a PA or a desk: CAB IR (a 4x12 cabinet) and ROOM REVERB, each on or off, with REVERB MIX, DECAY and TONE (0 to 100). Also in the web editor's Global panel. See below. |
 | Limiter | off, or a ceiling from -0.5 to -12 dB on the output |
 | Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. See below. |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |

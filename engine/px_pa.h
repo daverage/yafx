@@ -28,6 +28,8 @@ typedef struct {
     uint8_t rev[PA_M / 2];
     float in[PA_M];                                     /* the previous block and the one being filled */
     float out[PA_B];                                    /* the block being played */
+    /* scratch for one block, here and not on the stack (the second core's is about 2.8 KB) */
+    float fr[PA_M / 2], fi[PA_M / 2], yr[PA_NB], yi[PA_NB], y[PA_M];
     int fill, xk;
 } pa_ir_t;
 typedef struct {

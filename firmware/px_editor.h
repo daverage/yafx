@@ -277,16 +277,23 @@ static void ed_scene(const uint8_t *a, uint32_t n)
     }
 }
 
-/* v75 (protocol 9): GLOBAL, the global settings; 11 values to set them (in RAM: COMMIT writes them with the store), none to read */
+/* v75 (protocol 9): GLOBAL, the global settings; 11 values (16 with the PA output) to set them (in RAM: COMMIT writes them with the store), none to read */
 static void ed_global(const uint8_t *a, uint32_t n)
 {
     if (n >= 11u) {
         st_cfg_sanitize(a, 1);                     /* (px_store.h: the store's rules; a high-pass past 140 Hz: 140) */
+        if (n >= 16u) {                            /* the PA output (engine/px_pa.h): IR, room 0/1; MIX, DECAY, TONE 0..100 (past 100: kept) */
+            st_cfg.g.ir = a[11] == 1u; st_cfg.g.rv = a[12] == 1u;
+            if (a[13] <= 100u) st_cfg.g.rv_mix = a[13];
+            if (a[14] <= 100u) st_cfg.g.rv_dec = a[14];
+            if (a[15] <= 100u) st_cfg.g.rv_tone = a[15];
+        }
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
     }
     ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
     for (uint32_t k = 0; k < 5u; k++) ed_b(st_cfg.g.eq[k]);
     ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
+    ed_b(st_cfg.g.ir); ed_b(st_cfg.g.rv); ed_b(st_cfg.g.rv_mix); ed_b(st_cfg.g.rv_dec); ed_b(st_cfg.g.rv_tone);   /* the PA output (an older pedal's reply ends before) */
 }
 
 static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the command byte */

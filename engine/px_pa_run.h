@@ -36,9 +36,9 @@ PX_HOT static void pa_fft(const pa_ir_t *s, float *re, float *im, int inv)
     }
 }
 /* the spectrum X[0 .. PA_H] of PA_M real samples, by one PA_H-point FFT of the even / odd samples as re / im */
-PX_HOT static void pa_rfft(const pa_ir_t *s, const float *x, float *xr, float *xi)
+PX_HOT static void pa_rfft(pa_ir_t *s, const float *x, float *xr, float *xi)
 {
-    float re[PA_H], im[PA_H];
+    float *re = s->fr, *im = s->fi;
     for (int i = 0; i < PA_H; i++) { re[i] = x[2 * i]; im[i] = x[2 * i + 1]; }
     pa_fft(s, re, im, 0);
     xr[0] = re[0] + im[0]; xi[0] = 0.0f; xr[PA_H] = re[0] - im[0]; xi[PA_H] = 0.0f;
@@ -50,9 +50,9 @@ PX_HOT static void pa_rfft(const pa_ir_t *s, const float *x, float *xr, float *x
     }
 }
 /* back: PA_M real samples from X[0 .. PA_H] (unscaled: x times PA_H) */
-PX_HOT static void pa_irfft(const pa_ir_t *s, const float *xr, const float *xi, float *x)
+PX_HOT static void pa_irfft(pa_ir_t *s, const float *xr, const float *xi, float *x)
 {
-    float re[PA_H], im[PA_H];
+    float *re = s->fr, *im = s->fi;
     for (int k = 0; k < PA_H; k++) {
         const float ar = xr[k], ai = xi[k], br = xr[PA_H - k], bi = -xi[PA_H - k];   /* X[k], X[k + PA_H] = conj X[PA_H - k] */
         const float er = ar + br, ei = ai + bi;          /* 2 E[k] */
@@ -68,7 +68,7 @@ static void pa_ir_init(pa_ir_t *s)
     memset(s, 0, sizeof *s);
     for (int k = 0; k < PA_M / 2; k++) { s->tw_c[k] = cosf(2.0f * PI_F * (float)k / (float)PA_M); s->tw_s[k] = sinf(2.0f * PI_F * (float)k / (float)PA_M); }
     for (int i = 0; i < PA_H; i++) { int r = 0; for (int b = 1, v = i; b < PA_H; b <<= 1, v >>= 1) r = (r << 1) | (v & 1); s->rev[i] = (uint8_t)r; }
-    float x[PA_M];
+    float *x = s->y;
     for (int p = 0; p < PA_K; p++) {                    /* each partition, zero-padded to PA_M, scaled for the unscaled inverse (x 2 PA_H) */
         for (int i = 0; i < PA_M; i++) x[i] = i < PA_B ? PA_IR[p * PA_B + i] * (1.0f / (float)PA_M) : 0.0f;
         pa_rfft(s, x, s->hr[p], s->hi[p]);
@@ -80,7 +80,7 @@ PX_HOT static void pa_ir_block(pa_ir_t *s)
 {
     s->xk = s->xk ? s->xk - 1 : PA_K - 1;
     pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
-    float yr[PA_NB], yi[PA_NB], y[PA_M];
+    float *yr = s->yr, *yi = s->yi, *y = s->y;
     for (int i = 0; i < PA_NB; i++) { yr[i] = 0.0f; yi[i] = 0.0f; }
     for (int p = 0, x = s->xk; p < PA_K; p++, x = x + 1 < PA_K ? x + 1 : 0) {
         const float *ar = s->xr[x], *ai = s->xi[x], *br = s->hr[p], *bi = s->hi[p];

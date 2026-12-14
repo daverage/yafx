@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // OpenPocket editor: the global settings (v75, protocol 9): what is set once for the pedal and the room, outside the presets.
-// A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the lights.
+// A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the PA output, the lights.
 // Changes go to the pedal at once (it plays them), and are written to its flash a moment after the last one (COMMIT: the presets are written with them).
 import { app, $, h, on, toast } from "./edcore.js";
 
@@ -9,6 +9,7 @@ const LIM = [0, -0.5, -1, -2, -3, -4, -6, -9, -12];
 const LVL = [-1, 0, 3, 6, 9, 12];   // v107: the leveller's target over the guitar, dB (-1 off)
 const BANDS = ["80 Hz", "250 Hz", "1 kHz", "3.5 kHz", "9 kHz"];
 const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tunerLights: 1, lightsOff: false };
+const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
 const TLIGHTS = [0, 1, 2], TL_NAME = ["Blink", "Needle", "Strobe"];
 let v = null, sendTimer = 0, saveTimer = 0, saved = true, busy = false;
 
@@ -39,6 +40,9 @@ function slider(min, max, step, val, label, fmt, set) {
   inp.addEventListener("input", () => { paint(); out.textContent = fmt(+inp.value); set(+inp.value); });
   return h("div", { class: "gl-range" }, inp, out);
 }
+const check = (label, cur, set, help) => h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: label }),
+  h("input", { type: "checkbox", checked: cur, onchange: (e) => set(e.target.checked) }), help ? h("small", { class: "dim", text: help }) : "");
+const pct = (label, cur, set) => h("label", { class: "gl-band" }, h("span", { text: label }), slider(0, 100, 5, cur, label, (x) => `${x}`, set));
 const sel = (label, opts, cur, fmt, set, help) => h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: label }),
   h("select", { onchange: (e) => set(opts[+e.target.value]) }, opts.map((o, i) => h("option", { value: i, text: fmt(o), selected: o === cur }))),
   help ? h("small", { class: "dim", text: help }) : "");
@@ -61,12 +65,20 @@ function render() {
     ...(v.lvl === undefined ? [] : [sel("Leveller", LVL, v.lvl, (x) => (x < 0 ? "Off" : x ? `+${x} dB` : "0 dB (as the guitar)"), (x) => change({ lvl: x }),
       "Evens out the presets and scenes: a few seconds after a change it measures what the effects do to the loudness and corrects it, then holds. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone.")]),
 
+    ...(v.ir === undefined ? [] : [
+      h("h3", { text: "PA output" }),
+      h("p", { class: "dim", text: "For playing straight into a PA or a desk: after every preset, before the output EQ and limiter." }),
+      check("Cab IR", v.ir, (x) => change({ ir: x }), "A 4x12 cabinet impulse response (adds 1.5 ms of delay)."),
+      check("Room reverb", v.rv, (x) => change({ rv: x }), "A small room added on top of the dry sound."),
+      h("div", { class: "gl-eq" }, pct("Reverb mix", v.rvMix, (x) => change({ rvMix: x })), pct("Reverb decay", v.rvDecay, (x) => change({ rvDecay: x })),
+        pct("Reverb tone", v.rvTone, (x) => change({ rvTone: x })))]),
+
     h("h3", { text: "Tuner" }),
     sel("Reference A", refs, v.tuner, (x) => `${x} Hz`, (x) => change({ tuner: x }), "Turn PARA on the pedal’s tuner page to adjust this on the pedal."),
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), h("input", { type: "checkbox", checked: v.lightsOff, onchange: (e) => change({ lightsOff: e.target.checked }) }),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq] }; render(); clearTimeout(sendTimer); send(); } }),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS) }; render(); clearTimeout(sendTimer); send(); } }),
       h("span", { class: "dim", text: saved ? "Saved on the pedal" : "Writing…" })));
 }
 export function initGlobal() {
