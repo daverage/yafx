@@ -401,7 +401,7 @@ static inline float pxp_vw_tick(px_vw *v, float x)
  * The germanium numbers (Is, beta 85 and 120 as the analysis simulates, a leakage of 10 uA over 9 V) are chosen to land on the analysis's bias (Q1 collector about 0.6 V and Q2 collector 4.5 V
  * from the emitter side at FUZZ 50), not measured on a unit; the silicon is a BC108-like NPN (the usual silicon Fuzz Face). Nothing here is measured on a pedal. */
 #ifndef PXP_FF_OS
-#define PXP_FF_OS 2                 /* circuit-rate factor: 2 (half-band in and out): a fuzz makes harmonics far above what the boosts do */
+#define PXP_FF_OS 1                 /* circuit-rate factor: 1 (the base rate; YAFX: was 2, half-band in and out, for about 10 points of DSP more; judged by ear) */
 #endif
 #ifndef PXP_FF_MAXIT
 #define PXP_FF_MAXIT 8              /* Newton steps at most per circuit step */
