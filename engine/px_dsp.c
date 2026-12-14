@@ -2243,60 +2243,69 @@ static float px_run_y[2][32] PX_LO(px_run_y);          /* a run's output so far:
 /* Clean-input control path. Peak release bridges low fundamentals; the sustain
  * follower and hold prevent rectifier ripple from modulating the audio gain.
  * Upward noise learning is capped below threshold and frozen throughout notes. */
-static void suppressor_detect(px_engine *e, float x, float *gain, float *hf)
+typedef __typeof__(((px_engine *)0)->suppressor) px_sup_t;
+static inline __attribute__((always_inline)) void suppressor_step(px_sup_t *S, float x, float *gain, float *hf)
 {
     const float a = px_abs(x);
-    e->suppressor.peak = a > e->suppressor.peak ? a : a + (e->suppressor.peak - a) * e->suppressor.peak_rel;
-    const float pk = e->suppressor.peak;
-    e->suppressor.mean += (a - e->suppressor.mean) * (1.0f - e->suppressor.peak_rel);
-    float env = e->suppressor.sustain;
-    env += (pk - env) * (pk > env ? 0.02f : 1.0f - e->suppressor.sustain_rel);
-    e->suppressor.sustain = env;
-    const float minimum = e->suppressor.sensitivity;
-    float floor = e->suppressor.floor;
-    if (pk < floor) floor += (pk - floor) * e->suppressor.fall;
-    else if (!e->suppressor.open && pk < minimum * 0.5f)
-        floor += (pk - floor) * e->suppressor.learn;
-    e->suppressor.floor = floor;
+    S->peak = a > S->peak ? a : a + (S->peak - a) * S->peak_rel;
+    const float pk = S->peak;
+    S->mean += (a - S->mean) * (1.0f - S->peak_rel);
+    float env = S->sustain;
+    env += (pk - env) * (pk > env ? 0.02f : 1.0f - S->sustain_rel);
+    S->sustain = env;
+    const float minimum = S->sensitivity;
+    float floor = S->floor;
+    if (pk < floor) floor += (pk - floor) * S->fall;
+    else if (!S->open && pk < minimum * 0.5f)
+        floor += (pk - floor) * S->learn;
+    S->floor = floor;
     const float threshold = minimum + 2.0f * floor;
-    if (pk > threshold || (e->suppressor.open && env > threshold * 0.45f)) {
-        e->suppressor.open = 1; e->suppressor.remaining = e->suppressor.hold;
-    } else if (e->suppressor.remaining) --e->suppressor.remaining;
-    else e->suppressor.open = 0;
+    if (pk > threshold || (S->open && env > threshold * 0.45f)) {
+        S->open = 1; S->remaining = S->hold;
+    } else if (S->remaining) --S->remaining;
+    else S->open = 0;
     float target = 1.0f;
-    if (!e->suppressor.disabled && !e->suppressor.open) {
+    if (!S->disabled && !S->open) {
         float u = env / (threshold + 1e-12f);
         if (u > 1.0f) u = 1.0f;
         const float u2 = u * u, u4 = u2 * u2;
         target = u4 * u4;
         if (target < 0.0001f) target = 0.0001f;
     }
-    e->suppressor.gain += (target - e->suppressor.gain) *
-        (target > e->suppressor.gain ? e->suppressor.attack : e->suppressor.release);
-    *gain = e->suppressor.gain;
+    S->gain += (target - S->gain) *
+        (target > S->gain ? S->attack : S->release);
+    *gain = S->gain;
     *hf = 1.0f;
-    if (e->suppressor.hush > 0.0f) {
-        e->suppressor.hf_split += e->suppressor.split_k * (x - e->suppressor.hf_split);
-        const float high = px_abs(x - e->suppressor.hf_split);
-        e->suppressor.hf_env += (high - e->suppressor.hf_env) * (high > e->suppressor.hf_env ? 0.04f : 0.0005f);
-        float nf = e->suppressor.hf_floor;
-        const float he = e->suppressor.hf_env;
-        if (he < nf) nf += (he - nf) * e->suppressor.fall;
-        else if ((!e->suppressor.open || (e->suppressor.disabled && pk < 0.006f)) && he > pk * 0.12f && pk > e->suppressor.mean * 1.85f)
-            nf += (he - nf) * (e->suppressor.fall * 0.3f);
-        e->suppressor.hf_floor = nf;
+    if (S->hush > 0.0f) {
+        S->hf_split += S->split_k * (x - S->hf_split);
+        const float high = px_abs(x - S->hf_split);
+        S->hf_env += (high - S->hf_env) * (high > S->hf_env ? 0.04f : 0.0005f);
+        float nf = S->hf_floor;
+        const float he = S->hf_env;
+        if (he < nf) nf += (he - nf) * S->fall;
+        else if ((!S->open || (S->disabled && pk < 0.006f)) && he > pk * 0.12f && pk > S->mean * 1.85f)
+            nf += (he - nf) * (S->fall * 0.3f);
+        S->hf_floor = nf;
         const float noise = nf + 0.00001f;
-        float u = (e->suppressor.hf_env - noise) / (noise * 2.5f);
+        float u = (S->hf_env - noise) / (noise * 2.5f);
         if (u < 0.0f) u = 0.0f;
         if (u > 1.0f || pk > env * 1.4f) u = 1.0f;
-        const float ht = 1.0f - e->suppressor.hush * 0.85f * (1.0f - u);
-        e->suppressor.hf_gain += (ht - e->suppressor.hf_gain) * (ht > e->suppressor.hf_gain ? e->suppressor.attack : e->suppressor.release);
-        *hf = e->suppressor.hf_gain;
-    } else if (e->suppressor.hf_gain < 1.0f) {
-        e->suppressor.hf_gain += (1.0f - e->suppressor.hf_gain) * e->suppressor.attack;
-        if (e->suppressor.hf_gain > 0.99999f) e->suppressor.hf_gain = 1.0f;
-        *hf = e->suppressor.hf_gain;
+        const float ht = 1.0f - S->hush * 0.85f * (1.0f - u);
+        S->hf_gain += (ht - S->hf_gain) * (ht > S->hf_gain ? S->attack : S->release);
+        *hf = S->hf_gain;
+    } else if (S->hf_gain < 1.0f) {
+        S->hf_gain += (1.0f - S->hf_gain) * S->attack;
+        if (S->hf_gain > 0.99999f) S->hf_gain = 1.0f;
+        *hf = S->hf_gain;
     }
+}
+static inline void suppressor_detect(px_engine *e, float x, float *gain, float *hf) { suppressor_step(&e->suppressor, x, gain, hf); }   /* (one sample: the tests) */
+/* (the state in a local copy over the block: no reloads after each store through gain / hf; the same operations) */
+static __attribute__((noinline)) void suppressor_detect_block(px_engine *e, const float *x, int n, float *sg, float *hf)
+{
+    px_sup_t s = e->suppressor;
+    for (int k = 0; k < n; ++k) suppressor_step(&s, x[k], &sg[k], &hf[k]);
+    e->suppressor = s;
 }
 static float suppressor_sample(px_engine *e, float x, float gain, float hf)
 {
@@ -2704,7 +2713,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     hum_input(e, xb, n);
     static float lvin[PX_MAX_BLOCK];                   /* v107: the guitar as the leveller hears it (static: CPU1's stack is small) */
     if (e->lv_on) for (int k = 0; k < n; k++) lvin[k] = xb[k];
-    if (e->suppressor.active && p->on[PX_B_GATE]) for (int k = 0; k < n; ++k) suppressor_detect(e, xb[k], &sg[k], &hf[k]);
+    if (e->suppressor.active && p->on[PX_B_GATE]) suppressor_detect_block(e, xb, n, sg, hf);
     if (e->nr.active && p->on[PX_B_GATE]) nr_detect(e, xb, n);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     for (int s = 0; s < ns; s++) {

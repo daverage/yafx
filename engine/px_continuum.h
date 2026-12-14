@@ -153,16 +153,19 @@ static __attribute__((noinline)) void cn_block(px_cn *c, float sr, float *s, int
     }
     c->bk = (c->w4 > 0.0f ? 0.45f : 0.35f) * c->envk;
     const float sag_pre = 1.0f / (1.0f + c->sag * c->sagk * 0.3f), sag_pa = 1.0f / (1.0f + c->sag * c->sagk);
-    for (int i = 0; i < n; ++i) s[i] = bq_run(&c->bright, bq_run(&c->tight, s[i])) * sag_pre;
+    bq_block2(&c->tight, &c->bright, s, n);                /* (the base-rate filters a block at a time, interleaved: the same operations) */
+    for (int i = 0; i < n; ++i) s[i] *= sag_pre;
     os_up(c->os, s, px_os_u, n, CN_OS, px_os_m, px_os_d);
     if (c->w4 > 0.0f) cn_pre4(c, px_os_u, n);           /* one loop per case, decided once a block (a taken branch costs ~6 cycles) */
     else cn_pre3(c, px_os_u, n);
     os_down(c->os, px_os_u, s, n, CN_OS, px_os_m, px_os_d);
     const float out = c->comp * c->level * trim, pw = c->pw, pwn = c->pwn;
     float sag = c->sag;
+    bq_block2(&c->bass, &c->mid, s, n);
+    bq_block2(&c->treb, &c->voice, s, n);
+    bq_block2(&c->res, &c->pres, s, n);
     for (int i = 0; i < n; ++i) {
-        float x = bq_run(&c->treb, bq_run(&c->mid, bq_run(&c->bass, s[i])));
-        x = bq_run(&c->pres, bq_run(&c->res, bq_run(&c->voice, x)));
+        const float x = s[i];
         sag += (px_abs(x) - sag) * 0.002f;              /* power amp + supply sag */
         s[i] = px_tanh(x * pw) * pwn * sag_pa * out;
     }
