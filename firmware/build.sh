@@ -24,7 +24,7 @@ O="$HERE/build"; APP="$HERE/openpocket.bin"; PKG="$HERE/../docs/firmware"
 BLEDEF=""
 if [ "${OP_BLE:-0}" = 1 ]; then
   OB="$HERE/../third_party/optimist_ble/firmware"
-  BLEDEF="-DOP_BLE=1 -I$OB/src/ble -I$OB/hal -I$HERE/ble"
+  BLEDEF="-DOP_BLE=1 -DOP_BLE_ONE_CORE=${OP_BLE_ONE_CORE:-0} -I$OB/src/ble -I$OB/hal -I$HERE/ble"
   APP="$HERE/openpocket-ble.bin"; PKG="$HERE/../build/ble"
 fi
 rm -rf "$O"; mkdir -p "$O"

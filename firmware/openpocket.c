@@ -32,6 +32,15 @@
 #include "fm1_irq.h"
 #include "fm1_guard.h"
 #if DSP_CPU1
+#if OP_BLE
+/* the Bluetooth image: CPU1 parked in RAM and paused around every flash operation, and a quiet spin (fm1_cpu1.h), as
+ * Optimist's fm1_dual.h / dual.c (w0ts/optimist c49054f, GPL-3.0; stock V15's order, docs/DUAL-CORE.md section 3 step 5) */
+#define FM1_CPU1_PARK 1
+static void fl_c1_enter(void);
+static void fl_c1_leave(void);
+#define FL_OP_ENTER() fl_c1_enter()
+#define FL_OP_LEAVE() fl_c1_leave()
+#endif
 #include "fm1_cpu1.h"
 #endif
 #include "font8x8.h"
@@ -533,6 +542,57 @@ static const char *const ST_NAME[ST_N] = {"?", "INPUTS", "PRESET", "ENGINE INIT"
                                           "UI DRAW", "FIRST 6 S", "OK"};
 volatile struct { uint32_t magic, stage, blocks, load, peak, nans, c1, loops, crash_seen, safe; } op_diag
     __attribute__((section(".noinit")));
+#if OP_BLE
+/* The stock M-VAVE application's supply start-up, ported from Optimist's hal/fm1_supply.h fm1_supply_stock / fm1_lvr_stock
+ * (w0ts/optimist c49054f, GPL-3.0-only; after Melodee's hal/fm1_power.h): the 1.4 V rail from the LDO to the DC-DC, the
+ * BT DC-DC's bias (CON7 0xA5, CON8 0x96), VDDIO 3.2 V, VDC14 7, the keep bits, SYSVDD 15 last; then the 2.6 V detector.
+ * IRQs off, CPU1 not started. -> 0 when it reads back right; else bits: 1 a P33 timeout, 2 the regulator, 4 a level, 8 the LVR */
+static uint8_t op_sup;
+static void op_p33_rmw(uint32_t reg, uint8_t clr, uint8_t set)
+{
+    fm1_p33_write(reg, (uint8_t)((fm1_p33_read(reg) & ~clr) | set));
+}
+static uint32_t op_supply_stock(void)
+{
+    static const struct { uint8_t reg, clr, set, wait; } STEP[] = {
+        {0x00u, 0x00u, 0x04u, 1u}, {0x00u, 0x00u, 0x08u, 1u}, {0x00u, 0x04u, 0x00u, 1u},   /* LDO13 on, DCDC13 on, LDO13 off */
+        {0x01u, 0xFFu, 0x20u, 0u}, {0x05u, 0xFFu, 0x74u, 0u}, {0x06u, 0x18u, 0x08u, 0u},
+        {0x07u, 0xFFu, 0xA5u, 0u}, {0x08u, 0xFFu, 0x96u, 0u}, {0x09u, 0x00u, 0x10u, 0u},
+    };
+    static const struct { uint8_t reg, clr, set; } LATE[] = {
+        {0x00u, 0x00u, 0x80u}, {0x16u, 0x3Fu, 0x00u}, {0x02u, 0x00u, 0x40u}, {0x17u, 0x20u, 0x00u},
+    };
+    uint32_t i, r, t0 = fm1_p33_timeouts, err = 0;
+    for (i = 0; i < sizeof STEP / sizeof STEP[0]; i++) {
+        op_p33_rmw(STEP[i].reg, STEP[i].clr, STEP[i].set);
+        if (STEP[i].wait)
+            fm1_delay_us(100);
+        if (fm1_p33_timeouts != t0)
+            return 1u;
+    }
+    fm1_vdc14_raise(7u);
+    for (i = 0; i < sizeof LATE / sizeof LATE[0] && fm1_p33_timeouts == t0; i++)
+        op_p33_rmw(LATE[i].reg, LATE[i].clr, LATE[i].set);
+    if (fm1_p33_timeouts != t0)
+        return 1u;
+    fm1_sysvdd_raise(15u);
+    fm1_delay_us(1000);
+    r = fm1_p33_read(0x00u) | (uint32_t)fm1_p33_read(0x05u) << 8 | (uint32_t)fm1_vdc14() << 16 | (uint32_t)fm1_sysvdd() << 24;
+    if ((r & 0x0Cu) != 0x08u)
+        err |= 2u;
+    if (((r >> 8) & 7u) != 4u || ((r >> 16) & 7u) != 7u || ((r >> 24) & 15u) != 15u)
+        err |= 4u;
+    if (fm1_p33_timeouts != t0)
+        err |= 1u;
+    return err;
+}
+static uint32_t op_lvr_stock(void)
+{
+    fm1_p33_write(0x11u, 0x78u);
+    op_p33_rmw(0x11u, 0x00u, 0x01u);
+    return (fm1_p33_read(0x11u) & 0x39u) == 0x39u ? 0u : 8u;
+}
+#endif
 static struct { uint8_t vdc0, vdc1, sys0, sys1, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
 static void op_stage(uint32_t s)
 {
@@ -549,6 +609,45 @@ static const int8_t QDEC[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
 #endif
 #if OP_HWFFT
 #include "px_hwfft.h"
+#endif
+#if DSP_CPU1 && OP_BLE
+/* every flash operation (fm1_flash.h irq_save / irq_restore, IRQs off): CPU1 back in its RAM loop (the block in progress
+ * collected: it may run engine code from XIP, which the operation turns off), then parked and paused as stock V15 does
+ * (Optimist dual.c dual_flash_enter / _leave, mode 2: the park asked, its ack awaited 200 us, the pause, bit 4 200 us) */
+static uint8_t fl_c1_paused;
+static uint32_t fl_c1_n, fl_c1_noack, fl_c1_nostop;
+static void fl_c1_enter(void)
+{
+    uint32_t t0;
+    if (fl_c1_paused || !fm1_cpu1_on)
+        return;
+    a_collect();
+    if (!fm1_cpu1_on)
+        return;
+    fm1_cpu1_mb.park = 1u;
+    FM1_CPU1_SYNC();
+    t0 = fm1_ticks();
+    while (!fm1_cpu1_mb.parked && fm1_ticks() - t0 < 200u * FM1_TICKS_PER_US)
+        ;
+    fl_c1_noack += !fm1_cpu1_mb.parked;
+    fm1_cpu1_pause(1);
+    t0 = fm1_ticks();
+    while (!(FM1_C1_CON & 0x10u) && fm1_ticks() - t0 < 200u * FM1_TICKS_PER_US)
+        ;
+    fl_c1_nostop += !(FM1_C1_CON & 0x10u);
+    fl_c1_n++;
+    fl_c1_paused = 1;
+}
+static void fl_c1_leave(void)
+{
+    if (!fl_c1_paused)
+        return;
+    fl_c1_paused = 0;
+    if (fm1_cpu1_on)
+        fm1_cpu1_pause(0);
+    fm1_cpu1_mb.park = 0;
+    FM1_CPU1_SYNC();
+}
 #endif
 static void ui_restore_shed(void) { a_unshed = 1; }
 
@@ -662,7 +761,11 @@ static int boot_report(void)
             ft_box(0, 96, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
             l[0] = 0; b_str(l, "RETS "); hex8(h, fm1_crash.rets); b_str(l, h); b_str(l, "  VEC "); b_num(l, fm1_crash.vec);
             ft_box(0, 114, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+#if OP_BLE
+            l[0] = 0; b_str(l, "EMU "); hex8(h, fm1_crash.emu); b_str(l, h); b_str(l, " SP "); hex8(h, fm1_crash.sp); b_str(l, h);
+#else
             l[0] = 0; b_str(l, "DSP CODE AT "); hex8(h, (uint32_t)(uintptr_t)px_block_label); b_str(l, h);
+#endif
             ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
             l[0] = 0; b_str(l, "UP "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
             ft_box(0, 150, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
@@ -749,7 +852,12 @@ static void app_main(void)
     ft_box(12, 128, 228, OP_VERSION, &FT_MD, UI_BG, UI_ACC, 0);
     {   /* the supplies as found (fm1_cstart) and why the chip last reset */
         char l[32]; l[0] = 0;
+#if OP_BLE
+        b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0);
+        b_str(l, " NOW "); b_num(l, fm1_vdc14()); b_str(l, " "); b_num(l, fm1_sysvdd()); b_str(l, " SUP "); b_num(l, op_sup);
+#else
         b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0); b_str(l, " (BOOT LEVELS)");
+#endif
         ft_box(12, 196, 228, l, &FT_SM, UI_BG, UI_ACC, 0);
         char h[9]; l[0] = 0;
         b_str(l, "PINR "); hex8(h, op_pwr.pinr); b_str(l, h + 6); b_str(l, " RST "); rst_names(l, op_pwr.rst);   /* (the names last: several are cut at the edge) */
@@ -777,6 +885,11 @@ static void app_main(void)
      * raw reads (px_store_boot) crashed the next flash-resident code (st_mode_of, 1074 ms, twice) */
     px_ble_boot(guard.failed);
     ft_box(12, 172, 228, px_ble_text(), &FT_SM, UI_BG, UI_ACC, 0);
+#if DSP_CPU1 && OP_BLE_ONE_CORE
+    /* TEST (2026-12-14): the radio with core 2 retired. With both, crashes in fm1_cpu1_wait at 1.6-3.3 s (EMU 0,
+     * DBG 0, SP near the top): does the radio clash with the second core? */
+    if (bt_state == BT_ON) fm1_cpu1_retire(3u);
+#endif
 #endif
     px_usb_start();                      /* USB-MIDI device + update entry (web installer); v42: USB audio when set */
     audio_start();                       /* guitar -> DSP engine -> output, amp enabled */
@@ -815,7 +928,12 @@ static void app_main(void)
         if (boots_ok && !hwf_state) hwfft_check();   /* once, with the audio running (the boot is too early for the unit) */
 #endif
         if (!boots_ok && now > OP_BOOT_OK_MS) {   /* 4.5 s of DSP first: a pedal that resets under load is caught */ boots_ok = 1; guard.pending = 0; guard.failed = 0; op_diag.stage = ST_OK; }
+#if OP_BLE
+        /* (DUAL-CORE.md section 3, step 4: the second core's jobs 400 ms after the radio runs; the hold covers them) */
+        if (a_hold && !safe && now > OP_DSP_HOLD_MS && (bt_state != BT_ON || now - bt_go_ms > 400u)) a_hold = 0;
+#else
         if (a_hold && !safe && now > OP_DSP_HOLD_MS) a_hold = 0;   /* DSP on */
+#endif
         {
             static uint32_t t_diag;
             op_diag.loops++;
@@ -897,6 +1015,12 @@ void fm1_cstart(void)
      * crackled. Only read, for the boot screen. */
     vdc0 = fm1_vdc14();
     sys0 = fm1_sysvdd();
+#if OP_BLE
+    /* the Bluetooth image: M-VAVE's rails before the second core starts (Optimist docs/DUAL-CORE.md section 3, step 1,
+     * stock V15's order: at the boot loader's, "CPU1 merely spinning crashed CPU0"). Here, not with the radio: the store
+     * is not read yet, so whatever the BLUETOOTH setting (with it off the DSP may run slower than a release's) */
+    op_sup = op_supply_stock() | op_lvr_stock();
+#endif
     fm1_wdt_feed();
     if (guard.magic != 0x48575431u || guard.pending > 1u || guard.failed > 1u) {
         guard.magic = 0x48575431u; guard.failed = 0; guard.pending = 0;

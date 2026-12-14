@@ -48,6 +48,9 @@ static void px_midi_cfg_unpack(px_midi_cfg_t *c, uint8_t b)
  * audio streams. Not in the Bluetooth test image, whose RAM is full: OP_UAUDIO 0 leaves the row and the streams out. */
 #define OP_UAUDIO 1
 static uint8_t px_ua_on;
+#if OP_BLE
+static uint8_t px_bt_on;                         /* the BLUETOOTH setting (store st_usb bit 1), off by default */
+#endif
 #include "px_reamp.h"                    /* v110: the reamp levels (px_ra_in, px_ra_out) */
 /* the pedal's MIDI state, shared by the screen (ui.h) and the glue (px_midi_io.h) */
 static px_midi_cfg_t mid_cfg;           /* all-zero until the store is read: omni, send on */

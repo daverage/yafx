@@ -19,6 +19,9 @@ static void midi_persist(void)                  /* the page's HOME: save the set
     st_midi = px_midi_cfg_pack(&mid_cfg);
     st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;     /* v110: the reamp levels */
     st_usb = (uint8_t)((st_usb & ~1u) | (px_ua_on & 1u));   /* v42: USB AUDIO (px_usb.h then presents the device anew) */
+#if OP_BLE
+    st_usb = (uint8_t)((st_usb & ~2u) | (uint8_t)((px_bt_on & 1u) << 1));   /* BLUETOOTH, read at the next boot */
+#endif
     ui_note("SAVING...", UI_TXT, UI_BG);
     if (!st_ok || st_commit()) {                /* not written: say so (the settings stay in RAM until the next save) */
         ui_note("NOT SAVED", UI_TXT, UI_ALERT);

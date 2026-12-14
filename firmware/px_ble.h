@@ -70,10 +70,16 @@ static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: int
     int save;
     const int complete = ble_vm_scan(bt_vm_rd, 0, &seen, &vm, 0, 0);
     const int src = ble_rf_choose(complete, &vm, seen.area, copy, &use, &save);
-    ble_hw_wl82_attach();                          /* the two vectors, masked: no BLE / RF register written */
     px_ble_diag(&seen);
+    if (!px_bt_on) { bt_state = BT_OFF; return; }  /* the setting (MIDI page, off by default): nothing touched, as a release */
+    ble_hw_wl82_attach();                          /* the two vectors, masked: no BLE / RF register written */
     if (src == BLE_RF_NONE) { bt_state = BT_NO_CAL; return; }
     if (!ble_boot_radio(1, boot_failed, 1)) { bt_state = BT_SKIPPED; return; }
+    /* the supplies at M-VAVE's own levels before the radio (fm1_sys.h: at the boot loader's 3 / 11, under load some units
+     * read flash and SRAM wrong). With the radio on at 3 / 11: bus errors and core 2 lost at the first audio blocks, every
+     * boot (2026-12-13). Only with BLUETOOTH on: off keeps the release's levels (v33). */
+    fm1_vdc14_raise(7u);
+    fm1_sysvdd_raise(15u);
     fm1_wdt_feed();
     fm1_ble_step(FM1_BLE_STEP_STACK_INIT);
     const uint8_t rnd = ble_hw_addr(a);
@@ -87,7 +93,8 @@ static void px_ble_boot(uint32_t boot_failed)      /* app_main, first thing: int
                                                       preset store, ST_PRESET) would let them in early (crash at 1074 ms) */
     bt_state = BT_ON;
 }
-static void px_ble_go(void) { if (bt_state == BT_ON) fm1_ble_irqs_hold(0); }
+static uint32_t bt_go_ms;                          /* when the radio's interrupts were let go (the DSP hold waits 400 ms after) */
+static void px_ble_go(void) { if (bt_state == BT_ON) { fm1_ble_irqs_hold(0); bt_go_ms = ms_now(); } }
 static char bt_diag[64];                           /* test image: what the calibration scan saw */
 static void bt_hex(char **p, uint32_t v, int n) { while (n--) *(*p)++ = "0123456789ABCDEF"[(v >> (n * 4)) & 15u]; }
 static void px_ble_diag(const struct ble_vm_info *s)
@@ -103,6 +110,14 @@ static void px_ble_diag(const struct ble_vm_info *s)
         }
     }
     *p = 0;
+}
+static void px_ble_status(char *l, uint8_t want)   /* the MIDI page's line under the rows */
+{
+    const int on = bt_state == BT_ON;
+    if (want && bt_state == BT_NO_CAL) b_str(l, "BT: NO RADIO CALIBRATION");
+    else if (want && bt_state == BT_SKIPPED) b_str(l, "BT: OFF AFTER A FAILED START");
+    else if ((int)want != on) b_str(l, "BT: SWITCH OFF AND ON TO APPLY");
+    else if (on) b_str(l, bt_conn ? "BT: CONNECTED" : "BT: WAITING (YAFX-XXXX)");
 }
 static const char *px_ble_text(void)               /* the boot screen */
 {

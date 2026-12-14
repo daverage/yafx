@@ -33,7 +33,7 @@ typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 
 #endif
 
 /* pad[0]: the MIDI settings (px_midi.h, px_midi_cfg_pack); 0 = the defaults, which is what every earlier save wrote.
- * pad[1] (v42): bit 0 = USB AUDIO on (px_midi.h, px_ua_on); the other bits 0. 0 = off, as every earlier save wrote.
+ * pad[1] (v42): bit 0 = USB AUDIO on (px_midi.h, px_ua_on); bit 1 = BLUETOOTH on (OP_BLE builds, px_bt_on); the other bits 0. 0 = off, as every earlier save wrote.
  * pad[2] (v48): bit 0 = STOMP mode (firmware/ui.h); 0 = PATCH mode, as every earlier save wrote.
  * v48: each slot's last byte (ST_SLOT - 1, after the preset and its mark) holds the footswitches' assignment in
  * STOMP mode (firmware/ui.h, ui_fs): low 4 bits the left footswitch, high 4 the right; 0..9 a block (v75; 0..8 before), 12 BYPASS,
@@ -404,6 +404,9 @@ static void px_store_boot(void)
     load_preset(cur_preset);
     px_midi_cfg_unpack(&mid_cfg, st_midi);
     px_ua_on = st_usb & 1u;
+#if OP_BLE
+    px_bt_on = (uint8_t)((st_usb >> 1) & 1u);     /* BLUETOOTH (px_ble.h reads it at boot) */
+#endif
     px_ra_in = st_cfg.ra_in; px_ra_out = st_cfg.ra_out;   /* v110: the reamp levels */
     a_gl = st_cfg.g; ui_tn_ref = st_tn_hz();        /* v75: the global settings: the engine takes them at audio_start, the tuner its A */
 }

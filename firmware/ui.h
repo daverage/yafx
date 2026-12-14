@@ -1121,18 +1121,32 @@ static void save_confirm(void)
  * last one, leaves; HOME leaves. The settings are saved (a flash write, as SAVE) only if something changed.
  * v42: a fourth row, USB AUDIO (docs/USB-AUDIO.md): the row shows mi_ua, and the setting (px_ua_on) follows only on
  * leaving, because a change takes the pedal off USB for a second. */
-#if OP_UAUDIO
+#if OP_UAUDIO && OP_BLE
+enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_REAMP, MI_RIN, MI_ROUT, MI_BT, MI_ROWS };   /* OP_BLE: BLUETOOTH, applied at the next power-on */
+#elif OP_UAUDIO
 enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_REAMP, MI_RIN, MI_ROUT, MI_ROWS };   /* (v99: CLOCK > DELAY removed; v110: the reamp rows) */
 #else
 enum { MI_CHAN, MI_SEND, MI_ROWS };
 #endif
 static uint32_t mi_row;
 static uint8_t mi_orig, mi_ua, mi_ra_in, mi_ra_out, mi_edit;
-static struct { uint8_t cfg, ua, reamp, in, out; } mi_was;   /* as the edit began (HOME puts it back) */
+static struct { uint8_t cfg, ua, reamp, in, out;
+#if OP_BLE
+    uint8_t bt;
+#endif
+ } mi_was;   /* as the edit began (HOME puts it back) */
+#if OP_BLE
+static uint8_t mi_bt;                           /* the BLUETOOTH row (px_bt_on follows on leaving) */
+static void px_ble_status(char *l, uint8_t want);   /* px_ble.h: the radio's state for the MIDI page */
+static uint8_t bt_conn;                         /* (px_ble.h's, a tentative definition here: a central is connected) */
+#endif
 static void midi_persist(void);                 /* openpocket.c: writes the settings to the store */
 static void midi_open(void)
 {
     ui_mode = M_MIDI; mi_row = mi_edit = 0; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
+#if OP_BLE
+    mi_bt = px_bt_on;
+#endif
 #if OP_UAUDIO
     mi_ra_in = px_ra_in; mi_ra_out = px_ra_out;
 #endif
@@ -1146,8 +1160,13 @@ static void midi_draw(void)
 #if OP_UAUDIO
     h ^= ((uint32_t)px_ra_in | (uint32_t)px_ra_out << 6 | (uint32_t)ua_reamp << 12 | (uint32_t)px_ua_on << 13) * 0x9E3779B1u;
 #endif
+#if OP_BLE
+    h ^= ((uint32_t)mi_bt | (uint32_t)bt_conn << 1) * 0x85EBCA6Bu;
+#endif
     if (!ui_page_due(SCR_MIDI, h)) return;
-#if OP_UAUDIO
+#if OP_UAUDIO && OP_BLE
+    static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO", "REAMP", "REAMP IN", "REAMP OUT", "BLUETOOTH"};
+#elif OP_UAUDIO
     static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO", "REAMP", "REAMP IN", "REAMP OUT"};
 #else
     static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND"};
@@ -1171,14 +1190,27 @@ static void midi_draw(void)
         b_str(s, " DB");
     }
 #endif
+#if OP_UAUDIO && OP_BLE
+    v[MI_BT][0] = 0;
+    b_str(v[MI_BT], mi_bt ? "ON" : "OFF");
+#endif
     /* under the title: the second core retired (v41: one core left until a power cycle), else the last message, else the host */
     char l[40] = "";
     if (mid_c1_off) {
         static const char *const WHY[] = {"", "MISREAD", "LATE", "UNTIL POWER-OFF", "FAULT", "SILENT"};
         b_str(l, "CORE 2 OFF: "); b_str(l, mid_c1_off <= 5u ? WHY[mid_c1_off] : "?");
+#if OP_BLE
+        if (mid_c1_off == 4u) {                   /* (test image: where core 2 faulted) */
+            char h[9]; l[0] = 0;
+            b_str(l, "C2 FAULT "); hex8(h, fm1_cpu1_fault.pc); b_str(l, h); b_str(l, " "); hex8(h, fm1_cpu1_fault.dbg); b_str(l, h);
+        }
+#endif
     }
     else if (mid_last[0] == PXM_PC) { b_str(l, "LAST: PC "); b_num(l, mid_last[1] + 1u); }
     else if (mid_last[0] == PXM_CC) { b_str(l, "LAST: CC "); b_num(l, mid_last[1]); b_str(l, " = "); b_num(l, mid_last[2]); }
+#if OP_BLE
+    else if (mi_bt || bt_conn) px_ble_status(l, mi_bt);
+#endif
     else b_str(l, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST");
     ui_colors(UI_PAPER, C_INK);
     ui_head("MIDI", mi_edit ? UI_EDIT_HINT : l, 0, HD_NONE);
@@ -1193,6 +1225,9 @@ static void midi_close(void)
     const int ra_changed = mi_ra_in != px_ra_in || mi_ra_out != px_ra_out;
 #else
     const int ra_changed = 0;
+#endif
+#if OP_BLE
+    if (mi_bt != px_bt_on) { px_bt_on = mi_bt; mi_orig = (uint8_t)~px_midi_cfg_pack(&mid_cfg); }   /* (forces the save) */
 #endif
     if (px_midi_cfg_pack(&mid_cfg) != mi_orig || mi_ua != px_ua_on || ra_changed) { px_ua_on = mi_ua; midi_persist(); }
 #if OP_UAUDIO
@@ -1212,12 +1247,18 @@ static void midi_knob(int dd)
         if (dd > 0 && *q < PX_RA_MAX) (*q)++; else if (dd < 0 && *q > 0u) (*q)--;
     }
 #endif
+#if OP_UAUDIO && OP_BLE
+    else if (mi_row == MI_BT) mi_bt ^= 1u;        /* saved on leaving; the radio follows at the next power-on */
+#endif
     else mi_ua ^= 1u;
 }
 static void midi_push(void)
 {
     if (mi_edit) { mi_edit = 0; return; }
     mi_was.cfg = px_midi_cfg_pack(&mid_cfg); mi_was.ua = mi_ua;
+#if OP_BLE
+    mi_was.bt = mi_bt;
+#endif
 #if OP_UAUDIO
     if (mi_row == MI_REAMP && !px_ua_on) return;      /* ("NO USB": nothing to switch) */
     mi_was.reamp = ua_reamp; mi_was.in = px_ra_in; mi_was.out = px_ra_out;
@@ -1229,6 +1270,9 @@ static void midi_home(void)
     if (!mi_edit) { midi_close(); return; }
     mi_edit = 0;
     px_midi_cfg_unpack(&mid_cfg, mi_was.cfg); mi_ua = mi_was.ua;
+#if OP_BLE
+    mi_bt = mi_was.bt;
+#endif
 #if OP_UAUDIO
     ua_reamp = mi_was.reamp; px_ra_in = mi_was.in; px_ra_out = mi_was.out;
 #endif

@@ -255,8 +255,12 @@ static void fl_plain_window_init(void)
     __asm__ volatile("csync\n\tsti" ::: "memory");
 }
 
-static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); return 0; }
-static inline void irq_restore(uint32_t f) { (void)f; __asm__ volatile("csync\n\tsti" ::: "memory"); }
+#ifndef FL_OP_ENTER                            /* (a build may hold the second core around each flash operation) */
+#define FL_OP_ENTER() ((void)0)
+#define FL_OP_LEAVE() ((void)0)
+#endif
+static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); FL_OP_ENTER(); return 0; }
+static inline void irq_restore(uint32_t f) { (void)f; FL_OP_LEAVE(); __asm__ volatile("csync\n\tsti" ::: "memory"); }
 
 static int fl_erase4k(uint32_t off, uint32_t *took_us)
 {

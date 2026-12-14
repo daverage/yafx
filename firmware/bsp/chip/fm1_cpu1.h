@@ -81,9 +81,15 @@ static struct {
     volatile uint32_t request;                  /* CPU0: the job's number (request + 1 hands fn(arg) over) */
     fm1_cpu1_fn volatile fn;
     volatile uint32_t arg, check;
+#ifdef FM1_CPU1_PARK
+    volatile uint32_t park;                     /* CPU0: 1 while a flash operation wants CPU1 parked in RAM */
+#endif
     volatile uint32_t ready __attribute__((aligned(32)));   /* CPU1: it started */
     volatile uint32_t complete, rejected;       /* the last job it finished; the jobs it would not run */
     volatile uint32_t misread, jobs;            /* the last refused, as it read it; how many it ran */
+#ifdef FM1_CPU1_PARK
+    volatile uint32_t parked;                   /* CPU1: 1 while parked for CPU0's flash operation */
+#endif
 } fm1_cpu1_mb __attribute__((aligned(32)));
 #define FM1_CPU1_CHECK(fn, arg, request) ((uint32_t)(uintptr_t)(fn) ^ (arg) ^ (request) * 0x9E3779B1u)
 
@@ -134,10 +140,30 @@ void __attribute__((section(".c1_text"), noreturn, used)) fm1_cpu1_main(void)
     fm1_cpu1_mb.ready = 1;
     FM1_CPU1_SYNC();
     for (;;) {
+#ifdef FM1_CPU1_PARK
+        /* stock V15's flash park (Optimist fm1_dual_park_check, w0ts/optimist c49054f, GPL-3.0): the cache idle (CACHE_CON
+         * bit 14, bounded), the ack, a spin in RAM until CPU0 lets go; CPU0 pauses it in hardware meanwhile */
+        if (fm1_cpu1_mb.park) {
+            uint32_t k = 100000u;
+            while (!(*(volatile uint32_t *)0x1EEE008u & 0x4000u) && --k)
+                ;
+            fm1_cpu1_mb.parked = 1u;
+            FM1_CPU1_SYNC();
+            while (fm1_cpu1_mb.park)
+                ;
+            fm1_cpu1_mb.parked = 0;
+            FM1_CPU1_SYNC();
+        }
+#endif
         uint32_t request = fm1_cpu1_mb.request;
         FM1_CPU1_SYNC();
-        if (request == done)
+        if (request == done) {
+#ifdef FM1_CPU1_PARK
+            for (uint32_t n = 32u; n; n--)      /* Optimist's quiet spin: 32 nops between two mailbox reads (no bus traffic) */
+                __asm__ volatile("nop");
+#endif
             continue;
+        }
         if (request == done + 1u) {
             fm1_cpu1_fn fn = fm1_cpu1_mb.fn;
             uint32_t arg = fm1_cpu1_mb.arg;
@@ -252,6 +278,16 @@ static int fm1_cpu1_start(void)
     fm1_cpu1_gave_up = 0;
     return 0;
 }
+
+#ifdef FM1_CPU1_PARK
+/* CPU0: CPU1 paused (1: C1_CON's pause request, bit 2) or resumed (0: bit 3); bit 4 reads stopped (Optimist fm1_dual_pause) */
+static inline void fm1_cpu1_pause(int on)
+{
+    uint32_t c = FM1_C1_CON;
+    FM1_C1_CON = on ? ((c & ~0x1Cu) | 4u) : ((c & ~0x14u) | 8u);
+    FM1_CPU1_SYNC();
+}
+#endif
 
 static void fm1_cpu1_check(void)
 {
