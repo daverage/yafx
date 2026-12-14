@@ -10,7 +10,7 @@
  * Included by px_dsp.c after px_drive_os.h (one translation unit): not a header to include anywhere else. */
 #pragma once
 
-typedef struct {
+typedef struct cn_amp_s {
     uint8_t n;
     float g[4], bias[4];
     float lp[4], hp[4];                                   /* inter-stage low-pass / coupling high-pass (Hz) */
@@ -24,18 +24,27 @@ typedef struct {
 /* v34's rows, as fitted (the captures: the NAM community collection, GPL v3) */
 static const cn_amp CN_AMPS[3] = {
   {3, {9.42f,9.975f,1.816f,0}, {0.06444f,-0.4316f,3.31e-07f,0}, {2544.0f,4256.0f,5172.0f,0}, {67.75f,71.05f,114.9f,0}, 92.86f,1343.0f,19.65f, 77.92f,878.4f,7.153f,703.2f, 9.0f,8.0f,11.0f,-10.72f, 1731.0f,40.08f,0.8217f, 4552.0f,12.52f, 196.4f,6.342f},  /* AC15 TB: Phillipe P VOXAC15-TopBoost */
-  {3, {2.21f,3.039f,2.231f,0}, {0.04791f,0.3043f,-0.1265f,0}, {2.094e+04f,2.089e+04f,2.085e+04f,0}, {145.2f,170.2f,173.3f,0}, 53.37f,4123.0f,12.42f, 50.09f,567.8f,2.264f,833.8f, 11.0f,10.0f,10.0f,-16.09f, 9891.0f,107.4f,3.579f, 2480.0f,2.732f, 16.73f,50.37f},  /* JCM900: Tim R JCM90050WDualVerbCHAG6 */
+  {3, {2.21f,3.039f,2.231f,0}, {0.04791f,0.3043f,-0.1265f,0}, {7000.0f,7000.0f,7000.0f,0}, {145.2f,170.2f,173.3f,0}, 53.37f,4123.0f,12.42f, 50.09f,567.8f,2.264f,833.8f, 11.0f,10.0f,10.0f,-16.09f, 9891.0f,107.4f,3.579f, 2480.0f,2.732f, 16.73f,50.37f},  /* JCM900: Tim R JCM90050WDualVerbCHAG6; stage roll-off 21 -> 7 kHz (less fizz, by ear) */
   {4, {7.122f,7.229f,11.68f,10.45f}, {0.001611f,-0.02376f,0.1732f,-0.0003214f}, {8118.0f,8207.0f,8905.0f,1.582e+04f}, {35.27f,46.39f,56.44f,38.31f}, 150.0f,1282.0f,5.8f, 494.3f,603.4f,3.356f,4957.0f, 12.0f,11.0f,11.0f,-8.117f, 7287.0f,136.9f,3.0f, 7286.0f,-1.026f, 16.01f,9.421f},  /* 5150: Helga B 5150 BlockLetter - NoBoost; 0.10.0: input high-pass 96 -> 150 Hz, resonance 6.2 -> 3 dB (the low end built up past the JCM900) */
 };
 /* ln(the preamp gain) over GAIN 0, 10, ..., 100: the fitted rows were captured at different settings (the AC15 cranked, the JCM900
  * far lower), so the gain is fitted per step to an even rise of the distortion (tests/engine/continuum_test.c --fit-gain) up to GAIN
  * 70 (35 %; the clipping is square above), then up to the 5150 at three quarters of its own GAIN (v34's law: 0.3 + 3.2 k^2) at 100 */
-static const float CN_UG[11] = {-1.906f, -1.312f, -0.824f, -0.443f, 0.023f, 0.619f, -0.248f, -0.438f, 0.0f, 0.4f, 0.74f};
+/* CONTINUUM 2: the Fender Twin (normal, bright) at GAIN 0, the Marshall JCM2000 at 50, the 5150 at 100 (v34's fitted rows, the
+ * same captures; the 5150 as CONTINUUM's) */
+static const cn_amp CN2_AMPS[3] = {
+  {1, {0.3f,0,0,0}, {-2.302e-07f,0,0,0}, {1.995e+04f,0,0,0}, {220.9f,0,0,0}, 29.88f,3532.0f,9.754f, 154.8f,439.0f,3.031f,1005.0f, 10.0f,8.0f,10.0f,-11.81f, 2825.0f,93.49f,1.404f, 599.8f,-7.461f, 4.05f,35.8f},  /* Tim R Fender TwinVerb Norm Bright */
+  {4, {8.543f,6.047f,7.104f,3.937f}, {-0.0004265f,-0.04477f,0.258f,0.3669f}, {1.051e+04f,1.011e+04f,1.077e+04f,1.818e+04f}, {38.3f,48.77f,90.03f,27.44f}, 111.2f,1016.0f,12.16f, 51.54f,719.6f,8.087f,6428.0f, 12.0f,10.0f,10.0f,-2.586f, 2911.0f,105.3f,3.054f, 304.5f,0.09714f, 18.58f,6.411f},  /* Tim R JCM2000 L2 G6 */
+  {4, {7.122f,7.229f,11.68f,10.45f}, {0.001611f,-0.02376f,0.1732f,-0.0003214f}, {8118.0f,8207.0f,8905.0f,1.582e+04f}, {35.27f,46.39f,56.44f,38.31f}, 150.0f,1282.0f,5.8f, 494.3f,603.4f,3.356f,4957.0f, 12.0f,11.0f,11.0f,-8.117f, 7287.0f,136.9f,3.0f, 7286.0f,-1.026f, 16.01f,9.421f},  /* 5150, as CONTINUUM's */
+};
+static const float CN2_UG[11] = {2.629f, -0.593f, -0.953f, -1.075f, -1.150f, -1.205f, -1.032f, -0.564f, 0.0f, 0.4f, 0.74f};   /* (80..100: the 5150 as CONTINUUM's, not past what the fit can reach) (continuum_test --fit-gain, -DCN_TYPE=PX_DRV_CONTINUUM2) */
+static const float CN2_COMP[11] = {-10.08f, -6.64f, -9.34f, -12.63f, -15.48f, -18.03f, -24.71f, -29.54f, -29.87f, -29.69f, -29.21f};   /* (continuum_test --fit, -DCN_TYPE=PX_DRV_CONTINUUM2) */
+static const float CN_UG[11] = {-1.906f, -1.310f, -0.820f, -0.439f, 0.028f, 0.632f, -0.189f, -0.306f, 0.0f, 0.4f, 0.74f};
 #ifdef CN_FIT
 static float cn_fit_ug = -1.0f;
 #endif
 /* the loudness correction (dB) over GAIN 0, 10, ..., 100, measured with tests/engine/continuum_test.c (--fit) */
-static const float CN_COMP[11] = {7.75f, -5.44f, -14.52f, -19.87f, -25.02f, -28.71f, -24.36f, -25.63f, -27.78f, -28.47f, -29.23f};
+static const float CN_COMP[11] = {7.75f, -4.67f, -13.63f, -19.20f, -24.68f, -28.59f, -24.83f, -26.36f, -27.69f, -28.41f, -29.21f};
 
 static inline float cn_triode(float u)                 /* v34: grid current (u > 0) limits earlier and harder than cutoff */
 {
@@ -55,14 +64,28 @@ static void cn_setup(px_cn *c, float sr, float g, float b, float m, float t)
     const float osr = sr * CN_OS;
     const int seg = g < 0.5f ? 0 : 1;
     const float u = seg ? 2.0f * g - 1.0f : 2.0f * g;
-    const cn_amp *A = &CN_AMPS[seg], *B = &CN_AMPS[seg + 1];
+    const cn_amp *A = &c->rows[seg], *B = &c->rows[seg + 1];
     const float k = 0.15f + 0.6f * g;                    /* the amps' own GAIN knob (for the bright cap) */
     const float gx = g * 10.0f;
     const int gi = gx >= 10.0f ? 9 : (int)gx;
-    float userg = expf(CN_UG[gi] + (CN_UG[gi + 1] - CN_UG[gi]) * (gx - (float)gi));   /* the preamp's gain, fitted so the distortion rises evenly */
+    const float *UG = c->ug;
+    float userg = expf(UG[gi] + (UG[gi + 1] - UG[gi]) * (gx - (float)gi));   /* the preamp's gain, fitted so the distortion rises evenly */
 #ifdef CN_FIT
     if (cn_fit_ug > 0.0f) userg = cn_fit_ug;
 #endif
+    if (c->v2) {                                       /* CONTINUUM 2: all four stages, each weighted by how many the amps have (a stage an amp lacks
+                                                        * takes the other amp's values and fades) */
+        for (int i = 0; i < 4; ++i) {
+            const cn_amp *a = A->n > i ? A : B, *b = B->n > i ? B : A;
+            c->w[i] = cn_mix(A->n > i ? 1.0f : 0.0f, B->n > i ? 1.0f : 0.0f, u);
+            c->sg[i] = cn_mix(a->g[i], b->g[i], u) * userg;
+            c->sb[i] = cn_mix(a->bias[i], b->bias[i], u);
+            c->so[i] = cn_triode(c->sb[i]);
+            cn_op_lp(&c->lp[i], osr, cn_logmix(a->lp[i], b->lp[i], u) * 0.85f);
+            cn_op_hp(&c->hp[i], osr, cn_logmix(a->hp[i], b->hp[i], u));
+        }
+        c->w4 = c->w[3];
+    } else {
     for (int i = 0; i < 3; ++i) {
         c->sg[i] = cn_mix(A->g[i], B->g[i], u) * userg;
         c->sb[i] = cn_mix(A->bias[i], B->bias[i], u);
@@ -70,11 +93,12 @@ static void cn_setup(px_cn *c, float sr, float g, float b, float m, float t)
         cn_op_lp(&c->lp[i], osr, cn_logmix(A->lp[i], B->lp[i], u) * 0.85f);   /* tube stage: Miller-cap roll-off */
         cn_op_hp(&c->hp[i], osr, cn_logmix(A->hp[i], B->hp[i], u));          /* coupling cap */
     }
-    const cn_amp *H = &CN_AMPS[2];                      /* the fourth stage: the 5150's, faded in over the top half */
+    const cn_amp *H = &c->rows[2];                      /* the fourth stage: the 5150's, faded in over the top half */
     c->w4 = seg ? u : 0.0f;
     c->sg[3] = H->g[3] * userg; c->sb[3] = H->bias[3]; c->so[3] = cn_triode(H->bias[3]);
     cn_op_lp(&c->lp[3], osr, H->lp[3] * 0.85f);
     cn_op_hp(&c->hp[3], osr, H->hp[3]);
+    }
     bq_highpass(&c->tight, sr, cn_logmix(A->tight, B->tight, u), 0.7f);
     bq_highshelf(&c->bright, sr, cn_logmix(A->bright, B->bright, u), cn_mix(A->bright_db, B->bright_db, u) * (1.0f - k));
     bq_lowshelf(&c->bass, sr, cn_logmix(A->bass, B->bass, u), (b - 0.5f) * 2.0f * cn_mix(A->rb, B->rb, u));
@@ -89,7 +113,7 @@ static void cn_setup(px_cn *c, float sr, float g, float b, float m, float t)
     c->pwn = 1.0f / px_tanh(c->pw);
     const float x = g * 10.0f;
     const int i = x >= 10.0f ? 9 : (int)x;
-    c->comp = db2lin(CN_COMP[i] + (CN_COMP[i + 1] - CN_COMP[i]) * (x - (float)i));
+    c->comp = db2lin(c->cmp[i] + (c->cmp[i + 1] - c->cmp[i]) * (x - (float)i));
 }
 static void cn_reset(px_cn *c)
 {
@@ -101,8 +125,9 @@ static void cn_reset(px_cn *c)
     c->fresh = 1;
 }
 /* GAIN, BASS, MID, TREBLE, LEVEL (0..100) */
-static void cn_set(px_cn *c, float sr, const uint8_t *q)
+static void cn_set(px_cn *c, float sr, const uint8_t *q, int v2)
 {
+    c->v2 = v2; c->rows = v2 ? CN2_AMPS : CN_AMPS; c->ug = v2 ? CN2_UG : CN_UG; c->cmp = v2 ? CN2_COMP : CN_COMP;
     c->gt = f01(q[0]); c->tbt = f01(q[1]); c->tmt = f01(q[2]); c->ttt = f01(q[3]);
     c->level = db2lin((f01(q[4]) - 0.5f) * 24.0f);
     c->envk = 1.0f - expf(-1.0f / (0.1f * sr));         /* blocking: ~100 ms (coupling cap x grid leak), once per sample */
@@ -140,6 +165,23 @@ static __attribute__((always_inline)) inline void cn_pre(px_cn *c, float *u, int
 }
 static __attribute__((noinline)) void cn_pre3(px_cn *c, float *u, int n) { cn_pre(c, u, n, 0); }
 static __attribute__((noinline)) void cn_pre4(px_cn *c, float *u, int n) { cn_pre(c, u, n, 1); }
+/* CONTINUUM 2's preamp: stages 2..4 each faded by its weight (skipped at 0) */
+static __attribute__((noinline)) void cn_pre2(px_cn *c, float *u, int n)
+{
+    const float w1 = c->w[1], w2 = c->w[2], w3 = c->w[3];
+    for (int i = 0; i < n; ++i) {
+        const float dn = (i & 1) ? 1e-15f : -1e-15f;
+        float *v = u + i * CN_OS;
+        for (int o = 0; o < CN_OS; ++o) {
+            const int upd = o == 0;
+            float x = cn_stage(c, 0, v[o], upd, dn);
+            if (w1 > 0.0f) x += w1 * (cn_stage(c, 1, x, upd, dn) - x);
+            if (w2 > 0.0f) x += w2 * (cn_stage(c, 2, x, upd, dn) - x);
+            if (w3 > 0.0f) x += w3 * (cn_stage(c, 3, x, upd, dn) - x);
+            v[o] = x;
+        }
+    }
+}
 static __attribute__((noinline)) void cn_block(px_cn *c, float sr, float *s, int n, float trim)
 {
     const float gk = 1.0f - expf(-(float)n / (0.03f * sr));   /* 30 ms glide to a new knob setting, once a block */
@@ -156,7 +198,8 @@ static __attribute__((noinline)) void cn_block(px_cn *c, float sr, float *s, int
     bq_block2(&c->tight, &c->bright, s, n);                /* (the base-rate filters a block at a time, interleaved: the same operations) */
     for (int i = 0; i < n; ++i) s[i] *= sag_pre;
     os_up(c->os, s, px_os_u, n, CN_OS, px_os_m, px_os_d);
-    if (c->w4 > 0.0f) cn_pre4(c, px_os_u, n);           /* one loop per case, decided once a block (a taken branch costs ~6 cycles) */
+    if (c->v2) cn_pre2(c, px_os_u, n);
+    else if (c->w4 > 0.0f) cn_pre4(c, px_os_u, n);           /* one loop per case, decided once a block (a taken branch costs ~6 cycles) */
     else cn_pre3(c, px_os_u, n);
     os_down(c->os, px_os_u, s, n, CN_OS, px_os_m, px_os_d);
     const float out = c->comp * c->level * trim, pw = c->pw, pwn = c->pwn;

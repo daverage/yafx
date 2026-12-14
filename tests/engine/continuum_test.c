@@ -7,6 +7,9 @@
 #include <math.h>
 #include <time.h>
 #define CN_FIT
+#ifndef CN_TYPE
+#define CN_TYPE PX_DRV_CONTINUUM
+#endif
 #include "px_dsp.c"
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) { bad++; printf("FAIL " __VA_ARGS__); printf("\n"); } } while (0)
@@ -35,7 +38,7 @@ static void load(const char *path)
 static void preset(px_preset_t *p, int on, int g, int b, int m, int t, int l)
 {
     px_preset_base(p); for (int k = 0; k < PX_NBLK; k++) p->on[k] = 0;
-    p->on[PX_B_DRIVE] = (uint8_t)on; p->type[PX_B_DRIVE] = PX_DRV_CONTINUUM;
+    p->on[PX_B_DRIVE] = (uint8_t)on; p->type[PX_B_DRIVE] = CN_TYPE;
     uint8_t *q = p->p[PX_B_DRIVE]; q[0] = (uint8_t)g; q[1] = (uint8_t)b; q[2] = (uint8_t)m; q[3] = (uint8_t)t; q[4] = (uint8_t)l;
 }
 static px_engine eng;

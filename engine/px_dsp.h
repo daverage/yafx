@@ -42,7 +42,7 @@ enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, 
        PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
 enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
        PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_SIXPENCE, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
-enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
+enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DRV_CONTINUUM2, PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
@@ -203,6 +203,7 @@ typedef struct {
     float sg[4], sb[4], so[4], env[4], w4;
     float g, gt, tb, tbt, tm, tmt, tt, ttt, level, comp, sagk, sag, pw, pwn, envk, bk;
     int fresh;
+    const struct cn_amp_s *rows; const float *ug, *cmp; float w[4]; int v2;   /* the three amps and their tables (CONTINUUM or CONTINUUM 2); v2: every stage weighted */
 } px_cn;
 
 typedef struct {
