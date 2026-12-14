@@ -120,6 +120,26 @@ static inline float cn_stage(px_cn *c, int i, float x, int upd, float dn)
     x = cn_triode(u) - c->so[i] + dn;
     return cn_op(&c->lp[i], x);
 }
+/* the preamp at CN_OS x n samples: the samples of one input frame together (the blocking update on the first, the denormal guard's
+ * sign per frame), unrolled so nothing is decided per sample; three stages, or four with the 5150's faded in */
+static __attribute__((always_inline)) inline void cn_pre(px_cn *c, float *u, int n, int four)
+{
+    const float w4 = c->w4;
+    for (int i = 0; i < n; ++i) {
+        const float dn = (i & 1) ? 1e-15f : -1e-15f;
+        float *v = u + i * CN_OS;
+        for (int o = 0; o < CN_OS; ++o) {
+            const int upd = o == 0;
+            float x = cn_stage(c, 0, v[o], upd, dn);
+            x = cn_stage(c, 1, x, upd, dn);
+            x = cn_stage(c, 2, x, upd, dn);
+            if (four) x += w4 * (cn_stage(c, 3, x, upd, dn) - x);
+            v[o] = x;
+        }
+    }
+}
+static __attribute__((noinline)) void cn_pre3(px_cn *c, float *u, int n) { cn_pre(c, u, n, 0); }
+static __attribute__((noinline)) void cn_pre4(px_cn *c, float *u, int n) { cn_pre(c, u, n, 1); }
 static __attribute__((noinline)) void cn_block(px_cn *c, float sr, float *s, int n, float trim)
 {
     const float gk = 1.0f - expf(-(float)n / (0.03f * sr));   /* 30 ms glide to a new knob setting, once a block */
@@ -135,16 +155,8 @@ static __attribute__((noinline)) void cn_block(px_cn *c, float sr, float *s, int
     const float sag_pre = 1.0f / (1.0f + c->sag * c->sagk * 0.3f), sag_pa = 1.0f / (1.0f + c->sag * c->sagk);
     for (int i = 0; i < n; ++i) s[i] = bq_run(&c->bright, bq_run(&c->tight, s[i])) * sag_pre;
     os_up(c->os, s, px_os_u, n, CN_OS, px_os_m, px_os_d);
-    const float w4 = c->w4;
-    for (int j = 0; j < CN_OS * n; ++j) {
-        const float dn = ((j / CN_OS) & 1) ? 1e-15f : -1e-15f;
-        const int upd = (j % CN_OS) == 0;
-        float x = cn_stage(c, 0, px_os_u[j], upd, dn);
-        x = cn_stage(c, 1, x, upd, dn);
-        x = cn_stage(c, 2, x, upd, dn);
-        if (w4 > 0.0f) x += w4 * (cn_stage(c, 3, x, upd, dn) - x);
-        px_os_u[j] = x;
-    }
+    if (c->w4 > 0.0f) cn_pre4(c, px_os_u, n);           /* one loop per case, decided once a block (a taken branch costs ~6 cycles) */
+    else cn_pre3(c, px_os_u, n);
     os_down(c->os, px_os_u, s, n, CN_OS, px_os_m, px_os_d);
     const float out = c->comp * c->level * trim, pw = c->pw, pwn = c->pwn;
     float sag = c->sag;
