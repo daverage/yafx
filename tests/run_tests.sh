@@ -126,6 +126,8 @@ for runs in 1 0; do
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pa_test.c firmware/px_math.c -lm -o build/pa_test
+run_summary 1 build/pa_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test
 build/triode_test
 for runs in 0 1; do

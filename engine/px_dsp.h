@@ -275,7 +275,12 @@ typedef struct {
     px_bq f1, f2;
 } px_fxs;
 struct px_engine_s;
-typedef struct { uint8_t hpf, eq[5], lim, lvl; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
+typedef struct { uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
+/* the PA output (engine/px_pa.h): ir 0 off / 1 the cabinet IR; rv 0 off / 1 the room reverb; rv_mix, rv_dec, rv_tone 0 .. 100 */
+#define PX_PA_MIX_DEFAULT 25u
+#define PX_PA_DEC_DEFAULT 35u
+#define PX_PA_TONE_DEFAULT 50u
+#include "px_pa.h"
 void px_global_default(px_global_t *g);
 void px_engine_globals(struct px_engine_s *e, const px_global_t *g);
 
@@ -393,6 +398,7 @@ typedef struct px_engine_s {
     float lv_ei, lv_eo, lv_g, lv_gt, lv_tg, lv_dl, lv_k;   /* energies; the gain now and its target; the target loudness and the player's own gain (linear); glide */
     uint32_t lv_n, lv_next;                            /* samples played since the change; the next update */
     uint8_t lv_on, lv_held;
+    pa_ir_t pa_ir; pa_rv_t pa_rv;                      /* the PA output (engine/px_pa.h), run when glob.ir / glob.rv */
 } px_engine;
 float px_engine_leveller_db(const px_engine *e);      /* v107: the leveller's correction now, dB (0 when it is off) */
 

@@ -114,6 +114,27 @@ static void st_cfg_unpack(const uint8_t *r)     /* a block that is not ours, or 
     st_cfg_sanitize(r + 2, 0);
     st_cfg.ra_in = r[13] > PX_RA_MAX ? PX_RA_ZERO : r[13]; st_cfg.ra_out = r[14] > PX_RA_MAX ? PX_RA_ZERO : r[14];   /* v110 (0xFF: 0 dB) */
 }
+/* the PA output's global settings (engine/px_pa.h): 16 bytes in sector 1's spare gap after its slots (0x1EF0 .. 0x1EFF; erased: off), written with
+ * every copy, like the block above, with their own check byte.
+ *   [0] 'P'  [1] 1 (version)  [2] IR 0/1  [3] room 0/1  [4] MIX  [5] DECAY  [6] TONE (0 .. 100)  [7..14] 0xFF  [15] check: the XOR of [0..14] and 0x5A */
+#define ST_PA_OFF 0x1EF0u
+typedef char st_pa_gap_check[(0x1000u + (ST_NSLOT - ST_S0N) * ST_SLOT <= ST_PA_OFF && ST_PA_OFF + 16u <= 0x1F00u) ? 1 : -1];
+static void st_pa_pack(uint8_t *r)
+{
+    memset(r, 0xFF, 16);
+    r[0] = 'P'; r[1] = 1; r[2] = st_cfg.g.ir; r[3] = st_cfg.g.rv; r[4] = st_cfg.g.rv_mix; r[5] = st_cfg.g.rv_dec; r[6] = st_cfg.g.rv_tone;
+    uint8_t c = 0x5Au; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
+    r[15] = c;
+}
+static void st_pa_unpack(const uint8_t *r)      /* after st_cfg_unpack (which set the defaults); not ours or damaged: they stay */
+{
+    uint8_t c = 0x5Au; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
+    if (r[0] != 'P' || r[1] != 1u || r[15] != c) return;
+    st_cfg.g.ir = r[2] == 1u; st_cfg.g.rv = r[3] == 1u;
+    if (r[4] <= 100u) st_cfg.g.rv_mix = r[4];
+    if (r[5] <= 100u) st_cfg.g.rv_dec = r[5];
+    if (r[6] <= 100u) st_cfg.g.rv_tone = r[6];
+}
 static float st_tn_hz(void) { return st_cfg.tn ? 414.0f + (float)st_cfg.tn : 440.0f; }
 
 static uint32_t st_slot_off(uint32_t base, uint32_t k)
@@ -169,6 +190,9 @@ static void st_load(void)
     memset(cfgraw, 0xFF, sizeof cfgraw);
     if (best) ota_fread(best + ST_CFG_OFF, cfgraw, sizeof cfgraw);
     st_cfg_unpack(cfgraw);
+    memset(cfgraw, 0xFF, sizeof cfgraw);          /* the PA output's (in the same copy) */
+    if (best) ota_fread(best + ST_PA_OFF, cfgraw, sizeof cfgraw);
+    st_pa_unpack(cfgraw);
     if (best) {                                   /* read the winner again (the loop left the other in st_slot) */
         if (st_read_copy(best, &bh) != bh.crc) best = 0;   /* the re-read failed: never keep a mix of both copies */
     }
@@ -251,6 +275,9 @@ static int st_commit(void)
     uint8_t cfgraw[16];
     st_cfg_pack(cfgraw);
     if (!rc && fl_write(base + ST_CFG_OFF, cfgraw, sizeof cfgraw)) rc = -3;  /* v75: the global settings, before the header */
+    uint8_t paraw[16];
+    st_pa_pack(paraw);
+    if (!rc && fl_write(base + ST_PA_OFF, paraw, sizeof paraw)) rc = -3;     /* the PA output's */
     if (version == ST_VER) {
         for (k = 0; !rc && k < ST_NSLOT; k += ST_SCENE_HALF) {
             const uint32_t off = st_scene_off(base, k);
@@ -268,6 +295,7 @@ static int st_commit(void)
         static uint8_t chk[ST_SLOT];
         if (ota_fread(base, &r, sizeof r) || memcmp(&r, &h, sizeof h)) rc = -5;
         uint8_t cr[16]; if (!rc && (ota_fread(base + ST_CFG_OFF, cr, sizeof cr) || memcmp(cr, cfgraw, sizeof cr))) rc = -5;
+        if (!rc && (ota_fread(base + ST_PA_OFF, cr, sizeof cr) || memcmp(cr, paraw, sizeof cr))) rc = -5;
         for (k = 0; !rc && k < ST_NSLOT; k++)
             if (ota_fread(st_slot_off(base, k), chk, ST_SLOT) || memcmp(chk, st_slot[k], ST_SLOT)) rc = -5;
     }

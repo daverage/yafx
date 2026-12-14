@@ -141,6 +141,14 @@ await act("/api/press/push");
 await act("/api/knob/3");
 ok((await state()).global.eq[0] === 27, "Global EQ applies live before saving");
 await act("/api/press/home");   // back to the list
+await act("/api/knob/1"); await act("/api/press/push");   // PA OUTPUT
+for (const [row, detents] of [[0, 1], [1, 1], [2, 2], [3, -1]]) {   // CAB IR on, ROOM REVERB on, MIX +10, DECAY -5
+  if (row) await act("/api/knob/1");
+  await act("/api/press/push"); await act(`/api/knob/${detents}`); await act("/api/press/push");
+}
+{ const g = (await state()).global;
+  ok(g.ir === 1 && g.rv === 1 && g.rvMix === 35 && g.rvDecay === 30 && g.rvTone === 50, "PA OUTPUT: cab IR, room and its settings apply live"); }
+await act("/api/press/home");   // back to the list, on PA OUTPUT
 const setGlobal = async (detents) => {
   await act("/api/knob/1");
   await act("/api/press/push");

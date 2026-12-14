@@ -1832,7 +1832,12 @@ static void lv_measure(px_engine *e, const float *in, const float *out, int n)
 float px_engine_leveller_db(const px_engine *e) { return e->lv_on ? 8.6858896f * logf(e->lv_gt) : 0.0f; }
 
 /* ---- v75: the global settings ---- */
-void px_global_default(px_global_t *g) { memset(g, 0, sizeof *g); for (int i = 0; i < 5; i++) g->eq[i] = 24; }
+#include "px_pa_run.h"                               /* the PA output: cabinet IR and room */
+void px_global_default(px_global_t *g)
+{
+    memset(g, 0, sizeof *g); for (int i = 0; i < 5; i++) g->eq[i] = 24;
+    g->rv_mix = PX_PA_MIX_DEFAULT; g->rv_dec = PX_PA_DEC_DEFAULT; g->rv_tone = PX_PA_TONE_DEFAULT;
+}
 void px_engine_globals(px_engine *e, const px_global_t *g)
 {
     const float sr = e->sr;
@@ -1841,7 +1846,13 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
     if (q.hpf > 140u) q.hpf = 140u;
     for (int i = 0; i < 5; i++) if (q.eq[i] > 48u) q.eq[i] = 48u;
     if (q.lim > 24u) q.lim = 24u;
+    q.ir = q.ir != 0u; q.rv = q.rv != 0u;
+    if (q.rv_mix > 100u) q.rv_mix = 100u;
+    if (q.rv_dec > 100u) q.rv_dec = 100u;
+    if (q.rv_tone > 100u) q.rv_tone = 100u;
+    const int ir_was = e->glob.ir, rv_was = e->glob.rv;
     e->glob = q;
+    pa_set(e, &q, ir_was, rv_was);
     e->g_hp_on = q.hpf != 0;
     if (e->g_hp_on) bq_highpass(&e->g_hp, sr, (float)q.hpf, 0.70710678f);
     int any = 0;
@@ -2999,6 +3010,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
     if (e->lv_on) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
+    if (e->glob.ir) pa_ir_run(&e->pa_ir, xb, n);       /* the PA output: the cabinet IR, then the room (engine/px_pa.h) */
+    if (e->glob.rv) pa_rv_run(&e->pa_rv, xb, n);
     if (e->g_eq_n) bq_chain(e->g_eq, e->g_eq_n, xb, n);   /* v75: the global output EQ */
     for (int k = 0; k < n; k++) {
         float x = xb[k];

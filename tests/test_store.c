@@ -163,6 +163,15 @@ int main(void)
         reboot();
         CHECK(px_ra_in == PX_RA_ZERO && px_ra_out == 5, "reamp levels: a value beyond +12 dB reads 0 dB");
         st_cfg.ra_in = st_cfg.ra_out = PX_RA_ZERO;
+        /* the PA output (sector 1's block): off in a store that never had it, kept across a reboot, damaged -> off, the rest kept */
+        CHECK(!st_cfg.g.ir && !st_cfg.g.rv && st_cfg.g.rv_mix == PX_PA_MIX_DEFAULT && st_cfg.g.rv_dec == PX_PA_DEC_DEFAULT, "PA output: off in a store that never had it");
+        st_cfg.g.ir = 1; st_cfg.g.rv = 1; st_cfg.g.rv_mix = 40; st_cfg.g.rv_dec = 70; st_cfg.g.rv_tone = 20;
+        CHECK(st_save(2, &gp) == 0, "(saved with the PA output on)"); reboot();
+        CHECK(st_cfg.g.ir == 1 && st_cfg.g.rv == 1 && st_cfg.g.rv_mix == 40 && st_cfg.g.rv_dec == 70 && st_cfg.g.rv_tone == 20 &&
+              a_gl.ir == 1 && a_gl.rv_dec == 70 && st_cfg.g.hpf == 25, "PA output: kept after a reboot, the engine's copy set, the other settings beside it");
+        nor[st_cur + ST_PA_OFF + 4] ^= 0x01u;
+        reboot();
+        CHECK(!st_cfg.g.ir && !st_cfg.g.rv && st_cfg.g.rv_mix == PX_PA_MIX_DEFAULT && st_cfg.g.hpf == 25 && st_saved(2), "PA output: a damaged block reads off, the rest kept");
         st_cfg.g.hpf = 0; st_cfg.tn = 0; st_cfg.g.eq[2] = 24; st_cfg.g.eq[4] = 24; st_cfg.g.lim = 0; st_save(2, &gp); st_reset(2);
         reboot();
     }

@@ -207,6 +207,7 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 |---|---|
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
+| PA output | for playing straight into a PA or a desk: CAB IR (a 4x12 cabinet) and ROOM REVERB, each on or off, with REVERB MIX, DECAY and TONE (0 to 100). On the pedal only, not in the web editor yet. See below. |
 | Limiter | off, or a ceiling from -0.5 to -12 dB on the output |
 | Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. See below. |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |
@@ -214,6 +215,14 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 | Button lights | turn the lights off while you play. The tuner still uses its chosen lights mode. The editor labels this setting **Lights off**. |
 
 The defaults change nothing in the sound. Older stores read as the defaults (v99: the TAILS setting went with the delay and reverb).
+
+### PA output
+
+For the times the pedal goes straight into a PA, a desk or headphones with no amp after it. It runs after the whole chain (and after the leveller has measured it), before the output EQ and the limiter, so it is the same on every preset.
+
+- **CAB IR**: one cabinet impulse response, Origin Effects' Modern Boutique 4x12 (Medium Mix), 512 taps (about 12 ms). It is set to be about as loud as the signal without it across the guitar's range; the fizz above 8 kHz is cut. To use another IR, run `python3 tools/mk_pa_ir.py IR.wav > engine/px_pa_ir.h` and rebuild.
+- **ROOM REVERB**: a small room added on top of the dry signal. **MIX** is how much room (0 to 100, default 25), **DECAY** its length (about 0.25 s at 0 to 2.5 s at 100, default 35), **TONE** how bright the tail is (default 50).
+- Both start off. The settings are stored with the global settings and survive updates; an older store reads them as off.
 
 ### Leveller (v107)
 
