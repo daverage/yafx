@@ -31,11 +31,11 @@ typedef struct {
 } td_opt_t;
 typedef struct { float D, g0, g1, x, dx; int on; } td_voice_t;
 typedef struct {            /* a spread-out alignment search for the next voice (mode 2) */
-    int active, remain, stage, ref, R0, nc, omx, cur, best, fin, full_, nmac, nsync, nfull, ntrack, lo, hi, st;
+    int active, remain, stage, ref, R0, nc, omx, cur, best, fin, full_, nmac, nsync, nfull, bud, lo, hi, st;
     float Dpred, Dref0, bc, bq, oprev, cv[3], refen, bs, qfull; int credit;
 } td_job_t;
 typedef struct {            /* the up-shift's alignment search, spread over the lead before the voice is needed (mode 2) */
-    int active, remain, ref, stage, o, best, b2, fin, w0, ref0, cl, js, cs, om, nu, budget;
+    int active, remain, ref, stage, o, best, b2, fin, w0, ref0, cl, js, cs, om, credit, budget;
     float bs, bc, e0, cm, cp, Dref0, Dbase, lam;
 } td_ujob_t;
 typedef struct {
@@ -87,7 +87,13 @@ static void td_init(td_t *t, double st, const td_opt_t *o)
 static float td_ncorr(const float *b, int ref0, int c0, int cl, int js, float refen)
 {
     float acc = 0.0f, en = 1e-9f; const int m = TD_N - 1;
-    for (int j = 0; j < cl; j += js) { const float x = b[(ref0 - j) & m], y = b[(c0 - j) & m]; acc += x * y; en += y * y; }
+    int i = ref0 & m, k = c0 & m, n = (cl + js - 1) / js;
+    while (n > 0) {                                                  /* runs up to where either window wraps in the ring: no masking per tap (the same sums in the same order) */
+        int r = (i < k ? i : k) / js + 1; if (r > n) r = n;
+        const float *p = b + i, *q = b + k;
+        n -= r; i = (i - r * js) & m; k = (k - r * js) & m;
+        do { const float x = *p, y = *q; p -= js; q -= js; acc += x * y; en += y * y; } while (--r);
+    }
     return acc / sqrtf(en * refen + 1e-12f);
 }
 /* the offset (a float) for a voice that starts at Dbase + o, to be in phase with a voice at total delay Dref (immediate search: modes 0 and 1) */
@@ -191,7 +197,7 @@ static int td_ujob_run(td_t *t, int budget)
             u->fin = 1;
         }
     }
-    return u->fin;
+    u->credit = budget; return u->fin;
 }
 /* not inlined: its locals would grow pitch_run's frame, and the second core's stack (2816 B) has no room for it on the POLY OCTAVE path (WP10 firmware finding: erb_octaves2 faulted on the stack guard) */
 static __attribute__((noinline)) float td_sample(td_t *t, float xin)
@@ -201,12 +207,13 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
         const float y = t->aab[0] * xin + t->aaz[0]; t->aaz[0] = t->aab[1] * xin - t->aab[3] * y + t->aaz[1]; t->aaz[1] = t->aab[2] * xin - t->aab[4] * y; xin = y;
     }
     t->buf[t->w & m] = xin; t->w++; td_rebase(t);
-    float y = 0.0f;
+    float y = 0.0f, fx = -1.0f, ff = 0.0f;                           /* the crossfade's last position and gain: the voices that fade together share them */
     for (int i = 0; i < TD_NV; i++) {
         td_voice_t *v = &t->v[i]; if (!v->on) continue;
         v->D += t->inc;
         if (v->x < 1.0f) { v->x += v->dx; if (v->x >= 1.0f) { v->x = 1.0f; if (v->g1 <= 0.0f) { v->on = 0; continue; } v->g0 = v->g1; } }
-        const float g = v->g0 + (v->g1 - v->g0) * td_f(v->x);
+        float g = v->g0;
+        if (v->g1 != g) { if (v->x != fx) { fx = v->x; ff = td_f(fx); } g = g + (v->g1 - g) * ff; }
         if (g != 0.0f) y += g * td_read(t, v->D < 3.0f ? 3.0f : v->D);
     }
     /* onset detector and reset: the power of the first difference (the attack of a plucked string is broadband; the low harmonics of a sustained chord are not),
@@ -223,7 +230,7 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
     /* regular spawn */
     td_job_t *jb = &t->job;
     if (o->mode == 2 && jb->active) {                         /* a search in progress: spend this sample's budget, spawn when the lead has run out */
-        if (!jb->fin) { jb->nmac = 0; { const int est = (o->omax / (o->cs < 1 ? 1 : o->cs) + 1) * (o->cl / (o->jsc < 1 ? 1 : o->jsc)) + 24 * (o->cl / (o->js < 1 ? 1 : o->js)); int bud = (est * 9 / 8) / (t->lead_eff < 1 ? 1 : t->lead_eff); if (bud < o->bud) bud = o->bud; jb->credit += bud; } if (jb->credit > 0) td_job_run(t, jb->credit); t->macs_blk += jb->nmac; }
+        if (!jb->fin) { jb->nmac = 0; jb->credit += jb->bud; if (jb->credit > 0) td_job_run(t, jb->credit); t->macs_blk += jb->nmac; }
         if (--jb->remain <= 0) {
             if (!jb->fin) { jb->nmac = 0; td_job_run(t, 1 << 30); t->macs_blk += jb->nmac; jb->nsync++; }
 #ifdef TD_DEBUG
@@ -239,7 +246,10 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
     }
     td_ujob_t *uj = &t->uj;
     if (o->mode == 2 && uj->active) {                         /* an up-shift's search in progress: this sample's share, spawn when the lead has run out */
-        if (!uj->fin) td_ujob_run(t, uj->budget);
+        if (!uj->fin) {                                          /* the overspend of one sample is paid back by the next ones: the work is even over the lead (it was done in its first two thirds) */
+            uj->credit = (uj->ref0 < t->w ? uj->credit : 0) + uj->budget;   /* (after a fast attack the voice can be ahead of the input: until the input has filled the reference window, when a candidate is tried matters, so the old pace is kept) */
+            if (uj->credit > 0) td_ujob_run(t, uj->credit);
+        }
         if (--uj->remain <= 0) {
             if (!uj->fin) { td_ujob_run(t, 1 << 30); t->job.nsync++; }
             const td_voice_t *rv = &t->v[uj->ref];
@@ -256,7 +266,9 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
             if (t->hold2 > 0) t->hold2--;
             if (mv->D >= dforce || (o->dsoft > 0 && t->hold2 <= 0 && mv->D >= (float)o->dsoft)) {
                 const float oprev = jb->oprev, qfull = jb->qfull; const int nsync = jb->nsync, nfull = jb->nfull; memset(jb, 0, sizeof *jb); jb->oprev = oprev; jb->qfull = qfull; jb->nsync = nsync; jb->nfull = nfull;
-                jb->active = 1; jb->remain = lead; t->lead_eff = lead; jb->refen = 1e-9f; for (int q = 0; q < o->cl; q += (o->js < 1 ? 1 : o->js)) { const float xv = t->buf[(t->w - (int)mv->D - q) & (TD_N - 1)]; jb->refen += xv * xv; } jb->ref = k; jb->R0 = t->w - (int)mv->D; jb->Dref0 = mv->D; jb->Dpred = mv->D + t->inc * (float)lead;
+                jb->active = 1; jb->remain = lead; t->lead_eff = lead;
+                { const int est = (o->omax / (o->cs < 1 ? 1 : o->cs) + 1) * (o->cl / (o->jsc < 1 ? 1 : o->jsc)) + 24 * (o->cl / (o->js < 1 ? 1 : o->js)); const int bud = (est * 9 / 8) / lead; jb->bud = bud < o->bud ? o->bud : bud; }   /* the search's share of a sample */
+                jb->refen = 1e-9f; for (int q = 0; q < o->cl; q += (o->js < 1 ? 1 : o->js)) { const float xv = t->buf[(t->w - (int)mv->D - q) & (TD_N - 1)]; jb->refen += xv * xv; } jb->ref = k; jb->R0 = t->w - (int)mv->D; jb->Dref0 = mv->D; jb->Dpred = mv->D + t->inc * (float)lead;
                 jb->nc = 0; /* smallest o that keeps the candidate inside the history: lambda <= Dref0 - 3 */
                 { const int need = (int)(jb->Dpred - (float)o->d0 - (mv->D - 3.0f)) + 1; jb->nc = need > o->omin ? need : o->omin; if (jb->nc < 0) jb->nc = 0; }
                 jb->omx = o->omax; if (o->dsoft > 0 && o->lmin > 0) { const int cap = (int)(jb->Dpred - (float)o->d0 - (float)o->lmin); if (cap < jb->omx) jb->omx = cap; }   /* an early splice must move the voice back by at least lmin samples (else the best match is the voice itself) */

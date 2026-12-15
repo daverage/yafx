@@ -226,7 +226,7 @@ typedef struct {                                      /* the waveform-following 
     float w[8], lvl, tone_hz, att, rel, chorus, cut, damp, envamt, sub;
     float fast, slow, peak, hit, agc, env, lp, lo, bp;
     int since;
-    float subff, lfo;
+    float subff, lfo, xf;   /* (xf: ARCADE's arpeggio crossfade, 1 -> 0) */
     float sqprev, sqff, tri, tagc, nlp; uint32_t noise;
     px_bq cf[9]; float cfg[9];                         /* v98 CHOIR: three sections x three formants, at the bank's rate */
     float wa[8], wb[8], arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */

@@ -122,9 +122,14 @@ int main(void)
         mk("POLY OCTAVES", 40, 60, 45, 100, 40), mk("no -24", 40, 60, 45, 100, 0), mk("+1 only", 40, 0, 70, 100, 0), mk("-1 only", 40, 80, 0, 100, 0),
         mk("-24 only", 40, 0, 0, 100, 60), mk("RANGE 0 (gate off)", 40, 60, 45, 0, 40), mk("RANGE 50", 40, 60, 45, 50, 40), mk("RANGE 1", 40, 60, 45, 1, 40), mk("dry only (bank at rest)", 100, 0, 0, 100, 0),
     };
+    /* POG OCTAVE HQ (type 8): p = {dry, -1, +1, CHARACTER, OCT +2} */
+    P pog[] = { mk("POG", 50, 50, 50, 50, 50), mk("POG CHARACTER 0", 40, 60, 45, 0, 0), mk("POG CHARACTER 0 +2", 40, 60, 45, 0, 60), mk("POG CHARACTER 100", 40, 60, 80, 100, 30),
+        mk("POG +1 only", 0, 0, 100, 50, 0), mk("POG -1 only", 40, 80, 0, 70, 0), mk("POG +2 only", 40, 0, 0, 50, 70) };
+    for (unsigned a = 0; a < sizeof pog / sizeof pog[0]; a++) pog[a].type[2] = 8;
     const unsigned splits[] = { 0, 1, 4, 10, 13, 20, 25, 26, 40 };
-    for (unsigned a = 0; a < sizeof sets / sizeof sets[0]; a++) {
-        const P *p = &sets[a];
+    const unsigned nsets = sizeof sets / sizeof sets[0], npog = sizeof pog / sizeof pog[0];
+    for (unsigned a = 0; a < nsets + npog; a++) {
+        const P *p = a < nsets ? &sets[a] : &pog[a - nsets];
         for (int gate = 0; gate < 2; gate++) {
             int wants = -1, used = 0;
             mode = 0; px_wp4_fork = 0; px_wp4_join = 0;
@@ -136,7 +141,7 @@ int main(void)
                 mode = 0; px_wp4_fork = 0; px_wp4_join = 0;                       /* serial: both ranges on the master */
                 snprintf(w, sizeof w, "%s gate %d m %u: serial two ranges == single core", p->name, gate, splits[si]);
                 CHECK(run(p, 1, gate, 0, &used) == ref, w);
-                if (a == 0 && !gate && si == 0) CHECK(used > 0, "the lane path is taken for POLY OCTAVES");
+                if ((a == 0 || a >= nsets) && !gate && si == 0) CHECK(used > 0, "the lane path is taken for POLY OCTAVES and POG");
                 mode = 1; px_wp4_fork = h_fork; px_wp4_join = h_join;             /* the helper run inline */
                 snprintf(w, sizeof w, "%s gate %d m %u: helper inline == single core", p->name, gate, splits[si]);
                 CHECK(run(p, 1, gate, 0, &used) == ref, w);

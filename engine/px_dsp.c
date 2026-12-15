@@ -2454,11 +2454,19 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
     }
     if (type == PX_PIT_POLYOCT_HQ || type == PX_PIT_POG_HQ || type == PX_PIT_POLY2_HQ) {
         e->erb_pitch.pog_o2 = e->pog.on ? e->pog.o2 : 0.0f;   /* (the bank's idle reset clears it) */
+#if PX_WP4_ERB
+        static float eo[PX_MAX_BLOCK];                 /* the bank's output from both cores (static: not on CPU1's 2.8 KB stack) */
+#endif
         if (e->pog.on && (e->pog.tr > 0.0f || e->pog.hx > 0.0f)) {           /* v98 POG OCTAVE HQ's onset path: at a pick, the input's top (over tr_fc) joins the
                                                           +1 for a few ms, the attack the bank's octave takes the edge off (no delay) */
             float lp = e->pog.tr_lp, fast = e->pog.tr_fast, slow = e->pog.tr_slow, g = e->pog.tr_g;
             const float k_ = e->pog.tr_k, ul = e->ps_lvl[1] * (1.0f / 3.02f), tl = e->pog.tr * ul, hl = e->pog.hx * ul;
             float hlp = e->pog.hx_lp, hlp2 = e->pog.hx_lp2;
+#if PX_WP4_ERB
+            const int par = px_wp4_on && erb_octaves_par(e, &e->erb_pitch, xb, eo, n0, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
+#else
+            const int par = 0; const float *const eo = xb;
+#endif
             for (int k = 0; k < n0; ++k) {
                 const float x = xb[k], a = px_abs(x);
                 fast += (a - fast) * 0.05f; slow += (a - slow) * 0.0015f;   /* ~0.5 ms, ~15 ms */
@@ -2473,7 +2481,7 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
                     hlp += k_ * (r - hlp); const float r1 = r - hlp;
                     hlp2 += k_ * (r1 - hlp2); hx = bq_run(&e->pog.hx_out, r1 - hlp2) * hl;
                 }
-                xb[k] = (x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)
+                xb[k] = (x * e->ps_dry + (par ? eo[k] : erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range))
                          + top * g * tl + hx) * strim;
             }
             e->pog.hx_lp = hlp; e->pog.hx_lp2 = hlp2;
@@ -2482,8 +2490,7 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
             return;
         }
 #if PX_WP4_ERB
-        if (type == PX_PIT_POLYOCT_HQ && px_wp4_on) {      /* WP4 design B: the bank's bands on two cores (bit-identical to the loop below) */
-            float eo[PX_MAX_BLOCK];
+        if ((type == PX_PIT_POLYOCT_HQ || type == PX_PIT_POG_HQ) && px_wp4_on) {      /* WP4 design B: the bank's bands on two cores (bit-identical to the loop below) */
             if (erb_octaves_par(e, &e->erb_pitch, xb, eo, n0, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)) {
                 for (int k = 0; k < n0; ++k) xb[k] = (xb[k] * e->ps_dry + eo[k]) * strim;
                 e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -3061,7 +3068,8 @@ int px_engine_wp4_wants(const px_engine *e)
     const px_preset_t *p = &e->run;
     if (p->on[PX_B_SYN] && px_syn_bs(p->type[PX_B_SYN]) && bs_l_eligible(e)) return 1;   /* v107: a bank synth's bank (px_banksyn.h) */
     if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
-    if (!p->on[PX_B_PITCH] || px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT) != PX_PIT_POLYOCT_HQ) return 0;
+    const int pt = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT);
+    if (!p->on[PX_B_PITCH] || (pt != PX_PIT_POLYOCT_HQ && pt != PX_PIT_POG_HQ)) return 0;   /* (POG OCTAVE HQ after v0.11.0) */
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);
 }
 #endif

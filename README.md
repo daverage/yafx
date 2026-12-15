@@ -25,7 +25,7 @@ YAFX is an independent fork and evolution of [isod89's OpenPocket](https://githu
 
 Ten reorderable effect blocks, 26 factory sounds, 26 user slots and up to three scenes per patch. No specialist guitar pickup needed.
 
-YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately does not include amp modelling, cabinet simulation, NAM, delay or reverb. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
+YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately has no amp or cabinet blocks, NAM or delay; a simple cabinet and room on the output cover playing straight into a PA. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 
 ## Install
 

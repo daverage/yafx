@@ -396,8 +396,8 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
     if (octave_mix) {
         /* Scale only the existing octave down and octave up weights.
          * This runs on edits, so the audio loop has the same work at 50–100%. */
-        b->w[0] *= 2.0f * k3;
-        b->w[2] *= 2.0f * k3;
+        b->w[0] *= 4.0f * k3;                              /* v0.11.1: x2 at 50 (x1 there made the OCT types the plain ones), x4 at 100 */
+        b->w[2] *= 4.0f * k3;
     }
     if (t == PX_SYN_BS_CHOIR) {
         const uint8_t *set = BS_CHOIR_SET[q[0] * 5 / 101];
@@ -487,7 +487,12 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
             if (b->family == BS_CHIP) {
                 if (b->arp > 0.0f) {                   /* the octave flip: the base and the octave-up weights in turn */
                     b->lfo += b->arp / sr;
-                    if (b->lfo >= 1.0f) { b->lfo -= 1.0f; b->subff = b->subff > 0.0f ? -1.0f : 1.0f; memcpy(b->w, b->subff > 0.0f ? b->wb : b->wa, sizeof b->w); }
+                    if (b->lfo >= 1.0f) { b->lfo -= 1.0f; b->subff = b->subff > 0.0f ? -1.0f : 1.0f; b->xf = 1.0f; }
+                    if (b->xf > 0.0f) {                /* v0.11.1: the flip crossfaded over 8 ms (the hard swap of the weights clicked, heard as distortion) */
+                        b->xf -= (b->arp > 41.7f ? 3.0f * b->arp : 125.0f) / sr;   /* (8 ms, or a third of a step at the fastest) */ if (b->xf < 0.0f) b->xf = 0.0f;
+                        const float m = b->subff > 0.0f ? 1.0f - b->xf : b->xf;
+                        for (int i = 0; i < 8; ++i) b->w[i] = b->wa[i] + (b->wb[i] - b->wa[i]) * m;
+                    }
                 }
                 if (b->crush_q > 0.0f) {               /* sample and hold, then the steps */
                     b->hph += b->crush_hz / sr;

@@ -4,15 +4,31 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.12.0
+
+A cabinet and room for playing straight into a PA, a second CONTINUUM amp, and a lot less processor load. **Presets are kept.** CONTINUUM, FUZZ FACE, POLY OCT FUZZ, ARCADE, STRINGS OCTAVE and CHOIR OCTAVE sound a little different; everything else is meant to sound the same.
+
+- **PA OUTPUT: a cabinet and a room for every preset.** Global > PA OUTPUT (and the web editor's Global panel) has CAB IR, a 4x12 cabinet (Guitarix's, GPL), and ROOM REVERB with MIX, DECAY and TONE, for going into a PA, a desk or headphones with no amp after the pedal. Both start off. The cabinet runs on the chip's own FFT hardware, about 4 % DSP, and falls back to ordinary code if the start-up check fails.
+- **DRIVE CONTINUUM 2: a new amp.** The same continuous preamp through a Fender Twin Reverb at GAIN 0, a Marshall JCM2000 at 50 and a Peavey 5150 at 100. Controls as CONTINUUM.
+- **DRIVE CONTINUUM: less fizz in the middle.** The JCM900's preamp stages roll off at 7 kHz (were about 21 kHz), so GAIN around 50 is smoother at the top; the loudness stays matched.
+- **POG OCTAVE HQ runs on both cores:** about 40 % DSP, was 57 %. The sound is identical.
+- **PITCH SHIFT and WHAMMY: lower load peaks.** The search for the next splice is spread evenly, so up-shifts no longer pile their work into single moments. The sound is identical. A preset that is already very heavy can still overload.
+- **FUZZ FACE and POLY OCT FUZZ use much less DSP** (less oversampling, judged by ear).
+- **ARCADE:** the arpeggio's steps crossfade over 8 ms, so they don't click.
+- **STRINGS OCTAVE and CHOIR OCTAVE: OCTAVE MIX reaches further.** 50 is now twice the old blend (+6 dB) and 100 four times; turn it down to about 25 for the old balance at 50.
+- **Editor:** the DSP load list also shows the input stage, the output stage and the audio I/O.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.12.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.12.0.fwsc` |
+
 ## YAFX 0.11.0
 
 A noise reducer in the GATE block, a tighter low end on CONTINUUM's high-gain end, and an editor fix. **Presets are kept.** CONTINUUM sounds different above GAIN 50; everything else is unchanged.
 
 - **GATE NOISE REDUCER: hiss taken out band by band, not the guitar switched off.** Six bands (split at 250, 700, 1500, 3000 and 6000 Hz) each find their own noise floor by minimum statistics, the method of speech and studio noise reduction, and each is turned down only when it holds nothing but hiss, so the hiss above a held low note goes too, and a note rings out until it reaches the hiss. It learns your rig's noise by itself (a steady floor in about 2 s) and never takes a decaying note or steady playing for noise. No added latency. Short quiet bursts (a button's click, USB interference) are reduced with the hiss instead of opening a band; with REDUCTION 0 the signal is untouched. Controls: STRENGTH (how far above the noise a band must be to stay open), REDUCTION (the most a band is turned down, to −60 dB), RELEASE (20 to 500 ms), HUM (as the suppressor's).
 - **DRIVE CONTINUUM: a tighter 5150.** Its low end built up past the JCM900 (about 8 dB more below 90 Hz at GAIN 100): the 5150's input high-pass is now 150 Hz (was 96) and its resonance +3 dB (was +6.2), about 4 dB less bass at full GAIN. GAIN 0 to 50 is unchanged and the loudness stays matched.
-- **DRIVE CONTINUUM: less fizz in the middle.** The JCM900's preamp stages now roll off at 7 kHz (were about 21 kHz), so GAIN around 50 is smoother at the top; the loudness stays matched.
-- **DRIVE CONTINUUM 2: a new amp.** The same continuous preamp through a Fender Twin Reverb (normal, bright) at GAIN 0, a Marshall JCM2000 at 50 and the 5150 at 100. Controls as CONTINUUM.
-- **Cabinet IR on the chip's FFT unit: about a third of the DSP time.** The output stage's cabinet IR now runs its FFTs and spectrum multiply on the AC791N's FFT and vector hardware (about 4% DSP, was 14%). A start-up check confirms the unit first; if it fails or ever stalls, the IR falls back to the previous code. The sound is unchanged.
 - **Editor: a name still being typed is saved.** Typing a new name in the name box and then pressing Save, Save as or Ctrl/⌘+S without leaving the box saved the old name (and said so). The name in the box is now applied first, and Save is available as soon as a new name is typed.
 
 | Pedal | Firmware file |

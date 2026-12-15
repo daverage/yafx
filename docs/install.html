@@ -60,12 +60,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.11.0">
-    <h2>What’s new in 0.11.0</h2>
+  <section class="card" id="whatsnew" data-version="0.12.0">
+    <h2>What’s new in 0.12.0</h2>
     <ul>
-      <li>GATE NOISE REDUCER: takes the hiss out band by band, also while you play, instead of switching the guitar off; it learns your rig's noise by itself and ignores button clicks and USB interference.</li>
-      <li>DRIVE CONTINUUM: a tighter low end at the 5150 end of GAIN (GAIN 0 to 50 unchanged).</li>
-      <li>Editor: a name still being typed in the name box is now saved.</li>
+      <li>PA OUTPUT (Global menu): a 4x12 cabinet and a room reverb for playing straight into a PA, a desk or headphones. Both start off.</li>
+      <li>DRIVE CONTINUUM 2: a new amp, from a Twin Reverb through a JCM2000 to a 5150. CONTINUUM has less fizz around the middle of GAIN.</li>
+      <li>Less processor load: POG OCTAVE HQ, PITCH SHIFT, WHAMMY, FUZZ FACE and POLY OCT FUZZ.</li>
+      <li>STRINGS OCTAVE and CHOIR OCTAVE: OCTAVE MIX is stronger. ARCADE’s arpeggio no longer clicks.</li>
       <li>Presets are kept.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
@@ -73,7 +74,7 @@
 
   <section class="card" id="differences">
     <h2>How this differs from the original OpenPocket</h2>
-    <p class="note">YAFX is an independent fork and evolution of <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a>, focusing on specialist creative effects. It has no amps, cabinets, neural amp models, delay or reverb, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
+    <p class="note">YAFX is an independent fork and evolution of <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a>, focusing on specialist creative effects. It has no amp or cabinet blocks, neural amp models or delay (only a simple cabinet and room on the output, for playing into a PA), and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
     <p class="note">See the comparison for the differences in sound, controls and preset architecture.</p>
     <div class="row links"><a href="compare.html">Full comparison</a></div>
   </section>
@@ -185,7 +186,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.11.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.12.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

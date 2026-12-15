@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at 0.11.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
+repository at 0.12.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -18,21 +18,21 @@ control. If you want amps, cabs, delay and reverb on the pedal, use the original
 
 ## At a glance
 
-| | Original (v42) | YAFX (0.11.0) |
+| | Original (v42) | YAFX (0.12.0) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 10 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, EQ, modulation. A separate Valve input stage sits ahead of them |
-| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | Removed |
+| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | Blocks removed. Continuum and Continuum 2 (fitted-amp preamps) in DRIVE; one 4x12 cabinet IR on the output, for a PA |
 | Neural amp models (NAM A2) | 12 factory models, 16 user slots, TONE3000 download in the editor | Removed, with the editor's model and IR library |
-| Delay and reverb | 8 delays, 8 reverbs | Removed |
-| Drive pedals | TS9, Klon, M77, HM-2, Fuzz Face | Fuzz Face, Poly Oct Fuzz and Acoustic Drive only |
+| Delay and reverb | 8 delays, 8 reverbs | Blocks removed; one room reverb on the output, for a PA |
+| Drive pedals | TS9, Klon, M77, HM-2, Fuzz Face | Fuzz Face, Poly Oct Fuzz, Acoustic Drive, Continuum and Continuum 2 |
 | Pitch | Octaver, poly octave, Whammy (±24 st), harmonizer, detune | Poly Octave 2, POG Octave HQ, Lowest Octave HQ, Pitch Shift and Whammy (±12 st) on a low-latency time-domain engine, Octaver, Harmonizer, Detune |
 | Synths | Pitch-tracking synths (organ, strings, choir, mono synth with ladder filter, PWM, bass synth, 12-string, sitar, and more) | Rebuilt so none of them guesses which note you play (v96). Organs, strings, choir, brass, pipe organ, square-wave and arcade voices follow picks, bends, slides and mutes |
 | Boosts | none as a block | Boost / Preamp block: Range Master, EP Boost, Maximizer, Enhance, Acoustic Pre, Signature, Sixpence |
 | Presets | 24 factory, 28 user | 26 factory, 26 user (52 slots in both) |
 | Footswitches | Patch mode only | Patch, Stomp and Scene modes, saved per patch, with hold and double-tap actions editable on the pedal |
 | Scenes | none | Two or three per patch |
-| Global settings | none | Leveller, five-band EQ, input high-pass, limiter |
+| Global settings | none | Leveller, five-band EQ, PA output (cabinet, room), input high-pass, limiter |
 | Web editor | Presets, NAM and IR library, TONE3000 | Presets, scenes, footswitch actions, global settings, Stage view with a large display and tuner, MIDI learn, JSON backup |
 | USB | MIDI, USB audio | MIDI, USB audio, and a reamp mode for testing effects on the pedal itself |
 | Overload | Pedal drops to bypass | Pedal sheds blocks and recovers when the load drops. **FX + PUSH** retries paused blocks |
@@ -73,7 +73,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Original OpenPocket presets are not compatible with YAFX.** Back up your presets from the original editor and rebuild your sounds in YAFX. The reverse direction is also incompatible.
-- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.11.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
+- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.12.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
 - **Keep the official firmware file** for your pedal. The installer takes the pedal back to it. See
   [RESCUE.md](RESCUE.md) if a pedal will not boot.
 - **Going back to the original** is also an install from the original's installer page. Your presets from this

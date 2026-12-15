@@ -23,8 +23,10 @@
  *   (tests/engine/wp4_erb_test.c). The helper's range works on private copies of the byte state (half_phase, quarter: two cores never
  *   write one 32-bit word) and writes each band back when the band is finished, so a helper that dies leaves whole bands only and the
  *   master finishes from the first unfinished band.
- * Supported now: POLY OCTAVE 2 / POLYOCT HQ at CHARACTER 0 (pog.on, up_stab, no 2', 2 2/3', 8', no onset path, no lowest-note selection).
- * Anything else takes the single-core path.
+ * Supported: POLY OCTAVE 2 / POLYOCT HQ, and (after v0.11.0) POG OCTAVE HQ with its upper voices (the 2', 2 2/3' and 8' shares and OCT +2: B2's
+ * XV = 1; its onset path is pitch_run's own, outside the bank). XV's three more terms per band go in planes a POG call leaves free: no RANGE
+ * gate (low_env's), no -24 (its terms'), and the power's, which XV's B2 works out again from real and imag (so a range can be done twice).
+ * No lowest-note selection. Anything else takes the single-core path.
  */
 #pragma once
 #if !PX_WP4_ERB
@@ -48,9 +50,11 @@ _Static_assert(ERB_BS_NT <= ERB_H_N + ERB_T_N, "the bank synth's terms fit the h
 typedef struct {
     px_erb_octave *st;
     float range, up, down, down2, dsq;
+    float up2, up3, mid8;                               /* POG OCTAVE HQ: the levels of the 4th, 3rd and 1st multiples */
+    uint32_t xv;                                        /* any of them plays */
     uint32_t gate, nsteps, use_down, use_down2, pk0, phase;
     float bx[ERB_L_STEPS], bout[ERB_L_STEPS], gon[ERB_L_STEPS];
-    float acc[3][ERB_L_STEPS];                          /* the sums: raised, lowered, lowered2 */
+    float acc[6][ERB_L_STEPS];                          /* the sums: raised, lowered, lowered2; XV: raised2, raised3, mid8 */
     float ue0[ERB_L_NB];                                /* up_env at the call's start (the first refresh reads it) */
     union {                                             /* v107: one block's scratch, shared with the bank synths' split (px_banksyn.h): one bank runs at a time */
         struct {
@@ -107,10 +111,11 @@ static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsign
 }
 
 /* B2: bands [lo, hi) over all the call's steps. store = 1: the second core's range (its terms stored, byte state private) */
-static __attribute__((noinline)) void erb_l_b2(erb_l_job *j, unsigned lo, unsigned hi, const int store)
+PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, const int store, const int XV)
 {
     px_erb_octave *const s = j->st;
-    const int n = (int)j->nsteps, gate = (int)j->gate, use_down = (int)j->use_down, use_down2 = (int)j->use_down2;
+    const int n = (int)j->nsteps, gate = XV ? 0 : (int)j->gate, use_down = (int)j->use_down, use_down2 = XV ? 0 : (int)j->use_down2;
+    const int use_up2 = XV && j->up2 != 0.0f, use_up3 = XV && j->up3 != 0.0f;
     for (unsigned i = lo; i < hi; ++i) {
         const float floor2 = erb_p_floor2[i], weight0 = j->range + 0.5f - (float)i;
         const float tw = weight0 < 0.0f ? 0.0f : weight0 > 1.0f ? 1.0f : weight0;
@@ -127,14 +132,21 @@ static __attribute__((noinline)) void erb_l_b2(erb_l_job *j, unsigned lo, unsign
                     gp = u <= POG_PK_LO * nbv ? 0.0f : (u - POG_PK_LO * nbv) * erb_inverse_root(nbv * nbv) * (1.0f / (POG_PK_HI - POG_PK_LO));
                 pg1 = gp * erb_p_w1[i]; pg2 = gp * erb_p_w2[i];
             }
-            const float real = j->h[ERB_H_R][i][k], imag = j->h[ERB_H_I][i][k], power = j->h[ERB_H_PW][i][k], inv = j->h[ERB_H_IV][i][k];
+            const float real = j->h[ERB_H_R][i][k], imag = j->h[ERB_H_I][i][k], inv = j->h[ERB_H_IV][i][k];
             const float rr = real * real, ii = imag * imag;
+            const float power = XV ? rr + ii + 1e-24f : j->h[ERB_H_PW][i][k];   /* (B1's expression) */
             const float lvl = power * inv;
             float w = j->h[ERB_H_UE][i][k] * ERB_UP_TRIM;
             if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;
             const float c2 = (rr - ii) * inv * inv;
             const float t1 = w * c2;
             const float t2 = w * c2 * (pg1 - 1.0f);
+            float tu2 = 0.0f, tu3 = 0.0f, tm8 = 0.0f;
+            if (XV) {                                           /* erb_bank_t's POG voices */
+                tm8 = w * real * inv;
+                if (use_up2 && (int)i < erb_p_up2_n) tu2 = pg2 * w * (2.0f * c2 * c2 - 1.0f);
+                if (use_up3 && (int)i < erb_p_up3_n) tu3 = tm8 * (2.0f * c2 - 1.0f);
+            }
             const unsigned negative = imag < 0.0f;
             if (real < 0.0f && (phase & 1) != negative) quarter = (quarter + (negative ? 1 : 3)) & 3;
             float tl2 = 0.0f;
@@ -165,12 +177,15 @@ static __attribute__((noinline)) void erb_l_b2(erb_l_job *j, unsigned lo, unsign
                 hasl = 1;
             }
             if (store) {
-                j->t[ERB_T_R1][i][k] = t1; j->t[ERB_T_R2][i][k] = t2; j->t[ERB_T_L][i][k] = tl; j->t[ERB_T_L2][i][k] = tl2;
+                j->t[ERB_T_R1][i][k] = t1; j->t[ERB_T_R2][i][k] = t2; j->t[ERB_T_L][i][k] = tl;
+                if (XV) { j->h[ERB_H_HE][i][k] = tu2; j->t[ERB_T_L2][i][k] = tu3; j->h[ERB_H_PW][i][k] = tm8; }
+                else j->t[ERB_T_L2][i][k] = tl2;
             } else {
                 j->acc[0][k] += t1;
                 j->acc[0][k] += t2;
                 if (hasl) j->acc[1][k] += tl;
                 if (has2) j->acc[2][k] += tl2;
+                if (XV) { j->acc[3][k] += tu2; j->acc[4][k] += tu3; j->acc[5][k] += tm8; }
             }
         }
         s->pg1[i] = pg1; s->pg2[i] = pg2;
@@ -178,12 +193,14 @@ static __attribute__((noinline)) void erb_l_b2(erb_l_job *j, unsigned lo, unsign
         else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
     }
 }
+static __attribute__((noinline)) void erb_l_b2(erb_l_job *j, unsigned lo, unsigned hi, const int store) { erb_l_b2_t(j, lo, hi, store, 0); }
+static __attribute__((noinline)) void erb_l_b2x(erb_l_job *j, unsigned lo, unsigned hi, const int store) { erb_l_b2_t(j, lo, hi, store, 1); }
 static void erb_l_helper(uint32_t arg)                  /* on the second core: its range of bands, in the pass the job names (px_wp4_lane_b) */
 {
     (void)arg;
     erb_l_job *const j = &px_wp4_job;                    /* (the one job: a 32-bit argument cannot carry a host pointer) */
     j->tb0 = px_clock ? px_clock() : 0u;
-    if (j->phase == 0) erb_l_b1(j, j->lo, j->hi, 1); else erb_l_b2(j, j->lo, j->hi, 1);
+    if (j->phase == 0) erb_l_b1(j, j->lo, j->hi, 1); else if (j->xv) erb_l_b2x(j, j->lo, j->hi, 1); else erb_l_b2(j, j->lo, j->hi, 1);
     j->tb1 = px_clock ? px_clock() : 0u;
 }
 void px_wp4_lane_b(uint32_t arg) { erb_l_helper(arg); }
@@ -201,7 +218,7 @@ static __attribute__((noinline)) void erb_l_pass(erb_l_job *j, unsigned m, const
         j->lo = m; j->hi = nb; j->done = 0;
         if (px_wp4_fork && px_wp4_fork(px_wp4_lane_b, 0u)) { forked = 1; px_wp4_stat.posted++; }
     }
-    if (phase) erb_l_b2(j, 0, m, 0); else erb_l_b1(j, 0, m, 0);
+    if (!phase) erb_l_b1(j, 0, m, 0); else if (j->xv) erb_l_b2x(j, 0, m, 0); else erb_l_b2(j, 0, m, 0);
     px_wp4_stat.a1[phase] = px_clock ? px_clock() : 0u;
     unsigned fin = 0;
     if (m < nb) {
@@ -209,7 +226,7 @@ static __attribute__((noinline)) void erb_l_pass(erb_l_job *j, unsigned m, const
         px_wp4_stat.j1[phase] = px_clock ? px_clock() : 0u;
         if (fin < nb - m) {
             px_wp4_stat.fell++;
-            if (phase) erb_l_b2(j, m + fin, nb, 1); else erb_l_b1(j, m + fin, nb, 0);
+            if (!phase) erb_l_b1(j, m + fin, nb, 0); else if (j->xv) erb_l_b2x(j, m + fin, nb, 1); else erb_l_b2(j, m + fin, nb, 1);
         }
     } else px_wp4_stat.j1[phase] = px_wp4_stat.a1[phase];
     px_wp4_stat.b0[phase] = j->tb0; px_wp4_stat.b1[phase] = j->tb1;
@@ -219,9 +236,9 @@ static __attribute__((noinline)) void erb_l_pass(erb_l_job *j, unsigned m, const
 static int erb_l_eligible(const px_engine *e, const px_erb_octave *s, float up, float down)
 {
     if (!e->pog.on || s != &e->erb_pitch || !e->up_stab || s->low_sel != 0.0f) return 0;
-    if (e->pog.h3 * up != 0.0f || e->pog.h1 * up != 0.0f || e->pog.h4 * up + e->pog.o2 != 0.0f) return 0;   /* no 2', 2 2/3', 8' */
-    if (s->up3 != 0.0f || s->mid8 != 0.0f) return 0;                                                         /* (the bank's idle test reads them) */
-    if (e->pog.tr > 0.0f || e->pog.hx > 0.0f) return 0;                                                      /* (the onset path: pitch_run's own) */
+    if (e->pog.h3 * up != 0.0f || e->pog.h1 * up != 0.0f || e->pog.h4 * up + e->pog.o2 != 0.0f) {            /* the 2', 2 2/3', 8': POG OCTAVE HQ's, */
+        if (e->pog.ranged || s->down2 != 0.0f) return 0;                                                     /* with no RANGE gate and no -24 (XV uses their room) */
+    } else if (e->pog.ranged && (s->up3 != 0.0f || s->mid8 != 0.0f)) return 0;                                /* (the bank's idle test reads them) */
     return up != 0.0f || down != 0.0f || s->down2 != 0.0f || s->pog_o2 != 0.0f;                              /* (else erb_octaves2's idle path) */
 }
 
@@ -234,6 +251,8 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
     const float rng = e->pog.ranged ? range_in : (float)ERB_P_BANDS;
     j->st = s; j->range = rng; j->up = up; j->down = down; j->down2 = s->down2; j->dsq = e->pog.dsq;
     j->gate = rng < (float)ERB_P_BANDS; j->use_down = down != 0.0f; j->use_down2 = s->down2 != 0.0f;
+    j->up2 = e->pog.h4 * up + e->pog.o2; j->up3 = e->pog.h3 * up; j->mid8 = e->pog.h1 * up;
+    j->xv = j->up2 != 0.0f || j->up3 != 0.0f || j->mid8 != 0.0f;
     s->idle = 0;
     s->up3 = e->pog.h3 * up; s->mid8 = e->pog.h1 * up; s->pog_dsq = e->pog.dsq;     /* (what erb_bank sets before each step) */
     /* A: the input half-bands over all samples; the bank's inputs */
@@ -260,7 +279,7 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
     px_wp4_stat.calls++;
     j->pk0 = s->pk_i;
     for (unsigned i = 0; i < ERB_L_NB; ++i) j->ue0[i] = s->up_env[i];
-    for (int k = 0; k < 3; ++k) for (uint32_t t = 0; t < ns; ++t) j->acc[k][t] = 0.0f;
+    for (int k = 0; k < 6; ++k) for (uint32_t t = 0; t < ns; ++t) j->acc[k][t] = 0.0f;
     /* B1, then the gate's sequence (the master: gate_on of every step, from the history of every band's low_env) */
     erb_l_pass(j, m, 0);
     if (j->gate) {
@@ -290,14 +309,15 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
                 j->acc[0][k] += j->t[ERB_T_R1][i][k];
                 j->acc[0][k] += j->t[ERB_T_R2][i][k];
                 if (j->use_down) j->acc[1][k] += j->t[ERB_T_L][i][k];
-                if (j->use_down2) j->acc[2][k] += j->t[ERB_T_L2][i][k];
+                if (j->xv) { j->acc[3][k] += j->h[ERB_H_HE][i][k]; j->acc[4][k] += j->t[ERB_T_L2][i][k]; j->acc[5][k] += j->h[ERB_H_PW][i][k]; }
+                else if (j->use_down2) j->acc[2][k] += j->t[ERB_T_L2][i][k];
             }
     }
     s->pk_i = (uint8_t)((j->pk0 + 6u * ns) % ERB_L_NB);
     {
-        const float up2 = 0.0f, raised2 = 0.0f, raised3 = 0.0f, mid8w = 0.0f, mid8 = 0.0f, up3 = 0.0f, down2 = j->down2;
+        const float up2 = j->up2, up3 = j->up3, mid8w = j->mid8, down2 = j->down2;
         for (uint32_t k = 0; k < ns; ++k) {
-            const float raised = j->acc[0][k], lowered = j->acc[1][k], lowered2 = j->acc[2][k];
+            const float raised = j->acc[0][k], lowered = j->acc[1][k], lowered2 = j->acc[2][k], raised2 = j->acc[3][k], raised3 = j->acc[4][k], mid8 = j->acc[5][k];
             float upo = up * raised * ERB_GAIN_UP + up2 * raised2 * ERB_GAIN_UP2 + up3 * raised3 * 0.55f + mid8w * mid8;
             const float dn = down * lowered * ERB_GAIN_DOWN + down2 * lowered2 * ERB_GAIN_DOWN2;
             upo = pog_bq(e->pog.eq[2], s->pog_z[2], pog_bq(e->pog.eq[1], s->pog_z[1], pog_bq(e->pog.eq[0], s->pog_z[0], upo)));
