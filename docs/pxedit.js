@@ -289,6 +289,7 @@ export class Editor {
       const f = [], n = this.info ? this.info.nblk : 10;
       for (let i = base + 1; i + 1 < r.length; i += 2) f.push(r[i] | r[i + 1] << 7);
       p.prof = f.slice(0, n);
+      if (f.length > n) p.profOut = f[n];   // 0.11.0: then the output stage (leveller, PA cab and room, global EQ, limiter)
     }
     return p;
   }

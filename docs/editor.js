@@ -213,8 +213,8 @@ function renderLoadPop() {
   if (p.prof && app.st) {
     const nb = app.cat.blocks.length;
     const rows = app.st.preset.order.filter((b) => p.prof[b]).map((b) => ({ name: app.cat.blocks[b].label, v: p.prof[b], c: app.cat.blocks[b].color }));
-    if (p.prof.length > nb && p.prof[nb]) rows.push({ name: "OUTPUT", v: p.prof[nb], c: "var(--dim)" });   // 0.11.0: leveller, PA cab and room, global EQ, limiter
-    const rest = p.load - p.prof.slice(0, nb + 1).reduce((a, v) => a + (v || 0), 0);
+    if (p.profOut) rows.push({ name: "OUTPUT", v: p.profOut, c: "var(--dim)" });   // 0.11.0: leveller, PA cab and room, global EQ, limiter
+    const rest = p.load - p.prof.reduce((a, v) => a + (v || 0), 0) - (p.profOut || 0);
     if (!p.bypass && rest >= 1) rows.push({ name: "OTHER", v: rest, c: "var(--dim)" });   // input, audio driver, the second core's hand-over: what no block's clock covers
     if (rows.length) pop.append(h("h3", { text: "Where it goes" }), h("div", { class: "prof" }, rows.map((r) =>
       h("div", { class: "prof-r" }, h("span", { text: r.name }), h("span", { class: "prof-b" }, h("i", { style: `width:${Math.min(100, r.v)}%;background:${r.c}` })), h("span", { text: `${r.v} %` })))));
