@@ -139,7 +139,11 @@ static void bq_block2(px_bq *p, px_bq *q, float *b, int n)
     }
     p->z1 = pz1; p->z2 = pz2; q->z1 = qz1; q->z2 = qz2;
 }
-uint32_t (*px_clock)(void);                            /* v38: a clock for the per-block times (px_engine.pf), or none */
+uint32_t (*px_clock)(void);
+int (*px_hw_rfft128)(const float *x, float *xr, float *xi);      /* 0.11.0: the cab's FFT on the chip's FFT unit, or none */
+int (*px_hw_irfft128)(const float *xr, const float *xi, float *x);
+int (*px_hw_cab_load)(const float *hr, const float *hi, int k);  /* 0.11.0: the cab's whole block on the unit, or none */
+int (*px_hw_cab128)(const float *in, float *out);                            /* v38: a clock for the per-block times (px_engine.pf), or none */
 /* a chain of filters over a buffer, two at a time */
 static void bq_chain(px_bq *f, int nf, float *b, int n)
 {

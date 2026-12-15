@@ -31,6 +31,8 @@ typedef struct {
     /* scratch for one block, here and not on the stack (the second core's is about 2.8 KB) */
     float fr[PA_M / 2], fi[PA_M / 2], yr[PA_NB], yi[PA_NB], y[PA_M];
     int fill, xk;
+    int hw;                                             /* 0.11.0: the whole block on the chip's FFT unit (px_hw_cab128): 0 its IR
+                                                         * not loaded yet, 1 in use, 2 refused (the FFT hooks or C run) */
 } pa_ir_t;
 typedef struct {
     float d[PA_RV_TOT];

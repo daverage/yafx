@@ -546,6 +546,12 @@ static void op_stage(uint32_t s)
 static const int8_t QDEC[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
 #include "px_cacheram.h"     /* v37: data-cache ways as RAM (melodee's routine): the tuner's buffers (app.ld .cram) */
 #include "px_audio.h"
+#ifndef OP_HWFFT
+#define OP_HWFFT 1         /* 0.11.0: the cab IR on the chip's FFT + vector unit (px_hwfft.h), after a start-up check; falls back to C */
+#endif
+#if OP_HWFFT
+#include "px_hwfft.h"
+#endif
 static void ui_restore_shed(void) { a_unshed = 1; }
 
 #include "ui.h"
@@ -787,6 +793,9 @@ static void app_main(void)
                 tuner_draw(tn_smooth(&tn_sm, tuner_estimate()));
             } else diag_draw();
         }
+#if OP_HWFFT
+        if (boots_ok && !hwf_state) hwfft_check();   /* once, with the audio running (the boot is too early for the unit) */
+#endif
         if (!boots_ok && now > OP_BOOT_OK_MS) {   /* 4.5 s of DSP first: a pedal that resets under load is caught */ boots_ok = 1; guard.pending = 0; guard.failed = 0; op_diag.stage = ST_OK; }
         if (a_hold && !safe && now > OP_DSP_HOLD_MS) a_hold = 0;   /* DSP on */
         {

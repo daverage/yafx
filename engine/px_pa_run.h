@@ -3,6 +3,7 @@
 #pragma once
 #include "px_pa_ir.h"
 typedef char pa_ir_n_check[PA_IR_N == PA_IR_N_MAX ? 1 : -1];
+typedef char pa_m_check[PA_M == 128 ? 1 : -1];                /* px_hw_rfft128 / px_hw_irfft128 are 128-point */
 static void pa_ir_init(pa_ir_t *s);
 #ifdef PA_PROF                                          /* (a diagnostic build: the cab's three steps timed, px_engine.pf after PX_PF_IO) */
 static uint32_t *pa_pf;
@@ -91,8 +92,18 @@ static void pa_ir_init(pa_ir_t *s)
 PX_HOT static void pa_ir_block(pa_ir_t *s)
 {
     PA_T0();
+    if (px_hw_cab128 && s->hw != 2) {                  /* 0.11.0: the whole block on the chip's FFT unit */
+        if (!s->hw) s->hw = px_hw_cab_load && !px_hw_cab_load(&s->hr[0][0], &s->hi[0][0], PA_K) ? 1 : 2;
+        if (s->hw == 1 && !px_hw_cab128(s->in, s->out)) {
+            for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
+            PA_T(0);
+            return;
+        }
+        s->hw = 2;                                     /* refused or failed: the engine's FFT (its ring restarts) */
+    }
     s->xk = s->xk ? s->xk - 1 : PA_K - 1;
-    pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
+    if (!px_hw_rfft128 || px_hw_rfft128(s->in, s->xr[s->xk], s->xi[s->xk]))   /* the chip's FFT unit, else C */
+        pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
     PA_T(0);
     float *yr = s->yr, *yi = s->yi, *y = s->y;
     const float *ar[PA_K], *ai[PA_K];
@@ -106,7 +117,8 @@ PX_HOT static void pa_ir_block(pa_ir_t *s)
         yr[i] = sr; yi[i] = si;
     }
     PA_T(1);
-    pa_irfft(s, yr, yi, y);
+    if (!px_hw_irfft128 || px_hw_irfft128(yr, yi, y))
+        pa_irfft(s, yr, yi, y);
     for (int i = 0; i < PA_B; i++) s->out[i] = y[PA_B + i];
     for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
     PA_T(2);

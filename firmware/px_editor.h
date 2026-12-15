@@ -296,6 +296,11 @@ static void ed_global(const uint8_t *a, uint32_t n)
     ed_b(st_cfg.g.ir); ed_b(st_cfg.g.rv); ed_b(st_cfg.g.rv_mix); ed_b(st_cfg.g.rv_dec); ed_b(st_cfg.g.rv_tone);   /* the PA output (an older pedal's reply ends before) */
 }
 
+#ifdef OP_HWFFT_PROBE
+#include "px_hwfft_probe.h"
+#elif OP_HWFFT
+static void hwf_putw(uint32_t v) { ed_b(v); ed_b(v >> 7); ed_b(v >> 14); ed_b(v >> 21); ed_b(v >> 28); }
+#endif
 static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the command byte */
 {
     uint32_t cmd = a[-1], i, k;
@@ -451,6 +456,27 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_SCENE:
         ed_scene(a, n);
         break;
+#ifdef OP_HWFFT_PROBE
+    case ED_DIAG:                                      /* (a diagnostic build: firmware/px_hwfft_probe.h) */
+        ed_hwfft(a, n);
+        break;
+#elif OP_HWFFT
+    case ED_DIAG:
+        if (n >= 17u && a[0] == 1u) {                 /* research: one vector job on a known pattern (px_hwfft.h hwv_try) */
+            const uint32_t con = hwf_u7(a + 1), c0 = hwf_u7(a + 6), c1 = hwf_u7(a + 11), zi = a[16];
+            const uint32_t sx = n >= 18u ? a[17] & 31u : 0u, sy = n >= 19u ? a[18] & 31u : 0u;
+            ed_b(0); hwf_putw((uint32_t)hwv_try(con, c0, c1, zi, sx, sy));
+            break;
+        }
+        if (n >= 4u && a[0] == 2u) {                  /* read hwc_y[off .. off + cnt) (cnt <= 20) */
+            const uint32_t off = (uint32_t)a[1] | (uint32_t)a[2] << 7, cnt = a[3] > 20u ? 20u : a[3];
+            ed_b(0); for (i = 0; i < cnt && off + i < HWC_W; i++) hwf_putw((uint32_t)hwc_y[off + i]);
+            break;
+        }                                      /* the FFT unit's state (px_hwfft.h): state, check error x 1e9, jobs, longest (ticks), quiet block's error x 1e9, vector check's difference, whole cab block on the unit */
+        { const uint32_t v[7] = { hwf_state, (uint32_t)(hwf_err * 1e9f), hwf_jobs, hwf_maxt, (uint32_t)(hwf_err_q * 1e9f), (uint32_t)hwc_diff, (uint32_t)(px_hw_cab128 != 0) | (uint32_t)hwc_trunc << 1 };
+          for (i = 0; i < 7u; i++) { ed_b(v[i]); ed_b(v[i] >> 7); ed_b(v[i] >> 14); ed_b(v[i] >> 21); ed_b(v[i] >> 28); } }
+        break;
+#endif
     case ED_SHED:                                      /* v75 (protocol 8): the blocks the load safeguard switched off (px_shed.h) */
         if (n >= 1u && a[0] == 1u) ui_restore_shed();    /* 1: bring them back (they fade in at the next block) */
         { const uint32_t m = ed_shed_mask(), c = ed_shed_count(); ed_b(m); ed_b(m >> 7); ed_b(c); ed_b(c >> 7); }

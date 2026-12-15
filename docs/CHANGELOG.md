@@ -12,6 +12,7 @@ A noise reducer in the GATE block, a tighter low end on CONTINUUM's high-gain en
 - **DRIVE CONTINUUM: a tighter 5150.** Its low end built up past the JCM900 (about 8 dB more below 90 Hz at GAIN 100): the 5150's input high-pass is now 150 Hz (was 96) and its resonance +3 dB (was +6.2), about 4 dB less bass at full GAIN. GAIN 0 to 50 is unchanged and the loudness stays matched.
 - **DRIVE CONTINUUM: less fizz in the middle.** The JCM900's preamp stages now roll off at 7 kHz (were about 21 kHz), so GAIN around 50 is smoother at the top; the loudness stays matched.
 - **DRIVE CONTINUUM 2: a new amp.** The same continuous preamp through a Fender Twin Reverb (normal, bright) at GAIN 0, a Marshall JCM2000 at 50 and the 5150 at 100. Controls as CONTINUUM.
+- **Cabinet IR on the chip's FFT unit: about a third of the DSP time.** The output stage's cabinet IR now runs its FFTs and spectrum multiply on the AC791N's FFT and vector hardware (about 4% DSP, was 14%). A start-up check confirms the unit first; if it fails or ever stalls, the IR falls back to the previous code. The sound is unchanged.
 - **Editor: a name still being typed is saved.** Typing a new name in the name box and then pressing Save, Save as or Ctrl/⌘+S without leaving the box saved the old name (and said so). The name in the box is now applied first, and Save is available as soon as a new name is typed.
 
 | Pedal | Firmware file |

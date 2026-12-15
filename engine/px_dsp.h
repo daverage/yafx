@@ -454,6 +454,16 @@ void px_engine_process(px_engine *e, const float *in, float *out, int n);
 enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the NAM stages are gone) */
 void px_engine_part(px_engine *e, const float *in, float *out, int n, int part);
 extern uint32_t (*px_clock)(void);      /* v38: set by the firmware: px_engine.pf counts each block's time */
+/* 0.11.0: the cab IR's 128-point real FFT and its inverse on the chip's FFT unit, set by the firmware after a start-up check
+ * (firmware/px_hwfft.h); unset (the host, the simulator) the engine's C FFT runs. rfft: X[0 .. 64] of x[0 .. 127] (the DFT);
+ * irfft: x = 128 times the inverse DFT of X[0 .. 64] (as pa_irfft). Each returns 0 when done, else the C FFT is used. */
+extern int (*px_hw_rfft128)(const float *x, float *xr, float *xi);
+extern int (*px_hw_irfft128)(const float *xr, const float *xi, float *x);
+/* 0.11.0: the cab's whole block on the unit: load takes the PA_K partitions' spectra (hr, hi: [k][65], as pa_ir_init makes
+ * them) and clears its own input ring; block takes in[0 .. 127] and writes out[0 .. 63] (pa_ir_block's overlap-save). Both
+ * return 0 when done; else the engine's own path runs. */
+extern int (*px_hw_cab_load)(const float *hr, const float *hi, int k);
+extern int (*px_hw_cab128)(const float *in, float *out);
 #ifndef PX_WP4_ERB
 #define PX_WP4_ERB 1                                  /* WP4 design B (engine/px_erb_par.h): default ON since the WP8 freeze (configuration 3); -DPX_WP4_ERB=0 builds the earlier cores (the simulator engine) */
 #endif
