@@ -85,7 +85,8 @@
     <input type="file" id="offfile" accept=".fwsc">
     <p class="msg" id="offmsg"></p>
     <label class="chk" id="offconfirm" hidden><input type="checkbox" id="offok"><span data-t="unknownok"></span></label>
-    <div class="row"><button class="alt" id="backoff" disabled data-t="backoff"></button></div>
+    <div class="row"><button class="alt" id="backoff" disabled data-t="backoff" aria-describedby="offwhy"></button></div>
+    <p class="note" id="offwhy" role="status"></p>
     <div class="note warnbox" id="v21-factory" hidden>
       <strong>BlackBox V21 factory sounds</strong>
       <p>The V21 firmware file contains no amps, cabinets, or presets. After it boots, verify the factory sounds here. If verification fails, start the Terminal tool in the <a href="guide.html?doc=RESCUE#blackbox-v21-factory-sounds">macOS recovery steps</a> before pressing the USB recovery button.</p>
@@ -136,6 +137,10 @@ const T = {
     s3: "Restore stock firmware", s3note: "Choose the official .fwsc file for your pedal from Donner or M-VAVE. The browser checks it locally.",
     backoff: "Return to the official firmware", offknown: "Official file verified: ", offunknown: "Well-formed official file, unknown to this page: ",
     unknownok: "I understand: this file has not been tested with this page. Install it anyway.",
+    why_file: "Choose the official .fwsc file to continue.", why_filepedal: "Connect the pedal (Connect, at the top of this page) and choose the official .fwsc file to continue.",
+    why_pedal: "No pedal connected: press Connect at the top of this page to continue.",
+    why_loader: "The pedal is in update mode: use Resume the update, at the top of this page.",
+    why_model: "This file is for a different pedal (file / pedal): ", why_confirm: "Tick the box above to continue.",
     rescue: "Rescue and advanced options",
     rescuenote: "If the pedal stays in update mode, reconnect it: the Resume button appears. The button below puts a pedal running compatible firmware into the chip's UBOOT mode, for a recovery from the SD card (fm1buddy).",
     rescuemac: "A pedal that restarts in a loop and cannot be reached by this page can be restored from a Mac, with no extra hardware: download the official BlackBox file (M-VAVE), then run `make rescue` in the YAFX repository folder (read-only check), and `make rescue-write` to restore it. The steps are in docs/RESCUE.md; the SD-card route (fm1buddy, flash/) is the second choice.",
@@ -198,6 +203,15 @@ async function loadManifest() {
   } catch (e) { $("pkgver").textContent = "—"; $("pkgmissing").hidden = false; log("manifest: " + e.message); }
 }
 
+// what still keeps the official firmware from being installed, shown under its button ("" = ready)
+function backoffBlocked(d) {
+  if (!official) return d ? t("why_file") : t("why_filepedal");
+  if (!d) return t("why_pedal");
+  if (IS_OTA(d.id)) return t("why_loader");
+  if (official.model !== d.id.model) return `${t("why_model")}${official.product} / ${d.id.text}`;
+  return !official.known && !$("offok").checked ? t("why_confirm") : "";
+}
+
 function showDev(d) {
   lastDev = d;
   $("devinfo").hidden = !d;
@@ -209,8 +223,9 @@ function showDev(d) {
   $("resume").hidden = !d || !IS_OTA(d.id);
   $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest;
   $("uboot").disabled = busy || !d || !IS_OPENPOCKET(d.id);
-  $("backoff").disabled = busy || !d || IS_OTA(d.id) || !official || official.model !== d.id.model ||
-    (!official.known && !$("offok").checked);
+  const why = backoffBlocked(d);
+  $("backoff").disabled = busy || !!why;
+  $("offwhy").textContent = busy ? "" : why;
   $("backoff").textContent = official?.product === BLACKBOX_V21 ? "Install V21 firmware" : t("backoff");
   if (!d) return;
   const id = d.id;

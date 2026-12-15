@@ -167,6 +167,33 @@ await page.click("#factory-uboot");
 await page.waitForFunction(() => /USB recovery requested/.test(document.getElementById("msg").textContent));
 ok(simLog.includes("uboot") && !simLog.some((l) => /step[12]/.test(l)), "BlackBox V21: recovery asks for UBOOT without running an OTA");
 
+// Back to the official firmware: the button says what is still missing (no pedal, the confirmation, a wrong model).
+// The unknown official file is a fixture package with its identity markers (one per 0x30 bytes) rewritten.
+const officialFile = (model, as) => {
+  const b = Buffer.from(readFileSync(join(FIX, "firmware", `${model}_924.fwsc`)));
+  for (let i = 0; i < 20; i++) b[i * 0x30 + 0x2F] = i < as.length ? (as.charCodeAt(i) + i + 1) & 0xFF : 0x7D;
+  return { name: "official.fwsc", mimeType: "application/octet-stream", buffer: b };
+};
+const why = () => page.textContent("#offwhy");
+sim.stdin.end(); sim = null; simLog.length = 0; buf = "";
+await page.reload();
+await page.waitForTimeout(300);
+ok(/Connect the pedal/.test(await why()), "stock: with nothing done, the page says what to do");
+await page.setInputFiles("#offfile", process.env.OP_OFFICIAL_BLACKBOX || officialFile("BlackBox", "BlackBox_023"));
+await page.waitForSelector("#offconfirm:not([hidden])");
+await page.check("#offok");
+ok(await page.isDisabled("#backoff") && /No pedal connected/.test(await why()), "stock: file confirmed but no pedal: the page says so");
+startSim("--stock", "BlackBox_021");
+await page.click("#connect");
+await page.waitForSelector("#backoff:enabled", { timeout: 15000 });
+ok(await why() === "", "stock: pedal, file and confirmation: the button is enabled");
+await page.uncheck("#offok");
+ok(await page.isDisabled("#backoff") && /Tick the box/.test(await why()), "stock: an unknown file needs the confirmation");
+await page.setInputFiles("#offfile", officialFile("PocketX", "PocketX_023"));
+await page.waitForFunction(() => /PocketX_023/.test(document.getElementById("offmsg").textContent));
+await page.check("#offok");
+ok(await page.isDisabled("#backoff") && /different pedal.*PocketX_023 \/ BlackBox_021/.test(await why()), "stock: a file for the other model is refused, with both names");
+
 await browser.close();
 if (sim) sim.stdin.end();
 server.close();
