@@ -289,7 +289,11 @@ export class Editor {
       const f = [], n = this.info ? this.info.nblk : 10;
       for (let i = base + 1; i + 1 < r.length; i += 2) f.push(r[i] | r[i + 1] << 7);
       p.prof = f.slice(0, n);
-      if (f.length > n) p.profOut = f[n];   // 0.11.0: then the output stage (leveller, PA cab and room, global EQ, limiter)
+      // 0.11.0: then, in tenths of a %, the output stage (leveller, PA cab and room, global EQ, limiter), the input stage, the
+      // firmware's work around the engine, and a diagnostic build's extra figures
+      if (f.length > n) p.profOut = f[n] / 10;
+      if (f.length > n + 2) { p.profIn = f[n + 1] / 10; p.profIo = f[n + 2] / 10; }
+      if (f.length > n + 3) p.profX = f.slice(n + 3).map((v) => v / 10);
     }
     return p;
   }

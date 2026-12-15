@@ -2654,6 +2654,7 @@ PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
 /* OpenPocket Synth: one pass over the chain, block by block (part: PX_PART_ALL only). */
 PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int part)
 {
+    const uint32_t pi0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the input stage's time, pf[PX_PF_IN] */
     px_tick(e);                                        /* v38: glides and fades move on, once a block */
     const px_preset_t *p = &e->run;                    /* v38: with the blocks still fading out */
     const float sr = e->sr;
@@ -2720,6 +2721,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (e->suppressor.active && p->on[PX_B_GATE]) suppressor_detect_block(e, xb, n, sg, hf);
     if (e->nr.active && p->on[PX_B_GATE]) nr_detect(e, xb, n);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
+    if (px_clock) e->pf[PX_PF_IN] += px_clock() - pi0;
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
         const float strim = tr[s];
@@ -3022,7 +3024,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
-    const uint32_t po0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the output stage's time, pf[PX_NBLK] */
+    const uint32_t po0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the output stage's time, pf[PX_PF_OUT] */
     if (e->lv_on) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
     if (e->glob.ir) pa_ir_run(&e->pa_ir, xb, n);       /* the PA output: the cabinet IR, then the room (engine/px_pa.h) */
     if (e->glob.rv) pa_rv_run(&e->pa_rv, xb, n);
@@ -3044,7 +3046,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         out[k] = x;
     }
-    if (px_clock) e->pf[PX_NBLK] += px_clock() - po0;
+    if (px_clock) e->pf[PX_PF_OUT] += px_clock() - po0;
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }

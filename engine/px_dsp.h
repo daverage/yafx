@@ -285,6 +285,18 @@ typedef struct { uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone; 
 void px_global_default(px_global_t *g);
 void px_engine_globals(struct px_engine_s *e, const px_global_t *g);
 
+/* 0.11.0: the profile's figures after the blocks' (px_engine.pf, PING): the output stage (leveller, PA cab and room, global
+ * EQ, limiter, soft clip), the input stage (the once-a-block set-up, DC, high-pass, hum, detectors), the firmware's work around
+ * the engine (dsp_block: commit, output conversion, load). PA_PROF (a diagnostic build) adds the cab's forward FFT, its
+ * multiply-adds and its inverse FFT. */
+#define PX_PF_OUT PX_NBLK
+#define PX_PF_IN (PX_NBLK + 1)
+#define PX_PF_IO (PX_NBLK + 2)
+#ifdef PA_PROF
+#define PX_PF_N (PX_NBLK + 6)
+#else
+#define PX_PF_N (PX_NBLK + 3)
+#endif
 typedef struct px_engine_s {
     float sr;
     px_preset_t cur;
@@ -386,7 +398,7 @@ typedef struct px_engine_s {
     float gl_t[PX_GL_MAX]; int gl_left;
     float bf[PX_NBLK], bfa[PX_NBLK]; int8_t bfd[PX_NBLK];
     px_preset_t run;
-    uint32_t pf[PX_NBLK + 1];                          /* v38: time spent per block (px_clock ticks); 0.11.0: [PX_NBLK] the output stage (leveller, PA cab and room, global EQ, limiter) */
+    uint32_t pf[PX_PF_N];                              /* v38: time spent per block (px_clock ticks); 0.11.0: then the output stage, the input stage, the firmware's I/O (PX_PF_*) */
     float pfs[PX_NBLK];                                /* v75: each block's time per call, smoothed (ticks): what px_engine_heaviest ranks */
     uint16_t shed;                                     /* v75: blocks switched off by the load safeguard (px_engine_shed): bit b = block b */
     /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter */

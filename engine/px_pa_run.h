@@ -4,9 +4,20 @@
 #include "px_pa_ir.h"
 typedef char pa_ir_n_check[PA_IR_N == PA_IR_N_MAX ? 1 : -1];
 static void pa_ir_init(pa_ir_t *s);
+#ifdef PA_PROF                                          /* (a diagnostic build: the cab's three steps timed, px_engine.pf after PX_PF_IO) */
+static uint32_t *pa_pf;
+#define PA_T0() const uint32_t pa_t0 = px_clock ? px_clock() : 0u; uint32_t pa_t1 = pa_t0
+#define PA_T(i) do { if (px_clock && pa_pf) { const uint32_t t = px_clock(); pa_pf[i] += t - pa_t1; pa_t1 = t; } } while (0)
+#else
+#define PA_T0() do { } while (0)
+#define PA_T(i) do { } while (0)
+#endif
 static void pa_set(px_engine *e, const px_global_t *q, int ir_was, int rv_was)
 {
     const float sr = e->sr;
+#ifdef PA_PROF
+    pa_pf = &e->pf[PX_PF_IO + 1];
+#endif
     if (q->ir && !ir_was) pa_ir_init(&e->pa_ir);
     if (q->rv) {
         pa_rv_t *r = &e->pa_rv;
@@ -79,8 +90,10 @@ static void pa_ir_init(pa_ir_t *s)
  * to time; the second half is the output (overlap-save) */
 PX_HOT static void pa_ir_block(pa_ir_t *s)
 {
+    PA_T0();
     s->xk = s->xk ? s->xk - 1 : PA_K - 1;
     pa_rfft(s, s->in, s->xr[s->xk], s->xi[s->xk]);
+    PA_T(0);
     float *yr = s->yr, *yi = s->yi, *y = s->y;
     const float *ar[PA_K], *ai[PA_K];
     for (int p = 0, x = s->xk; p < PA_K; p++, x = x + 1 < PA_K ? x + 1 : 0) { ar[p] = s->xr[x]; ai[p] = s->xi[x]; }
@@ -92,9 +105,11 @@ PX_HOT static void pa_ir_block(pa_ir_t *s)
         }
         yr[i] = sr; yi[i] = si;
     }
+    PA_T(1);
     pa_irfft(s, yr, yi, y);
     for (int i = 0; i < PA_B; i++) s->out[i] = y[PA_B + i];
     for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
+    PA_T(2);
 }
 PX_HOT static void pa_ir_run(pa_ir_t *s, float *xb, int n)
 {

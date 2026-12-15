@@ -139,8 +139,8 @@ static void a_commit(void)
     if (a_kpend) { px_engine_knobs(&g_eng, &a_kp); a_kpend = 0; }
 }
 /* v38: where the time goes, per block, over the last second: % of an audio block's time */
-static uint8_t a_pf[PX_NBLK + 1];                       /* (0.11.0: + the output stage) */
-static uint32_t a_pf_last[PX_NBLK + 1];                    /* g_eng.pf as audio_prof last read it (0 after px_engine_init, which zeroes pf) */
+static uint16_t a_pf[PX_PF_N];                          /* (0.11.0: + the output and input stages, the I/O: PX_PF_*, in tenths of a %) */
+static uint32_t a_pf_last[PX_PF_N];                    /* g_eng.pf as audio_prof last read it (0 after px_engine_init, which zeroes pf) */
 static volatile uint8_t a_nan;                         /* engine output a NaN/Inf: needs a reset */
 /* v42: USB audio (px_usb.h, docs/USB-AUDIO.md). While the USB AUDIO setting is on, each output block goes through
  * px_ua_block in a_send (CPU0, the I2S interrupt): the block to the computer, the computer's playback into the output.
@@ -163,13 +163,16 @@ static void dsp_block(void)
 {
     uint32_t t0 = fm1_ticks();
     a_commit();
+    const uint32_t te0 = fm1_ticks();                  /* 0.11.0: the work around the engine, pf[PX_PF_IO] */
     if (!a_bypass && !a_hold && !a_ubyp) {
         for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK)
             px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);
     } else {
         for (uint32_t i = 0; i < A_FR; i++) a_out[i] = a_in[i];
     }
+    const uint32_t te1 = fm1_ticks();
     dsp_out();
+    g_eng.pf[PX_PF_IO] += (te0 - t0) + (fm1_ticks() - te1);
     dsp_load(t0, A_LOAD_LIMIT);
 }
 static void dsp_out(void)                              /* a_out -> a_res: safety net, mutes, volume */
@@ -497,7 +500,7 @@ static void audio_reset(void)                          /* after a NaN: engine re
     wp4_chk_wait();
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
-    for (int i = 0; i <= PX_NBLK; i++) a_pf_last[i] = 0;   /* (the init zeroed g_eng.pf) */
+    for (int i = 0; i < PX_PF_N; i++) a_pf_last[i] = 0;   /* (the init zeroed g_eng.pf) */
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */
     px_engine_set(&g_eng, &pp);
     a_kpend = 0; a_xf = 0.0f; a_xft = 1;               /* (back from silence) */
@@ -584,12 +587,12 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
     if (now - t_last < 1000u) return;
     const uint32_t nb = a_blocks - b_last;
     t_last = now; b_last = a_blocks;
-    for (int i = 0; i <= PX_NBLK; i++) {
+    for (int i = 0; i < PX_PF_N; i++) {
         const uint32_t raw = g_eng.pf[i], t = raw - a_pf_last[i];   /* (never zeroed here: CPU1's increments meanwhile stay counted; modular, so a wrap is fine) */
         a_pf_last[i] = raw;
         const uint32_t den = A_BUDGET * nb / 100u;      /* (32-bit: the pedal has no 64-bit division) */
-        const uint32_t pc = den ? t / den : 0u;
-        a_pf[i] = (uint8_t)(pc > 255u ? 255u : pc);
+        const uint32_t pc = !den ? 0u : i < PX_NBLK ? t / den : t / (den / 10u ? den / 10u : 1u);   /* (the figures after the blocks: tenths) */
+        a_pf[i] = (uint16_t)(pc > (i < PX_NBLK ? 255u : 16383u) ? (i < PX_NBLK ? 255u : 16383u) : pc);
     }
 }
 /* v40.3: the status corner's LOADING (a_ld) was for NAM models; nothing loads now. PING still reports a_ldms, a_ldn. */

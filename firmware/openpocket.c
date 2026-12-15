@@ -597,7 +597,7 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #define C2P_PROF 0u
 #define E7_PROF 0u
 #define K6_PROF 0u
-#define ED_PROF ((uint32_t)PX_NBLK + 1u)            /* 0.11.0: + the output stage */
+#define ED_PROF ((uint32_t)PX_PF_N)                 /* 0.11.0: + the output and input stages, the I/O */
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
 #include "px_midi_io.h"     /* musical MIDI over USB (docs/MIDI.md) */

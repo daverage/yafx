@@ -52,7 +52,7 @@ function inContainer(args, { tty = false } = {}) {
   const user = process.getuid ? ["--user", `${process.getuid()}:${process.getgid()}`] : [];
   return exec("docker", [
     "run", "--rm", ...(tty ? ["-it"] : []), "--platform", "linux/amd64", ...user,
-    "-e", "HOME=/tmp", "-v", `${root}:/src`, "-w", "/src", IMAGE, ...args,
+    "-e", "HOME=/tmp", ...(process.env.OP_DSP_EXTRA ? ["-e", `OP_DSP_EXTRA=${process.env.OP_DSP_EXTRA}`] : []), "-v", `${root}:/src`, "-w", "/src", IMAGE, ...args,
   ]);
 }
 
