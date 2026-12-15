@@ -166,8 +166,37 @@ static __attribute__((always_inline)) inline void cn_pre(px_cn *c, float *u, int
 static __attribute__((noinline)) void cn_pre3(px_cn *c, float *u, int n) { cn_pre(c, u, n, 0); }
 static __attribute__((noinline)) void cn_pre4(px_cn *c, float *u, int n) { cn_pre(c, u, n, 1); }
 /* CONTINUUM 2's preamp: stages 2..4 each faded by its weight (skipped at 0) */
-static __attribute__((noinline)) void cn_pre2(px_cn *c, float *u, int n)
+/* the weighted stages, one loop per number of stages in use, decided once a block (no per-sample test of the weights: the same
+ * operations as testing each weight) */
+static __attribute__((always_inline)) inline void cn_pre2_k(px_cn *c, float *u, int n, int k)
 {
+    const float w1 = c->w[1], w2 = c->w[2], w3 = c->w[3];
+    for (int i = 0; i < n; ++i) {
+        const float dn = (i & 1) ? 1e-15f : -1e-15f;
+        float *v = u + i * CN_OS;
+        for (int o = 0; o < CN_OS; ++o) {
+            const int upd = o == 0;
+            float x = cn_stage(c, 0, v[o], upd, dn);
+            if (k > 1) x += w1 * (cn_stage(c, 1, x, upd, dn) - x);
+            if (k > 2) x += w2 * (cn_stage(c, 2, x, upd, dn) - x);
+            if (k > 3) x += w3 * (cn_stage(c, 3, x, upd, dn) - x);
+            v[o] = x;
+        }
+    }
+}
+static __attribute__((noinline)) void cn_pre2_1(px_cn *c, float *u, int n) { cn_pre2_k(c, u, n, 1); }
+static __attribute__((noinline)) void cn_pre2_2(px_cn *c, float *u, int n) { cn_pre2_k(c, u, n, 2); }
+static __attribute__((noinline)) void cn_pre2_3(px_cn *c, float *u, int n) { cn_pre2_k(c, u, n, 3); }
+static __attribute__((noinline)) void cn_pre2_4(px_cn *c, float *u, int n) { cn_pre2_k(c, u, n, 4); }
+static void cn_pre2(px_cn *c, float *u, int n)
+{
+    if (c->w[3] > 0.0f) {                               /* (a stage is used only when all before it are: as the rows have them) */
+        if (c->w[1] > 0.0f && c->w[2] > 0.0f) { cn_pre2_4(c, u, n); return; }
+    } else if (c->w[2] > 0.0f) {
+        if (c->w[1] > 0.0f) { cn_pre2_3(c, u, n); return; }
+    } else if (c->w[1] > 0.0f) { cn_pre2_2(c, u, n); return; }
+    else { cn_pre2_1(c, u, n); return; }
+    /* (a gap in the weights: the general case) */
     const float w1 = c->w[1], w2 = c->w[2], w3 = c->w[3];
     for (int i = 0; i < n; ++i) {
         const float dn = (i & 1) ? 1e-15f : -1e-15f;

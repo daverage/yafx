@@ -386,7 +386,7 @@ typedef struct px_engine_s {
     float gl_t[PX_GL_MAX]; int gl_left;
     float bf[PX_NBLK], bfa[PX_NBLK]; int8_t bfd[PX_NBLK];
     px_preset_t run;
-    uint32_t pf[PX_NBLK];                              /* v38: time spent per block (px_clock ticks) */
+    uint32_t pf[PX_NBLK + 1];                          /* v38: time spent per block (px_clock ticks); 0.11.0: [PX_NBLK] the output stage (leveller, PA cab and room, global EQ, limiter) */
     float pfs[PX_NBLK];                                /* v75: each block's time per call, smoothed (ticks): what px_engine_heaviest ranks */
     uint16_t shed;                                     /* v75: blocks switched off by the load safeguard (px_engine_shed): bit b = block b */
     /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter */

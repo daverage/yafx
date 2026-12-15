@@ -3022,6 +3022,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
+    const uint32_t po0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the output stage's time, pf[PX_NBLK] */
     if (e->lv_on) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
     if (e->glob.ir) pa_ir_run(&e->pa_ir, xb, n);       /* the PA output: the cabinet IR, then the room (engine/px_pa.h) */
     if (e->glob.rv) pa_rv_run(&e->pa_rv, xb, n);
@@ -3043,6 +3044,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         out[k] = x;
     }
+    if (px_clock) e->pf[PX_NBLK] += px_clock() - po0;
     }
 }
 void px_engine_process(px_engine *e, const float *in, float *out, int n) { px_engine_part(e, in, out, n, PX_PART_ALL); }

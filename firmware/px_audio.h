@@ -139,8 +139,8 @@ static void a_commit(void)
     if (a_kpend) { px_engine_knobs(&g_eng, &a_kp); a_kpend = 0; }
 }
 /* v38: where the time goes, per block, over the last second: % of an audio block's time */
-static uint8_t a_pf[PX_NBLK];
-static uint32_t a_pf_last[PX_NBLK];                    /* g_eng.pf as audio_prof last read it (0 after px_engine_init, which zeroes pf) */
+static uint8_t a_pf[PX_NBLK + 1];                       /* (0.11.0: + the output stage) */
+static uint32_t a_pf_last[PX_NBLK + 1];                    /* g_eng.pf as audio_prof last read it (0 after px_engine_init, which zeroes pf) */
 static volatile uint8_t a_nan;                         /* engine output a NaN/Inf: needs a reset */
 /* v42: USB audio (px_usb.h, docs/USB-AUDIO.md). While the USB AUDIO setting is on, each output block goes through
  * px_ua_block in a_send (CPU0, the I2S interrupt): the block to the computer, the computer's playback into the output.
@@ -497,7 +497,7 @@ static void audio_reset(void)                          /* after a NaN: engine re
     wp4_chk_wait();
     a_collect();
     px_engine_init(&g_eng, 44100.0f);
-    for (int i = 0; i < PX_NBLK; i++) a_pf_last[i] = 0;   /* (the init zeroed g_eng.pf) */
+    for (int i = 0; i <= PX_NBLK; i++) a_pf_last[i] = 0;   /* (the init zeroed g_eng.pf) */
     px_engine_globals(&g_eng, &a_gl);                  /* v75 (the init cleared them) */
     px_engine_set(&g_eng, &pp);
     a_kpend = 0; a_xf = 0.0f; a_xft = 1;               /* (back from silence) */
@@ -584,7 +584,7 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
     if (now - t_last < 1000u) return;
     const uint32_t nb = a_blocks - b_last;
     t_last = now; b_last = a_blocks;
-    for (int i = 0; i < PX_NBLK; i++) {
+    for (int i = 0; i <= PX_NBLK; i++) {
         const uint32_t raw = g_eng.pf[i], t = raw - a_pf_last[i];   /* (never zeroed here: CPU1's increments meanwhile stay counted; modular, so a wrap is fine) */
         a_pf_last[i] = raw;
         const uint32_t den = A_BUDGET * nb / 100u;      /* (32-bit: the pedal has no 64-bit division) */
