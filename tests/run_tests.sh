@@ -177,6 +177,8 @@ echo "== preset store"
 $CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store
 run_summary 2 build/test_store
 echo "== audio callbacks' order (the output block is its interrupt's, whichever callback the driver calls first)"
+$CC -O1 -Wall -Ifirmware tests/test_clksel.c -o build/test_clksel          # the 372 MHz clock selection log and its fallback (OP_CLKSEL)
+run_summary 1 build/test_clksel
 $CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder
 run_summary 1 build/test_aorder
 $CC -O1 -Wall -Ifirmware -DT_FR=64 tests/test_aorder.c -o build/test_aorder_64      # WP7: the same at 64-frame services

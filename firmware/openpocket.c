@@ -27,6 +27,12 @@
 #ifndef OP_WP4_ERB
 #define OP_WP4_ERB 1       /* WP4 design B (px_audio.h, engine/px_erb_par.h): POLY OCTAVES' bank on both cores; needs the second core and the engine's PX_WP4_ERB (OP_E3 only adds its figures); default ON since the WP8 freeze (configuration 3), -DOP_WP4_ERB=0 builds the earlier cores */
 #endif
+#ifndef OP_CLKSEL
+#define OP_CLKSEL 0        /* the per-unit 372 MHz clock selection with automatic fallback (px_clksel.h); off in the release */
+#endif
+#ifndef OP_CLKSEL_FAULT
+#define OP_CLKSEL_FAULT 0  /* test images: 1 = a CPU0 stall 10 s after the start, 2 = 40 s, only while the candidate clock runs */
+#endif
 #include "fm1_time.h"
 #include "fm1_sys.h"
 #include "fm1_irq.h"
@@ -716,6 +722,132 @@ static void status_corner(uint32_t now, int safe)
         ui_status(c, kind);
     }
 }
+#if OP_CLKSEL
+#include "fm1_clock.h"
+#include "px_clksel.h"
+static struct { uint32_t magic, mult, chk; } ck_alive __attribute__((section(".noinit")));   /* set when OK is written; a warm reset keeps it, a power-off does not */
+#define CK_ALIVE_MAGIC 0x434B4C56u
+/* the check word: the updater's RAM can hold the magic as a literal (seen on the first flash), but not a matching mult and chk */
+static inline uint32_t ck_alive_chk(uint32_t mult) { return (mult * 0x9E3779B1u) ^ 0xA5C3E17Bu; }
+static struct { uint32_t applied; ck_state_t st; ck_dec_t dec; uint8_t late, supply, okdone, wr, clk_rc; } ck_rep;
+static uint8_t ck_buf[0xF00];
+
+static int ck_read_boot(void) { return FL_FAR(fl_read_ram)(CK_SEC, ck_buf, sizeof ck_buf); }      /* at boot: the interrupts are off */
+/* at run time the SFC is off during a read: the interrupts masked in 256-byte windows, as ota_fread does */
+static int ck_flread_rt(uint32_t off, uint8_t *d, uint32_t n)
+{
+    while (n) {
+        uint32_t k = n > 256u ? 256u : n, f = irq_save();
+        int rc = FL_FAR(fl_read_ram)(off, d, k);
+        irq_restore(f);
+        if (rc) return rc;
+        off += k; d += k; n -= k;
+    }
+    return 0;
+}
+static int ck_read_rt(void) { return ck_flread_rt(CK_SEC, ck_buf, sizeof ck_buf); }
+/* at boot (interrupts off): fl_prog_ram directly, as fl_write would turn the interrupts on at its end */
+static int ck_prog_boot(uint32_t slot, uint32_t w0, uint32_t w1)
+{
+    uint8_t e[8]; uint32_t took, i;
+    for (i = 0; i < 4u; i++) { e[i] = (uint8_t)(w0 >> (8 * i)); e[4 + i] = (uint8_t)(w1 >> (8 * i)); }
+    return FL_FAR(fl_prog_ram)(CK_SEC + slot * CK_ENT, e, 8u, &took);
+}
+static int ck_erase_boot(void) { uint32_t took; return FL_FAR(fl_erase4k_ram)(CK_SEC, &took); }
+static int ck_entry_is(uint32_t slot, uint32_t w0) { return ck_rd32(ck_buf + slot * CK_ENT) == w0 && ck_rd32(ck_buf + slot * CK_ENT + 4u) == ~w0; }
+
+/* the start: stock clock first (a warm reset may have left PLL1 on), read the log, write the mark, then the candidate clock. interrupts are off. */
+static void ck_boot(void)
+{
+    const int late = ck_alive.magic == CK_ALIVE_MAGIC && ck_alive.chk == ck_alive_chk(ck_alive.mult) && ck_alive.mult != CK_STOCK_MULT;
+    uint32_t k = 0, a = 0;
+    ck_alive.magic = 0;
+    ck_rep.applied = CK_STOCK_MULT;
+    ck_rep.clk_rc = (uint8_t)(fm1_clock_stock() + 1);           /* 0 = could not restore, 1 = was stock, 2 = restored */
+    ck_rep.late = (uint8_t)late;
+    ck_rep.supply = (fm1_vdc14() == 3u && fm1_sysvdd() == 11u && !(fm1_p33_read(FM1_P3_ANA_CON0) & 0x08u) && fm1_clock_is_stock()) ? 1u : 0u;
+    fm1_wdt_feed();
+    if (ck_read_boot()) { ck_rep.wr = 0xE1u; return; }           /* unreadable: stock */
+    ck_rep.st = ck_scan(ck_buf);
+    if (ck_rep.st.sel && ck_rep.st.sel != CK_STOCK_MULT && ck_rep.st.full && ck_rep.supply) {   /* compaction, at the stock clock */
+        uint32_t o[4], n = ck_compact_plan(&ck_rep.st, o), i;
+        if (ck_erase_boot()) { ck_rep.wr = 0xE2u; return; }
+        for (i = 0; i < n; i++) if (ck_prog_boot(i, o[i], ~o[i])) { ck_rep.wr = 0xE3u; return; }
+        fm1_wdt_feed();
+        if (ck_read_boot()) { ck_rep.wr = 0xE1u; return; }
+        ck_rep.st = ck_scan(ck_buf);
+    }
+    ck_rep.dec = ck_decide(&ck_rep.st, ck_rep.supply, late, &k, &a);
+    if (k) {
+        const uint32_t w = ck_word(k, a), slot = ck_rep.st.n;
+        if (ck_prog_boot(slot, w, ~w) || ck_read_boot() || !ck_entry_is(slot, w)) { ck_rep.wr = 0xE4u; ck_rep.dec.mult = CK_STOCK_MULT; return; }   /* no mark, no candidate */
+        ck_rep.wr = (uint8_t)k;
+        ck_rep.st = ck_scan(ck_buf);
+    }
+    if (ck_rep.dec.mult == CK_CAND_MULT && fm1_clock_set_mult(ck_rep.dec.mult) == 1) ck_rep.applied = ck_rep.dec.mult;
+}
+
+/* runtime flash writes (a command, or the OK mark): the audio held as a preset save does */
+static int ck_append_rt(uint32_t kind, uint32_t arg)
+{
+    int rc = 0;
+    st_audio_hold(1);
+    if (ck_read_rt()) rc = -1;
+    else {
+        ck_state_t st = ck_scan(ck_buf);
+        const uint32_t w = ck_word(kind, arg);
+        uint8_t e[8]; uint32_t i;
+        if (st.n >= CK_MAXE || st.full) rc = -2;                  /* full, or not blank (foreign data): `clear` first */
+        else {
+            for (i = 0; i < 4u; i++) { e[i] = (uint8_t)(w >> (8 * i)); e[4 + i] = (uint8_t)(~w >> (8 * i)); }
+            if (fl_write(CK_SEC + st.n * CK_ENT, e, 8u)) rc = -3;
+            else if (ck_read_rt() || !ck_entry_is(st.n, w)) rc = -4;
+        }
+    }
+    st_audio_hold(0);
+    return rc;
+}
+static void ck_ok_service(uint32_t now)
+{
+    static uint8_t done;
+    if (done || ck_rep.applied == CK_STOCK_MULT || now < CK_OK_MS) return;
+    done = 1;
+    if (ck_append_rt(CK_OK, 0) == 0) { ck_alive.mult = ck_rep.applied; ck_alive.chk = ck_alive_chk(ck_rep.applied); ck_alive.magic = CK_ALIVE_MAGIC; ck_rep.okdone = 1; }
+    else ck_rep.okdone = 0xE0u;
+}
+#if OP_CLKSEL_FAULT
+static void ck_fault_service(uint32_t now)   /* a software stall at the candidate clock only: the watchdog resets after 8 s */
+{
+    const uint32_t at = OP_CLKSEL_FAULT == 1 ? 10000u : 40000u;
+    if (ck_rep.applied != CK_STOCK_MULT && now >= at) { __asm__ volatile("cli" ::: "memory"); for (;;) ; }
+}
+#endif
+/* the host command (ED_CLK 34): a0 = 0 status, 1 select (a1, a2 = the multiplier, 7 bits each), 2 clear (erase the sector) */
+static void ck_cmd(const uint8_t *a, uint32_t n)
+{
+    int rc = 0;
+    const uint32_t op = n ? a[0] : 0u;
+    if (op == 1u && n >= 3u) rc = (((uint32_t)a[1] << 7) | a[2]) == CK_CAND_MULT ? ck_append_rt(CK_SELECT, CK_CAND_MULT) : -6;   /* 372 MHz only: 384 and 396 fail on the boot loader's supplies */
+    else if (op == 2u) { uint32_t took; st_audio_hold(1); rc = fl_erase4k(CK_SEC, &took); st_audio_hold(0); }
+    else if (op == 3u) {                                 /* read only: 64 bytes of 0xE5000-0xF0000 (a1 = block 0..63, a2 = sector 0..10), two nibble bytes each */
+        uint8_t pk[64]; uint32_t i;
+        if (n < 3u || a[1] > 63u || a[2] > 10u) { ed_b(2); return; }
+        rc = ck_flread_rt(0xE5000u + ((uint32_t)a[2] << 12) + ((uint32_t)a[1] << 6), pk, sizeof pk);
+        ed_b(rc ? 1u : 0u);
+        for (i = 0; i < sizeof pk && !rc; i++) { ed_b(pk[i] >> 4); ed_b(pk[i] & 15u); }
+        return;
+    }
+    if (ck_read_rt()) rc = rc ? rc : -5;
+    const ck_state_t st = ck_scan(ck_buf);
+    ed_b((uint32_t)(rc ? 1 : 0));
+    ed_b(ck_rep.applied >> 7); ed_b(ck_rep.applied);
+    ed_b(st.sel >> 7); ed_b(st.sel);
+    ed_b(st.strikes); ed_b(st.open); ed_b(st.n >> 7); ed_b(st.n); ed_b(st.full);
+    ed_b(ck_rep.dec.note); ed_b(ck_rep.late); ed_b(ck_rep.supply); ed_b(ck_rep.okdone & 0x7Fu); ed_b(ck_rep.wr & 0x7Fu); ed_b(ck_rep.clk_rc);
+    ed_b((CLK_PLL1_CON1 & 0xFFFu) >> 7); ed_b(CLK_PLL1_CON1 & 0x7Fu);          /* the live PLL1 field (mult - 2) */
+    ed_b(fm1_vdc14()); ed_b(fm1_sysvdd());
+}
+#endif
 static void app_main(void)
 {
     uint32_t boots_ok = 0;
@@ -725,6 +857,9 @@ static void app_main(void)
     dbn_t bhome = {0,0,0};
     uint32_t adc_tick = 0, t_knob = 0, t_tuner = 0;
     int32_t master_raw = -100;
+#if OP_CLKSEL
+    ck_boot();                           /* the selected clock, with its start mark, before the second core and the audio */
+#endif
     {   /* before the second core starts: the data-cache ways as RAM (through a pointer: it is RAM code) */
         void (*volatile f)(void) = pxc_init;
         f();
@@ -796,6 +931,12 @@ static void app_main(void)
         }
 #if OP_HWFFT
         if (boots_ok && !hwf_state) hwfft_check();   /* once, with the audio running (the boot is too early for the unit) */
+#endif
+#if OP_CLKSEL
+        if (boots_ok) ck_ok_service(now);
+#if OP_CLKSEL_FAULT
+        ck_fault_service(now);
+#endif
 #endif
         if (!boots_ok && now > OP_BOOT_OK_MS) {   /* 4.5 s of DSP first: a pedal that resets under load is caught */ boots_ok = 1; guard.pending = 0; guard.failed = 0; op_diag.stage = ST_OK; }
         if (a_hold && !safe && now > OP_DSP_HOLD_MS) a_hold = 0;   /* DSP on */
