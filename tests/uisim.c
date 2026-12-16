@@ -57,6 +57,7 @@ static void ui_restore_shed(void) { restore_count++; ui_shed = 0; }
 static struct { px_global_t g; uint8_t lights; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1};
 static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
+#include "px_level.h"
 #include "ui_global.h"
 static void st_scene_of(uint32_t k, px_scene_record *scene) { *scene = saved_scenes[k]; }
 static uint8_t st_mode_of(uint32_t k) { return saved_ok[k] && saved_mode[k] <= 2u ? saved_mode[k] : 0xFFu; }
@@ -250,7 +251,36 @@ static int overhaul(const char *d)
     tap(UB_PUSH); poison(); ui_render(); shot(d, "global_output_eq");
     tap(UB_PUSH); ui_turn(1, 0); CHECK(st_cfg.g.eq[0] == 25, "Global: adjust the selected output EQ band in half-dB steps");
     tap(UB_HOME); CHECK(ui_mode == M_GLOBAL && !gl_eq_page, "Global: HOME returns from EQ to the list");
-    ui_turn(GL_DIAG, 0); tap(UB_PUSH);
+    {   /* the level training: TRAINED chosen with no baseline starts it; cancelled, the control is off; done, it is on, and RETRAIN is there */
+        static px_engine te; px_preset_t tp; px_train_t t;
+        px_preset_base(&tp); memset(tp.on, 0, sizeof tp.on); px_engine_init(&te, 44100.0f); px_engine_set(&te, &tp);
+#define TR_PLAY(amp, sec) do { for (unsigned at = 0; at < (unsigned)(44100 * (sec)); ) { float x[64], y[64]; \
+            for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = (amp) * expf(-3.0f * s) * sinf(1231.5f * s); } \
+            px_engine_process(&te, x, y, 64); } } while (0)
+        ui_turn(-99, 0); for (int i = 0; i < GL_LEVELLER; i++) ui_turn(1, 0);
+        tap(UB_PUSH); ui_turn(1, 0); CHECK(global_value(GL_LEVELLER) == (GL_TRN | 1u), "LEVELLER: the first setting is TRAINED at 0 dB");
+        ui_render(); shot(d, "global_leveller_trained");
+        tap(UB_PUSH); CHECK(gl_tr_page, "TRAINED with no baseline: confirming it opens the training");
+        TR_PLAY(0.6f, 2); poison(); ui_render(); shot(d, "train_loud");
+        tap(UB_HOME); CHECK(ui_mode == M_GLOBAL && !gl_tr_page && !st_cfg.g.lvl && !st_cfg.g.trn, "the training cancelled: the leveller is off, the list again");
+        TR_PLAY(0.6f, 1); px_train_get(&t); CHECK(t.state == PX_TRAIN_OFF, "and the engine stops listening");
+        tap(UB_PUSH); ui_turn(1, 0); ui_turn(1, 0); tap(UB_HOME); CHECK(gl_tr_page, "HOME instead of PUSH: the training just the same");
+        TR_PLAY(0.6f, 5); ui_render(); TR_PLAY(0.2f, 6); poison(); gl_redraw = 1; ui_render(); shot(d, "train_normal");
+        TR_PLAY(0.2f, 5); ui_render(); shot(d, "train_done");
+        CHECK(!gl_tr_page || (st_cfg.g.lvl == 4 && st_cfg.g.trn == PX_TRN_LVL && px_trained(&st_cfg.g)), "done: the leveller is on at +3 dB, trained");
+        tap(UB_PUSH); CHECK(!gl_tr_page && st_cfg.g.lvl == 4, "PUSH: back to the list");
+        ui_turn(-1, 0); tap(UB_PUSH); ui_turn(1, 0); tap(UB_PUSH); CHECK(!gl_tr_page && st_cfg.g.lim == 1 && (st_cfg.g.trn & PX_TRN_LIM), "LIMITER TRAINED with a baseline: on at once");
+        tap(UB_PUSH); ui_turn(1, 0); CHECK(st_cfg.g.lim == 1 && !(st_cfg.g.trn & PX_TRN_LIM), "one further: the fixed -0.5 dB"); ui_turn(1, 0); CHECK(st_cfg.g.lim == 2, "then -1 dB"); ui_turn(-1, 0); ui_turn(-1, 0); CHECK(global_value(GL_LIMITER) == GL_TRN, "and back"); tap(UB_PUSH);
+        ui_turn(1, 0); tap(UB_PUSH); for (int i = 0; i < 20; i++) ui_turn(1, 0); CHECK(st_cfg.g.lvl == 13 && !(st_cfg.g.trn & PX_TRN_LVL), "LEVELLER: the last is AUTO at +12 dB"); ui_render(); shot(d, "global_leveller_auto"); tap(UB_PUSH);
+        ui_turn(1, 0); tap(UB_PUSH); CHECK(gl_tr_page, "LEVEL TRAINING: RETRAIN");
+        const uint8_t np = st_cfg.g.np; TR_PLAY(0.3f, 5); TR_PLAY(0.3f, 12); ui_render(); shot(d, "train_alike"); px_train_get(&t);
+        CHECK(t.state == PX_TRAIN_ALIKE && st_cfg.g.np == np, "loud no louder than normal: it says so, the old baseline stays");
+        tap(UB_PUSH); px_train_get(&t); CHECK(t.state == PX_TRAIN_LOUD, "PUSH: again"); tap(UB_HOME);
+        CHECK(!gl_tr_page && st_cfg.g.np == np && st_cfg.g.lvl == 13, "a retraining cancelled changes nothing");
+        ui_turn(-99, 0);
+    }
+    ui_turn(-99, 0); for (int i = 0; i < GL_DIAG; i++) ui_turn(1, 0);
+    tap(UB_PUSH);
     CHECK(ui_mode == M_DIAG && !a_tmute, "F12: diagnostics opens from the Global list");
     if (diagnostics(d)) return 1;
     ui_shed = 1u << PX_B_SYN;

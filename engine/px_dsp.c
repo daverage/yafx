@@ -248,8 +248,8 @@ typedef struct { const char *name; uint8_t np; const char *const *pn; } tdef;
 
 static const char *const PN_GATE[] = {"THRESH", "RELEASE"};
 static const char *const PN_SUPPRESSOR[] = {"THRESH", "RELEASE", "HUM", "HUSH"};
-static const char *const PN_NR[] = {"STRENGTH", "REDUCTION", "RELEASE", "HUM"};
-static const tdef T_GATE[] = {{"NOISE GATE", 2, PN_GATE}, {"NOISE SUPPRESSOR", 4, PN_SUPPRESSOR}, {"NOISE REDUCER", 4, PN_NR}};
+static const char *const PN_TG[] = {"THRESH", "RANGE", "RELEASE", "HUM"};
+static const tdef T_GATE[] = {{"NOISE GATE", 2, PN_GATE}, {"NOISE SUPPRESSOR", 4, PN_SUPPRESSOR}, {"", 0, PN_GATE}, {"TIGHT GATE", 4, PN_TG}};
 
 static const char *const PN_CMP[] = {"SUSTAIN", "ATTACK", "LEVEL", "MIX"};
 static const char *const PN_OPTO[] = {"COMPRESS", "LEVEL", "MIX"};
@@ -431,6 +431,7 @@ int px_type_canonical(int b, int t)
     if (b == PX_B_PITCH && t == PX_PIT_POLY2_HQ) return PX_PIT_POLYOCT_HQ;
     if (b == PX_B_PITCH && (t == PX_PIT_POLYSHIFT || t == PX_PIT_DROPTUNE)) return PX_PIT_PROPITCH;   /* v106 */
     if (b == PX_B_BST && t == PX_BST_RANGEMASTER_LEGACY) return PX_BST_RANGEMASTER;
+    if (b == PX_B_GATE && t == PX_GATE_X_NR) return PX_GATE_SUPPRESSOR;
     return t;
 }
 void px_block_canonical(int b, uint8_t *type, uint8_t *p)
@@ -438,6 +439,10 @@ void px_block_canonical(int b, uint8_t *type, uint8_t *p)
     if (b == PX_B_BST && *type == PX_BST_RANGEMASTER_LEGACY) p[3] = 50;
     if (b == PX_B_PITCH && (*type == PX_PIT_POLYSHIFT || *type == PX_PIT_DROPTUNE)) {   /* v106: POLY SHIFTER and DOWN TUNE become PITCH SHIFT (the same SHIFT, FINE, MIX) */
         *type = PX_PIT_PROPITCH; p[3] = p[4] = 0;
+    }
+    if (b == PX_B_GATE && *type == PX_GATE_X_NR) {     /* NOISE REDUCER becomes NOISE SUPPRESSOR: its RELEASE and HUM, THRESH 40, HUSH 0 */
+        const uint8_t rel = p[2], hum = p[3];
+        p[0] = 40; p[1] = rel; p[2] = hum; p[3] = 0; p[4] = 0;
     }
     *type = (uint8_t)px_type_canonical(b, *type);
 }
@@ -577,7 +582,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     float x = (float)v * 0.01f;
     switch (b) {
     case PX_B_GATE:
-        if ((t == PX_GATE_SUPPRESSOR && k == 2) || (t == PX_GATE_NR && k == 3)) {
+        if ((t == PX_GATE_SUPPRESSOR && k == 2) || (t == PX_GATE_TIGHT && k == 3)) {
             static const char *const names[] = {"OFF", "50 HZ", "60 HZ", "AUTO"};
             put_str(buf, names[v / 26]); return 1;
         }
@@ -758,7 +763,7 @@ static void triode_reset(px_engine *e)
     e->triode.dc_step = onepole_k(2.0f * e->sr, 0.022f);
 }
 
-#include "px_nr.h"                                /* GATE NOISE REDUCER: hiss turned down band by band */
+#include "px_tg.h"                                /* GATE TIGHT GATE: closes at once when the string is stopped */
 static void rc_dyn(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
@@ -789,8 +794,11 @@ static void rc_dyn(px_engine *e)
         if (p->order[i] == PX_B_PITCH && p->on[PX_B_PITCH]) e->suppressor.hold += (unsigned)(0.100f * sr);
     }
     e->hum_mode = active && p->on[PX_B_GATE] ? (q[2] < 78 ? q[2] / 26 : 3) : 0;   /* v115: clamped (a value over 103 was mode 4: off) */
-    if (p->type[PX_B_GATE] == PX_GATE_NR) { nr_setup(e, q); if (p->on[PX_B_GATE]) e->hum_mode = q[3] < 78 ? q[3] / 26 : 3; }   /* 0.10.0 NOISE REDUCER: its HUM is the suppressor's */
-    e->nr.active = p->type[PX_B_GATE] == PX_GATE_NR;
+    e->tg.active = p->type[PX_B_GATE] == PX_GATE_TIGHT;
+    if (e->tg.active) {
+        tg_setup(e, q, e->suppressor.hold - (unsigned)(0.035f * sr));   /* (what the loop above added for a pitch block before the gate) */
+        if (p->on[PX_B_GATE]) e->hum_mode = q[3] < 78 ? q[3] / 26 : 3;
+    }
 
     q = p->p[PX_B_COMP];
     const int t = cmp_type(p->type[PX_B_COMP]);
@@ -1457,7 +1465,7 @@ static void hum_detect(px_engine *e, const float *x, int n)
     e->hum_n = 0;
     const float p50 = p[0] + p[1] + p[2] + 1e-12f, p60 = p[3] + p[4] + p[5] + 1e-12f;
     const int want = p60 > 4.0f * p50 && p[3] > 4*p[0] && p[4] > 4*p[1] && p[5] > 4*p[2] ? 60 : p50 > 4.0f * p60 && p[0] > 4*p[3] && p[1] > 4*p[4] && p[2] > 4*p[5] ? 50 : e->hum_hz;
-    if (e->suppressor.open && e->hum_hz && want != e->hum_hz) {
+    if ((e->tg.active ? e->tg.open : e->suppressor.open) && e->hum_hz && want != e->hum_hz) {
         const int a = want == 60 ? 3 : 0, b = want == 60 ? 0 : 3;
         for (int i = 0; i < 3; ++i) if (p[a+i] < 16.0f * p[b+i]) { e->hum_vote = 0; return; }
     }
@@ -1791,6 +1799,7 @@ static void px_recalc(px_engine *e)
 #define LV_HOLD 3.0f                                   /* held after */
 #define LV_FLOOR 1e-6f                                 /* a block's K-weighted mean square under this (-60 dBFS) is not playing */
 #define LV_MAX_DB 18.0f
+#include "px_train.h"                                 /* the player's baseline, and what the TRAINED leveller remembers */
 static float lv_law(int b, int t, int k, int v)
 {
     for (unsigned i = 0; i < sizeof PX_LEVEL_LAW / sizeof PX_LEVEL_LAW[0]; i++) {
@@ -1814,11 +1823,18 @@ static float lv_own_db(const px_preset_t *p)           /* the player's own gain:
 /* a change: measure again. full (a preset or a scene): start from what the trims promise (the chain as loud as the guitar), not from the last preset's correction */
 static void lv_arm(px_engine *e, int full)
 {
-    if (!e->lv_on) return;
+    if (!e->lv_ms) return;
     e->lv_dl = db2lin(lv_own_db(&e->cur));
     e->lv_ei = e->lv_eo = 0.0f; e->lv_n = 0; e->lv_held = 0;
     e->lv_next = (uint32_t)(LV_FIRST * e->sr);
-    if (full) e->lv_gt = e->lv_g = e->lv_dl * e->lv_tg;
+    if (full) { e->lv_gt = e->lv_g = e->lv_dl * e->lv_tg; e->lv_meas = 0.0f; e->lv_crest = 1.0f; }
+    e->lv_pi = e->lv_po = e->lv_wi = e->lv_wo = 0.0f; e->lv_wn = 0;
+    if (!e->lv_tr) return;
+    e->lv_key = lm_key(e);                             /* TRAINED: a sound heard before has its correction now */
+    const float g = lm_find(e->lv_key, &e->lv_crest);
+    if (g == 0.0f) return;
+    e->lv_meas = g; e->lv_held = 1; e->lv_gt = g * e->lv_dl * e->lv_tg;
+    if (full) e->lv_g = e->lv_gt;
 }
 static void lv_measure(px_engine *e, const float *in, const float *out, int n)
 {
@@ -1827,8 +1843,15 @@ static void lv_measure(px_engine *e, const float *in, const float *out, int n)
         const float a = bq_run(&e->lv_ki[1], bq_run(&e->lv_ki[0], in[k])), b = bq_run(&e->lv_ko[1], bq_run(&e->lv_ko[0], out[k]));
         si += a * a; so += b * b;
     }
+    if (e->lv_tr) e->lv_env += (si / (float)n - e->lv_env) * (float)n / (0.15f * e->sr);
     if (e->lv_held || si < LV_FLOOR * (float)n) return;
+    if (e->lv_tr && (e->lv_env < e->lv_lo || e->lv_env > e->lv_hi)) return;   /* TRAINED: only the playing near the normal level */
     e->lv_ei += si; e->lv_eo += so; e->lv_n += (uint32_t)n;
+    if (e->lm_tr || e->lv_tr) {
+        for (int k = 0; k < n; k++) { const float a = px_abs(in[k]), b = px_abs(out[k]); if (a > e->lv_wi) e->lv_wi = a; if (b > e->lv_wo) e->lv_wo = b; }
+        e->lv_wn += (uint32_t)n;
+        if (e->lv_wn >= (uint32_t)(0.25f * e->sr)) { e->lv_pi += e->lv_wi; e->lv_po += e->lv_wo; e->lv_wi = e->lv_wo = 0.0f; e->lv_wn = 0; }
+    }
     if (e->lv_n < e->lv_next) return;
     e->lv_next += (uint32_t)(LV_EVERY * e->sr);
     if (e->lv_n >= (uint32_t)(LV_HOLD * e->sr)) e->lv_held = 1;
@@ -1836,6 +1859,9 @@ static void lv_measure(px_engine *e, const float *in, const float *out, int n)
     const float lo = db2lin(-LV_MAX_DB), hi = db2lin(LV_MAX_DB);
     if (g < lo) g = lo; if (g > hi) g = hi;
     e->lv_gt = g * e->lv_dl * e->lv_tg;
+    e->lv_meas = g;
+    if (e->lv_pi > 0.0f) { const float c = g * e->lv_po / e->lv_pi; e->lv_crest = c < 1.0f ? 1.0f : c > 2.37f ? 2.37f : c; }
+    if (e->lv_tr && e->lv_held && !e->shed) lm_put(e->lv_key, g, e->lv_crest);
 }
 float px_engine_leveller_db(const px_engine *e) { return e->lv_on ? 8.6858896f * logf(e->lv_gt) : 0.0f; }
 
@@ -1877,10 +1903,20 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
     e->g_lim_g = 1.0f;
     if (q.lvl > 13u) q.lvl = 13u;
     e->glob.lvl = q.lvl;
-    const int was = e->lv_on;
+    const int was = e->lv_ms, ok = px_trained(&q);
     e->lv_on = q.lvl != 0u;
-    if (e->lv_on) {
-        e->lv_tg = db2lin((float)(q.lvl - 1u));
+    e->lm_tr = ok && q.lim && (q.trn & PX_TRN_LIM);
+    e->lv_tr = ok && (e->lv_on ? (q.trn & PX_TRN_LVL) != 0u : e->lm_tr);
+    e->lv_ms = e->lv_on || e->lm_tr;
+    if (ok) {
+        const float nl = tr_lin(q.nl), gap = ((float)q.np - (float)q.lp) / 6.0f;   /* a third of the gap, dB */
+        e->lv_lo = nl * nl * 0.0316f; e->lv_hi = nl * nl * 7.94f;                  /* -15 .. +9 dB */
+        e->lm_base = tr_lin(q.np) * db2lin(gap < 1.0f ? 1.0f : gap > 6.0f ? 6.0f : gap);
+    }
+    e->lm_ea = e->lm_eb = 0.0f; e->lm_n = 0;
+    if (!any && !q.ir && !q.rv) e->lm_post = 1.0f;
+    if (e->lv_ms) {
+        e->lv_tg = q.lvl ? db2lin((float)(q.lvl - 1u)) : 1.0f;
         e->lv_k = 1.0f / (0.25f * sr);                 /* the correction glides over about a quarter of a second */
         if (!was) {
             bq_highshelf(&e->lv_ki[0], sr, 1681.97f, 4.0f);   /* BS.1770's K-weighting: the head's shelf, then the RLB high-pass; the same for the output */
@@ -1907,14 +1943,14 @@ void px_engine_init(px_engine *e, float sr)
 {
     memset(e, 0, sizeof(*e));
     e->sr = sr;
-    e->suppressor.gain = e->suppressor.hf_gain = 1.0f;
+    e->suppressor.gain = e->suppressor.hf_gain = e->tg.g = 1.0f;
     e->hum_fade = 1.0f;
     { static const float f[6] = {50, 100, 150, 60, 120, 180};
       for (int i = 0; i < 6; ++i) e->hum_c[i] = 2.0f * cosf(2.0f * PI_F * f[i] / sr); }
 
     e->oct_ff = 1.0f; e->oct_ff2 = 1.0f;
     e->syn_type = -1; e->ofz.type = -1;
-    px_global_default(&e->glob); e->g_lim_g = 1.0f;
+    px_global_default(&e->glob); e->g_lim_g = 1.0f; e->lm_post = e->lv_crest = 1.0f;
     bst_reset(e); drv_reset(e); flt_reset(e);
     px_preset_t p; px_preset_factory(&p, 0);
     px_engine_set(e, &p);
@@ -2063,7 +2099,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->run.valve_drive = p->valve_drive;
     e->run.valve_level = p->valve_level;
     e->run.patch_volume = p->patch_volume;
-    if (e->lv_on && memcmp(old.on, p->on, PX_NBLK) | memcmp(old.p, p->p, sizeof p->p) | memcmp(old.order, p->order, PX_NBLK) |
+    if (e->lv_ms && memcmp(old.on, p->on, PX_NBLK) | memcmp(old.p, p->p, sizeof p->p) | memcmp(old.order, p->order, PX_NBLK) |
         (old.valve_on != p->valve_on) | (old.valve_drive != p->valve_drive) | (old.valve_level != p->valve_level))
         lv_arm(e, 0);                                  /* v107: a change that is not the patch volume: the leveller measures again from where it is */
 }
@@ -2535,9 +2571,9 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
     int open = e->gate_open;
     if (on && e->suppressor.active)                   /* v98: the mode chosen once for the block */
         for (int k = 0; k < n; k++) xb[k] = (suppressor_sample(e, xb[k], sg[k], hf[k]) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
-    else if (on && e->nr.active)
-        for (int k = 0; k < n; k++) xb[k] = (nr_sample(e, xb[k], k) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
-    else if (on)
+    else if (on && e->tg.active)
+        for (int k = 0; k < n; k++) xb[k] = (xb[k] * sg[k] + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
+    else if (on && e->cur.type[PX_B_GATE] != PX_GATE_X_NR)   /* (the reserved type: bypassed) */
         for (int k = 0; k < n; k++) {
             float x = xb[k];
             g = noise_gate_gain(x, &env, g, &open, thr, close, step, rel);
@@ -2728,9 +2764,10 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (e->g_hp_on) bq_block(&e->g_hp, xb, n);         /* v75: the global input high-pass */
     hum_input(e, xb, n);
     static float lvin[PX_MAX_BLOCK];                   /* v107: the guitar as the leveller hears it (static: CPU1's stack is small) */
-    if (e->lv_on) for (int k = 0; k < n; k++) lvin[k] = xb[k];
+    if (e->lv_ms) for (int k = 0; k < n; k++) lvin[k] = xb[k];
+    tr_block(e, xb, n);                                /* the training listens (nothing unless it runs) */
     if (e->suppressor.active && p->on[PX_B_GATE]) suppressor_detect_block(e, xb, n, sg, hf);
-    if (e->nr.active && p->on[PX_B_GATE]) nr_detect(e, xb, n);
+    if (e->tg.active && p->on[PX_B_GATE]) tg_detect(e, xb, n, sg);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     if (px_clock) e->pf[PX_PF_IN] += px_clock() - pi0;
     for (int s = 0; s < ns; s++) {
@@ -2795,7 +2832,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         case PX_B_GATE:
             /* ---- gate ---- */
             if (p->on[PX_B_GATE] && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
-            else if (p->on[PX_B_GATE] && e->nr.active) x = nr_sample(e, x, k);
+            else if (p->on[PX_B_GATE] && e->tg.active) x *= sg[k];
             else if (p->on[PX_B_GATE]) {
                 e->gate_g = noise_gate_gain(x, &e->gate_env, e->gate_g, &e->gate_open,
                     e->gate_thr, e->gate_close, e->gate_open_step, e->gate_rel);
@@ -3036,17 +3073,30 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
     const uint32_t po0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the output stage's time, pf[PX_PF_OUT] */
-    if (e->lv_on) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
+    if (e->lv_ms) lv_measure(e, lvin, xb, n);          /* v107: the leveller, before the global EQ (the room's, the player's) */
+    const int lm_on = e->lm_tr && e->lm_n < (uint32_t)(LV_HOLD * e->sr) && (e->glob.ir || e->glob.rv || e->g_eq_n);
+    float lm_a = 0.0f;
+    if (lm_on) for (int k = 0; k < n; k++) lm_a += xb[k] * xb[k];
     if (e->glob.ir) pa_ir_run(&e->pa_ir, xb, n);       /* the PA output: the cabinet IR, then the room (engine/px_pa.h) */
     if (e->glob.rv) pa_rv_run(&e->pa_rv, xb, n);
     if (e->g_eq_n) bq_chain(e->g_eq, e->g_eq_n, xb, n);   /* v75: the global output EQ */
+    if (lm_on && lm_a > LV_FLOOR * (float)n) {         /* the trained limiter: what the cab, the room and the EQ do to the level, over the first seconds of playing */
+        e->lm_ea += lm_a; e->lm_n += (uint32_t)n;
+        for (int k = 0; k < n; k++) e->lm_eb += xb[k] * xb[k];
+        if (e->lm_n >= (uint32_t)(LV_FIRST * e->sr)) e->lm_post = sqrtf(e->lm_eb / e->lm_ea);
+    }
+    float lim_c = e->g_lim_c;
+    if (e->lm_tr && e->lv_meas > 0.0f) {               /* TRAINED: the normal peak through this sound (the player's own gain and the patch volume with it), and the headroom */
+        const float c = e->lm_base * e->lv_crest * pg * e->lm_post * (e->lv_on ? e->lv_gt : 1.0f) / e->lv_meas;
+        if (c < lim_c) lim_c = c;
+    }
     for (int k = 0; k < n; k++) {
         float x = xb[k];
         { float y = x - e->odc_x1 + 0.9990f * e->odc_y1; e->odc_x1 = x; e->odc_y1 = y; x = y; }
         x *= pg;
         if (e->lv_on) { e->lv_g += (e->lv_gt - e->lv_g) * e->lv_k; x *= e->lv_g; }   /* v107: the leveller's correction */
-        if (e->g_lim_c > 0.0f) {                       /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back over ~2 ms */
-            const float a = px_abs(x), tg = a > e->g_lim_c ? e->g_lim_c / a : 1.0f;
+        if (lim_c > 0.0f) {                             /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back over ~2 ms */
+            const float a = px_abs(x), tg = a > lim_c ? lim_c / a : 1.0f;
             e->g_lim_g += (tg - e->g_lim_g) * (tg < e->g_lim_g ? 0.35f : 0.0004f);
             x *= e->g_lim_g;
         }

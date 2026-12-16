@@ -574,6 +574,7 @@ static void load_preset(uint32_t i)
 typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u && ST_B + 0x2000u == PX_FL_STORE_HI &&
                                 ST_SCENE_A == PX_FL_SCENE_LO && ST_SCENE_B - ST_SCENE_A == 0x2000u &&
                                 ST_SCENE_B + 0x2000u == PX_FL_SCENE_HI) ? 1 : -1];
+#include "px_level.h"
 #include "ui_global.h"
 static uint32_t ed_load(void) { return a_bypass ? a_peak : a_load; }   /* PING: the DSP load, as at the bottom right */
 static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) | (a_shed ? 4u : 0u); }   /* v75: bit 2: a block is switched off for the load */

@@ -96,9 +96,6 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acoustic_test.c 
 run_summary 1 build/acoustic_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/continuum_test.c firmware/px_math.c -lm -o build/continuum_test
 run_summary 1 build/continuum_test
-# 0.10.0 GATE NOISE REDUCER (engine/px_nr.h): hiss down band by band, notes and steady playing kept
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/nr_test.c firmware/px_math.c -lm -o build/nr_test
-run_summary 1 build/nr_test
 # v101 SFX ACOUSTIC SIM (engine/px_acsim.h): blend and body responses, multiband decay and attack, bounded, no click
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acsim_test.c firmware/px_math.c -lm -o build/acsim_test
 run_summary 1 build/acsim_test
@@ -133,6 +130,8 @@ build/triode_test
 for runs in 0 1; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/suppressor_test.c firmware/px_math.c -lm -o build/suppressor_test
   build/suppressor_test
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/tight_gate_test.c firmware/px_math.c -lm -o build/tight_gate_test
+  build/tight_gate_test
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hush_test.c firmware/px_math.c -lm -o build/hush_test
 run_summary 1 build/hush_test
@@ -190,6 +189,8 @@ $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine
 echo "== v107: the bank synths' and OCT FUZZ's banks on two cores, bit for bit the single-core chain"
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/leveller_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/leveller_test
 run_summary 1 build/leveller_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/train_test.c firmware/px_math.c -lm -o build/train_test   # the trained leveller and limiter, gate before room
+run_summary 1 build/train_test
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_test
 run_summary 1 build/bs_par_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \

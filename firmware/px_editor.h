@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 18u                             /* 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 19u                             /* 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -35,6 +35,7 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
        ED_FOOTSWITCH,                                          /* v48: 29 */
        ED_SHED,                                                /* v75: 30 */
        ED_GLOBAL, ED_TUNER, ED_SCENE                                    /* v75: 31, 32 */
+       , ED_TRAIN = 35                                         /* the level training (px_level.h) */
 };
 
 static uint8_t ed_out[1024];
@@ -288,12 +289,24 @@ static void ed_global(const uint8_t *a, uint32_t n)
             if (a[14] <= 100u) st_cfg.g.rv_dec = a[14];
             if (a[15] <= 100u) st_cfg.g.rv_tone = a[15];
         }
+        if (n >= 17u) st_cfg.g.trn = a[16] & (PX_TRN_LVL | PX_TRN_LIM);   /* what uses the baseline (protocol 19) */
+        lt_fix();
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
     }
     ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
     for (uint32_t k = 0; k < 5u; k++) ed_b(st_cfg.g.eq[k]);
     ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
     ed_b(st_cfg.g.ir); ed_b(st_cfg.g.rv); ed_b(st_cfg.g.rv_mix); ed_b(st_cfg.g.rv_dec); ed_b(st_cfg.g.rv_tone);   /* the PA output (an older pedal's reply ends before) */
+    ed_b(st_cfg.g.trn); ed_b(st_cfg.g.nl); ed_b(st_cfg.g.np); ed_b(st_cfg.g.lp);   /* protocol 19: the training (0 0 0 0: never trained) */
+}
+
+/* protocol 19: TRAIN, the level training (px_level.h): 1 and what to switch on at the end (PX_TRN_*) starts it, 0 stops it, nothing: where it is.
+ * It is the editor's while the editor asks: 5 s without a word and it stops (ed_service). */
+static void ed_train(const uint8_t *a, uint32_t n)
+{
+    if (n >= 1u) { if (a[0]) lt_start(LT_EDITOR, n >= 2u ? a[1] : 0u); else lt_stop(); }
+    px_train_t t; lt_service(&t);
+    ed_b(t.state); ed_b(t.pct); ed_b(t.level); ed_b(t.nl); ed_b(t.np); ed_b(t.lp);
 }
 
 #ifdef OP_HWFFT_PROBE
@@ -484,6 +497,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_GLOBAL:
         ed_global(a, n);
         break;
+    case ED_TRAIN:
+        ed_train(a, n);
+        break;
     case ED_TUNER: {                                   /* v75: what the tuner hears now, for the editor's stage view: the frequency in 0.01 Hz (21 bits in three 7-bit values) and whether the pedal's tuner page is open;
                                                           1 opens the pedal's tuner page (the output is muted, as from the pedal), 0 closes it */
         if (n >= 1u) {
@@ -516,6 +532,7 @@ static void ed_service(uint32_t now)
     const uint8_t *p;
     uint32_t n;
     if (ed_w.on && now - ed_w.last_ms > 5000u) ed_w.on = 0;    /* the editor went away */
+    if (lt_by == LT_EDITOR && now - ed_w.last_ms > 5000u) lt_stop();
     if (ed_w.on && now - ed_w.push_ms >= 40u) {
         uint32_t h = ed_state_hash();
         if (h != ed_w.hash) { ed_w.hash = h; ed_w.push_ms = now; ed_state_frame(); ed_send(); }

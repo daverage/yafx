@@ -62,7 +62,7 @@ block with its on/off number.
 
 CC **7** (volume) sets the MASTER volume, 0 to 127 to 0 to 100, like the MASTER knob (turning the knob takes over again).
 
-What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUM and setting 4 is HUSH on NOISE SUPPRESSOR; setting 1 of DRIVE's FUZZ FACE is FUZZ. Only the settings the model
+What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUM and setting 4 is HUSH on NOISE SUPPRESSOR, and setting 4 is HUM on TIGHT GATE; setting 1 of DRIVE's FUZZ FACE is FUZZ. Only the settings the model
 has do anything; the others are stored and ignored. See [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md) and
 [EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md).
 

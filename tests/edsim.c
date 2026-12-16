@@ -24,6 +24,7 @@
  *   in   "#vol N"                the MASTER knob, 0..100
  *   in   "#bat MV [USB_MV]"      the battery voltage (and the 5 V supply) the screen shows
  *   in   "#hz F"                 the pitch the tuner page hears (0: none)
+ *   in   "#guitar L N"          how loud the training's simulated guitar plays, loud and normal, % of full scale
  *   in   "#dsp load N"           the load the status text shows, measured by the page that runs the sound (tools/sim/)
  *   in   "#dsp bypass 0|1"       the bypass state: the status text shows "BYP" and the sound passes the dry input
  *   in   "#status"               one JSON line: slot, mode, focused block, volume, the whole current sound, ...
@@ -137,6 +138,22 @@ static uint32_t dsp_load = 42u;
 static int dsp_bypass;
 static uint32_t ed_load(void) { return dsp_load; }
 static px_global_t a_gl;                               /* v75: the global settings: the simulator has no audio to apply them to */
+/* the level training listens to a guitar: here an engine of its own hears one played as the page asks, loud then normal ("#guitar LOUD NORMAL", % of full
+ * scale; faster than a person, so that a test does not wait) */
+static float tr_amp[2] = {0.6f, 0.2f};
+static void train_play(void)
+{
+    static px_engine *te; static unsigned at;
+    px_train_t t;
+    px_train_get(&t);
+    if (t.state != PX_TRAIN_LOUD && t.state != PX_TRAIN_NORMAL) return;
+    if (!te) { te = malloc(sizeof *te); px_engine_init(te, 44100.0f); px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); px_engine_set(te, &p); }
+    for (int b = 0; b < 24; b++) {
+        float x[64], y[64];
+        for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = tr_amp[t.state == PX_TRAIN_NORMAL] * expf(-3.0f * s) * sinf(2.0f * 3.14159265f * 196.0f * s); }
+        px_engine_process(te, x, y, 64);
+    }
+}
 static void audio_globals(const px_global_t *g) { a_gl = *g; }
 static float ed_tuner_hz(void);
 static uint32_t dsp_shed, dsp_nshed;                   /* v75: the blocks the load safeguard switched off (#dsp shed MASK), how many times */
@@ -163,6 +180,7 @@ static int ota_wire_send(const uint8_t *p, uint32_t n)
 
 #include "../firmware/px_midi.h"
 #include "../firmware/px_store.h"
+#include "../firmware/px_level.h"
 #include "../firmware/ui_global.h"
 #include "../firmware/px_editor.h"
 
@@ -274,8 +292,8 @@ static void status(void)
     json_str(last_press);
     printf(",\"stomp\":%u,\"bypass\":%u,\"fs\":[%u,%u]", ui_stomp, ui_byp, ui_fs_get(0), ui_fs_get(1));   /* v48 */
     printf(",\"whammyUnison\":%s", ui_whammy_unison() ? "true" : "false");
-    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"lvl\":%u,\"hush\":%u,\"ir\":%u,\"rv\":%u,\"rvMix\":%u,\"rvDecay\":%u,\"rvTone\":%u,\"eq\":",
-           a_gl.hpf, a_gl.lim, a_gl.lvl, 0, a_gl.ir, a_gl.rv, a_gl.rv_mix, a_gl.rv_dec, a_gl.rv_tone);
+    printf(",\"global\":{\"hpf\":%u,\"lim\":%u,\"lvl\":%u,\"hush\":%u,\"ir\":%u,\"rv\":%u,\"rvMix\":%u,\"rvDecay\":%u,\"rvTone\":%u,\"trn\":%u,\"nl\":%u,\"np\":%u,\"lp\":%u,\"eq\":",
+           a_gl.hpf, a_gl.lim, a_gl.lvl, 0, a_gl.ir, a_gl.rv, a_gl.rv_mix, a_gl.rv_dec, a_gl.rv_tone, a_gl.trn, a_gl.nl, a_gl.np, a_gl.lp);
     json_list(a_gl.eq, 5);
     printf(",\"lights\":%u}", st_cfg.lights);
     printf(",\"presses\":%u,\"knob\":%d,\"held\":[", n_press, knob_pos);
@@ -367,6 +385,10 @@ static void command(const char *l)
         dsp_bypass = v != 0;
         printf("#dsp ok\n");
         fflush(stdout);
+    } else if (sscanf(l, "#guitar %d %d", &v, &w) == 2) {
+        tr_amp[0] = (float)v * 0.01f; tr_amp[1] = (float)w * 0.01f;
+        printf("#guitar ok\n");
+        fflush(stdout);
     } else if (!strcmp(l, "#status")) status();
     else if (!strcmp(l, "#screen")) screen();
     else if (!strncmp(l, "#flash ", 7)) {
@@ -429,6 +451,7 @@ int main(int argc, char **argv)
     fflush(stdout);
     while (!closed) {
         poll_in(5);
+        train_play();
         ed_service(ms_now());
         buttons_service(ms_now());
         frame_draw();

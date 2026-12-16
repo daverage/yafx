@@ -50,8 +50,9 @@ HUM removes three narrow mains harmonics at the input. HUSH gently expands the h
 The suppressor manages hold, hysteresis and its approximately 80 dB maximum reduction internally.
 Set THRESH as low as practical for quiet picking, legato and volume swells. A gate cannot distinguish a wanted note below the noise floor from noise.
 
-NOISE REDUCER (0.10.0) removes hiss rather than switching the guitar off. It splits the clean input into six bands (250, 700, 1500, 3000, 6000 Hz) and finds each band's noise floor by itself by minimum statistics: the floor is learnt in about 2 s of steady noise and only rises slowly otherwise, so a decaying note, a held note or steady playing is not taken for noise. Each band is turned down only while it holds little more than its noise, so the hiss above a low note is reduced while the note sounds, and a note rings until it reaches the hiss. No latency is added, and the bands sum back to the input exactly when nothing is reduced.
-Its controls are STRENGTH (how far, 0 to 10 dB, a band must rise above its noise to stay fully open), REDUCTION (the most a band is turned down: 0 = off, 50 = −30 dB, 100 = −60 dB), RELEASE (20 to 500 ms) and HUM (as the suppressor's). It does not need a threshold for your rig. It costs more processing than the suppressor (an estimated 14 % of a core).
+TIGHT GATE tells a stopped string from a ringing one. It listens to the clean guitar, as the suppressor does, so it works the same before or after a drive. A note that rings down keeps the gate open to about 6 dB under THRESH and then fades over RELEASE (10 ms to 1 s, 100 ms at 50); a string you mute closes it within about 65 ms whatever RELEASE is set to. RANGE is how far it turns down: 0 = off, 25 = −20 dB, 50 = −40 dB, 100 = −80 dB; a lower RANGE leaves a little room sound between notes. THRESH 0 switches the gate off and leaves HUM working.
+
+NOISE REDUCER (0.10.0 to 0.12.0) was removed: it made little audible difference for about 13 % of a core. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE and HUM, THRESH 40 and HUSH 0.
 
 **Patch settings → Patch volume** balances patches independently of any effect, from −15 to +15 dB in 0.3 dB steps (50 = 0 dB).
 On the pedal, FX visits Patch settings after Valve Level; turn PARA to adjust. FX from the patch list opens volume directly; the browser list has a Patch volume action. Patch lists show the level alongside each name.
@@ -63,7 +64,7 @@ See [implementation and validation](https://github.com/daverage/yafx/blob/archiv
 
 | Block | Types |
 |---|---|
-| GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUM, HUSH), NOISE REDUCER (STRENGTH, REDUCTION, RELEASE, HUM) |
+| GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUM, HUSH), TIGHT GATE (THRESH, RANGE, RELEASE, HUM) |
 | DYN | SQUASH (Dyna Comp), STUDIO (parallel, MIX), OPTO LA-2 (optical, slow release), SLOW SWELL (violin-style attack) |
 | PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), LOWEST OCTAVE HQ, POLY OCTAVE 2 (since v105 the polyphonic octave of type 4: it replaced POLY OCTAVE HQ, and saved presets keep their settings; POG's +1 and −1 voicing with no CHARACTER, the finer bank: DRY, OCT −1, OCT +1, RANGE, OCT −2), POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see docs/research/POG-OCTAVE.md), WHAMMY (SHIFT −12 to +12 semitones, MIX, GLIDE; since v106 on PITCH SHIFT's low-latency engine, so chords stay whole), HARMONIZER, DETUNE and PITCH SHIFT. PITCH SHIFT moves the whole signal, chords included, from −12 to +12 semitones with FINE ±50 cents and MIX, with about 14 ms of added delay. Presets saved with POLY SHIFTER or DOWN TUNE load as PITCH SHIFT with the same interval. |
 | SFX | RING MOD, BITCRUSHER, SLICER (8 rhythm patterns), LO-FI RADIO, ACOUSTIC SIM (v101: an electric guitar as a miked steel-string acoustic, polyphonic, no pitch tracking. BLEND goes from PIEZO (the bridge pickup's sound, no body) to MIC (the miked body, the default), level-matched; MODEL DREAD / ORCH / JUMBO picks the body; BODY sets how much the body's resonances and its short wooden ring-out sound (50 as voiced, 0 none, 100 twice); TOP sets the string attack and the air; LEVEL ±12 dB. Inside, a single-coil pickup's resonance is undone and four bands sharpen the pick attack and make the treble die away sooner, as an acoustic's body takes it. Use it with the Valve off and a full-range output. DREAD's body is fitted to measured piezo-to-microphone responses of a real Yamaha dreadnought; ORCH and JUMBO are scaled from it; see [ACOUSTIC_SIM.md](https://github.com/daverage/yafx/blob/archive/pre-gold/docs/ACOUSTIC_SIM.md)) |
@@ -132,7 +133,7 @@ Select a scene to edit it, and use **Copy scene to** to duplicate its sound sett
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
 footswitches' double tap and hold gestures work as in STOMP mode (v100); pressing both does not open the tuner, so use **Hold HOME**.
 
-On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**, **Leveller**,
+On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**, **Leveller**, **Level Training**,
 **Tuner Lights**, or **Button Lights**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
 apply live across presets. Output EQ opens a page for all five bands. Press HOME to go back from EQ, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
@@ -208,8 +209,9 @@ These settings apply across presets. On v81, open **GLOBAL** from the tuner with
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
 | PA output | for playing straight into a PA or a desk: CAB IR (a 4x12 cabinet) and ROOM REVERB, each on or off, with REVERB MIX, DECAY and TONE (0 to 100). Also in the web editor's Global panel. See below. |
-| Limiter | off, or a ceiling from -0.5 to -12 dB on the output |
-| Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone. See below. |
+| Limiter | off, **TRAINED** (the ceiling follows how you play, see "Level training"), or a fixed ceiling from -0.5 to -12 dB on the output |
+| Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone, trained or AUTO. See below. |
+| Level training | START or RETRAIN: the pedal listens to you play loud, then normally |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |
 | Tuner lights | BLINK (HOME blinks, as before), NEEDLE (one of the seven button lights moves from HOME to CAB with the cents; the three in the middle are steady when in tune), STROBE (one light chases toward the side the note is out to, faster the further out) |
 | Button lights | turn the lights off while you play. The tuner still uses its chosen lights mode. The editor labels this setting **Lights off**. |
@@ -218,7 +220,7 @@ The defaults change nothing in the sound. Older stores read as the defaults (v99
 
 ### PA output
 
-For the times the pedal goes straight into a PA, a desk or headphones with no amp after it. It runs after the whole chain (and after the leveller has measured it), before the output EQ and the limiter, so it is the same on every preset.
+For the times the pedal goes straight into a PA, a desk or headphones with no amp after it. It runs after the whole chain (and after the leveller has measured it), before the output EQ and the limiter, so it is the same on every preset. The noise gate is ahead of it: when the gate closes, the room still rings out. The order is gate and effects, cabinet, room, output EQ, leveller, limiter.
 
 - **CAB IR**: one cabinet impulse response, Guitarix's 4x12 cabinet (GPL), 512 taps (about 12 ms), by partitioned FFT convolution like the stock firmware's cabinets (it adds 1.5 ms of delay). It is set to be about as loud as the signal without it across the guitar's range; the fizz above 8 kHz is cut. To use another IR, run `python3 tools/mk_pa_ir.py IR.wav > engine/px_pa_ir.h` and rebuild.
 - **ROOM REVERB**: a small room added on top of the dry signal. **MIX** is how much room (0 to 100, default 25), **DECAY** its length (about 0.25 s at 0 to 2.5 s at 100, default 35), **TONE** how bright the tail is (default 50).
@@ -228,12 +230,24 @@ For the times the pedal goes straight into a PA, a desk or headphones with no am
 
 The leveller evens out presets and scenes without taking away the level changes you make on purpose.
 
-- After you pick a preset or scene, or change a setting, it listens to about 3 seconds of your playing. It compares the loudness of your guitar going in with the effects coming out, corrects the difference, and then holds that correction until the next change. It never rides the level while you play, so your dynamics stay as they are.
+- **Trained** (the first settings in the pedal's list, "Leveller mode" in the editor) measures each sound once, while you play near your normal level, and remembers it. When you come back to a preset, a scene or a stomp setting it has heard, the level is right at once. It measures again only when the sound itself is new or edited. It remembers 104 sounds; after that a new one takes the place of an old one. What it has learned is written to the pedal with the next save (a preset, or the Global page with a change), because writing interrupts the sound for a moment; if you switch off before that, it learns those sounds again.
+- **AUTO** measures after every change, as before training was added. After you pick a preset or scene, or change a setting, it listens to about 3 seconds of your playing. It compares the loudness of your guitar going in with the effects coming out, corrects the difference, and then holds that correction until the next change. It never rides the level while you play, so your dynamics stay as they are.
 - The setting is where everything lands: **0 dB** is as loud as your guitar alone, and **+6 dB** is 6 dB louder.
 - The level controls stay yours. Each effect's **LEVEL** or **VOLUME**, the **GAIN** of EP BOOST, RANGE MASTER and SIXPENCE, ENHANCE's **LOUDER**, **Valve Level**, and the patch volume are kept on top of the target. So a boost with LEVEL +6 dB is still 6 dB louder, and a solo scene with patch volume +3 dB is still 3 dB louder.
 - Tone controls, drive, mix, EQ and type changes are what it corrects. Turning EQ bands up makes the sound brighter or fuller, not louder.
 - Silence and quiet gaps are not measured. While a knob keeps moving (an expression pedal, for example), it doesn't correct; it measures again once the knob has stayed put for about half a second of playing.
 - It corrects by up to ±18 dB. The limiter still comes after it.
+
+### Level training
+
+The trained leveller and the trained limiter need to know how you play. The first time you switch either one on, the pedal asks; after that, use **LEVEL TRAINING: RETRAIN** on the Global page or **Retrain** in the editor when you change guitar, pickups or the way you play.
+
+1. **Play as loud as you can.** 4 seconds of playing. Only the time the guitar sounds counts, so pauses do not matter.
+2. **Now play as you normally do.** 6 seconds of playing, after a short wait to read the screen.
+
+Nothing in the sound changes while it listens. Step 1 has to be at least 3 dB louder than step 2, or it asks you to do it again. HOME (or **Cancel**) stops it: the old training stays, and a control that was waiting for its first training stays off. A new training makes the trained leveller measure its sounds again.
+
+The trained **limiter** lets your normal playing through and holds the loudest playing 1 to 6 dB over it (a third of the distance between your normal and your loud). The ceiling follows the sound: a preset with more LEVEL, a higher patch volume or the leveller's target raises it by as much, so a lead boost stays a boost. Until a sound has been measured, the ceiling is the fixed -0.5 dB.
 
 ## Footswitch gestures
 On PLAY, tap **HOME → FX → FX** to open **Footswitches**. Turn PARA to select a switch and gesture.

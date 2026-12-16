@@ -7,7 +7,7 @@ import { PORT_RE } from "./pxota.js";
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
   FOCUS: 11, LIST: 12, SLOT_GET: 13, SLOT_PUT: 14, COMMIT: 15, SAVE: 16, WATCH: 17, PING: 18,
-  DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33 };   // (19..22 and 24..27, the NAM models and IRs, retired in v70)
+  DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35 };   // (19..22 and 24..27, the NAM models and IRs, retired in v70)
 // px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (v75: 10 blocks, 94 bytes; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 export const VALVE_ACTION = 10;
@@ -341,16 +341,28 @@ export class Editor {
   // { tuner: the reference A in Hz (415..466), hpf: input high-pass Hz (0 off, 20..140), eq: five bands in dB (-12..12, 0.5 steps), lim: the limiter's ceiling in dB
   //   (0 off, else -0.5..-12) (v99: TAILS removed with the delay and reverb; its byte is sent as 0),
 //   lvl (v107): the leveller's target in dB over the guitar (0..12), -1 off (firmware before v107 reads -1)
+//   lvlTrained, limTrained (protocol 19): the leveller measures each sound once and remembers it, the limiter's ceiling follows the player's normal level (lim is
+//   then -0.5); trained: there is a baseline to do it with (read only, with normalPeak and loudPeak in dB)
 //   tunerLights: how the button lights show the tuner (0 HOME blinks, 1 needle, 2 strobe), lightsOff: the lights are dark outside the tuner,
 //   the PA output (absent from an older pedal; left out, it is not changed): ir, rv (booleans: the cabinet IR, the room reverb), rvMix, rvDecay, rvTone (0..100) }
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
   async global(v) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
       Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0),
-      ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0)))])] : [];
+      ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0))),
+        ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0)])])] : [];
     const r = await this.request(C.GLOBAL, args);
     return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4),
-      ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}) };
+      ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}),
+      ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}) };
+  }
+  // the level training (protocol 19): the pedal listens to the player, loud and then normal; the leveller and the limiter use what it heard.
+  // train() reads where it is (ask at least every 5 s, or it stops); train({ lvl, lim }) starts it, and switches the trained leveller or limiter on when
+  // it is done; train(false) stops it. -> { state: "off", "loud", "normal", "done", "alike" (loud was not louder), pct of this step, level 0..100 }
+  get hasTraining() { return !!(this.info && this.info.proto >= 19); }
+  async train(what) {
+    const r = await this.request(C.TRAIN, what === undefined ? [] : what ? [1, (what.lvl ? 1 : 0) | (what.lim ? 2 : 0)] : [0]);
+    return { state: ["off", "loud", "normal", "done", "alike"][r[0]] || "off", pct: r[1], level: r[2] };
   }
   // what the pedal's tuner hears now: { hz (0 none), open (its tuner page is open), ref (the reference A) }
   // tuner(true) opens the pedal's tuner page (its output is muted, as when the player opens it), tuner(false) closes it

@@ -46,7 +46,9 @@ enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DR
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
-enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR, PX_GATE_NR, PX_GATE_COUNT };   /* 0.10.0: NOISE REDUCER (engine/px_nr.h), appended */
+enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR,
+       PX_GATE_X_NR,                                    /* reserved: NOISE REDUCER (0.10.0 .. 0.12.0; px_block_canonical makes it NOISE SUPPRESSOR) */
+       PX_GATE_TIGHT, PX_GATE_COUNT };
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
@@ -183,14 +185,11 @@ typedef struct {
     float model_gain, model_step;
 } px_as;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
-/* GATE NOISE REDUCER (engine/px_nr.h): two six-band splits (the clean input, the signal), the bands' power, the noise floor by minimum statistics, the gains */
-#define NR_B 6
+/* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
-    px_bq dh[NR_B - 1], dl[NR_B - 1], au[NR_B - 1];
-    float p[NR_B], pd[NR_B], ps[NR_B], cmin[NR_B], cmax[NR_B], ring[NR_B][8], noise[NR_B], g[NR_B], t[NR_B];
-    float a, gmin, katt, krel, kp, kpl, ks, kd;
-    unsigned sub, cnt; int ri, ready, off, active; uint8_t flat[NR_B];
-} px_nr;
+    float p0, p1, p2, rec, g, thr, close, floor, krel, kfast, katt, krec;
+    unsigned cnt, slot, rem, hold, late; int open, tight, off, active;
+} px_tg;
 /* DRIVE CONTINUUM (engine/px_continuum.h): the oversampling filters, four stages, the tone stack and power stage, the glides; about 600 bytes */
 #ifndef CN_OS
 #define CN_OS 2                                       /* the preamp's oversampling (2 or 4: 4 is -36 dB of aliasing against -29, for 1.6x the time) */
@@ -276,7 +275,24 @@ typedef struct {
     px_bq f1, f2;
 } px_fxs;
 struct px_engine_s;
-typedef struct { uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone; } px_global_t;   /* (v99: tails, for the delay and reverb, removed) */
+typedef struct {
+    uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone;   /* (v99: tails, for the delay and reverb, removed) */
+    uint8_t trn;                                       /* PX_TRN_*: what uses the player's baseline (engine/px_train.h); without a baseline, as if 0 */
+    uint8_t nl, np, lp;                                /* the baseline: normal playing's loudness and peak, loud playing's peak, half-dB steps under full scale (1 .. 120), 0 none */
+} px_global_t;
+#define PX_TRN_LVL 1u                                  /* the LEVELLER measures each sound once, at the normal level, and remembers it (0: AUTO, after every change) */
+#define PX_TRN_LIM 2u                                  /* the LIMITER's ceiling follows the normal level in the sound played (lim, the fixed ceiling, stays over it) */
+static inline int px_trained(const px_global_t *g) { return g->nl && g->np && g->lp; }
+/* the training (engine/px_train.h): px_train_start(1) starts it, (0) stops it, the audio side takes it at its next block; px_train_get reads where it is */
+enum { PX_TRAIN_OFF, PX_TRAIN_LOUD, PX_TRAIN_NORMAL, PX_TRAIN_DONE, PX_TRAIN_ALIKE };   /* ALIKE: loud was not 3 dB over normal */
+typedef struct { uint8_t state, pct, level, nl, np, lp; } px_train_t;   /* pct: of this step; level: the guitar now, 0 .. 100 */
+void px_train_start(int on);
+void px_train_get(px_train_t *t);
+/* the corrections the TRAINED leveller has learned: two in each of the store's slots, 7 bytes a slot */
+#define PX_LEARN_N 104
+void px_learn_clear(void);
+void px_learn_pack(int slot, uint8_t *b);
+void px_learn_unpack(int slot, const uint8_t *b);
 /* the PA output (engine/px_pa.h): ir 0 off / 1 the cabinet IR; rv 0 off / 1 the room reverb; rv_mix, rv_dec, rv_tone 0 .. 100 */
 #define PX_PA_MIX_DEFAULT 25u
 #define PX_PA_DEC_DEFAULT 35u
@@ -360,7 +376,7 @@ typedef struct px_engine_s {
     px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_cn cn;                                          /* DRIVE CONTINUUM (engine/px_continuum.h) */
-    px_nr nr;                                          /* GATE NOISE REDUCER (engine/px_nr.h) */
+    px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
     px_sixpence sixpence;
@@ -411,6 +427,11 @@ typedef struct px_engine_s {
     float lv_ei, lv_eo, lv_g, lv_gt, lv_tg, lv_dl, lv_k;   /* energies; the gain now and its target; the target loudness and the player's own gain (linear); glide */
     uint32_t lv_n, lv_next;                            /* samples played since the change; the next update */
     uint8_t lv_on, lv_held;
+    uint8_t lv_ms, lv_tr, lm_tr;                       /* the measurement runs (the leveller, or the trained limiter); it is the trained one; the limiter is trained */
+    uint32_t lv_key;                                   /* the sound's hash */
+    float lv_meas, lv_env, lv_lo, lv_hi;               /* the correction measured (0: not yet); the guitar's level, and the range near normal it is measured in */
+    float lv_crest, lv_pi, lv_po, lv_wi, lv_wo; uint32_t lv_wn;   /* how much more the sound raises the peaks than the loudness (bass does: 1 .. 2.4), its quarter-second peaks in and out */
+    float lm_base, lm_post, lm_ea, lm_eb; uint32_t lm_n;   /* the trained ceiling over the guitar; what the PA output and the global EQ do to the level, its energies and samples */
     pa_ir_t pa_ir; pa_rv_t pa_rv;                      /* the PA output (engine/px_pa.h), run when glob.ir / glob.rv */
 } px_engine;
 float px_engine_leveller_db(const px_engine *e);      /* v107: the leveller's correction now, dB (0 when it is off) */

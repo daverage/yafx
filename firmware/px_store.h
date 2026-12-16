@@ -116,13 +116,15 @@ static void st_cfg_unpack(const uint8_t *r)     /* a block that is not ours, or 
 }
 /* the PA output's global settings (engine/px_pa.h): 16 bytes in sector 1's spare gap after its slots (0x1EF0 .. 0x1EFF; erased: off), written with
  * every copy, like the block above, with their own check byte.
- *   [0] 'P'  [1] 1 (version)  [2] IR 0/1  [3] room 0/1  [4] MIX  [5] DECAY  [6] TONE (0 .. 100)  [7..14] 0xFF  [15] check: the XOR of [0..14] and 0x5A */
+ *   [0] 'P'  [1] 1 (version)  [2] IR 0/1  [3] room 0/1  [4] MIX  [5] DECAY  [6] TONE (0 .. 100)
+ *   the level training (engine/px_train.h; 0xFF, as earlier saves: never trained): [7] what uses it (PX_TRN_*)  [8..10] the baseline  [11..14] 0xFF  [15] check: the XOR of [0..14] and 0x5A */
 #define ST_PA_OFF 0x1EF0u
 typedef char st_pa_gap_check[(0x1000u + (ST_NSLOT - ST_S0N) * ST_SLOT <= ST_PA_OFF && ST_PA_OFF + 16u <= 0x1F00u) ? 1 : -1];
 static void st_pa_pack(uint8_t *r)
 {
     memset(r, 0xFF, 16);
     r[0] = 'P'; r[1] = 1; r[2] = st_cfg.g.ir; r[3] = st_cfg.g.rv; r[4] = st_cfg.g.rv_mix; r[5] = st_cfg.g.rv_dec; r[6] = st_cfg.g.rv_tone;
+    if (px_trained(&st_cfg.g)) { r[7] = st_cfg.g.trn; r[8] = st_cfg.g.nl; r[9] = st_cfg.g.np; r[10] = st_cfg.g.lp; }
     uint8_t c = 0x5Au; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
     r[15] = c;
 }
@@ -134,6 +136,10 @@ static void st_pa_unpack(const uint8_t *r)      /* after st_cfg_unpack (which se
     if (r[4] <= 100u) st_cfg.g.rv_mix = r[4];
     if (r[5] <= 100u) st_cfg.g.rv_dec = r[5];
     if (r[6] <= 100u) st_cfg.g.rv_tone = r[6];
+    if (r[7] <= 3u && r[8] <= 120u && r[9] <= 120u && r[10] <= 120u) {
+        st_cfg.g.trn = r[7]; st_cfg.g.nl = r[8]; st_cfg.g.np = r[9]; st_cfg.g.lp = r[10];
+        if (!px_trained(&st_cfg.g)) st_cfg.g.trn = st_cfg.g.nl = st_cfg.g.np = st_cfg.g.lp = 0;
+    }
 }
 static float st_tn_hz(void) { return st_cfg.tn ? 414.0f + (float)st_cfg.tn : 440.0f; }
 
@@ -163,6 +169,15 @@ static uint32_t st_read_copy(uint32_t base, const st_hdr_t *h)
     }
     return c;
 }
+
+/* a slot's bytes after the preset: the saved mark, the gestures (v75), the valve (on, drive, level), the patch volume (format 8),
+ * the footswitch mode (v100), two of the corrections the TRAINED leveller has learned (any sound's: engine/px_train.h; 0xFF: none, also in a slot never
+ * saved); the footswitches (v48) in the last byte */
+enum {
+    ST_MARK_OFF = PX_PRESET_BASE_SIZE, ST_GS_OFF, ST_VALVE_OFF = ST_GS_OFF + 4, ST_VDRIVE_OFF, ST_VLEVEL_OFF,
+    ST_VOL_OFF, ST_MODE_OFF, ST_LEARN_OFF, ST_FS_OFF = ST_SLOT - 1u
+};
+typedef char st_tail_check[(ST_LEARN_OFF + 7u == ST_FS_OFF && PX_LEARN_N == 2u * ST_NSLOT) ? 1 : -1];
 
 /* boot: the newest valid copy into st_slot (call with the flash readable; it may turn interrupts on) */
 static void st_load(void)
@@ -206,17 +221,11 @@ static void st_load(void)
         st_midi = 0;
         st_usb = 0; st_ui = 0;
     }
+    for (i = 0; i < ST_NSLOT; i++) px_learn_unpack((int)i, &st_slot[i][ST_LEARN_OFF]);   /* (an empty store: none) */
     if (st_last >= ST_NSLOT) st_last = 0;
     if (foreign && (!best || (int32_t)(fseq - bseq) > 0)) st_ok = 0;              /* preserve unknown stores, never overwrite them */
 }
 
-/* a slot's bytes after the preset: the saved mark, the gestures (v75), the valve (on, drive, level), the patch volume (format 8),
- * the footswitch mode (v100); the footswitches (v48) in the last byte */
-enum {
-    ST_MARK_OFF = PX_PRESET_BASE_SIZE, ST_GS_OFF, ST_VALVE_OFF = ST_GS_OFF + 4, ST_VDRIVE_OFF, ST_VLEVEL_OFF,
-    ST_VOL_OFF, ST_MODE_OFF, ST_FS_OFF = ST_SLOT - 1u
-};
-typedef char st_tail_check[(ST_MODE_OFF < ST_FS_OFF) ? 1 : -1];
 static int st_saved(uint32_t k) { return k < ST_NSLOT && st_slot[k][ST_MARK_OFF] == ST_MARK; }
 
 /* the preset in slot k: the saved one, else the factory one */
@@ -258,6 +267,7 @@ static int st_commit(void)
     int rc = 0;
     if (!st_ok) return -1;
     memset(&h, 0, sizeof h);
+    for (k = 0; k < ST_NSLOT; k++) px_learn_pack((int)k, &st_slot[k][ST_LEARN_OFF]);   /* what has been learned goes with every save */
     uint32_t version = ST_BASE_VER;
     uint32_t crc = st_crc();
     for (k = 0; k < ST_NSLOT; k++) {

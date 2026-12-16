@@ -169,6 +169,18 @@ int main(void)
         CHECK(st_save(2, &gp) == 0, "(saved with the PA output on)"); reboot();
         CHECK(st_cfg.g.ir == 1 && st_cfg.g.rv == 1 && st_cfg.g.rv_mix == 40 && st_cfg.g.rv_dec == 70 && st_cfg.g.rv_tone == 20 &&
               a_gl.ir == 1 && a_gl.rv_dec == 70 && st_cfg.g.hpf == 25, "PA output: kept after a reboot, the engine's copy set, the other settings beside it");
+        /* the level training: none in a store that never had it; the baseline and what was learned kept, whatever slot is saved or reset */
+        CHECK(!px_trained(&st_cfg.g) && !st_cfg.g.trn, "training: none in a store that never had it");
+        {   uint8_t b[7], c[7]; px_learn_pack(51, b); for (int i = 0; i < 7; i++) CHECK(b[i] == 0xFF, "training: nothing learned, the slots' bytes stay erased");
+            const uint8_t two[7] = {0x24, 0x31, 0x02, 0x40, 0x13, 0x22, 0x01};
+            st_cfg.g.trn = 3; st_cfg.g.nl = 55; st_cfg.g.np = 32; st_cfg.g.lp = 13; px_learn_unpack(2, two); px_learn_unpack(51, two); px_learn_pack(2, b);
+            CHECK(!memcmp(b, two, 7), "training: two corrections a slot, packed as they were read");
+            CHECK(st_save(2, &gp) == 0 && st_reset(51) == 0, "(saved with a training, the last slot reset)");
+            px_learn_clear(); st_cfg.g.np = 0; reboot(); px_learn_pack(51, c); px_learn_pack(2, b);
+            CHECK(st_cfg.g.trn == 3 && st_cfg.g.nl == 55 && st_cfg.g.np == 32 && st_cfg.g.lp == 13 && a_gl.np == 32, "training: the baseline kept after a reboot, the engine's copy set");
+            CHECK(!memcmp(b, two, 7) && !memcmp(c, two, 7) && !st_saved(51), "training: what was learned kept, also in a slot that holds no preset");
+            px_preset_t sq; st_get(51, &sq); px_preset_factory(&f, 51); CHECK(!memcmp(&sq, &f, sizeof f), "training: which is still its factory sound");
+            px_learn_clear(); st_cfg.g.trn = st_cfg.g.nl = st_cfg.g.np = st_cfg.g.lp = 0; CHECK(st_save(2, &gp) == 0, "(saved)"); reboot(); }
         nor[st_cur + ST_PA_OFF + 4] ^= 0x01u;
         reboot();
         CHECK(!st_cfg.g.ir && !st_cfg.g.rv && st_cfg.g.rv_mix == PX_PA_MIX_DEFAULT && st_cfg.g.hpf == 25 && st_saved(2), "PA output: a damaged block reads off, the rest kept");

@@ -11,6 +11,7 @@ const BANDS = ["80 Hz", "250 Hz", "1 kHz", "3.5 kHz", "9 kHz"];
 const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tunerLights: 1, lightsOff: false };
 const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
 const TLIGHTS = [0, 1, 2], TL_NAME = ["Blink", "Needle", "Strobe"];
+let train = null, trainTimer = 0;   // the level training while it runs: { state, pct, level, want, then }
 let v = null, sendTimer = 0, saveTimer = 0, saved = true, busy = false;
 
 async function load() {
@@ -31,6 +32,59 @@ function change(patch) {
   clearTimeout(sendTimer);
   sendTimer = setTimeout(send, 120);
 }
+// ---- the level training (protocol 19): the pedal listens, this page says what to play ----
+const STEP = {
+  loud: ["Step 1 of 2", "Play as loud as you can", "Dig in the way you do at your loudest. It counts while you play."],
+  normal: ["Step 2 of 2", "Now play as you normally do", "Your usual touch: chords, riffs, single notes."],
+  alike: ["", "The loud part was not louder", "Step 1 has to be at least 3 dB over step 2. Try again, and play harder in step 1."],
+  done: ["", "Trained", "The pedal knows how you play. Retrain after changing guitar or pickups."],
+  off: ["", "The training stopped", "The pedal is no longer listening."] };
+async function trainStart(want, then) {                 // then: the settings to send when it is done (nothing is changed before)
+  clearTimeout(sendTimer);
+  train = { state: "loud", pct: 0, level: 0, want, then };
+  render();
+  try { Object.assign(train, await app.ed.train(want)); } catch (_) { train = null; toast("The pedal did not answer.", { kind: "err" }); render(); return; }
+  clearTimeout(trainTimer); trainTimer = setTimeout(trainPoll, 120);
+}
+async function trainPoll() {
+  if (!train || !app.ed) return;
+  const was = train.state;
+  let t;
+  try { t = await app.ed.train(); } catch (_) { train = null; render(); return; }
+  if (!train) return;                                    // (cancelled meanwhile)
+  Object.assign(train, t);
+  if (train.state === "done") {
+    const then = train.then;
+    await load();
+    if (v && then) v = { ...v, ...then };
+    train = null;
+    toast("Trained to how you play.");
+    await send();
+    return;
+  }
+  if (train.state !== was) render(); else trainPaint();
+  if (train.state === "loud" || train.state === "normal") trainTimer = setTimeout(trainPoll, 120);
+}
+async function trainStop() {
+  clearTimeout(trainTimer); train = null;
+  try { await app.ed.train(false); } catch (_) { /* it stops by itself after 5 s */ }
+  await load(); render();
+}
+function trainPaint() {
+  const p = $("gltrainp"), l = $("gltrainl");
+  if (p) p.value = train.pct;
+  if (l) l.value = train.level;
+}
+function trainView() {
+  const [step, title, text] = STEP[train.state], running = train.state === "loud" || train.state === "normal";
+  return [h("h2", { text: "Level training" }), h("p", { class: "dim", text: step }), h("h3", { text: title, role: "status" }), h("p", { text }),
+    ...(running ? [h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Progress" }), h("progress", { id: "gltrainp", max: 100, value: train.pct, "aria-label": "Progress" })),
+      h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Guitar" }), h("meter", { id: "gltrainl", min: 0, max: 100, value: train.level, "aria-label": "Guitar level" }))] : []),
+    h("div", { class: "gl-foot" }, running ? "" : h("button", { type: "button", class: "btn small", text: "Try again", onclick: () => trainStart(train.want, train.then) }),
+      h("button", { type: "button", class: "btn small", text: "Cancel", onclick: trainStop }))];
+}
+// a trained setting chosen: with a baseline it is sent, without one the training comes first
+const trained = (patch, want) => (v.trained ? change(patch) : trainStart(want, patch));
 // a slider with its value written beside it; --p is the fill the editor's slider style reads
 function slider(min, max, step, val, label, fmt, set) {
   const out = h("output", { text: fmt(val) });
@@ -51,6 +105,8 @@ function render() {
   if (!pop) return;
   pop.textContent = "";
   if (!v) { pop.append(h("h2", { text: "Global settings" }), h("p", { class: "dim", text: app.ed && !app.ed.hasGlobal ? "This firmware has no global settings. Update to current YAFX firmware." : "Connect the pedal first." })); return; }
+  if (train) { pop.append(...trainView()); return; }
+  const tr = v.trained !== undefined;                    // (protocol 19)
   const refs = Array.from({ length: 52 }, (_, i) => 415 + i);
   pop.append(
     h("h2", { text: "Global settings" }),
@@ -61,9 +117,18 @@ function render() {
     h("h3", { text: "Output EQ" }),
     h("div", { class: "gl-eq" }, BANDS.map((b, i) => h("label", { class: "gl-band" }, h("span", { text: b }),
       slider(-12, 12, 0.5, v.eq[i], `${b} gain`, (x) => `${x > 0 ? "+" : ""}${x} dB`, (x) => { const eq = [...v.eq]; eq[i] = x; change({ eq }); })))),
-    sel("Limiter", LIM, v.lim, (x) => (x ? `${x} dB` : "Off"), (x) => change({ lim: x }), "A ceiling on the output: a loud signal stays under it."),
-    ...(v.lvl === undefined ? [] : [sel("Leveller", LVL, v.lvl, (x) => (x < 0 ? "Off" : x ? `+${x} dB` : "0 dB (as the guitar)"), (x) => change({ lvl: x }),
-      "Evens out the presets and scenes: a few seconds after a change it measures what the effects do to the loudness and corrects it, then holds. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone.")]),
+    h("h3", { text: "Levels" }),
+    sel("Limiter", tr ? [0, "t", ...LIM.slice(1)] : LIM, v.limTrained ? "t" : v.lim, (x) => (x === "t" ? "Trained" : x ? `${x} dB` : "Off"),
+      (x) => (x === "t" ? trained({ lim: -0.5, limTrained: true }, { lim: true }) : change({ lim: x, ...(tr ? { limTrained: false } : {}) })),
+      tr ? "Trained: your normal playing passes, your loudest is held a few dB over it, in every sound. A dB value is a fixed ceiling on the output." : "A ceiling on the output: a loud signal stays under it."),
+    ...(v.lvl === undefined ? [] : [sel("Leveller", LVL, v.lvl, (x) => (x < 0 ? "Off" : x ? `+${x} dB` : "0 dB (as the guitar)"),
+      (x) => (tr && v.lvl < 0 && x >= 0 ? trained({ lvl: x, lvlTrained: true }, { lvl: true }) : change({ lvl: x, ...(tr && x < 0 ? { lvlTrained: false } : {}) })),
+      tr ? "Evens out the presets and scenes. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone." : "Evens out the presets and scenes: a few seconds after a change it measures what the effects do to the loudness and corrects it, then holds. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone."),
+      ...(tr && v.lvl >= 0 ? [sel("Leveller mode", [true, false], v.lvlTrained, (x) => (x ? "Trained" : "Auto"), (x) => (x ? trained({ lvlTrained: true }, { lvl: true }) : change({ lvlTrained: false })),
+        "Trained: each sound is measured once, while you play normally, and remembered. Auto: measured again after every preset, scene and change.")] : [])]),
+    ...(tr ? [h("div", { class: "gl-row" }, h("span", { class: "gl-l", text: "Training" }),
+      h("button", { type: "button", class: "btn small", text: v.trained ? "Retrain" : "Train", onclick: () => trainStart({}, null) }),
+      h("small", { class: "dim", text: v.trained ? `Your loud playing is ${Math.round(v.loudPeak - v.normalPeak)} dB over your normal. Retrain after changing guitar or pickups.` : "The pedal listens to you play loud, then normally. About 15 seconds." }))] : []),
 
     ...(v.ir === undefined ? [] : [
       h("h3", { text: "PA output" }),
@@ -78,12 +143,12 @@ function render() {
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), h("input", { type: "checkbox", checked: v.lightsOff, onchange: (e) => change({ lightsOff: e.target.checked }) }),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS) }; render(); clearTimeout(sendTimer); send(); } }),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}) }; render(); clearTimeout(sendTimer); send(); } }),
       h("span", { class: "dim", text: saved ? "Saved on the pedal" : "Writing…" })));
 }
 export function initGlobal() {
   const pop = $("globpop");
   if (!pop) return;
-  pop.addEventListener("beforetoggle", async (e) => { if (e.newState === "open") { await load(); render(); } });
-  on("conn", () => { v = null; $("glob").hidden = !(app.conn === "ready" && app.ed && app.ed.hasGlobal); });
+  pop.addEventListener("beforetoggle", async (e) => { if (e.newState === "open") { await load(); render(); } else if (train) trainStop(); });
+  on("conn", () => { v = null; train = null; clearTimeout(trainTimer); $("glob").hidden = !(app.conn === "ready" && app.ed && app.ed.hasGlobal); });
 }
