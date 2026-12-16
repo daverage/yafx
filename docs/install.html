@@ -60,14 +60,14 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.13.0">
-    <h2>What’s new in 0.13.0</h2>
+  <section class="card" id="whatsnew" data-version="0.14.0">
+    <h2>What’s new in 0.14.0</h2>
     <ul>
-      <li>Level training: play loud, then normally, and the leveller and limiter set themselves to your playing. The leveller remembers the right level for each sound.</li>
-      <li>GATE TIGHT GATE: closes fast when you mute a string, and lets a ringing note fade naturally.</li>
-      <li>GATE NOISE REDUCER is gone. A preset that used it now loads NOISE SUPPRESSOR.</li>
-      <li>The installer refuses a BlackBox on M-VAVE firmware 022 or later, which YAFX would stop from starting.</li>
-      <li>Presets are kept.</li>
+      <li>New chord synths: ENSEMBLE (strings, brass, pipe organ, mixture, bagpipes), CHOIR with real vowels, and a new HAMMOND. They replace seven older types.</li>
+      <li>Presets are kept. One that used an older synth loads the closest new voice and will sound different.</li>
+      <li>PITCH SHIFT and WHAMMY drop out far less in heavy presets.</li>
+      <li>Boosts, modulation, filters and special effects use less processor load.</li>
+      <li>Editor: each effect’s processor cost, typed values, undo and redo, and a level bar for the gate.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -193,7 +193,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.13.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.14.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

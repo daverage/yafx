@@ -4,6 +4,25 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.14.0
+
+New chord synths, far fewer pitch-shift dropouts in heavy presets, less processor load for many effects, and a more capable editor. **Presets are kept**, but one that used a retired synth loads the closest new voice and will sound different. PITCH SHIFT, WHAMMY and FUZZ FACE sound slightly different; every other effect is meant to sound the same.
+
+- **SYNTH ENSEMBLE: strings, brass, pipe organ, mixture and bagpipes on one VOICE knob.** Controls: VOICE, ATTACK, RELEASE, OCTAVE, LEVEL. The bagpipes' drones stay in A whatever you play; set OCTAVE to 0 to silence them for other keys.
+- **SYNTH CHOIR: a choir whose vowels are vowels.** VOWEL moves smoothly through OO, OH, AH, EH and EE.
+- **SYNTH HAMMOND is new.** The same knobs as before: REGISTER, PERC, DRIVE, LESLIE and LEVEL.
+- **Retired: BANK ORGAN, STRINGS, STRINGS OCTAVE, CHOIR PAD, CHOIR OCTAVE, BRASS and PIPE ORGAN.** Saved presets, their scenes and preset files load the closest voice of ENSEMBLE, CHOIR or HAMMOND. A BANK ORGAN sound comes out about 2 dB quieter. The factory presets JAZZ ORGAN and STRING PAD use the new types.
+- **MIDI: the values that choose a SYNTH type have moved**, as there are fewer types. Check any controller or song that selects one.
+- **PITCH SHIFT and WHAMMY: far fewer dropouts from up-shifts in a heavy preset.** The search for the next splice is lighter and spread further. PITCH SHIFT at +12 peaks at 35 % DSP, was 53 %.
+- **Less DSP.** Measured on a BlackBox with the same guitar part: ACOUSTIC DRIVE 6 % (was 11), RANGE MASTER 6 % (was 9), EP BOOST 3.5 % (was 6), CE CHORUS and FLANGER 2 % (was 4). ARCADE takes about 27 % (was 49). Other modulation, filter, boost and special effects are also a little lighter.
+- **FUZZ FACE: closer to the exact circuit**, with lower load peaks. The change is largest with FUZZ at 100.
+- **Editor:** the type list shows what each effect costs and marks the ones that may not fit; click a value to type it; undo and redo; a bar under the gate's THRESH shows your guitar's level; dots mark what differs between scenes.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.14.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.14.0.fwsc` |
+
 ## YAFX 0.13.0
 
 A leveller and limiter that learn how you play, a new gate, and a safer installer. **Presets are kept.** A preset that used NOISE REDUCER loads NOISE SUPPRESSOR instead; every other sound is meant to be unchanged.
