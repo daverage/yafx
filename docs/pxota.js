@@ -18,6 +18,18 @@ export const OUR_LOADER = (id) => /^ota-(OpenPocket|YAFX)_9\d\d$/i.test(id.text)
 // id.version: a string "X.Y.Z" for YAFX from 0.9.0, a number for the older builds (900 + version) and the official firmware (< 900)
 export const IS_OPENPOCKET = (id) => MODELS.includes(id.model) && (typeof id.version === "string" || id.version >= 900);
 export const IS_OFFICIAL = (id) => MODELS.includes(id.model) && typeof id.version === "number" && id.version < 900;
+// M-VAVE's BlackBox firmware 022 and later: a bigger boot loader (to 0x5CA0) and the app area at 0x6000, not 0x4000.
+// Installing YAFX over it overwrites that boot loader and the pedal no longer starts (isod89/openpocket#31, #33, #35);
+// the other way, YAFX's ota.c refuses the package's boot area (code 5) and nothing is written (isod89/openpocket#38).
+export const NEW_LAYOUT = (id) => id.model === "BlackBox" && IS_OFFICIAL(id) && id.version >= 22;
+const productId = (p) => { const m = /^([^_]+)_(\d+(?:\.\d+\.\d+)?)$/.exec(p); return m ? { text: p, model: m[1], version: m[2].includes(".") ? m[2] : parseInt(m[2], 10) } : null; };
+// "layout": YAFX over 022 or later; "newboot": 022 or later over YAFX; "" = allowed
+export function layoutBlock(id, product) {
+  const to = productId(product);
+  if (!to) return "";
+  if (NEW_LAYOUT(id) && IS_OPENPOCKET(to)) return "layout";
+  return IS_OPENPOCKET(id) && NEW_LAYOUT(to) ? "newboot" : "";
+}
 export const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 // the release a YAFX identity names: "0.9.0", or "115" for an older build (PocketX_1015)
 export const releaseOf = (id) => typeof id.version === "string" ? id.version : String(id.version - 900);
@@ -252,6 +264,8 @@ export class Updater {
   }
 
   async installOn(dev, image, product, step) {
+    const block = layoutBlock(dev.id, product);
+    if (block) { dev.link.close(); throw fail(block, `${product} cannot be installed over ${dev.id.text}: different flash layouts, nothing was sent`); }
     step("start", dev.id.text);
     dev.link.send(UPGRADE);
     await sleep(this.t.afterUpgrade);

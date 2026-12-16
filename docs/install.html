@@ -116,7 +116,7 @@
 <footer class="footer"><div class="container footgrid"><div><a class="wordmark" href="index.html" aria-label="Yet Another FX home">YA<span>FX</span><small>YET ANOTHER FX</small></a><p>Built on <a href="https://github.com/isod89/openpocket">OpenPocket</a>. Evolved in a different direction.</p><p>Independent of Donner and M-VAVE. GPL-3.0-only; component licences apply.</p></div><div><a href="https://github.com/daverage/yafx">GitHub source</a><a href="history.html">Project history &amp; credits</a><a href="https://github.com/daverage/yafx/blob/main/NOTICE.md">Licences &amp; notices</a></div><div><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=RESCUE">Recovery &amp; stock firmware</a><a href="https://github.com/daverage/yafx/issues">Report an issue</a></div></div></footer>
 
 <script type="module">
-import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, SEMVER_RE, releaseOf, cmpVersion } from "./pxota.js";
+import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, SEMVER_RE, releaseOf, cmpVersion, NEW_LAYOUT, layoutBlock } from "./pxota.js";
 import { productOf, logicalImage, checkOfficial } from "./pxpkg.js";
 import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
 
@@ -141,6 +141,8 @@ const T = {
     why_pedal: "No pedal connected: press Connect at the top of this page to continue.",
     why_loader: "The pedal is in update mode: use Resume the update, at the top of this page.",
     why_model: "This file is for a different pedal (file / pedal): ", why_confirm: "Tick the box above to continue.",
+    e_layout: "YAFX cannot be installed on this BlackBox: M-VAVE firmware 022 and later uses a different memory layout, and installing would overwrite the pedal's start-up code so it no longer switches on. Nothing was sent. Keep the M-VAVE firmware.",
+    e_newboot: "BlackBox firmware 022 and later cannot be installed from YAFX: it needs a different memory layout, so the pedal refuses it (update failed, code 5). Nothing is written. Choose BlackBox_021 or BlackBox_020 instead.",
     rescue: "Rescue and advanced options",
     rescuenote: "If the pedal stays in update mode, reconnect it: the Resume button appears. The button below puts a pedal running compatible firmware into the chip's UBOOT mode, for a recovery from the SD card (fm1buddy).",
     rescuemac: "A pedal that restarts in a loop and cannot be reached by this page can be restored from a Mac, with no extra hardware: download the official BlackBox file (M-VAVE), then run `make rescue` in the YAFX repository folder (read-only check), and `make rescue-write` to restore it. The steps are in docs/RESCUE.md; the SD-card route (fm1buddy, flash/) is the second choice.",
@@ -209,6 +211,7 @@ function backoffBlocked(d) {
   if (!d) return t("why_pedal");
   if (IS_OTA(d.id)) return t("why_loader");
   if (official.model !== d.id.model) return `${t("why_model")}${official.product} / ${d.id.text}`;
+  if (layoutBlock(d.id, official.product)) return t("e_newboot");
   return !official.known && !$("offok").checked ? t("why_confirm") : "";
 }
 
@@ -221,7 +224,7 @@ function showDev(d) {
   $("verify-factory").disabled = busy || !onV21;
   $("factory-uboot").disabled = busy || !onV21;
   $("resume").hidden = !d || !IS_OTA(d.id);
-  $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest;
+  $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest || NEW_LAYOUT(d.id);
   $("uboot").disabled = busy || !d || !IS_OPENPOCKET(d.id);
   const why = backoffBlocked(d);
   $("backoff").disabled = busy || !!why;
@@ -229,6 +232,7 @@ function showDev(d) {
   $("backoff").textContent = official?.product === BLACKBOX_V21 ? "Install V21 firmware" : t("backoff");
   if (!d) return;
   const id = d.id;
+  if (NEW_LAYOUT(id)) setMsg($("msg"), t("e_layout"), "err");
   const ota = IS_OTA(id);
   $("d-model").textContent = ota ? "—" : (id.model === "PocketX" ? "Donner Pocket X" : "M-VAVE BlackBox");
   $("d-fw").textContent = ota ? `${t("loader")} (${id.text})` : IS_OPENPOCKET(id) ? `${t("opfw")} v${releaseOf(id)} (${id.text})` : `${t("official")} ${String(id.version).padStart(3, "0")} (${id.text})`;

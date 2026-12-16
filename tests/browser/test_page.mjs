@@ -194,6 +194,38 @@ await page.waitForFunction(() => /PocketX_023/.test(document.getElementById("off
 await page.check("#offok");
 ok(await page.isDisabled("#backoff") && /different pedal.*PocketX_023 \/ BlackBox_021/.test(await why()), "stock: a file for the other model is refused, with both names");
 
+// BlackBox 022 and later has another flash layout: neither direction is offered (isod89/openpocket#31, #33, #38)
+sim.stdin.end(); sim = null; simLog.length = 0; buf = "";
+await page.reload();
+startSim("--stock", "BlackBox_023");
+await page.click("#connect");
+await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
+ok(await page.isDisabled("#install") && /cannot be installed on this BlackBox/.test(await page.textContent("#msg")), "stock 023: YAFX is refused, with the reason");
+sim.stdin.end(); sim = null; buf = "";
+await page.reload();
+startSim("--stock", "BlackBox_0.12.0");
+await page.click("#connect");
+await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
+await page.setInputFiles("#offfile", process.env.OP_OFFICIAL_BLACKBOX || officialFile("BlackBox", "BlackBox_023"));
+await page.waitForSelector("#offconfirm:not([hidden])");
+await page.check("#offok");
+ok(await page.isDisabled("#backoff") && /code 5/.test(await why()), "YAFX to stock 023: refused, with the reason");
+await page.setInputFiles("#offfile", officialFile("BlackBox", "BlackBox_020"));
+await page.waitForFunction(() => /BlackBox_020/.test(document.getElementById("offmsg").textContent));
+await page.check("#offok");
+ok(await page.isEnabled("#backoff"), "YAFX to stock 020: still offered");
+// the updater itself refuses too (the command line and rescue mode use it without the page)
+const codes = await page.evaluate(async () => {
+  const { Updater } = await import("./pxota.js");
+  const tryIt = async (text, version, product) => {
+    let sent = 0;
+    const dev = { id: { text, model: "BlackBox", version }, link: { send: () => { sent++; }, close() {} } };
+    try { await new Updater({}).installOn(dev, null, product, () => {}); } catch (e) { return `${e.code}:${sent}`; }
+  };
+  return [await tryIt("BlackBox_023", 23, "BlackBox_0.12.0"), await tryIt("BlackBox_0.12.0", "0.12.0", "BlackBox_023")];
+});
+ok(codes.join() === "layout:0,newboot:0", "the updater refuses both directions and sends nothing");
+
 await browser.close();
 if (sim) sim.stdin.end();
 server.close();
