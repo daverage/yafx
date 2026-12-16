@@ -973,7 +973,7 @@ static void rc_pitch(px_engine *e)
             td_opt_t o; td_defaults(&o);               /* the Drop Tune configuration, plus the up-shift guard */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
             o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;   /* down-shifts splice early on a good match (mean delay 14 ms instead of 27); v106: from 700 samples (500 could not reach a low E's period: -16 cents at -2, -143 at -12) */
-            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
+            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uleadmax = 600; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_PROPITCH;
         }
         {   /* nothing may fold back over fs/2 after an up-shift; v115: tuned for the higher of the current and target ratio, as WHAMMY does,
@@ -993,7 +993,7 @@ static void rc_pitch(px_engine *e)
             td_opt_t o; td_defaults(&o);               /* PITCH SHIFT's configuration */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
             o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;
-            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uL = 384;
+            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uleadmax = 600; o.uL = 384;
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = PX_PIT_WHAMMY; e->dt_rm = 1.0f;
         }
         break;

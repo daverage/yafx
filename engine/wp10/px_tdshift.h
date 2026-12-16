@@ -25,7 +25,7 @@
 #define TD_NV 4
 typedef struct {
     int W, L, Lon, Dr, hold, lead, bud, trk, jsc, leadgeo, d0, omin, omax, cl, js, cs, herm, refine, onset, aa, mode;
-    int ucl, ujs, ucs, uomax, ulead, uL;   /* the synchronous search of an up-shift (modes 0, 1 and every upward voice change): 0 = as cl, js, cs, omax. A smaller one bounds the worst block (WP10: pedal measurement) */
+    int ucl, ujs, ucs, uomax, ulead, uleadmax, uL;   /* the synchronous search of an up-shift (modes 0, 1 and every upward voice change): 0 = as cl, js, cs, omax; the search is spread over ulead samples, or up to uleadmax where the voice lasts that long. A smaller one bounds the worst block (WP10: pedal measurement) */
     int dsoft, rehold, lmin;                     /* similarity-triggered early splice (down-shifts, mode 2; 0 = off): look for a splice as soon as the delay passes dsoft samples, take it if the best match correlates at least cthr, else try again after rehold samples; the splice at the end of the window is forced as before */
     float onth, onfloor, pen, cthr;
 } td_opt_t;
@@ -36,17 +36,24 @@ typedef struct {            /* a spread-out alignment search for the next voice 
 } td_job_t;
 typedef struct {            /* the up-shift's alignment search, spread over the lead before the voice is needed (mode 2) */
     int active, remain, ref, stage, o, best, b2, fin, w0, ref0, cl, js, cs, om, credit, budget;
+    int jf, bfast;                   /* the fine stage's stride; the budget once the voice is needed sooner than planned */
     float bs, bc, e0, cm, cp, Dref0, Dbase, lam;
 } td_ujob_t;
+typedef struct { int pos[4], n[4], js, cl, cost; float en[4], pk[4]; } td_en_t;   /* td_corr's running window energies, one per phase of the stride */
 typedef struct {
     td_opt_t o; float buf[TD_N]; td_ujob_t uj; int w; float ratio, inc;
     td_voice_t v[TD_NV];
-    td_job_t job; int lead_eff, macs_blk, macs_max, macs_cnt, hold2;
+    td_job_t job; td_en_t we; int lead_eff, macs_blk, macs_max, macs_cnt, hold2;
     float ef, es, hold, xprev;                 /* onset detector */
     float aab[5], aaz[2];                /* low-pass biquad: b0 b1 b2 a1 a2 and state */
     int ev_resets, ev_spawns, ev_skips;
 } td_t;
-static inline float td_f(float x) { return 0.5f - 0.5f * cosf(3.14159265f * x); }
+/* the raised cosine 0.5 - 0.5 cos(pi x), x in [0, 1], as a polynomial (Hastings, error below 1e-7): it runs for every sample of a crossfade */
+static inline float td_f(float x)
+{
+    const float z = 2.0f * x - 1.0f, q = z * z;
+    return 0.5f + 0.5f * z * (1.57079632f + q * (-0.64596371f + q * (0.07968968f + q * (-0.00467377f + q * 0.00015148f))));
+}
 static inline float td_herm(float y0, float y1, float y2, float y3, float f)
 {
     float c1 = 0.5f * (y2 - y0), c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2), c2 = y0 - y1 + c1 - c3;
@@ -68,7 +75,7 @@ static inline void td_rebase(td_t *t)
 }
 static void td_defaults(td_opt_t *o)
 {
-    o->W = 1024; o->L = 512; o->Lon = 48; o->d0 = 4; o->omin = 0; o->omax = 512; o->cl = 64; o->js = 4; o->cs = 8; o->herm = 0; o->refine = 0; o->onset = 0; o->aa = 0; o->mode = 0; o->ucl = o->ujs = o->ucs = o->uomax = 0; o->ulead = 256; o->uL = 0;
+    o->W = 1024; o->L = 512; o->Lon = 48; o->d0 = 4; o->omin = 0; o->omax = 512; o->cl = 64; o->js = 4; o->cs = 8; o->herm = 0; o->refine = 0; o->onset = 0; o->aa = 0; o->mode = 0; o->ucl = o->ujs = o->ucs = o->uomax = 0; o->ulead = 256; o->uleadmax = 0; o->uL = 0;
     o->dsoft = 0; o->rehold = 256; o->lmin = 0; o->cthr = 0.9f; o->pen = 0.15f; o->onth = 12.0f; o->onfloor = 2e-6f; o->Dr = 48; o->hold = 1100; o->lead = 1024; o->bud = 16; o->trk = 16; o->jsc = 8; o->leadgeo = 100;
 }
 static void td_lowpass(td_t *t, float fc_over_fs)             /* RBJ 2nd-order Butterworth low-pass */
@@ -95,6 +102,53 @@ static float td_ncorr(const float *b, int ref0, int c0, int cl, int js, float re
         do { const float x = *p, y = *q; p -= js; q -= js; acc += x * y; en += y * y; } while (--r);
     }
     return acc / sqrtf(en * refen + 1e-12f);
+}
+/* td_ncorr for a search that walks back through the history in small steps: the candidate window's energy is carried from one candidate to the next (the taps
+ * that leave are subtracted, the ones that enter are added), so a tap costs one multiply-add instead of two. The candidates of a stride-1 walk fall on
+ * interleaved tap grids: each grid has its own energy (c0 & 3). Summed afresh every 32 candidates, and never below 4e-6 of the largest energy since then: what
+ * rounding leaves behind when a loud note slides out of the window must not pass for the energy of the silence before it. */
+#ifdef TD_WORK
+static long td_work;                     /* host tests: the cost spent, in taps */
+#endif
+#define TD_CAND 12                       /* a candidate's set-up and square root, in taps */
+static __attribute__((noinline)) float td_corr(td_t *t, int ref0, int c0, int cl, int js, float refen)
+{
+    const float *b = t->buf; const int m = TD_N - 1, g = c0 & 3, n0 = (cl + js - 1) / js; td_en_t *s = &t->we;
+    s->cost = 0;                                                     /* what this call costs (the callers take it off their budget) */
+    if (s->js != js || s->cl != cl) { s->js = js; s->cl = cl; s->n[0] = s->n[1] = s->n[2] = s->n[3] = 0; }
+    const int d = (s->pos[g] - c0) & m; int q = d / js; float en = s->en[g], pk = s->pk[g];
+    if (s->n[g] > 0 && q <= 4 && q * js == d) {
+        int in = c0 - (n0 - 1) * js + (q - 1) * js, out = c0 + d;
+        s->n[g]--;
+        for (; q > 0; q--, in -= js, out -= js) { const float x = b[in & m], y = b[out & m]; en += x * x - y * y; }
+    } else {
+        int k = c0 & m, n = n0; en = 0.0f; pk = 0.0f; s->n[g] = 32;
+        while (n > 0) {
+            int r = k / js + 1; if (r > n) r = n;
+            const float *p = b + k; n -= r; k = (k - r * js) & m;
+            do { const float y = *p; p -= js; en += y * y; } while (--r);
+        }
+        s->cost += n0;
+    }
+    if (en > pk) pk = en;
+    s->pos[g] = c0; s->en[g] = en; s->pk[g] = pk;
+    if (en < 4e-6f * pk) en = 4e-6f * pk;
+    float acc = 0.0f; int i = ref0 & m, k = c0 & m, n = n0;
+    while (n > 0) {                                                  /* runs up to where either window wraps in the ring, as in td_ncorr */
+        int r = (i < k ? i : k) / js + 1; if (r > n) r = n;
+        const float *p = b + i, *u = b + k;
+        n -= r; i = (i - r * js) & m; k = (k - r * js) & m;
+        for (; r >= 4; r -= 4) {
+            acc += *p * *u; p -= js; u -= js; acc += *p * *u; p -= js; u -= js;
+            acc += *p * *u; p -= js; u -= js; acc += *p * *u; p -= js; u -= js;
+        }
+        for (; r > 0; r--) { acc += *p * *u; p -= js; u -= js; }
+    }
+    s->cost += n0 + TD_CAND;
+#ifdef TD_WORK
+    td_work += s->cost;
+#endif
+    return acc / sqrtf((en + 1e-9f) * refen + 1e-12f);
 }
 /* the offset (a float) for a voice that starts at Dbase + o, to be in phase with a voice at total delay Dref (immediate search: modes 0 and 1) */
 static float td_align(const td_t *t, float Dref, float Dbase, int cl, int js, int cs, int omax)
@@ -137,36 +191,38 @@ static float td_job_eval(td_t *t, int o_, int js)
     td_job_t *j = &t->job; const td_opt_t *o = &t->o;
     const int lam = (int)(j->Dpred - (float)o->d0 - (float)o_);
     j->nmac += o->cl / (js < 1 ? 1 : js);
-    return td_ncorr(t->buf, j->R0, j->R0 + lam, o->cl, js, j->refen * (float)o->js / (float)(js < 1 ? 1 : js));
+    return td_corr(t, j->R0, j->R0 + lam, o->cl, js, j->refen * (float)o->js / (float)(js < 1 ? 1 : js));
 }
 /* one step: evaluate candidates until the sample's MAC budget is spent; returns 1 when the job is complete */
 static int td_job_run(td_t *t, int budget)
 {
-    td_job_t *j = &t->job; const td_opt_t *o = &t->o; const int per = o->cl / (o->js < 1 ? 1 : o->js), perc = o->cl / (o->jsc < 1 ? 1 : o->jsc);
+    td_job_t *j = &t->job; const td_opt_t *o = &t->o; const int per = o->cl / (o->js < 1 ? 1 : o->js);
     while (budget > 0 && !j->fin) {
         if (j->stage == 0) {                                         /* around the last good offset */
             if (j->cur == 0) { j->lo = (int)j->oprev - o->trk; j->hi = (int)j->oprev + o->trk; if (j->lo < j->nc) j->lo = j->nc; if (j->hi > j->omx) j->hi = j->omx; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = 4; }
             if (j->cur > j->hi) { if (j->best > j->lo && j->best <= j->hi - j->st && j->bc >= (j->qfull - 0.1f > 0.4f ? j->qfull - 0.1f : 0.4f)) { j->stage = 2; j->cur = 0; }   /* tracked: the peak is inside the window (a peak on its edge may be beyond it) */ else { j->stage = 1; j->cur = 0; j->nfull++; j->full_ = 1; } continue; }
-            const float c = td_job_eval(t, j->cur, o->js); budget -= per; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
+            const float c = td_job_eval(t, j->cur, o->js); budget -= t->we.cost; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
         } else if (j->stage == 1) {                                   /* the whole range, coarse */
             if (j->cur == 0) { j->lo = j->nc; j->hi = j->omx; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; j->st = o->cs; }
             if (j->cur > j->hi) { j->stage = 2; j->cur = 0; continue; }
-            const float c = td_job_eval(t, j->cur, o->jsc); budget -= perc; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
+            const float c = td_job_eval(t, j->cur, o->jsc); budget -= t->we.cost; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += j->st;
         } else {                                                       /* fine, stride 1, then the parabola */
             if (j->cur == 0) { j->lo = j->best - (j->st > 1 ? j->st : 4); j->hi = j->best + (j->st > 1 ? j->st : 4); if (j->lo < j->nc) j->lo = j->nc; j->cur = j->lo; j->bc = -1e30f; j->bs = -1e30f; }
             if (j->cur > j->hi) {
                 float frac = 0.0f;
                 if (o->refine && j->best > j->nc) {
-                    const float cm = td_job_eval(t, j->best - 1, o->js), cp = td_job_eval(t, j->best + 1, o->js), c0 = j->bc, den = cm - 2.0f * c0 + cp; budget -= 2 * per;
+                    const float cm = td_job_eval(t, j->best - 1, o->js), cp = td_job_eval(t, j->best + 1, o->js), c0 = j->bc, den = cm - 2.0f * c0 + cp; budget -= 2 * (per + TD_CAND);
                     if (den < -1e-12f) { frac = 0.5f * (cm - cp) / den; if (frac > 1.0f) frac = 1.0f; if (frac < -1.0f) frac = -1.0f; }
                 }
                 if (j->full_) j->qfull = j->bc; j->oprev = (float)j->best; j->cv[0] = frac; j->fin = 1; break;
             }
-            const float c = td_job_eval(t, j->cur, o->js); budget -= per; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += 1;
+            const float c = td_job_eval(t, j->cur, o->js); budget -= t->we.cost; { const float sc = c - o->pen * (float)j->cur / (float)o->omax; if (sc > j->bs) { j->bs = sc; j->bc = c; j->best = j->cur; } } j->cur += 1;
         }
     }
     j->credit = budget; return j->fin;
 }
+/* half the taps in both stages, for a search that has little time; the reference energy follows, so scores from before and after the switch compare */
+static inline void td_ujob_light(td_ujob_t *u) { if (u->js == 4 && u->cs == 8 && u->jf == 2) { u->js = 8; u->jf = 4; u->e0 *= 0.5f; } }
 /* the up-shift's search, one candidate at a time (the same three stages as td_align: coarse, fine, parabolic refine), against the history at the job's start (w0); returns 1 when finished */
 static int td_ujob_run(td_t *t, int budget)
 {
@@ -174,24 +230,24 @@ static int td_ujob_run(td_t *t, int budget)
     while (budget > 0 && !u->fin) {
         if (u->stage == 0) {                                          /* coarse */
             if (u->o > u->om) { u->stage = 1; u->o = u->best - u->cs; u->bs = -1e30f; u->b2 = u->best; continue; }
-            const float c = td_ncorr(t->buf, u->ref0, u->w0 - (int)(u->Dbase + (float)u->o), u->cl, u->js, u->e0), sc = c - o->pen * (float)u->o / (float)u->om;
+            const float c = td_corr(t, u->ref0, u->w0 - (int)(u->Dbase + (float)u->o), u->cl, u->js, u->e0), sc = c - o->pen * (float)u->o / (float)u->om;
             if (sc > u->bs) { u->bs = sc; u->best = u->o; }
-            u->o += u->cs; budget -= u->cl / (u->js < 1 ? 1 : u->js);
+            u->o += u->cs; budget -= t->we.cost;
         } else if (u->stage == 1) {                                   /* fine */
             if (u->o > u->best + u->cs) { u->stage = 2; continue; }
             if (u->o >= o->omin && u->Dbase + (float)u->o >= 4.0f) {
-                const int js2 = u->js > 2 ? 2 : u->js;
-                const float c = td_ncorr(t->buf, u->ref0, u->w0 - (int)(u->Dbase + (float)u->o), u->cl, js2, u->e0), sc = c - o->pen * (float)u->o / (float)u->om;
+                const int js2 = u->jf;
+                const float c = td_corr(t, u->ref0, u->w0 - (int)(u->Dbase + (float)u->o), u->cl, js2, u->e0), sc = c - o->pen * (float)u->o / (float)u->om;
                 if (sc > u->bs) { u->bs = sc; u->bc = c; u->b2 = u->o; }
-                budget -= u->cl / js2;
+                budget -= t->we.cost;
             }
             u->o++;
         } else {                                                      /* refine */
             float frac = 0.0f;
             if (o->refine) {
-                u->cm = td_ncorr(t->buf, u->ref0, u->w0 - (int)(u->Dbase + (float)(u->b2 - 1)), u->cl, 2, u->e0); u->cp = td_ncorr(t->buf, u->ref0, u->w0 - (int)(u->Dbase + (float)(u->b2 + 1)), u->cl, 2, u->e0);
+                u->cm = td_corr(t, u->ref0, u->w0 - (int)(u->Dbase + (float)(u->b2 - 1)), u->cl, u->jf, u->e0); u->cp = td_corr(t, u->ref0, u->w0 - (int)(u->Dbase + (float)(u->b2 + 1)), u->cl, u->jf, u->e0);
                 const float den = u->cm - 2.0f * u->bc + u->cp; if (den < -1e-12f) { frac = 0.5f * (u->cm - u->cp) / den; if (frac > 1.0f) frac = 1.0f; if (frac < -1.0f) frac = -1.0f; }
-                budget -= u->cl;
+                budget -= 2 * (u->cl / u->jf + TD_CAND);
             }
             u->lam = (u->Dbase + (float)u->b2 + frac) - u->Dref0;      /* the new voice's delay minus the reference voice's, both as at the job's start: constant while both run */
             u->fin = 1;
@@ -224,7 +280,7 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
         if (t->hold > 0.0f) t->hold -= 1.0f;
         else if (t->ef > o->onth * t->es + o->onfloor) {
             const int k = td_main(t);
-            if (k >= 0 && t->v[k].D > (float)o->Dr + 64.0f) { td_start(t, (float)o->Dr, o->Lon, 1); t->hold = (float)o->hold; }
+            if (k >= 0 && t->v[k].D > (float)o->Dr + 64.0f) { td_start(t, (float)o->Dr, o->Lon, 1); t->hold = (float)o->hold; if (o->mode == 2) t->uj.active = 0; }   /* (an up-shift's search for the voice that ends here is void) */
         }
     }
     /* regular spawn */
@@ -246,19 +302,21 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
     }
     td_ujob_t *uj = &t->uj;
     if (o->mode == 2 && uj->active) {                         /* an up-shift's search in progress: this sample's share, spawn when the lead has run out */
+        const td_voice_t *rv = &t->v[uj->ref];
+        const int late = rv->D + t->inc * (float)(uj->remain + (o->uL ? o->uL : o->L)) < (float)o->d0 - 64.0f;   /* the voice runs out before the planned end (the attack's short voice; a WHAMMY sweep that speeds up): go light and fast, and splice as soon as the search is done */
+        if (late && o->uleadmax > 0) td_ujob_light(uj);
         if (!uj->fin) {                                          /* the overspend of one sample is paid back by the next ones: the work is even over the lead (it was done in its first two thirds) */
-            uj->credit = (uj->ref0 < t->w ? uj->credit : 0) + uj->budget;   /* (after a fast attack the voice can be ahead of the input: until the input has filled the reference window, when a candidate is tried matters, so the old pace is kept) */
+            uj->credit = (uj->ref0 < t->w ? uj->credit : 0) + (late ? uj->bfast : uj->budget);   /* (after a fast attack the voice can be ahead of the input: until the input has filled the reference window, when a candidate is tried matters, so the old pace is kept) */
             if (uj->credit > 0) td_ujob_run(t, uj->credit);
         }
-        if (--uj->remain <= 0) {
+        if (--uj->remain <= 0 || (late && uj->fin)) {
             if (!uj->fin) { td_ujob_run(t, 1 << 30); t->job.nsync++; }
-            const td_voice_t *rv = &t->v[uj->ref];
             if (rv->on) { float Dn = rv->D + uj->lam; if (Dn < (float)o->d0) Dn = (float)o->d0; if (Dn > (float)(TD_N - 8)) Dn = (float)(TD_N - 8); td_start(t, Dn, o->uL ? o->uL : o->L, 0); }
             uj->active = 0;
         }
     }
     const int k = td_main(t);
-    if (k >= 0 && t->v[k].x >= 1.0f && !(o->mode == 2 && (jb->active || uj->active))) {
+    if (k >= 0 && (t->v[k].x >= 1.0f || (o->mode == 2 && t->inc < -1e-7f)) && !(o->mode == 2 && (jb->active || uj->active))) {
         const td_voice_t *mv = &t->v[k]; const float dmax = (float)(o->d0 + o->W);
         if (t->inc > 1e-7f && o->mode == 2) {
             int lead = o->lead; { const int lg = (int)((float)o->leadgeo / t->inc); if (lg < lead) lead = lg; if (lead < 64) lead = 64; }
@@ -266,8 +324,9 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
             if (t->hold2 > 0) t->hold2--;
             if (mv->D >= dforce || (o->dsoft > 0 && t->hold2 <= 0 && mv->D >= (float)o->dsoft)) {
                 const float oprev = jb->oprev, qfull = jb->qfull; const int nsync = jb->nsync, nfull = jb->nfull; memset(jb, 0, sizeof *jb); jb->oprev = oprev; jb->qfull = qfull; jb->nsync = nsync; jb->nfull = nfull;
+                t->we.js = 0;                                    /* the ring has moved on since the last search: no energy carries over */
                 jb->active = 1; jb->remain = lead; t->lead_eff = lead;
-                { const int est = (o->omax / (o->cs < 1 ? 1 : o->cs) + 1) * (o->cl / (o->jsc < 1 ? 1 : o->jsc)) + 24 * (o->cl / (o->js < 1 ? 1 : o->js)); const int bud = (est * 9 / 8) / lead; jb->bud = bud < o->bud ? o->bud : bud; }   /* the search's share of a sample */
+                { const int est = (o->omax / (o->cs < 1 ? 1 : o->cs) + 6) * (o->cl / (o->jsc < 1 ? 1 : o->jsc) + TD_CAND) + 28 * (o->cl / (o->js < 1 ? 1 : o->js) + TD_CAND); const int bud = (est * 9 / 8) / lead; jb->bud = bud < o->bud ? o->bud : bud; }   /* the search's share of a sample */
                 jb->refen = 1e-9f; for (int q = 0; q < o->cl; q += (o->js < 1 ? 1 : o->js)) { const float xv = t->buf[(t->w - (int)mv->D - q) & (TD_N - 1)]; jb->refen += xv * xv; } jb->ref = k; jb->R0 = t->w - (int)mv->D; jb->Dref0 = mv->D; jb->Dpred = mv->D + t->inc * (float)lead;
                 jb->nc = 0; /* smallest o that keeps the candidate inside the history: lambda <= Dref0 - 3 */
                 { const int need = (int)(jb->Dpred - (float)o->d0 - (mv->D - 3.0f)) + 1; jb->nc = need > o->omin ? need : o->omin; if (jb->nc < 0) jb->nc = 0; }
@@ -278,15 +337,19 @@ static __attribute__((noinline)) float td_sample(td_t *t, float xin)
         } else if (t->inc > 1e-7f && mv->D >= dmax - (float)o->L * t->inc) {
             const float Dn = (float)o->d0; const float of = td_align(t, mv->D, Dn, o->cl, o->js, o->cs, o->omax); td_start(t, Dn + of, o->L, 0);
         } else if (t->inc < -1e-7f && o->mode == 2) {                       /* up-shift: start the search early enough that it can be spread over o->ulead samples */
-            const int lead = o->ulead > 32 ? o->ulead : 32;
-            if (mv->D <= (float)o->d0 + (float)((o->uL ? o->uL : o->L) + lead) * (-t->inc)) {
+            /* the samples left until the voice must start to fade. A long lead makes every block's share of the search small, so the search may start while the voice is
+             * still fading in; only a voice that began at an attack (Dr samples back) has less than o->ulead left: it gets the light search, in no fewer than o->ulead samples */
+            const float room = (mv->D - (float)o->d0) / -t->inc - (float)(o->uL ? o->uL : o->L);
+            const int lmax = o->uleadmax > o->ulead ? o->uleadmax : o->ulead, light = room < 400.0f, lead = room < (float)o->ulead ? (o->ulead > 32 ? o->ulead : 32) : room < (float)lmax ? (int)room : lmax;
+            if (room <= (float)lmax && (mv->x >= 1.0f || !light)) {
                 const int m = TD_N - 1, ucl = o->ucl ? o->ucl : o->cl, ujs = o->ujs ? o->ujs : o->js, ucs = o->ucs ? o->ucs : o->cs, uom = o->uomax ? o->uomax : o->omax;
-                memset(uj, 0, sizeof *uj); uj->active = 1; uj->ref = k; uj->w0 = t->w; uj->Dref0 = mv->D; uj->ref0 = t->w - (int)mv->D;
-                uj->cl = ucl; uj->js = ujs < 1 ? 1 : ujs; uj->cs = ucs < 1 ? 1 : ucs; uj->om = uom; uj->remain = lead;
+                memset(uj, 0, sizeof *uj); t->we.js = 0; uj->active = 1; uj->ref = k; uj->w0 = t->w; uj->Dref0 = mv->D; uj->ref0 = t->w - (int)mv->D;
+                uj->cl = ucl; uj->js = ujs < 1 ? 1 : ujs; uj->cs = ucs < 1 ? 1 : ucs; uj->om = uom; uj->remain = lead; uj->jf = uj->js > 2 ? 2 : uj->js;
                 uj->Dbase = (dmax - (float)uom) + (-t->inc) * (float)lead;     /* the new voice then starts at delay Dc - lead * |inc|, between dmax - uom and dmax */
                 uj->e0 = 1e-9f; for (int q = 0; q < uj->cl; q += uj->js) { const float xv = t->buf[(uj->ref0 - q) & m]; uj->e0 += xv * xv; }
+                if (light && o->uleadmax > 0) td_ujob_light(uj);
                 uj->o = o->omin; uj->bs = -1e30f; uj->best = o->omin; uj->bc = 0.0f;
-                { const int est = ((uom - o->omin) / uj->cs + 1) * (uj->cl / uj->js) + (2 * uj->cs + 1) * (uj->cl / 2) + 2 * uj->cl; uj->budget = est / lead + 1; }
+                { const int est = ((uom - o->omin) / uj->cs + 6) * (uj->cl / uj->js + TD_CAND) + (2 * uj->cs + 1 + 2 + uj->jf) * (uj->cl / uj->jf + TD_CAND); uj->budget = est / lead + 1; uj->bfast = (o->uleadmax > 0 && uj->jf == 2 ? est * 5 / 8 : est) / (o->ulead > 32 ? o->ulead : 32) + 1; }   /* (the fast pace goes with the light search: 5/8 of a full one) */
             }
         } else if (t->inc < -1e-7f && mv->D <= (float)o->d0 + (float)o->L * (-t->inc)) {
             const float Dn = dmax; const int ucl = o->ucl ? o->ucl : o->cl, ujs = o->ujs ? o->ujs : o->js, ucs = o->ucs ? o->ucs : o->cs, uom = o->uomax ? o->uomax : o->omax;
@@ -319,7 +382,7 @@ static size_t td_lab_init(const cfg_t *c)
 {
     td_defaults(&TDO); TD_ST = c->st;
     TDO.W = (int)lab_opt(c, "W", TDO.W); TDO.L = (int)lab_opt(c, "L", TDO.W / 2); TDO.Lon = (int)lab_opt(c, "Lon", TDO.Lon); TDO.d0 = (int)lab_opt(c, "d0", TDO.d0);
-    TDO.ucl = (int)lab_opt(c, "ucl", 0); TDO.ujs = (int)lab_opt(c, "ujs", 0); TDO.ucs = (int)lab_opt(c, "ucs", 0); TDO.uomax = (int)lab_opt(c, "uomax", 0); TDO.ulead = (int)lab_opt(c, "ulead", TDO.ulead); TDO.uL = (int)lab_opt(c, "uL", 0);
+    TDO.ucl = (int)lab_opt(c, "ucl", 0); TDO.ujs = (int)lab_opt(c, "ujs", 0); TDO.ucs = (int)lab_opt(c, "ucs", 0); TDO.uomax = (int)lab_opt(c, "uomax", 0); TDO.ulead = (int)lab_opt(c, "ulead", TDO.ulead); TDO.uL = (int)lab_opt(c, "uL", 0); TDO.uleadmax = (int)lab_opt(c, "uleadmax", 0);
     TDO.omin = (int)lab_opt(c, "omin", TDO.omin); TDO.omax = (int)lab_opt(c, "omax", TDO.omax); TDO.cl = (int)lab_opt(c, "cl", TDO.cl); TDO.js = (int)lab_opt(c, "js", TDO.js);
     TDO.cs = (int)lab_opt(c, "cs", TDO.cs); TDO.herm = (int)lab_opt(c, "herm", TDO.herm); TDO.refine = (int)lab_opt(c, "refine", TDO.refine);
     TDO.onset = (int)lab_opt(c, "onset", TDO.onset); TDO.aa = (int)lab_opt(c, "aa", TDO.aa); TDO.mode = (int)lab_opt(c, "mode", TDO.mode);
