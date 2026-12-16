@@ -60,13 +60,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.12.0">
-    <h2>What’s new in 0.12.0</h2>
+  <section class="card" id="whatsnew" data-version="0.13.0">
+    <h2>What’s new in 0.13.0</h2>
     <ul>
-      <li>PA OUTPUT (Global menu): a 4x12 cabinet and a room reverb for playing straight into a PA, a desk or headphones. Both start off.</li>
-      <li>DRIVE CONTINUUM 2: a new amp, from a Twin Reverb through a JCM2000 to a 5150. CONTINUUM has less fizz around the middle of GAIN.</li>
-      <li>Less processor load: POG OCTAVE HQ, PITCH SHIFT, WHAMMY, FUZZ FACE and POLY OCT FUZZ.</li>
-      <li>STRINGS OCTAVE and CHOIR OCTAVE: OCTAVE MIX is stronger. ARCADE’s arpeggio no longer clicks.</li>
+      <li>Level training: play loud, then normally, and the leveller and limiter set themselves to your playing. The leveller remembers the right level for each sound.</li>
+      <li>GATE TIGHT GATE: closes fast when you mute a string, and lets a ringing note fade naturally.</li>
+      <li>GATE NOISE REDUCER is gone. A preset that used it now loads NOISE SUPPRESSOR.</li>
+      <li>The installer refuses a BlackBox on M-VAVE firmware 022 or later, which YAFX would stop from starting.</li>
       <li>Presets are kept.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
@@ -193,7 +193,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.12.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.13.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

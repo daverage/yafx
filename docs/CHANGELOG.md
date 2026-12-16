@@ -4,6 +4,20 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.13.0
+
+A leveller and limiter that learn how you play, a new gate, and a safer installer. **Presets are kept.** A preset that used NOISE REDUCER loads NOISE SUPPRESSOR instead; every other sound is meant to be unchanged.
+
+- **LEVEL TRAINING: the leveller and the limiter set themselves to your playing.** On the pedal's GLOBAL page or in the web editor, play as loud as you can, then as you normally do (about 10 seconds of playing). The trained leveller measures each sound once and remembers it (104 sounds), so a preset or scene it has heard is at the right level straight away. The trained limiter leaves your normal playing alone and holds only the loudest. Run RETRAIN when you change guitar or pickups. AUTO and the fixed settings are still there, and your current settings stay as they are until you choose TRAINED.
+- **GATE TIGHT GATE: a new gate.** It tells a stopped string from a ringing one: a string you mute closes it within about 65 ms, and a note that rings down fades over RELEASE. Controls: THRESH, RANGE, RELEASE, HUM. It listens to the clean guitar, so it works the same before or after a drive.
+- **GATE NOISE REDUCER removed.** It made little audible difference for about 13 % DSP. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE and HUM.
+- **Installer: BlackBox firmware 022 and later is refused.** M-VAVE changed the memory layout in 022, and installing YAFX over it would leave the pedal unable to start. The installer and the command-line flasher now stop before anything is sent, in both directions, and say why. The installer also says why the stock firmware button is disabled.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.13.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.13.0.fwsc` |
+
 ## YAFX 0.12.0
 
 A cabinet and room for playing straight into a PA, a second CONTINUUM amp, and a lot less processor load. **Presets are kept.** CONTINUUM, FUZZ FACE, POLY OCT FUZZ, ARCADE, STRINGS OCTAVE and CHOIR OCTAVE sound a little different; everything else is meant to sound the same.
