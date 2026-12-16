@@ -32,4 +32,7 @@ static const px_level_law PX_LEVEL_LAW[] = {
     {PX_B_SYN, 49, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* CHOIR OCTAVE LEVEL */
     {PX_B_SYN, 50, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* ARCADE LEVEL */
     {PX_B_SYN, 51, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* HAMMOND LEVEL */
+    {PX_B_SYN, 53, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* ENSEMBLE LEVEL */
+    {PX_B_SYN, 54, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* CHOIR LEVEL */
+    {PX_B_SYN, 55, 4, {-24.00f, -12.04f, 0.00f, 3.00f, 6.00f}},   /* HAMMOND 2 LEVEL */
 };

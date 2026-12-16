@@ -45,11 +45,12 @@ $CC -Os -c -x ir "$HERE/sdk/iis.bc" -o "$O/iis.o"
 # share): its functions' sections are renamed .ram_text.dsp.* (tools/ramcode.py; the code itself is unchanged), and the
 # linker puts them in the RAM code window (firmware/app.ld). --plain: px_dsp.o's hand-written routines (NAM, filters).
 RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_block rv_front ps_align
-  bq_block bq_block2 drive_buffer ps_voice_run pitch_run erb_octaves erb_bank pxt_run pxt_layer_run
+  bq_block bq_block2 drive_buffer ps_voice_run pitch_run erb_bank pxt_run pxt_layer_run
   gate_run comp_run bq_chain lowest_pitch_run pxl_run pxr_advance lf_run lf_pick
-  bs_run bs_bank bs_chain organ_run hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
+  bs_run bs_bank bs_band bs_mix bs_tick bs_chain organ_run organ_pick hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
   td_run td_whammy_run td_sample td_start td_job_run td_ujob_run td_corr td_align
+  ap_block signature_block ep_block rm_block bbe_block bst_run ad_run fx_run sfx_run flt_run octaver_run mod_run as_run as_block
   triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run cn_block cn_pre3 cn_pre4"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"

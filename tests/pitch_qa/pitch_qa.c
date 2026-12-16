@@ -348,9 +348,9 @@ static void build_cfgs(void)
     addc("lowest_hq_r1",      PX_PIT_LOWEST_HQ,  0, 0.5, 0, 100, 0, 1, 0);
     addc("lowest_hq_r25",     PX_PIT_LOWEST_HQ,  0, 0.5, 0, 100, 0, 25, 0);
     addc("pog_hq",            PX_PIT_POG_HQ,     0, 0.5, 0, 100, 0, 0, 0);
-    /* the other users of the ERB bank (PL-2 must leave them bit-exact): POLY OCT FUZZ (DRIVE block) and BANK ORGAN (SYNTH block) */
+    /* the other users of the ERB bank (PL-2 must leave them bit-exact): POLY OCT FUZZ (DRIVE block) (DRIVE block), and the bank synths' */
     addb("octfuzz", PX_B_DRIVE, PX_DRV_OCTFUZZ);
-    addb("bank_organ", PX_B_SYN, PX_SYN_ORGAN);
+    addb("hammond", PX_B_SYN, PX_SYN_HAMMOND2);
     /* WHAMMY (v106: the time-domain voice, SHIFT -12..+12 = knob 0..100), MIX 100, GLIDE 0 */
     addc("whammy_p12",        PX_PIT_WHAMMY,     1, 2.0, 100, 100, 0, 0, 0);
     addc("whammy_m12",        PX_PIT_WHAMMY,     1, 0.5, 0, 100, 0, 0, 0);

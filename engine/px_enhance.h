@@ -55,11 +55,11 @@ static inline void pxe_set(px_enhance *s,float better,float louder) {
     { const float b=pxe_clamp(better,0.f,100.f)*0.01f; s->b_t=b<=PXE_KNEE?b:PXE_KNEE+(b-PXE_KNEE)*((PXE_TOP-PXE_KNEE)/(1.0f-PXE_KNEE)); }
     s->level_t=powf(10.f,0.006f*pxe_clamp(louder,0.f,100.f));       /* 0..12 dB */
 }
-static inline float pxe_tick(px_enhance *s,float x) {
+static inline __attribute__((always_inline)) float pxe_tick(px_enhance *s,float x) {
     s->b+=s->kglide*(s->b_t-s->b); s->level+=s->kglide*(s->level_t-s->level);
     float y=x;
     if(s->b>1e-5f || s->b_t>1e-5f) {
-        const float hw=x>0.0f?x:0.0f, d=(1.0f-PXE_MIX)*fabsf(x)+PXE_MIX*2.0f*hw;
+        const float hw=x>0.0f?x:0.0f, d=(1.0f-PXE_MIX)*(x<0.0f?-x:x)+PXE_MIX*2.0f*hw;
         s->env+=(d>s->env?s->ka:s->kr)*(d-s->env);
         const float gt=1.0f+s->b*(pxe_sqrt(PXE_ENV0/(s->env+PXE_FLOOR))-1.0f);
         s->g+=s->kg*(gt-s->g);

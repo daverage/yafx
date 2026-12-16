@@ -62,6 +62,15 @@ const cat = await ed.catalog();
 const cached = { blocks: cat.blocks.map((block, i) => i === 1 ? { ...block, types: block.types.slice(0, -1) } : block) };
 globalThis.localStorage.getItem = () => JSON.stringify(cached);
 const refreshed = await ed.catalog();
+{ // a build that keeps its version but gives ENSEMBLE's VOICE more choices: the names are read again; an unchanged catalogue is still taken from the cache
+  const stale = JSON.parse(JSON.stringify(cat)), syn = stale.blocks.find((b) => b.label === "SYN"), old = syn.types.find((t) => t.name === "ENSEMBLE").params[0];
+  old.texts = old.texts.map((x, v) => v >= 67 ? "PIPE" : v >= 34 ? "BRASS" : "STRINGS");
+  globalThis.localStorage.getItem = () => JSON.stringify(stale);
+  const voice = (await ed.catalog()).blocks.find((b) => b.label === "SYN").types.find((t) => t.name === "ENSEMBLE").params[0].texts;
+  ok(voice[70] === "MIXTURE" && voice[90] === "BAGPIPE", "catalogue refreshes a cached build whose knob has gained choices");
+  globalThis.localStorage.getItem = () => JSON.stringify({ ...cat, kept: 1 });
+  ok((await ed.catalog()).kept === 1, "catalogue: unchanged, taken from the cache");
+}
 globalThis.localStorage.getItem = () => null;
 ok(refreshed.blocks[1].types.length === 5 && refreshed.blocks[1].types.at(-1).name === "", "catalogue refreshes a cached build with fewer compressor types");
 const ntypes = cat.blocks.reduce((n, b) => n + b.types.length, 0);
@@ -69,9 +78,9 @@ ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,DYN
 ok(cat.blocks[3].name === "SYNTH" && cat.blocks[3].color === "#ff6500", `catalogue: the SYNTH block and its tile colour (${cat.blocks[3].color})`);
 ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") &&
    !cat.blocks[2].types.some((t) => ["POLY SHIFTER", "DOWN TUNE", "DROP TUNE"].includes(t.name)), "Catalogue: Pitch Shift available, Poly Shifter and Down Tune retired");
-for (const name of ["STRINGS OCTAVE", "CHOIR OCTAVE"]) {
-  const type = cat.blocks[3].types.find((t) => t.name === name);
-  ok(type?.params[3].name === "OCTAVE MIX", `Catalogue: ${name} offers Octave Mix`);
+{
+  const syn = cat.blocks[3].types.map((t) => t.name).filter(Boolean);
+  ok(syn.join() === "SQ BRASS,SQ BASS,SQ FLUTE,ARCADE,SQUARE SYNTH,ENSEMBLE,CHOIR,HAMMOND", `Catalogue: the SYNTH types (${syn.join(", ")})`);
 }
 const withTexts = cat.blocks.flatMap((b) => b.types.flatMap((t) => t.params.filter((p) => p.texts))).length;
 ok(withTexts > 0 && cat.blocks[7].types[0].params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))), `catalogue: value texts for ${withTexts} parameters (delay time...)`);
@@ -234,7 +243,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
-  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("SYN", "STRINGS") > 50 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: STRINGS is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
+  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE 2") > 40 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE 2 is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
 // v75: the factory bank through the editor: 52 presets, none with a block the pedal could not carry (the estimated processor share of what is on, docs/pxcost.js, under 80 %)
 {
@@ -352,6 +361,19 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
     "legacy JSON keeps type 0 on the wire for preset and scene migration");
   ok(!listen.warn.length && listen.preset.type[bst] === rangeMaster && listen.preset.p[bst][3] === 0,
     "listening-build JSON preserves its Range Master Gain setting");
+}
+{ // 0.14.0: a file with a retired synth and scenes: the pedal moves the preset's settings and every scene's
+  const f = { name: "OLD PAD", blocks: [{ block: "SYN", on: true, type: "STRINGS", params: [50, 40, 60, 50, 48] }] };
+  const old = presetFromJSON(f, cat, q).preset, n = info.nblk * info.npar, at = 31, rec = new Array(31 + 2 * (6 + n)).fill(0);
+  rec[0] = 1;
+  for (let s = 0; s < 2; s++) old.p.flat().forEach((v, k) => { rec[at + s * (6 + n) + 2 + k] = v; });
+  for (let s = 0; s < 2; s++) { rec[at + s * (6 + n) + 2 + 3 * info.npar + 1] = 80; rec[at + s * (6 + n) + 2 + n + 2] = 24; }   // (the scenes: ATTACK 80)
+  const src = presetFromJSON({ ...f, sceneData: rec }, cat, q);
+  ok(!src.warn.length && src.preset.type[3] === 35, "file: a retired synth's name is known");
+  ok(await ed.slotPut(22, src.preset, false) === 0, "SLOT_PUT: taken");
+  const got = (await ed.slotGet(22)).preset, sc = [0, 1].map((s) => got.sceneData.slice(at + s * (6 + n) + 2 + 3 * info.npar, at + s * (6 + n) + 2 + 3 * info.npar + 5));
+  ok(cat.blocks[3].types[got.type[3]].name === "ENSEMBLE" && got.p[3].join() === "10,34,60,50,48", `STRINGS became ENSEMBLE: ${got.p[3]}`);
+  ok(sc.every((p) => p.join() === "10,68,60,50,48"), `and so did the settings of the other scenes: ${sc.map((p) => p.join()).join(" / ")}`);
 }
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
 ok(odd.warn.length === 2 && odd.preset.p[amp][0] === 1, "file: unknown type and block are reported, the rest comes through");

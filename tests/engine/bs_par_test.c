@@ -2,8 +2,8 @@
  * v107: the bank synths' bank (engine/px_banksyn.h bs_chain_par) run in two ranges of bands must be BIT FOR BIT the single-core bs_chain,
  * for every split, on one thread and on two, and when the helper dies part way:
  *   - outputs and the bank's state (erb_syn) hashed after every 64-sample block, against px_wp4_on = 0 (the original per-sample chain);
- *   - STRINGS, CHOIR (formants), BRASS, PIPE ORGAN, the OCT pads, ARCADE without ARP; knobs moved mid-run;
- *   - ARCADE with ARP and the SQUARE voices: not taken (same output, not "wanted").
+ *   - ARCADE with and without ARP, ENSEMBLE, CHOIR (formants), HAMMOND; knobs moved mid-run;
+ *   - the SQUARE voices: not taken (same output, not "wanted").
  * cc -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm
  */
 #include "../../engine/px_dsp.c"
@@ -80,11 +80,10 @@ int main(void)
     px_clock = 0;
     pthread_t th; pthread_create(&th, 0, helper, 0);
     struct { const char *name; int type; uint8_t q[5]; int eligible; int blk; } T[] = {
-        {"STRINGS", PX_SYN_BS_STRINGS, {50, 50, 50, 50, 50}, 1}, {"CHOIR", PX_SYN_BS_CHOIR, {30, 70, 60, 40, 50}, 1},
-        {"BRASS", PX_SYN_BS_BRASS, {80, 20, 50, 60, 50}, 1}, {"PIPE ORGAN", PX_SYN_BS_PIPE, {0, 50, 100, 50, 50}, 1},
-        {"PIPE ORGAN stops 3", PX_SYN_BS_PIPE, {90, 50, 30, 50, 50}, 1}, {"STRINGS OCT", PX_SYN_BS_STRINGS_OCT, {50, 50, 50, 50, 50}, 1},
-        {"CHOIR OCT", PX_SYN_BS_CHOIR_OCT, {50, 50, 50, 50, 50}, 1}, {"ARCADE", PX_SYN_BS_ARCADE, {40, 0, 30, 50, 50}, 1},
-        {"ARCADE ARP", PX_SYN_BS_ARCADE, {40, 60, 30, 50, 50}, 0}, {"SQ BRASS", PX_SYN_SQ_BRASS, {50, 50, 50, 50, 50}, 0},
+        {"ARCADE", PX_SYN_BS_ARCADE, {40, 0, 30, 50, 50}, 1},
+        {"ARCADE ARP", PX_SYN_BS_ARCADE, {40, 60, 30, 50, 50}, 1}, {"ENSEMBLE strings", PX_SYN_ENSEMBLE, {10, 35, 35, 50, 50}, 1}, {"ENSEMBLE brass", PX_SYN_ENSEMBLE, {30, 35, 35, 70, 50}, 1},
+        {"ENSEMBLE mixture", PX_SYN_ENSEMBLE, {70, 35, 35, 50, 50}, 1}, {"ENSEMBLE bagpipes", PX_SYN_ENSEMBLE, {90, 35, 35, 50, 50}, 1},
+        {"CHOIR", PX_SYN_CHOIR, {30, 35, 35, 50, 50}, 1}, {"HAMMOND", PX_SYN_HAMMOND2, {60, 80, 35, 70, 50}, 1}, {"SQ BRASS", PX_SYN_SQ_BRASS, {50, 50, 50, 50, 50}, 0},
         {"OCT FUZZ", PX_DRV_OCTFUZZ, {50, 50, 50, 50, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ down only", PX_DRV_OCTFUZZ, {80, 0, 70, 30, 50}, 1, PX_B_DRIVE},
         {"OCT FUZZ up only", PX_DRV_OCTFUZZ, {0, 90, 20, 70, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ no octaves, then DOWN up (taken from then on)", PX_DRV_OCTFUZZ, {0, 0, 50, 50, 50}, 0, PX_B_DRIVE},
     };

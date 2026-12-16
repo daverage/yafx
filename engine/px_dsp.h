@@ -81,20 +81,23 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_X_PULSE_POLY, PX_SYN_X_SAW_POLY, PX_SYN_X_ARCADE_POLY, PX_SYN_X_FM_POLY,
        PX_SYN_X_STRING_ENS, PX_SYN_X_BRASS_ENS, PX_SYN_X_STRING_DUO,
        PX_SYN_X_ANALOG, PX_SYN_X_ARCADE, PX_SYN_X_ARCADE_SPLIT, PX_SYN_X_INSTRUMENT, PX_SYN_X_ENSEMBLE, PX_SYN_X_CHOIR2,
-       PX_SYN_ORGAN,                                   /* BANK ORGAN: drawbars on POLY OCTAVE HQ's filter bank, polyphonic */
+       PX_SYN_ORGAN,                                   /* BANK ORGAN, retired in 0.14.0: HAMMOND */
        /* waveform-following synths, nothing estimates a note (engine/px_banksyn.h) */
-       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE,
+       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE,   /* retired in 0.14.0: ENSEMBLE and CHOIR (px_block_canonical) */
        PX_SYN_X_BS_TWELVE, PX_SYN_X_BS_BELL, PX_SYN_X_BS_SAW, PX_SYN_X_BS_PULSE, PX_SYN_X_BS_SUBBASS, PX_SYN_X_BS_ANALOG,   /* reserved */
        PX_SYN_SQ_BRASS, PX_SYN_SQ_BASS, PX_SYN_SQ_FLUTE,
-       PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,
+       PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,     /* retired in 0.14.0: ENSEMBLE and CHOIR with their OCTAVE up */
        PX_SYN_BS_ARCADE,                               /* v98 ARCADE: a polyphonic chip voice on the bank */
-       PX_SYN_HAMMOND,                                 /* v98: BANK ORGAN's drawbars as a tonewheel organ: percussion, valve drive, its own Leslie */
+       PX_SYN_HAMMOND,                                 /* the first HAMMOND, retired in 0.14.0: PX_SYN_HAMMOND2, the same knobs */
        PX_SYN_SQUARE,                                  /* v99: SQUARE SYNTH, moved from SPECIAL FX (the same sound) */
+       PX_SYN_ENSEMBLE,                                /* strings, brass, pipe organ, its mixture or bagpipes on a VOICE knob (replaces STRINGS, STRINGS OCTAVE, BRASS, PIPE ORGAN) */
+       PX_SYN_CHOIR,                                   /* a choir whose vowels are vowels (replaces CHOIR PAD, CHOIR OCTAVE) */
+       PX_SYN_HAMMOND2,                                /* HAMMOND: a tonewheel organ on the pads' bank, 36 bands on both cores: percussion, valve drive, its own Leslie */
        PX_SYN_COUNT };
 /* does this SYNTH type run? (1: a live type; 0: reserved, or an id beyond the catalogue: both are bypassed) */
 static inline int px_syn_runs(int t)
 {
-    return (t >= PX_SYN_ORGAN && t < PX_SYN_COUNT && !(t >= PX_SYN_X_BS_TWELVE && t <= PX_SYN_X_BS_ANALOG));
+    return (t >= PX_SYN_SQ_BRASS && t <= PX_SYN_SQ_FLUTE) || t == PX_SYN_BS_ARCADE || (t >= PX_SYN_SQUARE && t < PX_SYN_COUNT);
 }
 int         px_type_retired(int blk, int type);        /* 1: a tombstone (the UI skips it, the engine bypasses it) */
 int         px_nlive(int blk);                         /* the types that are not tombstones (MIDI's model slices count only these) */
@@ -142,7 +145,7 @@ int         px_preset_count(void);
 void        px_preset_factory(px_preset_t *p, int idx);
 
 /* ---------------------------------------------------------------- state --- */
-typedef struct { float b0, b1, b2, a1, a2, z1, z2; } px_bq;
+/* (px_bq, the biquad: engine/px_pedals.h) */
 /* v76: ACOUSTIC PREAMP (BST): low cut, de-quack (a static dip and shelf, and a dip that follows the pick attack), body, a feedback notch, level */
 typedef struct { px_bq hp, dq1, dq2, dyn, b1, b2, nt; float ef, es, tr, kef, kes, kta, ktr, amt, lvl, lvl_t, kl; uint8_t notch; } px_ap;
 #define PX_SIG_EP_N 65
@@ -157,7 +160,7 @@ typedef struct {
     float env, env_k;                                  /* v98: RICHNESS follows the playing level */
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
-typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, blend_t, blend_step, wet_n, lvl, lvl_t, kl, dc, kdc, dl[20]; unsigned di; pxp_os os; } px_ad;
+typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, blend_t, blend_step, wet_n, lvl, lvl_t, kl, dc, kdc, dry[19], up[19], down[38]; } px_ad;   /* (dry, up, down: the last samples of the dry delay and of the half-band filters) */
 /* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, conditioning, four bands (attack and acoustic decay), a modal
  * body with its short wooden tail, and the radiation EQ. 18 biquads and a 4-line feedback network, about 4.8 KB. */
 #define PX_AS_NB 4                                    /* bands: < 250 Hz, 250..1200, 1.2k..3.5k, > 3.5k */
@@ -227,8 +230,12 @@ typedef struct {                                      /* the waveform-following 
     int since;
     float subff, lfo, xf;   /* (xf: ARCADE's arpeggio crossfade, 1 -> 0) */
     float sqprev, sqff, tri, tagc, nlp; uint32_t noise;
-    px_bq cf[9]; float cfg[9];                         /* v98 CHOIR: three sections x three formants, at the bank's rate */
-    float wa[8], wb[8], arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */
+    px_bq cf[3]; float cfg[3];                         /* CHOIR: the vowel's three formants, at the bank's rate */
+    float arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */
+    float am, arp_inc, xf_inc, crush_inc, lpk, cinc[3];  /* (am: the arpeggio's place, 0 the base step .. 1 the octave; the rest: steps a sample, set with the knobs) */
+    float poly[9][9], polyb[9][9]; uint8_t ktop, two;    /* the harmonics as polynomials (bs_poly), a row for each last harmonic; two: what polyb adds, am times (BS_ARP, BS_PERC) */
+    float hitk, cut0, cut1, cut2, plain;                 /* ENSEMBLE's brass: how long the burst lasts, the filter at rest, with the level, with the burst; CHOIR: the unfiltered share */
+    float drone, denv, datt, drel, dlp, dlpk, dph[3], dinc[3], dinv[3];   /* ENSEMBLE's BAGPIPES: the drones */
     px_bq sqlp;
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
@@ -390,7 +397,7 @@ typedef struct px_engine_s {
     } ofz;
     float syn_out, syn_lp, syn_lpk; int syn_type;      /* SYNTH: effect level, tone low-pass; the type last set up */
     px_bsyn bs;                                        /* the waveform-following synths (px_banksyn.h) */
-    float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_on, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
+    float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
     float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
     /* eq */
     px_bq eq[5], eq_target[5]; int eq_n, eq_left, eq_wait;

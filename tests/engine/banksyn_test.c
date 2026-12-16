@@ -1,4 +1,4 @@
-/* The waveform-following synths (engine/px_banksyn.h, BANK ORGAN): through the whole engine, on synthetic plucks.
+/* The waveform-following synths (engine/px_banksyn.h, HAMMOND): through the whole engine, on synthetic plucks.
  *  - every type at 0 / 50 / 100 of each knob: finite, bounded, silent on silence, and it sounds on a pluck
  *  - the leads play the guitar's note (SUB BASS an octave below) within 20 cents, 60 ms into the note, from E2 up
  *  - the sound does not depend on the call's block size (64, 48, 16, 1)
@@ -56,35 +56,15 @@ int main(void)
         static const int BS[3] = {48, 16, 1};
         for (int b = 0; b < 3; b++) { render(t, q, BS[b]); CHECK(!memcmp(ref, out, sizeof ref), "%s: block size %d gives the same sound", px_type_name(PX_B_SYN, t), BS[b]); }
     }
-    static const int pads[][2] = {
-        {PX_SYN_BS_STRINGS, PX_SYN_BS_STRINGS_OCT},
-        {PX_SYN_BS_CHOIR, PX_SYN_BS_CHOIR_OCT},
-    };
-    for (unsigned i = 0; i < sizeof pads / sizeof pads[0]; i++) {
-        uint8_t q[PX_NPAR];
-        static float before[N];
-        px_type_defaults(PX_B_SYN, pads[i][0], q);
-        q[3] = 50;
-        pluck(110.0f);
-        render(pads[i][0], q, 64);
-        memcpy(before, out, sizeof before);
-        const float sub = e.bs.w[0], up = e.bs.w[2];
-        render(pads[i][1], q, 64);
-        CHECK(memcmp(before, out, sizeof before), "Octave Mix 50 adds the octaves to the original pad (v0.11.1: x2)");
-        q[3] = 0;
-        render(pads[i][1], q, 64);
-        CHECK(e.bs.w[0] == 0.0f && e.bs.w[2] == 0.0f && memcmp(before, out, sizeof before),
-              "Octave Mix 0 removes both octave voices");
-        q[3] = 100;
-        render(pads[i][1], q, 64);
-        CHECK(fabsf(e.bs.w[0] - 4.0f * sub) <= 1e-6f * sub && fabsf(e.bs.w[2] - 4.0f * up) <= 1e-6f * up, "Octave Mix 100: both octave weights x4 (v0.11.1)");
-        px_preset_t p = e.cur;
-        p.on[PX_B_SYN] = 0;
-        px_engine_knobs(&e, &p);
-        for (int at = 0; at < 4096; at += 64) px_engine_process(&e, in + at, out + at, 64);
-        p.on[PX_B_SYN] = 1;
-        px_engine_knobs(&e, &p);
-        CHECK(fabsf(e.bs.w[0] - 4.0f * sub) <= 1e-6f * sub && fabsf(e.bs.w[2] - 4.0f * up) <= 1e-6f * up, "Re-enabling a pad keeps its octave mix");
+    for (int v = 10; v < 100; v += 20) {                     /* ENSEMBLE's other voices: silent on silence, the same sound in any block size */
+        uint8_t q[5]; px_type_defaults(PX_B_SYN, PX_SYN_ENSEMBLE, q); q[0] = (uint8_t)v;
+        char nm[24]; px_param_text(PX_B_SYN, PX_SYN_ENSEMBLE, 0, v, nm);
+        memset(in, 0, sizeof in); render(PX_SYN_ENSEMBLE, q, 64);
+        float pk = 0.0f; for (int i = 0; i < N; i++) if (fabsf(out[i]) > pk) pk = fabsf(out[i]);
+        CHECK(pk < 1e-4f, "ENSEMBLE %s: silent on silence (%.2g)", nm, pk);
+        static float ref[N]; pluck(146.83f); render(PX_SYN_ENSEMBLE, q, 64); memcpy(ref, out, sizeof ref);
+        render(PX_SYN_ENSEMBLE, q, 1); CHECK(!memcmp(ref, out, sizeof ref), "ENSEMBLE %s: block size 1 gives the same sound", nm);
+        CHECK((e.bs.drone > 0.0f) == (v == 90), "ENSEMBLE %s: drones only on the bagpipes", nm);
     }
     static const int LEADS[] = {PX_SYN_SQ_BRASS, PX_SYN_SQ_FLUTE};
     static const float NOTES[] = {82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f};
@@ -95,7 +75,9 @@ int main(void)
         const float c = 1200.0f * log2f(got / want);
         if (!(want < 50.0f)) CHECK(fabsf(c) < 20.0f, "%s plays %.1f Hz as %.1f Hz (%+.0f cents)", px_type_name(PX_B_SYN, t), want, got, c);
     }
-    for (int t = PX_SYN_ORGAN; t <= PX_SYN_HAMMOND; t += PX_SYN_HAMMOND - PX_SYN_ORGAN) for (unsigned j = 0; j < 6; j++) {
+    static const int ORGANS[] = {PX_SYN_HAMMOND2};
+    for (unsigned o = 0; o < 1; o++) for (unsigned j = 0; j < 6; j++) {
+        const int t = ORGANS[o];
         /* v99: ORGAN / HAMMOND hear one pick per note. A guitar's peaky waveform (many in-phase harmonics) once fired the
          * pick detector every 60 ms through a held note: HAMMOND's key click and the percussion restarting each time. */
         for (int i = 0; i < N; i++) {

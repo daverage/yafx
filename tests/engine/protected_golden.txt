@@ -887,18 +887,18 @@ P OCT_FUZZ set 32 sig 8 bs 64 998276faf518365c
 P OCT_FUZZ set 32 sig 9 bs 64 e3edeed0123b1722
 P OCT_FUZZ set 32 sig 10 bs 64 e0890926b3a499a9
 Q POLYOCT_HQ chain 0 wet 0 bs 64 063f560391d3b851
-Q POLYOCT_HQ chain 1 wet 0 bs 64 fbdfed6254125f05
+Q POLYOCT_HQ chain 1 wet 0 bs 64 f70f3030d9d37e82
 Q POLYOCT_HQ chain 2 wet 1 bs 64 ce84f0055f01edf5
 Q POLYOCT_HQ chain 3 wet 1 bs 64 0b119a2d47351008
 Q POLYOCT_HQ chain 4 wet 0 bs 48 96e7b95d1d8e6165
-Q POLYOCT_HQ chain 5 wet 0 bs 48 f7c6165fe56e20d5
+Q POLYOCT_HQ chain 5 wet 0 bs 48 b5705cd0d4e64096
 Q POLYOCT_HQ chain 6 wet 1 bs 48 421825e633186007
 Q POLYOCT_HQ chain 7 wet 1 bs 48 758cb391545e1fa9
-Q POLYOCT_HQ chain 8 wet 0 bs 16 eee14bd1c7ec464f
+Q POLYOCT_HQ chain 8 wet 0 bs 16 9d9e6ddae72ad288
 Q POLYOCT_HQ chain 9 wet 0 bs 16 247e1b96dcbb4ece
 Q POLYOCT_HQ chain 10 wet 1 bs 16 447971a7a6dd559e
-Q POLYOCT_HQ chain 11 wet 1 bs 16 01ca3becf590558d
-Q POLYOCT_HQ chain 12 wet 0 bs 1 02b5daa2f2c8c556
+Q POLYOCT_HQ chain 11 wet 1 bs 16 712627cc9ebd3ecd
+Q POLYOCT_HQ chain 12 wet 0 bs 1 7fc70169600908e0
 Q POLYOCT_HQ chain 13 wet 0 bs 1 48b14f965b0766e3
 Q POLYOCT_HQ chain 14 wet 1 bs 1 d7d0111ff3e870a0
 Q POLYOCT_HQ chain 15 wet 1 bs 1 b457588700365d89
@@ -906,9 +906,9 @@ Q POLYOCT_HQ chain 16 wet 0 bs 64 73e346e32eb53f48
 Q POLYOCT_HQ chain 17 wet 0 bs 64 453fcc6f9eba17a7
 Q POLYOCT_HQ chain 18 wet 1 bs 64 5ae33d84fd041ded
 Q POLYOCT_HQ chain 19 wet 1 bs 64 acb7d043d5c94e10
-Q POLYOCT_HQ chain 20 wet 0 bs 48 b631e6d4c17f750f
-Q POLYOCT_HQ chain 21 wet 0 bs 48 9c2dbb8125d2fd7e
-Q POLYOCT_HQ chain 22 wet 1 bs 48 dabb37abb996aa65
+Q POLYOCT_HQ chain 20 wet 0 bs 48 d4232d1e560b5b3f
+Q POLYOCT_HQ chain 21 wet 0 bs 48 25e976154d76e5da
+Q POLYOCT_HQ chain 22 wet 1 bs 48 fbe89681c265b14a
 Q POLYOCT_HQ chain 23 wet 1 bs 48 85e755c7a79d49c8
 Q OCT_FUZZ chain 0 wet 0 bs 64 87415a9816d07bf9
 Q OCT_FUZZ chain 1 wet 0 bs 64 756f79a45e3e9a1e
@@ -931,7 +931,7 @@ Q OCT_FUZZ chain 17 wet 0 bs 64 d22e5cf383453b03
 Q OCT_FUZZ chain 18 wet 1 bs 64 9fcf833c727e241b
 Q OCT_FUZZ chain 19 wet 1 bs 64 b1fc630264c98673
 Q OCT_FUZZ chain 20 wet 0 bs 48 449ca92387bf1b70
-Q OCT_FUZZ chain 21 wet 0 bs 48 8d03edb2c05c905b
-Q OCT_FUZZ chain 22 wet 1 bs 48 0665f3345634fd37
+Q OCT_FUZZ chain 21 wet 0 bs 48 f6595ad4cb247816
+Q OCT_FUZZ chain 22 wet 1 bs 48 b4df8222652bee11
 Q OCT_FUZZ chain 23 wet 1 bs 48 7bc3d8adb80f1c64
 936 runs

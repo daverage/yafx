@@ -300,6 +300,23 @@ int main(void)
         st_scene_of(slot, &got);
         CHECK(!got.start && !st_saved(slot), "factory patch returns without scenes");
     }
+    {   /* 0.14.0: a patch saved with STRINGS and scenes by an older firmware: the preset and every scene play ENSEMBLE's strings */
+        const uint32_t k = 30;
+        px_preset_t p, g; px_scene_record r = {0}, got;
+        px_preset_base(&p); p.on[PX_B_SYN] = 1;
+        st_pack_preset(k, &p);
+        st_slot[k][offsetof(px_preset_t, type) + PX_B_SYN] = PX_SYN_BS_STRINGS;
+        memcpy(st_slot[k] + offsetof(px_preset_t, p) + PX_B_SYN * PX_NPAR, (const uint8_t[]){50, 40, 60, 50, 48}, PX_NPAR);
+        r.start = 1;
+        for (int i = 0; i < 2; i++) { px_scene_capture(&r.other[i], &p); memcpy(r.other[i].p[PX_B_SYN], (const uint8_t[]){50, 80, 60, 50, (uint8_t)(20 + i)}, PX_NPAR); }
+        st_scene[k] = r;
+        CHECK(!st_commit(), "written");
+        reboot();
+        st_get(k, &g); st_scene_of(k, &got);
+        CHECK(g.on[PX_B_SYN] && g.type[PX_B_SYN] == PX_SYN_ENSEMBLE && !memcmp(g.p[PX_B_SYN], (const uint8_t[]){10, 34, 60, 50, 48}, PX_NPAR), "a saved STRINGS loads as ENSEMBLE");
+        CHECK(!memcmp(got.other[0].p[PX_B_SYN], (const uint8_t[]){10, 68, 60, 50, 20}, PX_NPAR) && !memcmp(got.other[1].p[PX_B_SYN], (const uint8_t[]){10, 68, 60, 50, 21}, PX_NPAR), "and so do its other scenes");
+        CHECK(!memcmp(got.other[0].p[PX_B_GATE], r.other[0].p[PX_B_GATE], PX_NPAR), "their other blocks untouched");
+    }
     loader_bytes_clear();
     printf(fails ? "%d FAILED\n" : "store tests passed\n", fails);
     return fails != 0;

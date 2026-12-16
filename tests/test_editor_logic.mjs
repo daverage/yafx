@@ -135,19 +135,19 @@ await check("the scenes' sounds from a patch: the default scene is the preset, t
 });
 const cat = { blocks: Array.from({ length: 10 }, (_, b) => ({ label: `B${b}`, name: `BLOCK ${b}`, types: [{ name: "ONE" }, { name: "TWO" }] })) };
 cat.blocks[2] = { label: "PIT", name: "PITCH", types: [{ name: "DETUNE" }, { name: "POLY OCTAVE 2" }] };
-cat.blocks[3] = { label: "SYN", name: "SYNTH", types: [{ name: "SQUARE SYNTH" }, { name: "STRINGS" }] };
+cat.blocks[3] = { label: "SYN", name: "SYNTH", types: [{ name: "SQUARE SYNTH" }, { name: "ENSEMBLE" }] };
 await check("the load of the other blocks: the reading, less the block, plus what changed since", () => {
   const now = sound(); now.on[2] = 1; now.type[2] = 1;
   const prof = [0, 0, 44, 0, 0, 0, 0, 0, 0, 0], r = reading({ load: 60, prof }, now);
   assert.equal(othersLoad(r, cat.blocks, now, 2), 16, "its own measured share comes off");
   assert.equal(othersLoad(r, cat.blocks, now, 3), 60, "a block that is off takes nothing");
   const later = clonePreset(now); later.on[3] = 1; later.type[3] = 1;
-  assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costPct("SYN", "STRINGS"), "a block switched on since counts at the table's cost");
+  assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costPct("SYN", "ENSEMBLE"), "a block switched on since counts at the table's cost");
   const off = clonePreset(now); off.on[2] = 0;
   assert.equal(othersLoad(r, cat.blocks, off, 3), 16, "and one switched off since is gone");
   assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE 2"), "no shares from the pedal: the table");
   assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE 2"), "a block shed for the load comes back with its cost");
-  assert.ok(costPct("SYN", "STRINGS") > 0 && costPct("PIT", "POLY OCTAVE 2") > 0);
+  assert.ok(costPct("SYN", "ENSEMBLE") > 0 && costPct("PIT", "POLY OCTAVE 2") > 0);
   assert.equal(pct(0.4), "under 1 %"); assert.equal(pct(12.6), "13 %"); assert.equal(pct(0), "0 %");
 });
 const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };

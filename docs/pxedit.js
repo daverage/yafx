@@ -184,9 +184,17 @@ export class Editor {
       for (let b = 0; b < blocks.length && same; b++) for (let t = 0; t < blocks[b].types.length && same; t++) {
         const r = new Reader(await this.request(C.CAT_TYPE, [b, t]));
         r.b(); r.b();
-        const name = r.s(), np = r.b(); r.b();
+        const name = r.s(), np = r.b(), mask = r.b();
         const old = cached.blocks[b].types[t];
-        same = old?.name === name && old.params?.length === np && old.params.every((q, k) => q.name === r.s());
+        same = old?.name === name && old.params?.length === np && old.params.every((q, k) => q.name === r.s() && !!q.texts === !!(mask >> k & 1));
+        // and a knob that picks by name can gain a choice (ENSEMBLE's VOICE): read those names again (the knobs with figures are many, and seldom change)
+        for (let k = 0; k < np && same; k++) {
+          const texts = old.params[k].texts;
+          if (!texts || texts.some((x) => /\d/.test(x))) continue;
+          const q = new Reader(await this.request(C.TEXTS, [b, t, k]));
+          q.b(); q.b(); q.b();
+          same = texts.every((x) => x === q.s());
+        }
       }
       if (same) { this.cat = cached; return cached; }
     }
@@ -417,6 +425,7 @@ export function presetToJSON(q, cat, slot) {
 export function filePresets(presets) { return { format: "openpocket-presets", version: 1, presets }; }
 
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
+const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55 };   // 0.14.0 (HAMMOND kept its name)
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
@@ -439,6 +448,7 @@ export function presetFromJSON(o, cat, base) {
     if (i === undefined) { warn.push(`unknown block ${ob.block}`); continue; }
     q.on[i] = ob.on ? 1 : 0;
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
+    if (ob.block === "SYN" && t < 0) t = RETIRED_SYN[ob.type] ?? t;   // the pedal turns the old id and its settings, scenes too, into the type that replaced it
     if (ob.block === "BST" && t < 0) {
       const rangeMaster = cat.blocks[i].types.findIndex((x) => x.name === "RANGE MASTER");
       if (rangeMaster >= 0 && ob.type === "RANGEMASTER") t = 0;  // the firmware upgrades the old id and its scenes

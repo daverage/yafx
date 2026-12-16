@@ -34,7 +34,7 @@ static inline float pxrm_positive_log(float z)
         + 2.0f * x * (1.0f + x2 * (1.0f / 3.0f + x2 * (1.0f / 5.0f + x2 * (1.0f / 7.0f))));
 }
 
-static inline float pxrm_hermite(float t, const float *left, const float *right, float slope_scale)
+PXP_AINL float pxrm_hermite(float t, const float *left, const float *right, float slope_scale)
 {
     const float u = 1.0f - t, d = right[0] - left[0];
     const float m0 = left[1], m1 = right[1] * slope_scale;
@@ -42,7 +42,7 @@ static inline float pxrm_hermite(float t, const float *left, const float *right,
 }
 
 /* The large-argument table only stores the slowly varying correction x-z. */
-static inline float pxrm_drop(float z)
+PXP_AINL float pxrm_drop(float z)
 {
     if (z < -12.0f) return (float)PXRM_VT * pxp_exp_table(z);
     if (z >= 20.0f) {
@@ -64,7 +64,7 @@ static inline float pxrm_drop(float z)
     return (float)PXRM_VT * pxrm_hermite(index - (float)i, pxrm_omega_table[i], pxrm_omega_table[i + 1], 1);
 }
 
-static inline pxrm_currents pxrm_solve(const pxrm_ports *p, float ab, float ac)
+PXP_AINL pxrm_currents pxrm_solve(const pxrm_ports *p, float ab, float ac)
 {
     const float P = ab + p->ap, Q = ac + p->dp;
     float w = P, u = 0, v = 0, reverse = 0;
@@ -80,7 +80,7 @@ static inline pxrm_currents pxrm_solve(const pxrm_ports *p, float ab, float ac)
         }
         v = pxrm_drop(z);
         const float h = (w - P) + p->k * v;
-        if (fabsf(h) <= PXRM_STEP_TOLERANCE || steps + 1 == PXRM_MAX_STEPS) break;
+        if (pxp_abs(h) <= PXRM_STEP_TOLERANCE || steps + 1 == PXRM_MAX_STEPS) break;
         /* Start above the root of a convex scalar equation. A reverse-biased
          * junction can move several volts with no artificial voltage-step cap. */
         if (!steps) lower = P - p->k * v;
@@ -130,7 +130,7 @@ static inline float pxrm_pole(float sr, float hz)
     return g / (1.0f + g);
 }
 
-static inline float pxrm_lowpass(float input, float k, float *state)
+PXP_AINL float pxrm_lowpass(float input, float k, float *state)
 {
     const float v = (input - *state) * k;
     const float y = *state + v;
@@ -212,7 +212,7 @@ static inline void pxrm_set(px_range_master *r, float sr, const uint8_t *q, uint
     else r->fade = (unsigned)(sr * .10f);
 }
 
-static inline float pxrm_tick(px_range_master *r, float x)
+PXP_AINL float pxrm_tick(px_range_master *r, float x)
 {
     pxrm_knobs *k = &r->knobs;
     if (r->fade) {

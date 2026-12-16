@@ -18,16 +18,14 @@ bends, slides, mutes and chords. The square-wave voices suit single-note lines.
 
 | Family | Type | Settings | How it works |
 |---|---|---|---|
-| Chords (filter bank) | BANK ORGAN | REGISTER (JAZZ, FULL, GOSPEL, CHURCH), PERC, SUSTAIN, TONE, LEVEL | drawbars 16' 8' 4' 2 2/3' 2' from POLY OCTAVE HQ's 26 bands. PERC restarts on each pick. Add MOD ROTARY. |
-| | HAMMOND | REGISTER (JIMMY, BLUES, ROCK, GOSPEL), PERC, DRIVE, LESLIE (0 off, 1-49 CHORALE slow, 50-100 TREMOLO fast), LEVEL | v98: BANK ORGAN's drawbars as a tonewheel organ, with percussion, a valve drive and its own Leslie whose rotors ramp between speeds |
-| | STRINGS | TONE, ATTACK, RELEASE, CHORUS, LEVEL | v98: every harmonic at about 1/k, like a bowed string's saw (it was drawbar octaves and sounded like an organ); held level, bowed attack and release, three-voice ensemble chorus |
-| | CHOIR PAD | VOWEL (sets OO-AH-AH, OH-AH-EH, OO-OH-AH, AH-EH-EE, OO-AH-EE), ATTACK, RELEASE, CHORUS, LEVEL | v98: three sections, each singing its own vowel: basses on the octave down, tenors on the note, sopranos on the upper harmonics. The formants are broad, so the sound no longer moves like a wah |
+| Chords (filter bank) | ENSEMBLE | VOICE (STRINGS 0-20, BRASS 21-40, PIPE 41-60, MIXTURE 61-80, BAGPIPES 81-100), ATTACK, RELEASE, OCTAVE, LEVEL | STRINGS swell in behind a chorus; BRASS opens on the pick; PIPE and MIXTURE are organ ranks that speak at once, MIXTURE with its fifths and high ranks drawn. BAGPIPES is a reedy chanter over three drones that stay in A whatever you play. OCTAVE sets the octaves below and above the note; on BAGPIPES it sets the drones (0: none, for other keys) |
+| | CHOIR | VOWEL (OO, OH, AH, EH, EE, moving smoothly between them), ATTACK, RELEASE, OCTAVE, LEVEL | the whole choir sings one vowel, shaped by its first three formants |
+| | HAMMOND | REGISTER (JIMMY, BLUES, ROCK, GOSPEL), PERC, DRIVE, LESLIE (0 off, 1-49 CHORALE slow, 50-100 TREMOLO fast), LEVEL | a tonewheel organ's drawbars, with percussion on each pick, a valve drive and its own Leslie whose rotors ramp between speeds |
 | | ARCADE | WAVE (SQUARE, PULSE 25 %, PULSE 12.5 %), ARP (0 off, then an octave flip 6-24 times a second), CRUSH (sample rate and bits), RELEASE, LEVEL | v98: a polyphonic chip voice. Each note becomes a square or pulse built from its own harmonics. Nothing is pitch-tracked, so chords work |
-| | STRINGS OCTAVE, CHOIR OCTAVE | TONE or VOWEL, ATTACK, RELEASE, OCTAVE MIX, LEVEL | OCTAVE MIX sets the level of the existing octave-down and octave-up voices. At 0 they are muted, at 50 they are twice the original blend (+6 dB), and at 100 four times. Chorus is fixed at 50. |
-| | BRASS | TONE, BITE, RELEASE, WIDTH, LEVEL | drawbars with the 2 2/3', a filter that opens on the pick and settles |
-| | PIPE ORGAN | STOPS (FLUTES, DIAPASON, FULL, MIXTURE), SWELL, RELEASE, TONE, LEVEL | up to 16' .. 1' including the 1 3/5' |
 | One note | SQUARE SYNTH | SWEEP, RESONANCE, SUB, MIX | Square wave and sub from the guitar signal |
 | One note | SQ BRASS, SQ BASS, SQ FLUTE | CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL | SFX SQUARE SYNTH's square and sub, then a brass filter, a bass filter or a rounded flute with breath |
+
+BANK ORGAN, STRINGS, STRINGS OCTAVE, CHOIR PAD, CHOIR OCTAVE, BRASS and PIPE ORGAN are retired. A saved preset, its scenes or a preset file that uses one loads the closest voice of ENSEMBLE, CHOIR or HAMMOND, with the same RELEASE and LEVEL on the pads.
 
 
 AMP opens Synth, CAB opens Pitch, DLY opens Drive / Fuzz and REV opens Filter on the physical pedal.
@@ -88,7 +86,7 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Wah | 09 ENV WAH (with SQUASH), 10 LFO WAH (AUTO WAH), 11 FUZZ + WAH |
 | Modulation | 12 CE CHORUS, 13 JET FLANGER, 14 PHASE 90, 15 UNI-VIBE, 16 SURF TREM (BIAS TREMOLO), 17 ROTARY |
 | Pitch | 18 POLY OCTAVES (POLY OCTAVE 2), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
-| Synths | 21 SQUARE LEAD, 22 JAZZ ORGAN (BANK ORGAN + ROTARY), 23 STRING PAD, 24 SQ BRASS |
+| Synths | 21 SQUARE LEAD, 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 STRING PAD (ENSEMBLE), 24 SQ BRASS |
 | Special effects and utility | 25 SLICER, 26 NOISY ROOM (Noise Suppressor with AUTO hum removal, studio compressor) |
 | Your presets (v99) | 27..52: blank (INIT 27..INIT 52: the gate only, LEVEL 0 dB), for your own sounds |
 

@@ -59,7 +59,7 @@ int main(void)
     a = run(&p, 7);
     CHECK(fabs(a - 9.0) < 1.0, "patch volume +3 dB over the target stays (%+.1f dB)", a);
 
-    with(&p, PX_B_SYN, PX_SYN_BS_STRINGS);
+    with(&p, PX_B_SYN, PX_SYN_ENSEMBLE);
     a = run(&p, 1);
     CHECK(fabs(a) < 2.0, "STRINGS at its defaults, levelled to the guitar (%+.1f dB)", a);
 

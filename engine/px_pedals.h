@@ -23,6 +23,10 @@
 #define PXP_OS 1                    /* circuit-rate factor: 1 (the circuit at the audio rate) or 2 (half-band in and out, twice the cost). Measured (tests/engine, hard-played 1.5 kHz at 300 mV): the energy off the harmonic bins is -48 dB at 1x, -57 dB at 2x; at normal levels -87 / -97 dB; the harmonics are the same. 1x is enough for a boost */
 #endif
 #define PXP_VT 0.02585f
+typedef struct { float b0, b1, b2, a1, a2, z1, z2; } px_bq;   /* the engine's biquad (px_dsp.c: bq_run, bq_block, bq_block2) */
+/* a circuit's tick, inlined in its block loop (engine/px_runs.h): the pedal pays about 90 cycles a call, a hundredth of the load when it is made every sample */
+#define PXP_AINL static inline __attribute__((always_inline))
+PXP_AINL float pxp_abs(float x) { return x < 0.0f ? -x : x; }   /* (not fabsf in a sample loop: a call into the flash) */
 static inline float pxp_clamp(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 /* exp(x) via 2^(x / ln 2), with the fractional power of two precomputed. */
 static inline float pxp_exp_table(float x)
@@ -200,7 +204,7 @@ typedef struct {
     float gL, gC1, gCs, Rtot, Rpar, Ge, invGe;
     float i, vL, vC, vs, iCs, id, vd_dc, x, x_t, kx, hp_k, hp_z, voice;
 } px_ep;
-static inline float pxp_jfet(const px_ep *r, float vgs, float vds, float *dgs, float *dds)
+PXP_AINL float pxp_jfet(const px_ep *r, float vgs, float vds, float *dgs, float *dds)
 {
     const float vov = vgs - r->Vp;
     if (vov <= 0.0f) { *dgs = 0.0f; *dds = 0.0f; return 0.0f; }
@@ -211,7 +215,7 @@ static inline float pxp_jfet(const px_ep *r, float vgs, float vds, float *dgs, f
     return r->beta * vds * (2.0f * vov - vds) * cl;
 }
 /* solve Id = f(Vgs = vg - Vs0 - Id/Ge, Vds = Vcc - Rd Id - Vs0 - Id/Ge) by a safeguarded Newton step from the previous Id */
-static inline float pxp_ep_solve(const px_ep *r, float vg, float vs0, float id0, float rs, float tolerance)
+PXP_AINL float pxp_ep_solve(const px_ep *r, float vg, float vs0, float id0, float rs, float tolerance)
 {
     const float idmax = (r->Vcc - vs0) / (r->Rd + rs); float lo = 0.0f, hi = idmax > 0.0f ? idmax : 0.0f, id = id0 < lo ? lo : id0 > hi ? hi : id0;
     for (int it = 0; it < 20; it++) {
@@ -220,7 +224,7 @@ static inline float pxp_ep_solve(const px_ep *r, float vg, float vs0, float id0,
         if (F > 0.0f) hi = id; else lo = id;
         const float dF = 1.0f + dgs * rs + dds * (r->Rd + rs);
         float nid = id - F / dF; if (nid < lo || nid > hi) nid = 0.5f * (lo + hi);
-        if (fabsf(nid - id) < tolerance) { id = nid; break; } id = nid;   /* v75: was 1e-9 A; 1 uA is 0.1 % of the bias current: 1.0-1.5 iterations per sample instead of 2.0-2.3, the output within -99 dB */
+        if (pxp_abs(nid - id) < tolerance) { id = nid; break; } id = nid;   /* v75: was 1e-9 A; 1 uA is 0.1 % of the bias current: 1.0-1.5 iterations per sample instead of 2.0-2.3, the output within -99 dB */
     }
     return id;
 }
@@ -248,7 +252,7 @@ static inline void pxp_ep_set(px_ep *r, float gain, float voice, float sr)
     const float dbv = w < 0.5f ? -1.5f + (-4.5f + 1.5f) * (w * 2.0f) : -4.5f + (-10.7f + 4.5f) * ((w - 0.5f) * 2.0f);
     r->x_t = powf(10.0f, dbv * 0.05f + g * 0.005f);
 }
-static inline float pxp_ep_tick(px_ep *r, float in)
+PXP_AINL float pxp_ep_tick(px_ep *r, float in)
 {
     r->x += r->kx * (r->x_t - r->x);
     const float e = in * PXP_EMF_PER_UNIT;
@@ -267,14 +271,13 @@ static inline float pxp_ep_tick(px_ep *r, float in)
  * tools/research/pedals/bbe_measure.py, bbe_fit.py), not copied from a schematic. LO CONTOUR sets the low-band gain; PROCESS the mid-band gain (down to 0.37) and the high-band gain (up to 1.27)
  * ; below setting 1 of 10 on both knobs the processed path fades into the dry signal (0/0 is exactly bypass). Only the diagonal settings (LO = PROCESS) were measured: that split between the knobs is an assumption.
  * Linear and level independent (the measured harmonics are below -43 dB at every level); no dynamic stage was found in the captures. */
-typedef struct { float b0, b1, b2, a1, a2, z1, z2; } pxp_bq;
+typedef px_bq pxp_bq;                                  /* (the engine's biquad: px_runs.h runs the bands with bq_block2) */
 static inline void pxp_bq_design(pxp_bq *q, int high, float hz, float sr)       /* RBJ two-pole Butterworth (Q 0.7071) */
 {
     const float w0 = 6.2831853f * hz / sr, cw = cosf(w0), sw = sinf(w0), al = sw / (2.0f * 0.70710678f), a0 = 1.0f + al;
     if (high) { q->b0 = (1.0f + cw) * 0.5f / a0; q->b1 = -(1.0f + cw) / a0; q->b2 = q->b0; } else { q->b0 = (1.0f - cw) * 0.5f / a0; q->b1 = (1.0f - cw) / a0; q->b2 = q->b0; }
     q->a1 = -2.0f * cw / a0; q->a2 = (1.0f - al) / a0; q->z1 = q->z2 = 0.0f;
 }
-static inline float pxp_bq_run(pxp_bq *q, float x) { const float y = q->b0 * x + q->z1; q->z1 = q->b1 * x - q->a1 * y + q->z2; q->z2 = q->b2 * x - q->a2 * y; return y; }
 typedef struct {
     pxp_bq lp1[2], hp1[2], lp2[2], hp2[2];             /* LR4 = two cascaded Butterworth sections: split at f1 (low | rest), then the rest at f2 (mid | high) */
     float dl[128], dm[64]; unsigned il, im; int nl, nm;       /* the delay lines of the low and mid bands, and their lengths in samples */
@@ -312,17 +315,12 @@ static inline void pxp_bbe_set(px_bbe *b, float lo, float proc)
 
     b->mk_t = powf(10.0f, pxp_bbe_makeup_db(lo, proc) * 0.05f);
 }
-static inline float pxp_bbe_tick(px_bbe *b, float x)
+PXP_AINL int pxp_bbe_bypassed(const px_bbe *b) { return b->mix < 1e-6f && b->mix_t < 1e-6f && b->gl_t == 1.0f; }
+PXP_AINL void pxp_bbe_glide(px_bbe *b)
 {
     b->gl += b->kglide * (b->gl_t - b->gl); b->gm += b->kglide * (b->gm_t - b->gm); b->gh += b->kglide * (b->gh_t - b->gh); b->mix += b->kglide * (b->mix_t - b->mix); b->mk += b->kglide * (b->mk_t - b->mk);
-    if (b->mix < 1e-6f && b->mix_t < 1e-6f && b->gl_t == 1.0f) return x * b->mk;
-    const float low = pxp_bq_run(&b->lp1[1], pxp_bq_run(&b->lp1[0], x)), rest = pxp_bq_run(&b->hp1[1], pxp_bq_run(&b->hp1[0], x));
-    const float mid = pxp_bq_run(&b->lp2[1], pxp_bq_run(&b->lp2[0], rest)), high = pxp_bq_run(&b->hp2[1], pxp_bq_run(&b->hp2[0], rest));
-    b->il++; b->dl[b->il & 127] = low; b->im++; b->dm[b->im & 63] = mid;
-    const float dlow = b->dl[(b->il - (unsigned)b->nl) & 127], dmid = b->dm[(b->im - (unsigned)b->nm) & 63];
-    const float proc = b->gl * dlow + b->gm * dmid + b->gh * high;
-    return (x + b->mix * (proc - x)) * b->mk;
 }
+/* (the process over a block: bbe_block, engine/px_runs.h) */
 
 /* ---- BST VOX FIXED WAH: the Vox V847 wah's tone curve with the pedal parked (a "cocked wah" boost) ---------------------------------
  * Figures from the ElectroSmash analysis of the V847 (https://electrosmash.mas-effects.com/vox-v847-analysis.html): an LC resonance (L1 500 mH
@@ -376,18 +374,22 @@ static inline void pxp_vw_set(px_vw *v, float pos, float peak, float level)
     v->gt = powf(10.0f, (pxp_vw_makeup_db(v->tgt, v->peak) + pxp_clamp(level, 0.0f, 100.0f) * 0.12f) * 0.05f);   /* LEVEL 0 = the same loudness, 100 = +12 dB */
     v->dirty = 1;
 }
-static inline float pxp_vw_tick(px_vw *v, float x)
+PXP_AINL float pxp_vw_filter(px_vw *v, float x)          /* the low cut, the peak and the level, with the coefficients as they are */
 {
-    if (v->dirty && (++v->n & 15u) == 0) {
-        v->pos += (v->tgt - v->pos) * 0.1f;
-        if (fabsf(v->tgt - v->pos) < 1e-4f) { v->pos = v->tgt; v->dirty = 0; }
-        pxp_vw_design(v);
-    }
     const float h = v->hk * (v->hy + x - v->hx); v->hx = x; v->hy = h;
     const float y = v->b0 * h + v->z1;
     v->z1 = v->b1 * h - v->a1 * y + v->z2; v->z2 = v->b2 * h - v->a2 * y;
     v->g += (v->gt - v->g) * 0.002f;
     return y * v->g;
+}
+static inline float pxp_vw_tick(px_vw *v, float x)
+{
+    if (v->dirty && (++v->n & 15u) == 0) {
+        v->pos += (v->tgt - v->pos) * 0.1f;
+        if (pxp_abs(v->tgt - v->pos) < 1e-4f) { v->pos = v->tgt; v->dirty = 0; }
+        pxp_vw_design(v);
+    }
+    return pxp_vw_filter(v, x);
 }
 
 /* ---- FUZZ FACE (v75): the Dallas Arbiter circuit, solved per sample ----
@@ -404,7 +406,7 @@ static inline float pxp_vw_tick(px_vw *v, float x)
 #define PXP_FF_OS 1                 /* circuit-rate factor: 1 (the base rate; YAFX: was 2, half-band in and out, for about 10 points of DSP more; judged by ear) */
 #endif
 #ifndef PXP_FF_MAXIT
-#define PXP_FF_MAXIT 8              /* Newton steps at most per circuit step */
+#define PXP_FF_MAXIT 12             /* Newton steps at most per circuit step (was 8: the loudest edges stopped short, and cost more in the samples after) */
 #endif
 #ifndef PXP_FF_TOL
 #define PXP_FF_TOL 1e-3f            /* stop when a step is under this many volts */
@@ -424,7 +426,9 @@ typedef struct {
     float bias, pickup, last_out, switch_offset;
     int switching;
     int trans, tick;
+#if PXP_FF_OS == 2
     pxp_os os;
+#endif
 } px_ff;
 #ifdef PXP_FF_COUNT
 static long pxp_ff_iters;
@@ -495,7 +499,9 @@ static inline __attribute__((always_inline)) float pxp_ff_solve(const px_ff *r, 
             dx[0] = (a[0][4] - a[0][1] * dx[1] - a[0][2] * dx[2]) / a[0][0];
         }
         float m = 0.0f; for (int k = 0; k < 4; k++) { const float v = dx[k] < 0.0f ? -dx[k] : dx[k]; if (v > m) m = v; }
-        if (m > 0.12f) { const float s = 0.12f / m; for (int k = 0; k < 4; k++) dx[k] *= s; }          /* a step over 120 mV is cut: the exponentials do not run away */
+        float j = 0.0f; for (int k = 0; k < 3; k++) { const float v = dx[k] < 0.0f ? -dx[k] : dx[k]; if (v > j) j = v; }
+        if (j > 0.12f) { const float s = 0.12f / j; for (int k = 0; k < 4; k++) dx[k] *= s; }          /* a junction step over 120 mV is cut: the exponentials do not run away. (Q2's collector, x3, swings volts and is
+                                                                                                        * linear: counting it here held the loud edges to 120 mV a step, so they ran into the step cap unsolved) */
         for (int k = 0; k < 4; k++) x[k] += dx[k];
         worst = m;
         if (m < tol) break;
@@ -602,18 +608,18 @@ static inline void pxp_ff_set(px_ff *r, float fuzz, float vol, float pickup, flo
     }
     r->fz_t = f;
 }
-static inline float pxp_ff_tick(px_ff *r, float in)
+PXP_AINL float pxp_ff_tick(px_ff *r, float in)
 {
     r->vol += r->kv * (r->vol_t - r->vol);
     if ((r->fz != r->fz_t || r->Rc != r->Rc_t) && (++r->tick & 7) == 0) {
         if (r->fz != r->fz_t) {
             r->fz += (r->fz_t - r->fz) * 0.15f;
-            if (fabsf(r->fz_t - r->fz) < 1e-4f) r->fz = r->fz_t;
+            if (pxp_abs(r->fz_t - r->fz) < 1e-4f) r->fz = r->fz_t;
             pxp_ff_pot(r, r->fz);
             pxp_ff_coeffs(r);
         }
         r->Rc += r->kb * (r->Rc_t - r->Rc);
-        if (fabsf(r->Rc_t - r->Rc) < 0.25f) r->Rc = r->Rc_t;
+        if (pxp_abs(r->Rc_t - r->Rc) < 0.25f) r->Rc = r->Rc_t;
         r->gRc = 1.0f / r->Rc;
     }
 #if PXP_FF_OS == 2
@@ -641,6 +647,8 @@ static inline float pxp_ff_tick(px_ff *r, float in)
  * the same operations in the same order as pxp_ff_tick sample by sample */
 static __attribute__((noinline)) void pxp_ff_block(px_ff *r, float *xb, int n, float strim)
 {
-    for (int k = 0; k < n; k++) xb[k] = pxp_ff_tick(r, xb[k]) * strim;
+    px_ff s = *r;                                              /* (the state in locals: it stays in registers) */
+    for (int k = 0; k < n; k++) xb[k] = pxp_ff_tick(&s, xb[k]) * strim;
+    *r = s;
 }
 #endif

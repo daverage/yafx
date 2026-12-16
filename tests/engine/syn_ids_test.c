@@ -32,7 +32,13 @@ int main(void)
         px_preset_t p = off; p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = (uint8_t)t;
         for (int k = 0; k < 5; k++) p.p[PX_B_SYN][k] = (uint8_t)(10 + 17 * k + t % 7);
         px_preset_t q = p; px_block_canonical(PX_B_SYN, &q.type[PX_B_SYN], q.p[PX_B_SYN]);
-        CHECK(!memcmp(&p, &q, sizeof p), "px_block_canonical keeps a stored type and its settings");
+        const int moved = t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND || (t >= PX_SYN_BS_STRINGS && t <= PX_SYN_BS_PIPE) || t == PX_SYN_BS_STRINGS_OCT || t == PX_SYN_BS_CHOIR_OCT;   /* (0.14.0) */
+        if (!moved) CHECK(!memcmp(&p, &q, sizeof p), "px_block_canonical keeps a stored type and its settings");
+        else {
+            px_preset_t r = q; px_block_canonical(PX_B_SYN, &r.type[PX_B_SYN], r.p[PX_B_SYN]);
+            CHECK(px_syn_runs(q.type[PX_B_SYN]) && !memcmp(&q, &r, sizeof q) && (t == PX_SYN_ORGAN || q.p[PX_B_SYN][4] == p.p[PX_B_SYN][4]), "a retired pad or organ becomes a live type, once, its LEVEL kept");
+            for (int k = 0; k < 5; k++) CHECK(q.p[PX_B_SYN][k] <= 100, "in range");
+        }
         render(&p, out);
         int nan = 0, same = !memcmp(out, ref, sizeof out);
         for (int i = 0; i < 2048; i++) if (out[i] != out[i] || fabsf(out[i]) > 50.0f) nan = 1;
@@ -46,6 +52,18 @@ int main(void)
             CHECK(px_type_retired(PX_B_SYN, t), "a tombstone says so");
             if (t < px_ntypes(PX_B_SYN)) CHECK(!px_type_name(PX_B_SYN, t)[0] && px_nparams(PX_B_SYN, t) == 0, "a tombstone has no name and no controls");
         }
+    }
+    static const struct { uint8_t t, p[5], to, want[5]; } M[] = {   /* 0.14.0: the same voice on the type that replaced it */
+        {PX_SYN_BS_STRINGS, {50, 35, 50, 50, 48}, PX_SYN_ENSEMBLE, {10, 29, 50, 50, 48}}, {PX_SYN_BS_STRINGS_OCT, {50, 35, 50, 60, 50}, PX_SYN_ENSEMBLE, {10, 29, 50, 80, 50}},
+        {PX_SYN_BS_BRASS, {50, 50, 50, 50, 50}, PX_SYN_ENSEMBLE, {30, 35, 50, 50, 50}}, {PX_SYN_BS_PIPE, {40, 30, 50, 50, 50}, PX_SYN_ENSEMBLE, {50, 40, 50, 50, 50}},
+        {PX_SYN_BS_PIPE, {90, 30, 50, 50, 50}, PX_SYN_ENSEMBLE, {70, 40, 50, 50, 50}}, {PX_SYN_BS_PIPE, {0, 100, 50, 50, 50}, PX_SYN_ENSEMBLE, {50, 100, 50, 0, 50}},
+        {PX_SYN_BS_CHOIR, {10, 35, 50, 50, 50}, PX_SYN_CHOIR, {50, 35, 50, 50, 50}}, {PX_SYN_BS_CHOIR_OCT, {100, 35, 50, 0, 50}, PX_SYN_CHOIR, {100, 35, 50, 50, 50}},
+        {PX_SYN_ORGAN, {10, 50, 25, 50, 50}, PX_SYN_HAMMOND2, {30, 37, 0, 0, 100}}, {PX_SYN_ORGAN, {100, 50, 25, 50, 50}, PX_SYN_HAMMOND2, {90, 0, 0, 0, 100}},
+        {PX_SYN_HAMMOND, {30, 60, 35, 30, 50}, PX_SYN_HAMMOND2, {30, 60, 35, 30, 50}},
+    };
+    for (unsigned i = 0; i < sizeof M / sizeof *M; i++) {
+        px_preset_t p = off; p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = M[i].t; memcpy(p.p[PX_B_SYN], M[i].p, 5); px_preset_canonical(&p);
+        CHECK(p.on[PX_B_SYN] && p.type[PX_B_SYN] == M[i].to && !memcmp(p.p[PX_B_SYN], M[i].want, 5), "a saved preset with a retired synth plays its replacement, still on");
     }
     printf("%s: %d problems\n", bad ? "FAILED" : "syn ids ok", bad);
     return bad != 0;

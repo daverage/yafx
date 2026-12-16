@@ -167,11 +167,9 @@ static void as_set(px_as *a, float sr, const uint8_t *q)
     }
 }
 
-static inline float as_tick(px_as *a, float x)
+/* the model's fade: a sample at a time while it runs (the voice changes at its bottom) */
+static void as_fade(px_as *a)
 {
-    /* 1, 2: the pickup compensated, the band limited */
-    x = bq_run(&a->pu[2], bq_run(&a->pu[1], bq_run(&a->pu[0], x))) * a->pg;
-    const float pickup = x;
     px_as_voicing *v = &a->voice;
     /* Fade through the compensated pickup while changing discrete body
      * parameters and delay lengths. New requests replace the pending model. */
@@ -188,75 +186,118 @@ static inline float as_tick(px_as *a, float x)
         a->model_gain += a->model_step;
         if (a->model_gain > 1.0f) a->model_gain = 1.0f;
     }
-    x = bq_run(&v->hp, x);
-    x = bq_run(&a->lp, x);
+}
+/* n samples in place, filter by filter over the block (w, t: 4 x n floats of scratch each). While the voicing moves (the model's fade, TOP's glide)
+ * n must be 1: as_block */
+static void as_run(px_as *a, float *restrict x, int n, float *restrict w, float *restrict t)
+{
+    px_as_voicing *v = &a->voice;
+    float *pickup = t, *m = t + n, *mode = t + 2 * n, *mic = t + 3 * n;
+    /* 1, 2: the pickup compensated, the band limited */
+    bq_block2(&a->pu[0], &a->pu[1], x, n);
+    bq_block(&a->pu[2], x, n);
+    for (int k = 0; k < n; k++) pickup[k] = x[k] = x[k] * a->pg;
+    as_fade(a);
+    bq_block2(&v->hp, &a->lp, x, n);
     /* 3, 4: the bands */
     /* the bands from the top down: a clean high-pass below each band, its leak upwards (6 dB / octave) is of the weaker partials above, never
      * of the strong low strings; the four sum back to x exactly */
-    const float h3 = bq_run(&a->xo[0], x), r3 = x - h3, h2 = bq_run(&a->xo[1], r3), r2 = r3 - h2, h1 = bq_run(&a->xo[2], r2);
-    const float band[PX_AS_NB] = {r2 - h1, h1, h2, h3};
-    float y = 0.0f;
-    for (int b = 0; b < PX_AS_NB; b++) { const float av = px_abs(band[b]); a->ef[b] += (av - a->ef[b]) * a->kef; }   /* the levels, every sample */
-    if (--a->cr <= 0) {                                   /* the gains, every PX_AS_CR samples */
-        a->cr = PX_AS_CR;
-        if (a->top_left > 0 && a->model == a->model_t) {
-            const float k = 1.0f / (float)a->top_left--;
-            bq_glide(&v->rs[1], &a->target.rs[1], k);
-            bq_glide(&v->rs[2], &a->target.rs[2], k);
-            for (int b = 0; b < PX_AS_NB; b++)
-                v->tmax[b] = k == 1.0f ? a->target.tmax[b] : v->tmax[b] + (a->target.tmax[b] - v->tmax[b]) * k;
-        }
-        for (int b = 0; b < PX_AS_NB; b++) {
-            const float lf = as_log2(a->ef[b] + 1e-7f);
-            a->lt[b] += (lf - a->lt[b]) * a->klt;
-            float w = a->ef[b] > 0.0008f ? (lf - a->lt[b] - 0.4f) : 0.0f;   /* the rise: 0.4 (2.4 dB over the last few ms) starts it, 1.4 is all of it; under -62 dB nothing */
-            w = w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
-            a->tr[b] += (w - a->tr[b]) * (w > a->tr[b] ? a->ktu : a->ktd);
-            float dl = a->dl[b] + v->dc[b];               /* the decay goes on ... */
-            a->pk[b] -= a->pd[b];                         /* the band's peak, falling at a third of an electric note's rate */
-            if (a->ef[b] > 0.0008f && lf > a->pk[b]) {    /* ... and a new note winds it back by how far it tops that peak: a note out of
-                                                           * silence starts afresh, one half as loud as the ringing halves the age, beating
-                                                           * (which never tops the peak) changes nothing. v101 take 2: this replaces a
-                                                           * rise detector that missed notes played over ringing strings, so the sound
-                                                           * sank 8 .. 10 dB and dulled in continuous playing */
-                dl *= as_exp2(AS_REWIND * (a->pk[b] - lf));
-                a->pk[b] = lf;
+    float *low = w, *h1 = w + n, *h2 = w + 2 * n, *h3 = w + 3 * n;
+    for (int k = 0; k < n; k++) h3[k] = x[k];
+    bq_block(&a->xo[0], h3, n);
+    for (int k = 0; k < n; k++) h2[k] = low[k] = x[k] - h3[k];
+    bq_block(&a->xo[1], h2, n);
+    for (int k = 0; k < n; k++) h1[k] = low[k] = low[k] - h2[k];
+    bq_block(&a->xo[2], h1, n);
+    for (int k = 0; k < n; k++) low[k] = low[k] - h1[k];
+    for (int k = 0; k < n; k++) {
+        const float band[PX_AS_NB] = {low[k], h1[k], h2[k], h3[k]};
+        float y = 0.0f;
+        for (int b = 0; b < PX_AS_NB; b++) { const float av = px_abs(band[b]); a->ef[b] += (av - a->ef[b]) * a->kef; }   /* the levels, every sample */
+        if (--a->cr <= 0) {                                   /* the gains, every PX_AS_CR samples */
+            a->cr = PX_AS_CR;
+            if (a->top_left > 0 && a->model == a->model_t) {
+                const float k = 1.0f / (float)a->top_left--;
+                bq_glide(&v->rs[1], &a->target.rs[1], k);
+                bq_glide(&v->rs[2], &a->target.rs[2], k);
+                for (int b = 0; b < PX_AS_NB; b++)
+                    v->tmax[b] = k == 1.0f ? a->target.tmax[b] : v->tmax[b] + (a->target.tmax[b] - v->tmax[b]) * k;
             }
-            if (a->pk[b] < -30.0f) a->pk[b] = -30.0f;
-            {   /* ... and never more than the band has fallen from its peak allows: a ringing note falls further and further and gets
-                 * all of its acoustic decay, steady strumming hardly falls and keeps its level (v101 take 3: the rewind alone let it
-                 * sink 9 dB, as each strum topped the last one's falling peak by only a dB) */
-                const float fall = a->pk[b] - lf, cap = v->dk[b] * (fall > 0.0f ? fall : 0.0f);
-                if (dl > cap) dl = cap;
+            for (int b = 0; b < PX_AS_NB; b++) {
+                const float lf = as_log2(a->ef[b] + 1e-7f);
+                a->lt[b] += (lf - a->lt[b]) * a->klt;
+                float w = a->ef[b] > 0.0008f ? (lf - a->lt[b] - 0.4f) : 0.0f;   /* the rise: 0.4 (2.4 dB over the last few ms) starts it, 1.4 is all of it; under -62 dB nothing */
+                w = w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
+                a->tr[b] += (w - a->tr[b]) * (w > a->tr[b] ? a->ktu : a->ktd);
+                float dl = a->dl[b] + v->dc[b];               /* the decay goes on ... */
+                a->pk[b] -= a->pd[b];                         /* the band's peak, falling at a third of an electric note's rate */
+                if (a->ef[b] > 0.0008f && lf > a->pk[b]) {    /* ... and a new note winds it back by how far it tops that peak: a note out of
+                                                               * silence starts afresh, one half as loud as the ringing halves the age, beating
+                                                               * (which never tops the peak) changes nothing. v101 take 2: this replaces a
+                                                               * rise detector that missed notes played over ringing strings, so the sound
+                                                               * sank 8 .. 10 dB and dulled in continuous playing */
+                    dl *= as_exp2(AS_REWIND * (a->pk[b] - lf));
+                    a->pk[b] = lf;
+                }
+                if (a->pk[b] < -30.0f) a->pk[b] = -30.0f;
+                {   /* ... and never more than the band has fallen from its peak allows: a ringing note falls further and further and gets
+                     * all of its acoustic decay, steady strumming hardly falls and keeps its level (v101 take 3: the rewind alone let it
+                     * sink 9 dB, as each strum topped the last one's falling peak by only a dB) */
+                    const float fall = a->pk[b] - lf, cap = v->dk[b] * (fall > 0.0f ? fall : 0.0f);
+                    if (dl > cap) dl = cap;
+                }
+                a->dl[b] = dl > 3.0f ? 3.0f : dl;             /* -18 dB at most */
+                a->dg[b] += (as_exp2(-a->dl[b]) - a->dg[b]) * a->kdg;
+                a->gb[b] = a->dg[b] * (1.0f + a->tr[b] * v->tmax[b]);
             }
-            a->dl[b] = dl > 3.0f ? 3.0f : dl;             /* -18 dB at most */
-            a->dg[b] += (as_exp2(-a->dl[b]) - a->dg[b]) * a->kdg;
-            a->gb[b] = a->dg[b] * (1.0f + a->tr[b] * v->tmax[b]);
         }
+        for (int b = 0; b < PX_AS_NB; b++) y += band[b] * a->gb[b];
+        x[k] = y;
     }
-    for (int b = 0; b < PX_AS_NB; b++) y += band[b] * a->gb[b];
     /* 5: the body: modes in parallel with the radiation EQ */
-    a->body += (a->body_t - a->body) * a->kl;
-    float m = 0.0f;
-    for (int i = 0; i < PX_AS_NM; i++) m += v->mg[i] * bq_run(&v->md[i], y);
-    {   /* the tail: four lines, a Hadamard mix (orthogonal: stable for any gain under 1), each damped */
-        a->thp += (y - a->thp) * a->thk;
-        const float tin = 0.5f * (y - a->thp);
-        float o[PX_AS_TN];
-        for (int i = 0; i < PX_AS_TN; i++) o[i] = a->tb[i][a->ti[i]];
-        const float s01 = o[0] + o[1], d01 = o[0] - o[1], s23 = o[2] + o[3], d23 = o[2] - o[3];
-        const float hm[PX_AS_TN] = {0.5f * (s01 + s23), 0.5f * (d01 + d23), 0.5f * (s01 - s23), 0.5f * (d01 - d23)};
-        for (int i = 0; i < PX_AS_TN; i++) {
-            a->tlp[i] += (hm[i] - a->tlp[i]) * a->tk;
-            a->tb[i][a->ti[i]] = tin + v->tg[i] * a->tlp[i];
-            if (++a->ti[i] >= v->tlen[i]) a->ti[i] = 0;
-        }
-        m += v->tmix * (o[0] + o[1] + o[2] + o[3]);
+    for (int k = 0; k < n; k++) m[k] = 0.0f;
+    for (int i = 0; i < PX_AS_NM; i++) {
+        const float mg = v->mg[i];
+        for (int k = 0; k < n; k++) mode[k] = x[k];
+        bq_block(&v->md[i], mode, n);
+        for (int k = 0; k < n; k++) m[k] += mg * mode[k];
     }
-    const float mic = bq_run(&v->rs[2], bq_run(&v->rs[1], bq_run(&v->rs[0], y))) + a->body * m;
+    for (int k = 0; k < n; k++) {
+        const float y = x[k];
+        {   /* the tail: four lines, a Hadamard mix (orthogonal: stable for any gain under 1), each damped */
+            a->thp += (y - a->thp) * a->thk;
+            const float tin = 0.5f * (y - a->thp);
+            float o[PX_AS_TN];
+            for (int i = 0; i < PX_AS_TN; i++) o[i] = a->tb[i][a->ti[i]];
+            const float s01 = o[0] + o[1], d01 = o[0] - o[1], s23 = o[2] + o[3], d23 = o[2] - o[3];
+            const float hm[PX_AS_TN] = {0.5f * (s01 + s23), 0.5f * (d01 + d23), 0.5f * (s01 - s23), 0.5f * (d01 - d23)};
+            for (int i = 0; i < PX_AS_TN; i++) {
+                a->tlp[i] += (hm[i] - a->tlp[i]) * a->tk;
+                a->tb[i][a->ti[i]] = tin + v->tg[i] * a->tlp[i];
+                if (++a->ti[i] >= v->tlen[i]) a->ti[i] = 0;
+            }
+            m[k] += v->tmix * (o[0] + o[1] + o[2] + o[3]);
+        }
+    }
+    for (int k = 0; k < n; k++) mic[k] = x[k];
+    bq_block2(&v->rs[0], &v->rs[1], mic, n);
+    bq_block(&v->rs[2], mic, n);
     /* 6: PIEZO .. MIC */
-    a->bl += (a->bl_t - a->bl) * a->kl;
-    a->lvl += (a->lvl_t - a->lvl) * a->kl;
-    const float wet = mic + a->bl * (v->pzg * y - mic);
-    return (a->model_gain == 1.0f ? wet : pickup + a->model_gain * (wet - pickup)) * a->lvl;
+    for (int k = 0; k < n; k++) {
+        a->body += (a->body_t - a->body) * a->kl;
+        const float mc = mic[k] + a->body * m[k];
+        a->bl += (a->bl_t - a->bl) * a->kl;
+        a->lvl += (a->lvl_t - a->lvl) * a->kl;
+        const float wet = mc + a->bl * (v->pzg * x[k] - mc);
+        x[k] = (a->model_gain == 1.0f ? wet : pickup[k] + a->model_gain * (wet - pickup[k])) * a->lvl;
+    }
+}
+static void as_block(px_as *a, float *restrict x, int n, float *restrict w, float *restrict t)
+{
+    for (int at = 0; at < n;) {
+        const int steady = a->model == a->model_t && a->model_gain >= 1.0f && a->top_left <= 0;
+        const int m = steady ? n - at : 1;
+        as_run(a, x + at, m, w, t);
+        at += m;
+    }
 }

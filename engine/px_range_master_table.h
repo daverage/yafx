@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* x + log(x) = z at z = -12 + i/2. Tangents are per half-unit interval. */
-static const float pxrm_omega_table[65][2] = {
+#ifdef __PI32V2__   /* in RAM: RANGE MASTER reads them up to four times a sample, and the flash's data cache is 4 KB (firmware/px_cacheram.h) */
+#define PXRM_RAM __attribute__((section(".data.pxrm")))
+#else
+#define PXRM_RAM
+#endif
+PXRM_RAM static const float pxrm_omega_table[65][2] = {
     {6.144174602e-06f, 3.072068426e-06f},
     {1.012999098e-05f, 5.064944183e-06f},
     {1.670142185e-05f, 8.350571459e-06f},
@@ -69,7 +74,7 @@ static const float pxrm_omega_table[65][2] = {
 };
 
 /* Large argument correction x-z at 16 knots per power of two. */
-static const float pxrm_omega_correction[161][2] = {
+PXRM_RAM static const float pxrm_omega_correction[161][2] = {
     {-2.595584191e+00f, -6.942315560e-02f},
     {-2.662853805e+00f, -6.520117806e-02f},
     {-2.726142694e+00f, -6.144824679e-02f},

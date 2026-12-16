@@ -50,14 +50,6 @@ static uint8_t st_slot[ST_NSLOT][ST_SLOT] __attribute__((aligned(4)));
 typedef char st_scene_fit[ST_SCENE_HALF * sizeof(px_scene_record) <= 0xF00u ? 1 : -1];
 static px_scene_record st_scene[ST_NSLOT];
 
-static void st_scene_of(uint32_t k, px_scene_record *scene)
-{
-    memset(scene, 0, sizeof *scene);
-    if (k < ST_NSLOT && px_scene_start_valid(st_scene[k].start)) {
-        *scene = st_scene[k];
-    }
-}
-
 static uint32_t st_scene_off(uint32_t base, uint32_t slot)
 {
     return (base == ST_A ? ST_SCENE_A : ST_SCENE_B) +
@@ -227,6 +219,15 @@ static void st_load(void)
 }
 
 static int st_saved(uint32_t k) { return k < ST_NSLOT && st_slot[k][ST_MARK_OFF] == ST_MARK; }
+
+static void st_scene_of(uint32_t k, px_scene_record *scene)
+{
+    memset(scene, 0, sizeof *scene);
+    if (k < ST_NSLOT && px_scene_start_valid(st_scene[k].start)) {
+        *scene = st_scene[k];
+        if (st_saved(k)) px_scene_canonical(scene, st_slot[k] + offsetof(px_preset_t, type));   /* 0.14.0: (as st_get does the preset) */
+    }
+}
 
 /* the preset in slot k: the saved one, else the factory one */
 static void st_get(uint32_t k, px_preset_t *p)

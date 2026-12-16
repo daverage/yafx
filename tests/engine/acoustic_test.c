@@ -87,7 +87,7 @@ int main(void)
     {   /* aliasing: a 5 kHz sine hard driven: the fold-back of its 8th harmonic (40 kHz -> 4.1 kHz) against the fundamental */
         drv(&p, 100, 100, 0, 100, 50); for (int i = 0; i < N; i++) x[i] = 0.3f * sinf(6.2831853f * 5000.0f * (float)i / FS); render(&p, x, y, N);
         const float a = 20.0f * log10f(mag(y + 44100, 44100, 4100.0f) / mag(y + 44100, 44100, 5000.0f) + 1e-9f);
-        printf("alias at 4.1 kHz against the 5 kHz fundamental (PX_AD_OS %d): %.1f dB\n", PX_AD_OS, a);
+        printf("alias at 4.1 kHz against the 5 kHz fundamental (x2): %.1f dB\n", a);
         CHECK(a < -40.0f, "aliasing %.1f dB", a);
     }
     /* ---- both: bounded, silent, no click, stacked ---- */
