@@ -15,7 +15,7 @@
 <meta name="description" content="Edit a Donner Pocket X or M-VAVE BlackBox running Yet Another FX (the OpenPocket fork) over USB.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="editor.css?v=yafx-2">
+<link rel="stylesheet" href="editor.css?v=yafx-3">
 </head>
 <body data-conn="idle" data-view="sound">
 <a class="skip" href="#main">Skip to the editor</a>
@@ -75,6 +75,7 @@
 
     <section class="view" id="view-sound" aria-labelledby="sound-h">
       <h1 class="vh" id="sound-h">Sound</h1>
+      <p class="vh" id="histsaid" role="status"></p>
       <div class="phead">
         <span class="num" id="num" aria-hidden="true">01</span>
         <div class="pname">
@@ -82,6 +83,8 @@
           <span class="state" id="star"></span>
         </div>
         <div class="pacts">
+          <button type="button" class="btn icon" id="undo" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" disabled><svg class="ic"><use href="#i-undo"/></svg></button>
+          <button type="button" class="btn icon" id="redo" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled><svg class="ic"><use href="#i-redo"/></svg></button>
           <button type="button" class="btn" id="compare" aria-pressed="false" title="Hear the saved preset, then come back to your changes">Compare</button>
           <button type="button" class="btn" id="revert" title="Drop the changes and load the saved preset again">Revert</button>
           <button type="button" class="btn" id="saveas">Save as…</button>
@@ -99,6 +102,7 @@
             <button type="button" value="1" aria-pressed="false">B</button>
             <button type="button" value="2" aria-pressed="false">C</button>
           </div>
+          <span class="scene-diff" id="scenediff" hidden><i class="sdot"></i>differs between scenes</span>
           <button type="button" class="btn small" id="scenetune" aria-controls="scenecontrols" aria-expanded="false" hidden>Scene settings</button>
         </div>
         <div id="scenecontrols" class="scene-fields" hidden>
@@ -133,20 +137,21 @@
             <select id="type" aria-label="Type"></select>
             <button type="button" id="tnext" aria-label="Next type"><svg class="ic"><use href="#i-right"/></svg></button>
           </div>
+          <p class="typecost" id="typecost" hidden></p>
           <div class="params" id="params"></div>
           <div class="blocknote" id="blocknote" hidden></div>
         </div>
         <aside class="sound-settings" aria-label="Patch controls">
           <details class="fscard patch-options" id="patchrow" hidden>
-            <summary>Patch settings <span class="patch-value" id="patchsummary">0 dB</span></summary>
-            <label class="valve-param"><span>Patch volume</span><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></label>
+            <summary><span id="patchtitle">Patch settings</span> <span class="patch-value" id="patchsummary">0 dB</span></summary>
+            <label class="valve-param"><span id="patchname">Patch volume</span><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></label>
           </details>
           <details class="fscard patch-options" id="valverow" hidden>
-            <summary>Valve <span class="patch-value" id="valvesummary"></span></summary>
+            <summary><span id="valvetitle">Valve</span> <span class="patch-value" id="valvesummary"></span></summary>
             <div class="valve-controls" id="valvecontrols">
               <button type="button" class="switch" id="valveon" role="switch" aria-label="Valve on" aria-checked="false"><i></i><span>Off</span></button>
-              <label class="valve-param">Drive <input id="valvedrive" type="range" min="0" max="100" step="1" value="71"><output id="valvedb" for="valvedrive">+12 dB</output></label>
-              <label class="valve-param" id="valvelevelrow" hidden>Level <input id="valvelevel" type="range" min="-12" max="12" step="0.5" value="0"><output id="valveleveldb" for="valvelevel">0 dB</output></label>
+              <label class="valve-param"><span id="drivename">Drive</span><input id="valvedrive" type="range" min="0" max="100" step="1" value="71"><output id="valvedb" for="valvedrive">+12 dB</output></label>
+              <label class="valve-param" id="valvelevelrow" hidden><span id="levelname">Level</span><input id="valvelevel" type="range" min="-12" max="12" step="0.5" value="0"><output id="valveleveldb" for="valvelevel">0 dB</output></label>
             </div>
           </details>
           <details class="fscard patch-options" id="fsrow" hidden>
@@ -205,6 +210,8 @@
     <symbol id="i-midi" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M6 9.25h.01M14 9.25h.01M7.5 12.75h.01M12.5 12.75h.01M10 13.75h.01"/></symbol>
     <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="M13 13l4 4"/></symbol>
     <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7.5 4.5l-4 4 4 4M4 8.5h7.5a4 4 0 0 1 0 8H8"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 20 20"><path d="M12.5 4.5l4 4-4 4M16 8.5H8.5a4 4 0 0 0 0 8H12"/></symbol>
     <symbol id="i-left" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
     <symbol id="i-right" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
     <symbol id="i-x" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
@@ -217,6 +224,6 @@
   </defs>
 </svg>
 
-<script type="module" src="editor.js?v=yafx-2"></script>
+<script type="module" src="editor.js?v=yafx-3"></script>
 </body>
 </html>

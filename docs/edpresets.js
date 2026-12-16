@@ -7,7 +7,8 @@ import { app, $, h, icon, on, emit, slotName, say, task, act, busy, confirmDialo
 import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, cleanName } from "./pxedit.js";
 
 // ---- reading the pedal ----
-export async function refreshState() { app.st = await app.ed.state(); emit("state", {}); }
+// opt.reset: another sound took the place of this one (the undo steps of edhistory.js no longer fit it)
+export async function refreshState(opt = {}) { app.st = await app.ed.state(); emit("state", opt); }
 export async function refreshSlots() { app.slots = await app.ed.list(); emit("slots"); }
 // a slot's factory preset, known once the slot was seen without a saved one: a preset written back to its own factory
 // slot (a move there and back) is written as "factory", not as a copy of yours
@@ -113,8 +114,9 @@ export async function writeSlots(changes, sound = "follow") {
   }
   await refreshSlots();
   await refreshBank(changes.map((c) => c.slot));
-  if (changes.some((c) => c.slot === app.st.slot) && (sound === "reload" || (sound === "follow" && !dirty))) await app.ed.select(app.st.slot);
-  await refreshState();
+  const reload = changes.some((c) => c.slot === app.st.slot) && (sound === "reload" || (sound === "follow" && !dirty));
+  if (reload) await app.ed.select(app.st.slot);
+  await refreshState({ reset: reload });
   return before.map((b) => ({ slot: b.slot, preset: b.saved ? b.preset : null }));
 }
 const undo = (what, restore, sound) => ({ label: "Undo", run: () => task(`Undoing ${what}`, async () => { await writeSlots(restore, sound); return `Undone: ${what}.`; }) });
@@ -138,7 +140,7 @@ export function save(slot = app.st.slot) {
 export function revert() {
   return act(async () => {
     await setCompare(false);
-    await app.ed.select(app.st.slot); await refreshState();
+    await app.ed.select(app.st.slot); await refreshState({ reset: true });
     say(`Back to the saved ${label(app.st.slot)}.`, "ok");
   });
 }
@@ -272,7 +274,7 @@ async function importOne(o, fileName) {
     await setCompare(false);
     const r = presetFromJSON(o, app.cat, app.st.preset);
     if (await app.ed.put(r.preset, true)) { say("The pedal refused this preset.", "err"); return; }
-    await refreshState();
+    await refreshState({ reset: true });
     say(`${r.preset.name} is playing now. Save it to keep it.${r.warn.length ? ` Notes: ${r.warn.join("; ")}.` : ""}`, r.warn.length ? "info" : "ok");
     emit("view-go", "sound");
   });

@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
+import { parseValue } from "../docs/edcore.js";
+import { sceneSounds, soundOf, clonePreset } from "../docs/pxedit.js";
+import { reading, othersLoad, pct } from "../docs/edcost.js";
+import { costPct } from "../docs/pxcost.js";
+import { soundDiff, History, describe } from "../docs/edhistory.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const check = async (what, fn) => { await fn(); console.log(`${what.padEnd(76)} ok`); };
@@ -80,5 +85,108 @@ await check("stored controls that are not well formed are dropped", () => {
   assert.deepEqual(cleanMappings("nonsense"), []);
 });
 
+// ---- a value typed by hand ----
+const row = (fn) => Array.from({ length: 101 }, (_, v) => fn(v));
+await check("a typed value: the pedal's own text, or the nearest number in its unit", () => {
+  const ms = row((v) => (v < 50 ? `${v * 20} ms` : `${(v / 50).toFixed(2)} s`));      // 0 ms .. 980 ms, 1.00 s .. 2.00 s
+  assert.equal(parseValue(ms, "400 ms", 3), 20);
+  assert.equal(parseValue(ms, "407ms", 3), 20, "the nearest");
+  assert.equal(parseValue(ms, "0.4 s", 3), 20, "seconds where the pedal shows milliseconds");
+  assert.equal(parseValue(ms, "1500 ms", 3), 75);
+  assert.equal(parseValue(ms, "400", 3), 20, "no unit: the one shown now (ms)");
+  assert.equal(parseValue(ms, "1.5", 60), 75, "no unit: the one shown now (s)");
+  assert.equal(parseValue(ms, "1,5 s", 60), 75, "a decimal comma");
+  assert.equal(parseValue(ms, "9 s", 3), 100, "past the end: the end");
+  assert.equal(parseValue(ms, "3 dB", 3), null, "another kind of unit");
+  const hz = row((v) => (v < 50 ? `${100 + v * 18} Hz` : `${(v / 50).toFixed(2)} kHz`));
+  assert.equal(parseValue(hz, "1.5k", 0), 75); assert.equal(parseValue(hz, "1500 Hz", 0), 75); assert.equal(parseValue(hz, "0.19 kHz", 99), 5);
+  const bare = row((v) => String(100 + v * 10));                                      // a frequency as a bare number
+  assert.equal(parseValue(bare, "500 Hz", 0), 40); assert.equal(parseValue(bare, "0.5 kHz", 0), 40); assert.equal(parseValue(bare, "5 ms", 0), null);
+  const db = row((v) => `${v > 50 ? "+" : ""}${(v - 50) / 2} dB`);
+  assert.equal(parseValue(db, "-6", 50), 38); assert.equal(parseValue(db, "−6 dB", 50), 38); assert.equal(parseValue(db, "+6db", 50), 62); assert.equal(parseValue(db, "6", 50), 62);
+});
+await check("a typed value: no texts, names, equal texts, nonsense", () => {
+  assert.equal(parseValue(null, "42", 0), 42); assert.equal(parseValue(null, "42 %", 0), 42); assert.equal(parseValue(null, "41.6", 0), 42);
+  assert.equal(parseValue(null, "250", 0), 100); assert.equal(parseValue(null, "-3", 9), 0);
+  for (const bad of ["", "  ", "loud", "4 2 x", "1.2.3", "42 ms"]) assert.equal(parseValue(null, bad, 7), null, bad);
+  const named = row((v) => (v < 50 ? "SLOW" : "FAST"));
+  assert.equal(parseValue(named, "slow", 99), 49, "of equal texts, the one nearest to the value now");
+  assert.equal(parseValue(named, "fast", 10), 50);
+  assert.equal(parseValue(named, "30", 10), null, "a setting of names takes no number");
+  const mixed = row((v) => (v === 0 ? "OFF" : `${v} %`));
+  assert.equal(parseValue(mixed, "off", 40), 0); assert.equal(parseValue(mixed, "12", 0), 12, "the value now is a name: the others' unit");
+});
+
+// ---- scenes, cost, undo: a sound of ten blocks ----
+const sound = (o = {}) => ({ name: "A", on: Array(10).fill(0), type: Array(10).fill(0), p: Array.from({ length: 10 }, (_, b) => Array.from({ length: 5 }, (_, k) => b * 5 + k)),
+  order: [...Array(10).keys()], valveOn: false, valveDrive: 10, valveLevel: 24, patchVolume: 50, ...o });
+await check("the scenes' sounds from a patch: the default scene is the preset, the others in order", () => {
+  const rec = (mask, v) => [mask & 127, mask >> 7, ...Array(50).fill(v), 1, v + 1, v + 2, v + 3];
+  const data = (head) => [head, ...Array(30).fill(0), ...rec(0b1000000001, 20), ...rec(0b10, 60)];
+  const q = { ...sound({ patchVolume: 47 }), sceneData: data(2) };                     // B is the default, three scenes
+  const s = sceneSounds(q);
+  assert.equal(s.length, 3);
+  assert.deepEqual(s[1], soundOf(q));
+  assert.deepEqual(s[0].on, [1, 0, 0, 0, 0, 0, 0, 0, 0, 1]); assert.deepEqual(s[0].p[9], [20, 20, 20, 20, 20]);
+  assert.deepEqual([s[0].valveOn, s[0].valveDrive, s[0].valveLevel, s[0].patchVolume], [true, 21, 22, 23]);
+  assert.deepEqual(s[2].on, [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]); assert.equal(s[2].patchVolume, 63);
+  assert.equal(sceneSounds({ ...q, sceneData: data(2 | 4) }).length, 2, "two scenes: C is left out");
+  assert.equal(sceneSounds(sound()), null); assert.equal(sceneSounds({ ...q, sceneData: data(0) }), null);
+});
+const cat = { blocks: Array.from({ length: 10 }, (_, b) => ({ label: `B${b}`, name: `BLOCK ${b}`, types: [{ name: "ONE" }, { name: "TWO" }] })) };
+cat.blocks[2] = { label: "PIT", name: "PITCH", types: [{ name: "DETUNE" }, { name: "POLY OCTAVE 2" }] };
+cat.blocks[3] = { label: "SYN", name: "SYNTH", types: [{ name: "SQUARE SYNTH" }, { name: "STRINGS" }] };
+await check("the load of the other blocks: the reading, less the block, plus what changed since", () => {
+  const now = sound(); now.on[2] = 1; now.type[2] = 1;
+  const prof = [0, 0, 44, 0, 0, 0, 0, 0, 0, 0], r = reading({ load: 60, prof }, now);
+  assert.equal(othersLoad(r, cat.blocks, now, 2), 16, "its own measured share comes off");
+  assert.equal(othersLoad(r, cat.blocks, now, 3), 60, "a block that is off takes nothing");
+  const later = clonePreset(now); later.on[3] = 1; later.type[3] = 1;
+  assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costPct("SYN", "STRINGS"), "a block switched on since counts at the table's cost");
+  const off = clonePreset(now); off.on[2] = 0;
+  assert.equal(othersLoad(r, cat.blocks, off, 3), 16, "and one switched off since is gone");
+  assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE 2"), "no shares from the pedal: the table");
+  assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE 2"), "a block shed for the load comes back with its cost");
+  assert.ok(costPct("SYN", "STRINGS") > 0 && costPct("PIT", "POLY OCTAVE 2") > 0);
+  assert.equal(pct(0.4), "under 1 %"); assert.equal(pct(12.6), "13 %"); assert.equal(pct(0), "0 %");
+});
+const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };
+await check("undo: what differs between two sounds", () => {
+  const a = sound();
+  assert.equal(soundDiff(a, clonePreset(a)).size, 0);
+  assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.p[4][1] = 99; }))], [["p/4/1", [21, 99]]]);
+  assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.type[4] = 1; q.p[4][0] = 7; })).keys()], ["type/4", "p/4/0", "p/4/1", "p/4/2", "p/4/3", "p/4/4"], "a type takes its whole row along");
+  assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.on[4] = true; q.order.reverse(); q.patchVolume = 1; q.name = "B"; })).keys()], ["on/4", "order", "patchVolume", "name"]);
+});
+await check("undo: a knob being turned is one step; a pause, another knob or a scene starts the next", () => {
+  const h = new History(), d = (k, a, b) => new Map([[k, [a, b]]]);
+  h.add(d("p/4/1", 10, 11), 0, 0); h.add(d("p/4/1", 11, 12), 0, 500); h.add(d("p/4/1", 12, 15), 0, 1400);
+  assert.equal(h.undo.length, 1); assert.deepEqual(h.undo[0].d.get("p/4/1"), [10, 15]);
+  h.add(d("p/4/1", 15, 16), 0, 2500); assert.equal(h.undo.length, 2, "a second later");
+  h.add(d("p/4/2", 1, 2), 0, 2600); assert.equal(h.undo.length, 3, "another knob");
+  h.add(d("p/4/2", 2, 3), 1, 2700); assert.equal(h.undo.length, 4, "another scene");
+  h.add(d("on/4", 0, 1), 1, 2800); h.add(d("on/4", 1, 0), 1, 2900); assert.equal(h.undo.length, 6, "each press of a switch");
+  h.add(d("p/5/0", 5, 9), 0, 9000); h.add(d("p/5/0", 9, 5), 0, 9100); assert.equal(h.undo.length, 6, "turned back: no step");
+  h.add(d("p/5/0", 5, 8), 0, 9200); assert.equal(h.undo.length, 7);
+});
+await check("undo: back and forth; a new change drops what could be redone; the oldest go", () => {
+  const h = new History(3), d = (a, b) => new Map([["on/1", [a, b]]]);
+  assert.equal(h.take(-1), undefined);
+  for (let i = 0; i < 5; i++) h.add(d(i, i + 1), 0, i * 5000);
+  assert.equal(h.undo.length, 3);
+  const e = h.take(-1); assert.deepEqual(e.d.get("on/1"), [4, 5]); assert.equal(h.redo.length, 1);
+  assert.equal(h.take(1), e); assert.equal(h.redo.length, 0); h.take(-1);
+  h.add(d(8, 9), 0, 99000); assert.equal(h.redo.length, 0);
+  const t = new History(), p = (a, b) => new Map([["p/1/1", [a, b]]]);
+  t.add(p(1, 2), 0, 0); t.take(-1); t.take(1); t.add(p(2, 3), 0, 100);
+  assert.equal(t.undo.length, 2, "a step undone and redone is closed");
+});
+await check("undo: a step in words", () => {
+  const a = sound(), say = (fn) => describe({ d: soundDiff(a, changed(a, fn)) }, cat);
+  assert.equal(say((q) => { q.type[2] = 1; }), "PITCH DETUNE → POLY OCTAVE 2");
+  assert.equal(say((q) => { q.on[3] = 1; }), "SYNTH on"); assert.equal(say((q) => { q.order.reverse(); }), "block order");
+  assert.equal(say((q) => { q.p[4][1] = 99; }), "B4 1 21 → 99"); assert.equal(say((q) => { q.valveOn = true; }), "Valve on");
+  assert.equal(say((q) => { q.p[4][1] = 99; q.on[4] = 1; }), "2 settings"); assert.equal(say((q) => { q.name = "B"; }), "name A → B");
+});
 
 console.log("editor logic test passed");

@@ -111,6 +111,11 @@ static volatile uint8_t a_bypass, a_hold;   /* a_hold: DSP held off (boot, safe 
  * times since boot); a_unshed: the main loop asks for them back (applied at the next block) */
 static volatile uint16_t a_shed;
 static px_shed_t a_sh;
+/* the level the gate hears, for the web editor's bar under THRESH: the highest since the editor last asked (it reads and clears it: a block's value lost
+ * between the two does not matter), and whether the gate is open (2: no gate runs) */
+#include "px_gate_meter.h"
+static volatile float a_gm;
+static volatile uint8_t a_gmo = 2;
 static volatile uint8_t a_unshed;
 /* v75: the global settings (px_global_t): a copy for the audio side, applied at the start of its next block (a_commit) */
 static px_global_t a_gl;
@@ -237,6 +242,12 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
     if (pct > a_peak_all) a_peak_all = pct;
     if (pct >= 100u && !a_hold) { a_xrun++; a_xrun_at = a_blocks; }
     a_shed = g_eng.shed;
+    {
+        int open = 0;
+        const float l = a_bypass || a_hold || a_ubyp ? -1.0f : px_gate_level(&g_eng, &open);
+        a_gmo = l < 0.0f ? 2u : (uint8_t)(open != 0);
+        if (l > a_gm) a_gm = l;
+    }
     if (!a_bypass && !a_hold) {
 #if OP_IOQ != 128
         /* the safeguard judges what it always judged: 128 frames' load against 128 frames' time (two calls of 64), once per pair. Its counts (4 blocks, 8 blocks, the

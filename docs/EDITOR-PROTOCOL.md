@@ -2,7 +2,7 @@
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block
-count from `INFO` before decoding presets. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
+count from `INFO` before decoding presets. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
 protocols 7–9 use the ten-block preset layout without Valve fields.
 
 ## Framing
@@ -54,6 +54,7 @@ them no reply. The other numbers are unchanged.
 | 31 GLOBAL | nothing to read, or 11 values to set (16 with the PA output) | tuner A (0: 440, else 414 + n Hz), input high-pass Hz / 5, five output EQ gains (half-dB steps, 24 flat), limiter (0 off, else -n / 2 dB), tails (0/1), smart gate hush (0..100), lights (bits 0..1: the tuner's lights, 0 blink 1 needle 2 strobe; bit 2: lights off). The global settings (protocol 9, v75), outside the presets. Set in the pedal's memory (the engine takes them at its next block); `COMMIT` writes them with the store (sector 0's spare 16 bytes). Then, on a pedal with the PA output, five more: cab IR (0/1), room reverb (0/1), reverb mix, decay, tone (0..100; past 100 the value is kept). Sent with 11 values, those are left as they are; an older pedal's reply ends after the 11th (sector 1's spare 16 bytes). Protocol 19 takes a 17th value, what uses the level training (bit 0: the leveller is the trained one, bit 1: the limiter is; refused without a baseline, and bit 1 needs the limiter at 1, -0.5 dB), and replies with four more: that value, then the baseline in half-dB steps under full scale: normal loudness, normal peak, loud peak (0: never trained) |
 | 32 TUNER | nothing, or 1 (open the pedal's tuner page: the output is muted) / 0 (close it) | frequency in 0.01 Hz (3 x 7 bits, 0: no note), 1 if the pedal's tuner page is open, the reference A (0: 440, else 414 + n). What the tuner hears now, steadied (the editor's stage view) |
 | 35 TRAIN | nothing (read), 1 and what to switch on at the end (bit 0: the trained leveller, bit 1: the trained limiter) to start, or 0 to stop | state (0 off, 1 loud step, 2 normal step, 3 done, 4 loud was not 3 dB over normal), percent of this step, the guitar's level now (0..100), then the baseline measured (normal loudness, normal peak, loud peak). Protocol 19. When it is done the pedal sets the baseline and the controls itself: read `GLOBAL`, then `COMMIT`. A training the editor started stops after 5 s without a message |
+| 36 LEVEL | nothing | 1 if a gate runs (0: the gate is off, or the pedal is in bypass), the level low 7 bits, level bits 7..13, 1 if the gate is open. The highest level the gate has heard since the last question, as a setting of its THRESH in half steps (0..200: 120 is THRESH 60): the gate opens where the level reaches THRESH. Protocol 20. Reading it changes nothing in the sound. The editor asks about 12 times a second while the gate's page is shown; `STATE` frames are still pushed in between |
 
 ### USB audio (protocol 4)
 

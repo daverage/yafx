@@ -256,7 +256,7 @@ const a3 = (await pedalState()).order;
 ok(a3.indexOf(nextB) === a2.indexOf(nextB) + 1, "keyboard: Alt + right arrow moves the block one place later");
 // a setting with two named values is a pair of buttons (the rotary's SPEED)
 await page.click('#tiles .tile[data-b="6"] .tsel');
-await page.selectOption("#type", { label: "ROTARY" });
+await pickOpt("#type", /^ROTARY/);
 await sleep(250);
 ok(await page.locator("#p0").getAttribute("role") === "radiogroup", "ROTARY's SPEED (SLOW / FAST) is two buttons");
 await page.locator("#p0 button", { hasText: "FAST" }).click();
@@ -264,7 +264,7 @@ await sleep(250);
 ok(await page.locator("#p0 button", { hasText: "FAST" }).getAttribute("aria-checked") === "true", "FAST chosen");
 // a setting with many named values is a list of them (HARMONIZER's INTERVAL: -OCT ... +OCT)
 await page.click('#tiles .tile[data-b="2"] .tsel');
-await page.selectOption("#type", { label: "HARMONIZER" });
+await pickOpt("#type", /^HARMONIZER/);
 await sleep(250);
 ok(await page.locator("#p0").evaluate((e) => e.tagName) === "SELECT" && await page.locator("#p0 option").count() === 10, "a setting with named values (HARMONIZER's INTERVAL: -OCT, -5TH ... +OCT) is a list of them");
 
@@ -534,6 +534,185 @@ await sleep(200);
   await back("Off");
   ok(await page.textContent("#uabtn") === "Turn on", "USB audio: off again");
   await go("sound");
+}
+
+// ---- what a type costs, values typed by hand, undo and redo, the gate's level, what differs between the scenes ----
+{
+  await go("sound");
+  const pedal = () => page.evaluate(async () => { const { app } = await import("./edcore.js"); return app.ed.state(); });
+  const say = (l) => sim.stdin.write(l + "\n");
+  const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 4000 }).then(() => true, () => false);
+  const tile = (b) => page.click(`#tiles .tile[data-b="${b}"] .tsel`);
+  const histEmpty = async () => await page.isDisabled("#undo") && await page.isDisabled("#redo");
+  await row(49).click();
+  await until(() => document.getElementById("num").textContent === "50");
+  await sleep(300);
+  ok(await histEmpty(), "undo: nothing to undo on a preset just loaded");
+
+  // the cost
+  say("#dsp load 12");
+  await sleep(3200);                                   // (a reading is taken with the sound at rest)
+  await tile(3);
+  const opts = () => page.$$eval("#type option", (o) => o.map((x) => x.textContent));
+  let list = await opts();
+  ok(list.some((t) => /^STRINGS · 60 %$/.test(t)) && list.every((t) => /\d %/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
+  ok(/^Switched on it takes about \d+ %, so \d+ % in all\. The limit is 85 %\.$/.test(await text("#typecost")), `cost: the line for a block that is off: ${await text("#typecost")}`);
+  say("#dsp load 40");
+  await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
+  list = await opts();
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+) %/.exec(t)[1] >= 45) && list.some((t) => /^STRINGS · 60 % · may not fit$/.test(t)) && list.some((t) => /^SQ BRASS · 5 %$/.test(t)), "cost: at 40 % the heavy types are marked, the light ones are not");
+  await pickOpt("#type", /^STRINGS ·/);
+  await until(() => /^STRINGS/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
+  ok(/it may not fit/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");
+  await shot("editor_11_cost.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  say("#dsp load 70");
+  await tile(2);
+  await pickOpt("#type", /^LOWEST OCTAVE HQ/);
+  await until(() => /LOWEST.*may not fit/.test(document.getElementById("type").selectedOptions[0].textContent));
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone width, the longest type name with its cost: no sideways scroll");
+  ok(await page.evaluate(() => {
+    const s = document.getElementById("type"), c = getComputedStyle(s), g = document.createElement("canvas").getContext("2d");
+    g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+    return g.measureText("LOWEST OCTAVE HQ").width <= s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+  }), "phone width: the type's name itself is not cut off");
+  await shot("editor_11_cost_phone.png");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  say("#dsp load 12");
+  await page.click("#revert");
+  await sleep(400);
+  ok(await histEmpty(), "undo: Revert starts it anew");
+
+  // a value typed
+  await tile(3);
+  await pickOpt("#type", /^SQ BRASS/);
+  await sleep(400);
+  const val = "#params .prm:nth-child(2) .val";
+  const p1 = async () => (await pedal()).preset.p[3][1];
+  const before = await p1(), want = before === 37 ? 41 : 37;
+  const shown = await page.evaluate(async (v) => { const { app } = await import("./edcore.js"); const q = app.cat.blocks[3].types[app.st.preset.type[3]].params[1]; return q.texts ? q.texts[v] : String(v); }, want);
+  await page.click(val);
+  await page.fill(val + " input", shown);
+  await page.keyboard.press("Enter");
+  await sleep(300);
+  ok(await p1() === want && await text(val) === shown && +(await page.inputValue("#p1")) === want, `typed: "${shown}" sets the pedal to ${want}, and the slider follows`);
+  await page.focus("#p1");
+  await page.keyboard.press("Enter");
+  ok(await page.locator(val + " input").count() === 1, "typed: Enter on the slider opens its value");
+  await page.keyboard.type("99");
+  await page.keyboard.press("Escape");
+  await sleep(200);
+  ok(await p1() === want && await text(val) === shown && await page.evaluate(() => document.activeElement.id) === "p1", "typed: Esc leaves the value as it was, the slider has the focus again");
+  await clearToasts();
+  await page.click(val);
+  await page.fill(val + " input", "loud");
+  await page.keyboard.press("Enter");
+  ok(await toast(/has no value "loud"/) && await p1() === want && await text(val) === shown, "typed: a value the setting does not have is refused, and said");
+  await page.click("#patchrow summary");
+  await page.click("#patchdb");
+  await page.fill("#patchdb input", "-6");
+  await page.keyboard.press("Enter");
+  await sleep(300);
+  ok((await pedal()).preset.patchVolume === 30 && await text("#patchdb") === "-6 dB", "typed: patch volume -6 (dB) is 30 on the pedal");
+
+  // undo, redo
+  const b0 = (await pedal()).preset;
+  ok(/Undo: patch volume/.test(await page.getAttribute("#undo", "title")), `undo: the button says what it takes back: ${await page.getAttribute("#undo", "title")}`);
+  await page.click("#undo");
+  ok(await until(() => /Undone: patch volume/.test(document.getElementById("histsaid").textContent)) && (await pedal()).preset.patchVolume === 50, "undo: the patch volume is back");
+  await page.locator("#p1").blur();
+  await page.keyboard.press("Control+z");
+  await sleep(400);
+  ok(await p1() === before && +(await page.inputValue("#p1")) === before, "undo: Ctrl + Z, the setting is back");
+  await page.keyboard.press("Control+z");
+  await sleep(400);
+  const first = (await pedal()).preset;
+  ok(first.type[3] !== b0.type[3] && await page.isDisabled("#undo"), "undo: the type is back, and there is nothing more");
+  await page.keyboard.press("Control+Shift+z"); await sleep(400);
+  ok((await pedal()).preset.type[3] === b0.type[3], "redo: Ctrl + Shift + Z, the type");
+  await page.keyboard.press("Control+y"); await sleep(400);
+  ok(await p1() === want, "redo: Ctrl + Y, the setting");
+  await page.click("#redo"); await sleep(400);
+  ok(JSON.stringify((await pedal()).preset) === JSON.stringify(b0) && await page.isDisabled("#redo"), "redo: the button; the sound is exactly the one before the undos");
+  // a setting edited, then the type: the old type's own settings come back with it
+  await page.click("#tnext"); await sleep(500);
+  const other = (await pedal()).preset;
+  await page.click("#undo"); await sleep(500);
+  ok(other.type[3] !== b0.type[3] && JSON.stringify((await pedal()).preset) === JSON.stringify(b0), "undo: a type change gives back the old type with its edited settings");
+  // on / off and the order, undone while another block is shown; a knob on the pedal
+  await page.click('#tiles .tile[data-b="6"] .pw'); await sleep(300);
+  await tile(6);
+  await page.click("#mvl"); await sleep(300);
+  const moved = (await pedal()).preset;
+  ok(moved.on[6] && moved.order.join() !== b0.order.join(), "a block switched on and moved");
+  say(`#pedal set 3 1 ${want + 20}`);
+  ok(await until(() => /Undo: SYN/.test(document.getElementById("undo").title)), "undo: a knob turned on the pedal is a step too");
+  await page.click("#undo"); await sleep(400);
+  ok(await p1() === want && await page.locator('#tiles .tile[data-b="3"]').evaluate((e) => e.classList.contains("sel")), "undo: the pedal's knob is back, and its block is shown");
+  await page.click("#undo"); await sleep(400);
+  ok((await pedal()).preset.order.join() === b0.order.join(), "undo: the order");
+  await page.click("#undo"); await sleep(400);
+  ok(JSON.stringify((await pedal()).preset) === JSON.stringify(b0), "undo: on / off");
+  await page.focus("#name");
+  await page.keyboard.press("Control+z"); await sleep(300);
+  ok(JSON.stringify((await pedal()).preset) === JSON.stringify(b0), "Ctrl + Z in the name field is the field's own");
+  await page.locator("#name").blur();
+
+  // the scenes
+  ok(await page.locator(".sdot:visible").count() === 0, "scene dots: none without scenes");
+  await page.click("#sceneenable");
+  await page.waitForSelector("#sceneactive:not([hidden])");
+  await sleep(500);
+  ok(await page.locator(".sdot:visible").count() === 0 && await page.isHidden("#scenediff"), "scene dots: none while the scenes are alike");
+  ok(await histEmpty(), "undo: switching the scenes on starts it anew");
+  await page.click('#sceneactive button[value="1"]');
+  await page.waitForSelector('#sceneactive button[value="1"][aria-pressed="true"]');
+  await tile(3);
+  await page.click(val);
+  await page.fill(val + " input", shown === "80" ? "81" : "80");
+  await page.keyboard.press("Enter");
+  const dotOn = (sel) => until((s) => { const d = document.querySelector(s); return !!d && !d.hidden; }, sel);
+  ok(await dotOn("#l1 > .sdot") && await dotOn('#tiles .tile[data-b="3"] > .sdot') && await page.isVisible("#scenediff"), "scene dots: at the setting changed in B, and at its block");
+  const dt = await page.getAttribute("#l1 > .sdot", "title");
+  ok(/^Differs between scenes: A (.+) · B (.+) · C \1$/.test(dt) && await page.locator("#params .sdot:visible").count() === 1 && await page.locator("#tiles .sdot:visible").count() === 1, `scene dots: the values in the tooltip, and only there: ${dt}`);
+  await page.click('#tiles .tile[data-b="3"] .pw');
+  ok(await dotOn("#bname > .sdot"), "scene dots: on / off differs too");
+  await shot("editor_12_scenes.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sleep(300);
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone width, with dots and undo: no sideways scroll");
+  await page.screenshot({ path: join(OUT, "editor_12_scenes_phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('#sceneactive button[value="0"]');
+  await page.waitForSelector('#sceneactive button[value="0"][aria-pressed="true"]');
+  await sleep(300);
+  ok(await page.locator("#l1 > .sdot").isVisible(), "scene dots: the same seen from A");
+  await page.click("#undo"); await sleep(500);
+  await page.click("#undo"); await sleep(500);
+  const back = await pedal();
+  ok(back.scenes.active === 1 && JSON.stringify(back.preset) === JSON.stringify(b0), "undo: from scene A, the steps made in B go back to B first");
+  ok(await until(() => ![...document.querySelectorAll(".sdot")].some((d) => d.offsetParent)), "scene dots: gone when the scenes are alike again");
+
+  // the gate's level
+  await tile(0);
+  if (!(await pedal()).preset.on[0]) await page.click("#onoff");
+  say("#gate 120 1");
+  const bar = () => page.evaluate(() => { const g = document.getElementById("gmeter"); return g && { w: g.firstElementChild.style.width, open: g.classList.contains("open") }; });
+  ok(await until(() => { const g = document.getElementById("gmeter"); return g && g.firstElementChild.style.width === "60%" && g.classList.contains("open"); }), `gate: the bar under THRESH at 60, open (${JSON.stringify(await bar())})`);
+  // (the end of the bar is where the slider's thumb would be)
+  const at = await page.evaluate(() => { const s = document.getElementById("gmeter").parentElement.querySelector("input[type=range]").getBoundingClientRect(), g = document.getElementById("gmeter").getBoundingClientRect(); return { sl: s.left, sr: s.right, gl: g.left, gr: g.right, under: g.top >= s.top + s.height / 2 }; });
+  ok(at.under && at.gl - at.sl >= 0 && at.gl - at.sl <= 10 && at.sr - at.gr >= 0 && at.sr - at.gr <= 10, `gate: the bar lies along its slider (${JSON.stringify(at)})`);
+  ok(/guitar's level/.test(await text("#blocknote")) && await page.isVisible("#blocknote"), "gate: how to use it is said");
+  await shot("editor_13_gate.png");
+  say("#gate 20 0");
+  ok(await until(() => { const g = document.getElementById("gmeter"); return g.firstElementChild.style.width === "10%" && !g.classList.contains("open"); }), "gate: closed, at 10");
+  say("#pedal set 0 0 77");
+  ok(await until(() => document.getElementById("p0").value === "77"), "gate: a knob on the pedal still comes through while the bar runs");
+  await page.click("#onoff");
+  ok(await until(() => document.getElementById("gmeter").firstElementChild.style.width.startsWith("0")) && await page.isHidden("#blocknote"), "gate: off, the bar is empty");
+  await page.click("#sceneenable");
+  await page.click("#revert");
+  await sleep(400);
 }
 
 // ---- phone width ----

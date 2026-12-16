@@ -25,6 +25,7 @@
  *   in   "#bat MV [USB_MV]"      the battery voltage (and the 5 V supply) the screen shows
  *   in   "#hz F"                 the pitch the tuner page hears (0: none)
  *   in   "#guitar L N"          how loud the training's simulated guitar plays, loud and normal, % of full scale
+ *   in   "#gate N O"           what the gate hears (LEVEL): N half steps of THRESH, 0..200; O 1: it is open
  *   in   "#dsp load N"           the load the status text shows, measured by the page that runs the sound (tools/sim/)
  *   in   "#dsp bypass 0|1"       the bypass state: the status text shows "BYP" and the sound passes the dry input
  *   in   "#status"               one JSON line: slot, mode, focused block, volume, the whole current sound, ...
@@ -162,6 +163,8 @@ static uint32_t ed_shed_mask(void) { return dsp_shed; }
 static float ed_tuner_hz(void) { return tuner_hz; }
 static uint32_t ed_shed_count(void) { return dsp_nshed; }
 static void ui_restore_shed(void) { dsp_shed = 0; }
+static uint32_t gate_level, gate_open;                 /* "#gate N O" */
+static int ed_gate(uint32_t *level, uint32_t *open) { *level = gate_level; *open = gate_open; return PRESET.on[PX_B_GATE]; }
 static uint32_t ed_stat(uint32_t k) { return k < 2u ? dsp_load : k < 4u ? 0u : 4096u; }
 static uint32_t ed_ua_stat(uint32_t k) { return k == 0u && ua_reamp ? 16u : 0u; }   /* v42: USB audio's figures: no computer records here */
 
@@ -384,6 +387,10 @@ static void command(const char *l)
     } else if (sscanf(l, "#dsp bypass %d", &v) == 1) {
         dsp_bypass = v != 0;
         printf("#dsp ok\n");
+        fflush(stdout);
+    } else if (sscanf(l, "#gate %d %d", &v, &w) == 2) {
+        gate_level = (uint32_t)(v < 0 ? 0 : v > 200 ? 200 : v); gate_open = w != 0;
+        printf("#gate ok\n");
         fflush(stdout);
     } else if (sscanf(l, "#guitar %d %d", &v, &w) == 2) {
         tr_amp[0] = (float)v * 0.01f; tr_amp[1] = (float)w * 0.01f;

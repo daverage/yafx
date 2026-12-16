@@ -7,7 +7,7 @@ import { PORT_RE } from "./pxota.js";
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
   FOCUS: 11, LIST: 12, SLOT_GET: 13, SLOT_PUT: 14, COMMIT: 15, SAVE: 16, WATCH: 17, PING: 18,
-  DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35 };   // (19..22 and 24..27, the NAM models and IRs, retired in v70)
+  DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36 };   // (19..22 and 24..27, the NAM models and IRs, retired in v70)
 // px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (v75: 10 blocks, 94 bytes; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 export const VALVE_ACTION = 10;
@@ -57,6 +57,24 @@ export function encodePreset(q, nblk = 10, npar = 5, valveBytes = 0) {
 export function cleanName(s, max = 13) {
   return String(s || "").replace(/[^\x20-\x7E]/g, "?").slice(0, max);
 }
+// the sound of each scene in use (A, B, C) from a patch with its scene record (patchWithScenes: the preset itself holds the default scene's sound, the
+// record the two others, in A to C order) -> [{ on, p, valveOn, valveDrive, valveLevel, patchVolume }], or null without scenes
+export function sceneSounds(q) {
+  const d = q.sceneData;
+  if (!d || !d[0]) return null;
+  const def = (d[0] & 3) - 1, count = d[0] & 4 ? 2 : 3, nblk = q.on.length, npar = q.p[0].length;
+  const out = [];
+  for (let i = 0, at = 31; i < 3; i++) {
+    if (i === def) { out.push(soundOf(q)); continue; }
+    const mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar;
+    out.push({ on: q.on.map((_, b) => mask >> b & 1), p: q.p.map((_, b) => d.slice(at + 2 + b * npar, at + 2 + (b + 1) * npar)),
+      valveOn: !!d[end], valveDrive: d[end + 1], valveLevel: d[end + 2], patchVolume: d[end + 3] });
+    at = end + 4;
+  }
+  return out.slice(0, count);
+}
+// the part of a preset that each scene has for itself (the types and the order are the patch's)
+export const soundOf = (q) => ({ on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
 export const clonePreset = (q) => ({ ...q, on: [...q.on], type: [...q.type], p: q.p.map((r) => [...r]), order: [...q.order] });
 
 export class Editor {
@@ -363,6 +381,12 @@ export class Editor {
   async train(what) {
     const r = await this.request(C.TRAIN, what === undefined ? [] : what ? [1, (what.lvl ? 1 : 0) | (what.lim ? 2 : 0)] : [0]);
     return { state: ["off", "loud", "normal", "done", "alike"][r[0]] || "off", pct: r[1], level: r[2] };
+  }
+  // protocol 20: what the gate hears: { on (a gate runs), level: the highest since the last question, as a THRESH setting 0..100, open: it lets the sound through }
+  get hasLevel() { return !!(this.info && this.info.proto >= 20); }
+  async level() {
+    const r = await this.request(C.LEVEL);
+    return { on: !!r[0], level: (r[1] | r[2] << 7) / 2, open: !!r[3] };
   }
   // what the pedal's tuner hears now: { hz (0 none), open (its tuner page is open), ref (the reference A) }
   // tuner(true) opens the pedal's tuner page (its output is muted, as when the player opens it), tuner(false) closes it

@@ -133,6 +133,8 @@ for runs in 0 1; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/tight_gate_test.c firmware/px_math.c -lm -o build/tight_gate_test
   build/tight_gate_test
 done
+$CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/gate_meter_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/gate_meter_test
+run_summary 1 build/gate_meter_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hush_test.c firmware/px_math.c -lm -o build/hush_test
 run_summary 1 build/hush_test
 $CC -O2 -w -Iengine tests/engine/factory_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/factory_test

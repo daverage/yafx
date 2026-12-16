@@ -76,6 +76,46 @@ export function choices(param) {
   return runs;
 }
 
+// a value typed by hand -> the setting's number, or null when it is not one. texts: what the pedal shows for each number (null: the number itself).
+// A text as the pedal shows it is taken as it is; else the nearest number, in the unit typed or, without one, in the unit of the value shown now
+const UNITS = { MS: ["time", 0.001], S: ["time", 1], SEC: ["time", 1], HZ: ["freq", 1], KHZ: ["freq", 1000], K: ["freq", 1000], DB: ["dB", 1], "%": ["%", 1] };
+const PLAIN = ["", 1];
+function readNumber(text) {
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))([A-Z%]*)$/.exec(text);
+  if (!m) return null;
+  const unit = m[2] ? UNITS[m[2]] || [m[2], 1] : null;
+  return { n: Number(m[1]), unit };
+}
+const tidy = (s) => String(s).toUpperCase().replace(/−/g, "-").replace(/,/g, ".").replace(/\s+/g, "");
+export function parseValue(texts, typed, now) {
+  const want = tidy(typed);
+  if (!want) return null;
+  const num = readNumber(want);
+  if (!texts) return num && (!num.unit || num.unit[0] === "%") ? Math.max(0, Math.min(100, Math.round(num.n))) : null;
+  const shown = texts.map((t) => tidy(t || ""));
+  const nearest = (list) => list.reduce((a, v) => (a === null || Math.abs(v - now) < Math.abs(a - now) ? v : a), null);
+  const exact = nearest(shown.flatMap((t, v) => (t === want ? [v] : [])));
+  if (exact !== null) return exact;
+  if (!num) return null;
+  const values = shown.map(readNumber);
+  const here = values[now] || values.find((x) => x);
+  if (!here) return null;                                       // names only
+  let unit = num.unit || here.unit || PLAIN;
+  if (num.unit && values.every((x) => !x || !x.unit)) {         // the pedal shows no unit here (a frequency is often a bare number)
+    if (num.unit[0] === "time") return null;
+    unit = ["", num.unit[1]];
+  }
+  const base = num.n * unit[1];
+  let best = null, off = Infinity;
+  values.forEach((x, v) => {
+    const u = x && (x.unit || PLAIN);
+    if (!x || u[0] !== unit[0]) return;
+    const d = Math.abs(x.n * u[1] - base);
+    if (d < off - 1e-9 || (d < off + 1e-9 && best !== null && Math.abs(v - now) < Math.abs(best - now))) { off = Math.min(d, off); best = v; }
+  });
+  return best;
+}
+
 // ---- messages ----
 // toast(text, { kind: "info" | "ok" | "err", action: { label, run }, progress, sticky }) -> { update, close }
 export function toast(text, opt = {}) {

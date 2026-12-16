@@ -10,7 +10,7 @@
  * The including file provides: PRESET, cur_preset, load_preset, ui_blk / ui_mode / ui_item (ui.h), st_gen, the
  * store (px_store.h), BLK_COL (ui_colors.h), ota_frame_get / ota_frame_done / ota_wire_send, ms_now, OP_VERSION,
  * FELUCCA_ID_PTR, ed_load / ed_flags (the DSP load for PING); (v42) px_ua_on (px_midi.h), st_usb, and with
- * OP_UAUDIO ed_ua_stat(k), USB audio's state (k = 0) and its ED_UA_STATS counts (px_uaudio.h).
+ * OP_UAUDIO ed_ua_stat(k), USB audio's state (k = 0) and its ED_UA_STATS counts (px_uaudio.h); ed_gate(&level, &open), LEVEL's.
  * An image with a log channel also defines ED_DIAG_LINES
  * and ed_diag_line(i, out), which writes line i (at most ED_DIAG_LEN - 1 characters); without them DIAG gets no reply.
  */
@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 19u                             /* 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 20u                             /* 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -35,7 +35,8 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
        ED_FOOTSWITCH,                                          /* v48: 29 */
        ED_SHED,                                                /* v75: 30 */
        ED_GLOBAL, ED_TUNER, ED_SCENE                                    /* v75: 31, 32 */
-       , ED_TRAIN = 35                                         /* the level training (px_level.h) */
+       , ED_TRAIN = 35                                         /* the level training (px_level.h); 34 is not used */
+       , ED_LEVEL                                              /* 36: what the gate hears (engine/px_gate_meter.h) */
 };
 
 static uint8_t ed_out[1024];
@@ -500,6 +501,12 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_TRAIN:
         ed_train(a, n);
         break;
+    case ED_LEVEL: {                                   /* protocol 20: the gate's level since the last question, as a THRESH setting in half steps */
+        uint32_t level = 0, open = 0;
+        const int on = ed_gate(&level, &open);
+        ed_b(on ? 1u : 0u); ed_b(level); ed_b(level >> 7); ed_b(open);
+        break;
+    }
     case ED_TUNER: {                                   /* v75: what the tuner hears now, for the editor's stage view: the frequency in 0.01 Hz (21 bits in three 7-bit values) and whether the pedal's tuner page is open;
                                                           1 opens the pedal's tuner page (the output is muted, as from the pedal), 0 closes it */
         if (n >= 1u) {
@@ -522,7 +529,8 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     default:
         return;
     }
-    ed_w.hash = ed_state_hash();                       /* the editor's own change: no push back */
+    if (cmd != ED_LEVEL && cmd != ED_PING)             /* (these two are asked all the time and change nothing: a knob turned just before one must still be pushed) */
+        ed_w.hash = ed_state_hash();                   /* the editor's own change: no push back */
     ed_send();
 }
 

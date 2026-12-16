@@ -9,6 +9,8 @@ import { initSound } from "./edsound.js";
 import { initMidi } from "./edmidi.js";
 import { initGlobal } from "./edglobal.js";
 import { initStage } from "./edstage.js";
+import { initScenes } from "./edscenes.js";
+import { initHistory, stepHistory } from "./edhistory.js";
 
 let pingTimer = null, connecting = false, progress = 0;
 
@@ -231,7 +233,7 @@ function renderConnPop() {
       h("dt", { text: "Presets" }), h("dd", { text: `${i.nslot}, ${app.slots.filter((s) => s.saved).length} of yours` })),
     h("h3", { text: "Keys" }),
     h("dl", { class: "keys" }, h("dt", { text: "/" }), h("dd", { text: "search the presets" }), h("dt", { text: "[  ]" }), h("dd", { text: "previous, next preset" }),
-      h("dt", { text: "Ctrl or ⌘ + S" }), h("dd", { text: "save" }), h("dt", { text: "F2" }), h("dd", { text: "rename the preset chosen in the list" })),
+      h("dt", { text: "Ctrl or ⌘ + S" }), h("dd", { text: "save" }), h("dt", { text: "Ctrl or ⌘ + Z" }), h("dd", { text: "undo; with Shift, redo" }), h("dt", { text: "Enter" }), h("dd", { text: "on a slider: type its value" }), h("dt", { text: "F2" }), h("dd", { text: "rename the preset chosen in the list" })),
     h("a", { class: "btn small", href: "install.html", text: "Installer and updates" }));
 }
 
@@ -299,7 +301,7 @@ $("scenecopy").onchange = (e) => {
 $("scenename").onchange = (e) => changeScene(5, +e.target.dataset.scene,
   ...[...e.target.value.replace(/[^ -~]/g, "?")].map((c) => c.charCodeAt(0)));
 
-initPresets(); initSound(); initMidi(); initGlobal(); initStage();
+initPresets(); initScenes(); initSound(); initHistory(); initMidi(); initGlobal(); initStage();
 on("view-go", (v) => setView(v));
 $("reconnect").onclick = connect;
 $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.go); };
@@ -312,6 +314,11 @@ addEventListener("keydown", (e) => {
   if (app.conn !== "ready" || $("dlg").open) return;
   const typing = e.target.matches("input:not([type=range]), select, textarea");
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (app.st.dirty || typedName() !== null) save(); return; }
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y") && !e.target.matches("input:not([type=range]), textarea")) {   // (in a text field: the field's own undo)
+    if (app.view !== "midi" && !document.body.classList.contains("staged")) { e.preventDefault(); stepHistory(key === "y" || e.shiftKey ? 1 : -1); }
+    return;
+  }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") { e.preventDefault(); if (matchMedia("(max-width: 899px)").matches) setView("presets"); $("psearch").focus(); }
   else if (e.key === "[") stepPreset(-1);

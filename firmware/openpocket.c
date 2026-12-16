@@ -581,6 +581,14 @@ static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) 
 static float ed_tuner_hz(void) { static tn_sm_t sm; return tn_smooth(&sm, tuner_estimate()); }   /* v75 TUNER: what the stage view shows */
 static uint32_t ed_shed_mask(void) { return a_shed; }
 static uint32_t ed_shed_count(void) { return a_sh.total; }
+static int ed_gate(uint32_t *level, uint32_t *open)    /* LEVEL: what the gate hears (px_gate_meter.h); 0: no gate runs */
+{
+    const float l = a_gm;
+    const uint8_t o = a_gmo;
+    a_gm = 0.0f;
+    *level = px_gate_units(g_eng.cur.type[PX_B_GATE], l); *open = o == 1u;
+    return o != 2u;
+}
 /* v40.1: the stacks' deepest use since boot. fm1_cstart paints them; the bytes at the bottom never written since are free */
 #define OP_PAINT 0x5AA5C33Cu
 extern char _ustack_top[];

@@ -55,7 +55,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 19 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 20 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -234,7 +234,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
-  ok(costPct("DRV", "POLY OCT FUZZ") > 40 && costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("GT", "NOISE GATE") === 0, "pxcost.js: POLY OCT FUZZ is the heavy one, a chorus light, the gate unlisted");
+  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("SYN", "STRINGS") > 50 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: STRINGS is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
 // v75: the factory bank through the editor: 52 presets, none with a block the pedal could not carry (the estimated processor share of what is on, docs/pxcost.js, under 80 %)
 {
@@ -408,6 +408,31 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
   const tc = await ed.tuner(false);
   ok(tc.open === false && (await ed.tuner()).open === false, "TUNER(false): and closes");
   ok(await ed.commit() === 0, "GLOBAL: written with the store");
+}
+// protocol 20: LEVEL (what the gate hears), polled while the pedal goes on pushing its knobs
+{
+  const gate = cat.blocks.findIndex((b) => b.label === "GT"), was = (await ed.state()).preset;
+  await ed.setOn(gate, 1);
+  s.raw("#gate 121 1"); await sleep(60);
+  let m = await ed.level();
+  ok(ed.hasLevel && m.on && m.level === 60.5 && m.open, `LEVEL: half steps of THRESH, the gate open (${JSON.stringify(m)})`);
+  s.raw("#gate 200 0"); await sleep(60);
+  m = await ed.level();
+  ok(m.on && m.level === 100 && !m.open, "LEVEL: past 127 in two bytes, the gate closed");
+  await ed.setOn(gate, 0);
+  ok((await ed.level()).on === false, "LEVEL: no gate runs while it is off");
+  await ed.watch(true);
+  const seen = [], old = ed.onState, to = was.p[gate][0] === 33 ? 34 : 33;
+  ed.onState = (x) => seen.push(x.preset.p[gate][0]);
+  let polling = true;
+  const poll = (async () => { while (polling) await ed.level(); })();
+  await sleep(150);
+  s.pedal(`set ${gate} 0 ${to}`);
+  for (let i = 0; i < 100 && !seen.includes(to); i++) await sleep(10);
+  polling = false; await poll;
+  ok(seen.includes(to), "LEVEL polled without a pause: a knob turned on the pedal is still pushed");
+  ed.onState = old;
+  await ed.setParam(gate, 0, was.p[gate][0]); await ed.setOn(gate, was.on[gate]);
 }
 // ---- v42: USB AUDIO (protocol 4): off until asked for; kept in the store ----
 {
