@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * YAFX — Bluetooth LE MIDI in (OP_BLE test image only; docs/research/BLUETOOTH-ROUTES.md).
+ * YAFX — Bluetooth LE MIDI in (OP_BLE alpha; docs/research/BLUETOOTH-ROUTES.md).
  *
- * The stack is Optimist's, pinned verbatim in third_party/optimist_ble (its README: the commit, the rules). This file is
+ * The stack is Optimist's, pinned with a YAFX Device Information extension in third_party/optimist_ble (its README: the commit, the rules). This file is
  * the glue, after Optimist's io/midi/midi_ble.c, cut to what the first milestone needs:
  *   - BLE MIDI in only: Program Change and Control Change reach px_midi_in exactly as USB's do (px_midi_io.h). Nothing
  *     is sent (ble_app_midi_peek has nothing), no pairing (BLE_SMP_LEGACY 0), no central role.
@@ -14,10 +14,11 @@
  *     the audio too; Optimist holds the second core while the start-up program runs, after CPU1 faults in BLE builds).
  *   - The boot guard (openpocket.c guard): a boot after one that did not reach OP_BOOT_OK_MS leaves the radio off.
  *   - The radio's interrupts at priority 2 (ble_hw_wl82.c), below the audio (3) and TIMER5 (4).
- * In this image Bluetooth is always on (the release image has none of it); a MIDI page row comes later.
+ * Bluetooth is off by default and is applied at boot from the saved MIDI setting.
  */
 #pragma once
 #define BLE_DEVICE_NAME "YAFX-"                    /* "YAFX-XXXX", XXXX from the address (ble_cfg.h) */
+#define BLE_MANUFACTURER_NAME FELUCCA_USB_MANUFACTURER
 #include "ble_stack.c"                             /* third_party/optimist_ble/firmware/src/ble (build.sh OP_BLE=1) */
 #include "ble_vm.c"
 

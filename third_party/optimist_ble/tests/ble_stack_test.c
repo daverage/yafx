@@ -615,8 +615,14 @@ static void test_gatt(void)
             s = (uint16_t)(svc_e[nsvc - 1] + 1);
         }
     }
-    check("Read By Group Type: three services (GAP 1-7, GATT 8-11, MIDI 12-15), then Attribute Not Found",
-          nsvc == 3 && svc_s[0] == 1 && svc_e[0] == 7 && svc_s[1] == 8 && svc_e[1] == 11 && svc_s[2] == 12 &&
+    /* YAFX-MOD: the optional identity service follows the existing MIDI handles. */
+#ifdef BLE_MANUFACTURER_NAME
+    check("Device Information is the fourth service (16–18)", nsvc == 4 && svc_s[3] == 16 && svc_e[3] == 18);
+#else
+    check("Three primary services in the default build", nsvc == 3);
+#endif
+    check("Read By Group Type: GAP 1-7, GATT 8-11, MIDI 12-15, then Attribute Not Found",
+          nsvc >= 3 && svc_s[0] == 1 && svc_e[0] == 7 && svc_s[1] == 8 && svc_e[1] == 11 && svc_s[2] == 12 &&
               svc_e[2] == 15 && r && r[0] == 0x01 && r[1] == 0x10 && r[4] == 0x0A);
     for (i = 0, ok = 1; i < nsvc; i++) {       /* characteristics, then descriptors */
         uint16_t h = svc_s[i], last_val = 0;
@@ -655,8 +661,20 @@ static void test_gatt(void)
     check("Read MIDI I/O: empty", r && r[0] == 0x0B && n == 1);
     r = c_att((const uint8_t[]){0x0A, 10, 0}, 3, &n);
     check("Read Service Changed: Read Not Permitted", r && r[0] == 0x01 && r[4] == 0x02);
+    /* YAFX-MOD: verify service discovery and a direct characteristic read. */
+#ifdef BLE_MANUFACTURER_NAME
+    r = c_att((const uint8_t[]){0x06, 1, 0, 0xff, 0xff, 0, 0x28, 0x0a, 0x18}, 9, &n);
+    check("Find Device Information UUID 0x180A", r && n == 5 && r[0] == 0x07 && r[1] == 16 && r[3] == 18);
+    r = c_att((const uint8_t[]){0x08, 16, 0, 18, 0, 0x29, 0x2a}, 7, &n);
+    check("Read Manufacturer Name UUID 0x2A29", r && n == 4 + sizeof BLE_MANUFACTURER_NAME - 1 &&
+          r[0] == 0x09 && r[2] == 18 && !memcmp(r + 4, BLE_MANUFACTURER_NAME, sizeof BLE_MANUFACTURER_NAME - 1));
+    r = c_att((const uint8_t[]){0x0A, 18, 0}, 3, &n);
+    check("Read Manufacturer Name by handle", r && n == sizeof BLE_MANUFACTURER_NAME &&
+          r[0] == 0x0B && !memcmp(r + 1, BLE_MANUFACTURER_NAME, sizeof BLE_MANUFACTURER_NAME - 1));
+#else
     r = c_att((const uint8_t[]){0x0A, 16, 0}, 3, &n);
     check("Read handle 16: Invalid Handle", r && r[0] == 0x01 && r[2] == 16 && r[4] == 0x01);
+#endif
     r = c_att((const uint8_t[]){0x08, 1, 0, 0xFF, 0xFF, 0x00, 0x2A}, 7, &n);
     check("Read By Type 0x2A00 (name by UUID)", r && r[0] == 0x09 && r[1] == 10 && r[2] == 3 && !memcmp(r + 4, "FM1-2211", 8));
     r = c_att((const uint8_t[]){0x08, 1, 0, 0xFF, 0xFF, 0xFB, 0x34, 0x9B, 0x5F, 0x80, 0, 0, 0x80, 0, 0x10, 0, 0, 0x04,

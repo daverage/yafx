@@ -36,7 +36,7 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Known limits:** the current release (0.16.0) has been tested on a real BlackBox, but not yet on a real Pocket X; [reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth audio and Bluetooth MIDI do not work yet: use USB.
+**Known limits:** the current release (0.17.0) has been tested on a real BlackBox, but not yet on a real Pocket X; [reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI input is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. Use USB for web editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 
 1. Back up your presets and retain a copy of the official firmware.
 2. Open the [USB browser installer](https://daverage.github.io/yafx/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.

@@ -8,6 +8,7 @@
  *    8  GATT service 0x1801          9,10 Service Changed (indicate)   11 its CCCD
  *   12  BLE-MIDI service 03B80E5A-…  13,14 MIDI I/O 7772E5DB-… (read: empty, write without response, notify)
  *   15  its CCCD
+ *   16–18 optional Device Information service and Manufacturer Name String (YAFX-MOD)
  * Requests: MTU exchange, Find Information, Find By Type Value, Read By Type, Read, Read Blob, Read By Group Type,
  * Write Request and Command; notifications and the Service Changed indication with its confirmation. Anything
  * else: Request Not Supported (commands: ignored). No attribute needs security, but with BLE_MIDI_NEED_ENC the MIDI
@@ -26,7 +27,14 @@ static const uint8_t ATT_BASE[16] = {0xFB, 0x34, 0x9B, 0x5F, 0x80, 0x00, 0x00, 0
                                      0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 enum { H_GAP = 1, H_NAME_D, H_NAME, H_APP_D, H_APP, H_PPCP_D, H_PPCP, H_GATT, H_SC_D, H_SC, H_SC_CCC, H_MIDI,
-       H_MIDI_D, H_MIDI_IO, H_MIDI_CCC, H_LAST = H_MIDI_CCC };
+       H_MIDI_D, H_MIDI_IO, H_MIDI_CCC,
+#ifdef BLE_MANUFACTURER_NAME
+       /* YAFX-MOD: append Device Information without moving the MIDI handles. */
+       H_DIS, H_MFR_D, H_MFR, H_LAST = H_MFR
+#else
+       H_LAST = H_MIDI_CCC
+#endif
+};
 enum { A_R = 1, A_W = 2, A_SVC = 4, A_128 = 8 };   /* readable, writable, a service declaration, 128-bit type */
 enum { ATT_ERR_HANDLE = 0x01, ATT_ERR_READ = 0x02, ATT_ERR_WRITE = 0x03, ATT_ERR_PDU = 0x04, ATT_ERR_AUTHEN = 0x05,
        ATT_ERR_NOT_SUPP = 0x06, ATT_ERR_OFFSET = 0x07, ATT_ERR_NOT_FOUND = 0x0A, ATT_ERR_VAL_LEN = 0x0D,
@@ -42,6 +50,13 @@ static const uint8_t V_PPCP[] = {BLE_CONN_MIN & 0xFF, BLE_CONN_MIN >> 8, BLE_CON
 static const uint8_t V_SC[] = {0x01, 0x00, 0xFF, 0xFF};
 static const uint8_t V_MIDI_D[] = {0x16, H_MIDI_IO, 0, 0xF3, 0x6B, 0x10, 0x9D, 0x66, 0xF2, 0xA9, 0xA1,
                                    0x12, 0x41, 0x68, 0x38, 0xDB, 0xE5, 0x72, 0x77};   /* read, write w/o rsp, notify */
+
+#ifdef BLE_MANUFACTURER_NAME
+/* YAFX-MOD: standard Device Information service and read-only Manufacturer Name String. */
+static const uint8_t V_DIS[] = {0x0A, 0x18};
+static const uint8_t V_MFR_D[] = {0x02, H_MFR, 0, 0x29, 0x2A};
+static const uint8_t V_MFR[] = BLE_MANUFACTURER_NAME;
+#endif
 
 static const struct {
     uint16_t type;                       /* 16-bit UUID (A_128: the MIDI I/O characteristic's) */
@@ -64,6 +79,12 @@ static const struct {
     {0x2803, A_R, 19, V_MIDI_D},
     {0, A_R | A_W | A_128, 0, 0},
     {0x2902, A_R | A_W, 2, 0},
+#ifdef BLE_MANUFACTURER_NAME
+    /* YAFX-MOD: optional identity attributes. The string is sent without its NUL. */
+    {0x2800, A_R | A_SVC, sizeof V_DIS, V_DIS},
+    {0x2803, A_R, sizeof V_MFR_D, V_MFR_D},
+    {0x2A29, A_R, sizeof V_MFR - 1u, V_MFR},
+#endif
 };
 
 static struct {

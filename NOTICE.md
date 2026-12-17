@@ -42,3 +42,7 @@ Fraunhofer IDMT, Zenodo 10.5281/zenodo.7544110, CC BY-NC-ND 4.0. Used locally fo
 ## Showdown (documentation renderer)
 
 Showdown 2.1.0 is distributed under the MIT licence, copyright (c) 2018,2021 ShowdownJS. The unmodified browser distribution and licence are in `docs/vendor/`. Source: https://github.com/showdownjs/showdown/tree/2.1.0. It is used only for the website documentation, not the firmware.
+
+## Optimist Bluetooth LE stack
+
+YAFX uses the Optimist BLE stack by hdavid and the Optimist contributors, pinned at `c49054f57fe2` and used under GPL-3.0-only. The vendored radio tables retain their Apache-2.0 licence. See [provenance, licences and local changes](third_party/optimist_ble/README.md).

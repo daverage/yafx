@@ -4,7 +4,7 @@ OpenPocket answers MIDI Program Change and Control Change from a computer, a DAW
 and tells the computer when you change the sound on the pedal. This page is the design and the reference. The hardware
 checklist for the first test is in the release notes.
 
-**Status.** USB MIDI ships in the normal firmware and has run on real pedals. Bluetooth MIDI is not included.
+**Status.** USB MIDI ships in the normal firmware and has run on real pedals. The standard firmware also includes opt-in Bluetooth MIDI input in alpha.
 
 ## What the pedal does
 
@@ -156,9 +156,15 @@ and the pedal's state; `firmware/ui.h` has the MIDI page; `firmware/px_store.h` 
 - **Update and recovery paths.** Unchanged. The tests of the installer, the update loader and the editor run as before.
 - **Never flash from here.** The test package is built and checked on a PC; the captain installs it.
 
-## Bluetooth MIDI
+## Bluetooth MIDI alpha
 
-Bluetooth MIDI is not in this firmware. The Bluetooth test image that explored it was removed in v111; it is kept at the tag `archive/pre-gold`.
+1. On the pedal, open **MIDI**, set **BLUETOOTH** to **ON**, close the menu to save, and power-cycle.
+2. On macOS, open Audio MIDI Setup, show MIDI Studio, and open Bluetooth Configuration. Connect to **YAFX-XXXX**. The suffix distinguishes pedals.
+3. Select the Bluetooth MIDI output in your DAW or MIDI utility. Set the pedal to **OMNI** or match the sender's channel. Return to the preset screen and send Program Change or Control Change using the map above.
+
+Program Change and Control Change reception was tested on a BlackBox with a Mac. The pedal advertises as a BLE MIDI peripheral. A foot controller that also acts as a peripheral requires a host to connect and route MIDI between them. Direct controller compatibility and Pocket X operation are unverified. Bluetooth audio, MIDI transmission and the editor's two-way SysEx are outside the alpha. The USB connection continues to support the editor and USB MIDI.
+
+Turn **BLUETOOTH** off, save and power-cycle to disable the radio. The alpha needs the pedal's factory radio calibration. If the MIDI menu reports missing calibration, the radio stays off.
 
 ## How it was checked (and what was not)
 

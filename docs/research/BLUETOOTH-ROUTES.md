@@ -65,6 +65,10 @@ Licence: the stack is `GPL-3.0-only OR MPL-2.0`, the captured RF table Apache-2.
 4. **Pedal gate (BlackBox, captain installs):** 20 cold starts with radio on; slots 18 / 27 / 28 held 10 min connected with 0 late blocks; Mac and a BLE footswitch; disconnect and reconnect; radio off = release behaviour.
 5. Then Pocket X; then editor SysEx over BLE.
 
+### 0.17.0 status
+
+The standard package includes Bluetooth MIDI input in alpha. The radio starts off unless enabled in the MIDI menu and saved before reboot. Mac-to-BlackBox Program Change and Control Change worked on hardware.
+
 ### Step 3, as built (2026-12-11)
 
 `OP_BLE=1 sh firmware/build.sh` (in the container) makes `firmware/openpocket-ble.bin` and `build/ble/*.fwsc`; the release

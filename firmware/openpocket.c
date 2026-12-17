@@ -332,7 +332,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "0.16.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
+#define OP_VERSION_NUM "0.17.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -713,7 +713,7 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
 #if OP_BLE
-#include "px_ble.h"          /* Bluetooth LE MIDI in: the OP_BLE test image only (docs/research/BLUETOOTH-ROUTES.md) */
+#include "px_ble.h"          /* Bluetooth LE MIDI in: Bluetooth MIDI alpha (docs/research/BLUETOOTH-ROUTES.md) */
 #endif
 #include "px_midi_io.h"     /* musical MIDI over USB (docs/MIDI.md) */
 

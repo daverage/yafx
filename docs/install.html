@@ -46,7 +46,7 @@
     <p class="note" data-t="s2how"></p>
     <p class="note warnbox" data-t="s2warn"></p>
     <p class="note warnbox"><strong>Original OpenPocket presets are not compatible with YAFX.</strong> Back up your presets and original firmware before installing.</p>
-    <p class="note warnbox" id="known-limits"><strong>Donner Pocket X: not yet tested on a real pedal.</strong> This release has been tested on a real M-VAVE BlackBox only. If you install it on a Pocket X, please <a href="https://github.com/daverage/yafx/issues">tell us how it goes</a>.<br><strong>Bluetooth does not work yet.</strong> Bluetooth audio and Bluetooth MIDI are unavailable while YAFX is installed. USB audio and USB MIDI work.</p>
+    <p class="note warnbox" id="known-limits"><strong>Donner Pocket X: not yet tested on a real pedal.</strong> This release has been tested on a real M-VAVE BlackBox only. If you install it on a Pocket X, please <a href="https://github.com/daverage/yafx/issues">tell us how it goes</a>.<br><strong>Bluetooth MIDI input is in alpha.</strong> Off by default. Program Change and Control Change were tested from a Mac on BlackBox. The editor and audio still use USB. <a href="guide.html?doc=MIDI#bluetooth-midi-alpha">Setup and limits</a>.</p>
     <div class="row">
       <button class="go" id="install" disabled data-t="install"></button>
       <button class="alt" id="resume" hidden data-t="resume"></button>
@@ -61,14 +61,12 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.16.0">
-    <h2>What’s new in 0.16.0</h2>
+  <section class="card" id="whatsnew" data-version="0.17.0">
+    <h2>What’s new in 0.17.0</h2>
     <ul>
-      <li>Three new effects: Bass Sim turns your guitar into an electric bass, Talk Box makes it say words, and Mono Synth is a classic one-note synth.</li>
-      <li>The hum filter is now a Global setting. If you used HUM on a gate, switch it on again there: it starts off.</li>
-      <li>Poly Octave’s RANGE now keeps the low octave to the low notes of a chord.</li>
-      <li>The editor describes every effect, and a ? beside each setting says what it does.</li>
-      <li>Presets are kept. Those that used a Square synth, Continuum 2 or Poly Octave’s RANGE will sound different.</li>
+      <li>Bluetooth MIDI input is in alpha. Enable Bluetooth in the pedal’s MIDI menu, save, then power-cycle.</li>
+      <li>Incoming Program Change and Control Change use the same map as USB MIDI.</li>
+      <li>Bluetooth web editing and audio are outside this alpha. Direct Bluetooth controller compatibility is still being tested.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -194,7 +192,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.16.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.17.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

@@ -1,4 +1,4 @@
-# Optimist BLE stack (third-party, verbatim)
+# Optimist BLE stack (third-party)
 
 **Upstream:** Optimist, <https://github.com/w0ts/optimist>, commit `c49054f57fe2` (2026-12-11, `main`).
 **Authors:** the Bluetooth code was written for Optimist by hdavid; Optimist is copyright (C) 2026 Leo Kuroshita and the Optimist contributors.
@@ -21,7 +21,7 @@ Why this stack and not JieLi's library: [docs/research/BLUETOOTH-ROUTES.md](../.
 
 ## Local modifications
 
-None.
+- `ble_att.c` and `ble_stack_test.c`: optional GATT Device Information service with a read-only manufacturer string. YAFX enables it without moving existing MIDI handles.
 
 ## Candidates from Pocket-Onyx (`28spawn/Pocket-Onyx`, `custom-fw/third_party/optimist_ble`, `PA-MOD`), not applied
 

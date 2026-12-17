@@ -19,13 +19,11 @@ if [ ! -x "$TC/pi32v2/bin/ld" ]; then
 fi
 GUARD_STACK=1
 O="$HERE/build"; APP="$HERE/openpocket.bin"; PKG="$HERE/../docs/firmware"
-# OP_BLE=1: the Bluetooth LE MIDI test image (firmware/px_ble.h, the stack pinned in third_party/optimist_ble). Its own
-# outputs: firmware/openpocket-ble.bin and build/ble/ (the release image and docs/firmware are left alone).
+# Bluetooth MIDI alpha is in the standard firmware. OP_BLE=0 omits the stack for diagnostic builds.
 BLEDEF=""
-if [ "${OP_BLE:-0}" = 1 ]; then
+if [ "${OP_BLE:-1}" = 1 ]; then
   OB="$HERE/../third_party/optimist_ble/firmware"
   BLEDEF="-DOP_BLE=1 -DOP_BLE_ONE_CORE=${OP_BLE_ONE_CORE:-0} -I$OB/src/ble -I$OB/hal -I$HERE/ble"
-  APP="$HERE/openpocket-ble.bin"; PKG="$HERE/../build/ble"
 fi
 rm -rf "$O"; mkdir -p "$O"
 CC="$TC/pi32v2/bin/clang -target pi32v2"

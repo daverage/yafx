@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.17.0
+
+- **Bluetooth MIDI input (alpha).** The standard firmware can receive Program Change and Control Change over BLE. Turn on **BLUETOOTH** in the pedal's MIDI menu, save and power-cycle. The radio starts off by default.
+- **Verified on BlackBox with macOS.** The pedal advertises as **YAFX-XXXX** and exposes **Yet Another FX** as its BLE manufacturer. Direct foot-controller compatibility and Pocket X hardware are unverified.
+- **USB remains the connection for the editor and audio.** The Bluetooth alpha receives MIDI performance controls.
+
+See the [Bluetooth MIDI setup](MIDI.md#bluetooth-midi-alpha).
+
 ## YAFX 0.16.0
 
 Three new effects, a hum filter for every preset, and an editor that explains itself. **Presets are kept**, but some will sound different: see "Check these presets" below.

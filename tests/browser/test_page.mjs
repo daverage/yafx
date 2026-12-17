@@ -84,19 +84,19 @@ let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
 {
   const latest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_0.16.0`, file: `${model}_0.16.0.fwsc` }));
-  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: "0.16.0", packages } }));
+  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_0.17.0`, file: `${model}_0.17.0.fwsc` }));
+  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: "0.17.0", packages } }));
   await latest.goto(url + "install.html");
-  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v0.16.0");
-  ok(await latest.isVisible("#whatsnew"), "0.16.0 shows its notes");
+  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v0.17.0");
+  ok(await latest.isVisible("#whatsnew"), "0.17.0 shows its notes");
   await latest.click("#pkgfiles summary");
   const downloads = await latest.locator("#pkgdownloads a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  ok(downloads.join() === "firmware/PocketX_0.16.0.fwsc,firmware/BlackBox_0.16.0.fwsc", "downloads follow both model entries in the manifest");
+  ok(downloads.join() === "firmware/PocketX_0.17.0.fwsc,firmware/BlackBox_0.17.0.fwsc", "downloads follow both model entries in the manifest");
   const notes = await latest.request.get(url + "CHANGELOG.md");
-  ok(notes.ok() && (await notes.text()).includes("YAFX 0.16.0"), "the 0.16.0 release notes are available");
+  ok(notes.ok() && (await notes.text()).includes("YAFX 0.17.0"), "the 0.17.0 release notes are available");
   ok(await latest.locator(".top .wordmark").isVisible(), "installer uses the shared YAFX navigation");
   ok(await latest.locator("body").evaluate(el => getComputedStyle(el).backgroundColor) === "rgb(16, 20, 24)", "installer uses the shared dark palette");
-  await latest.screenshot({ path: join(OUT, "page_0.16.0.png"), fullPage: true });
+  await latest.screenshot({ path: join(OUT, "page_0.17.0.png"), fullPage: true });
   await latest.goto(url);
   ok(await latest.getByRole("heading", {name:/Small pedal/}).isVisible(), "YAFX product homepage is accessible");
   ok(await latest.getByRole("link", {name:"Install YAFX"}).getAttribute("href")==="install.html", "homepage links to installer");
@@ -203,7 +203,7 @@ await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
 ok(await page.isDisabled("#install") && /cannot be installed on this BlackBox/.test(await page.textContent("#msg")), "stock 023: YAFX is refused, with the reason");
 sim.stdin.end(); sim = null; buf = "";
 await page.reload();
-startSim("--stock", "BlackBox_0.16.0");
+startSim("--stock", "BlackBox_0.17.0");
 await page.click("#connect");
 await page.waitForSelector("#devinfo:not([hidden])", { timeout: 15000 });
 await page.setInputFiles("#offfile", process.env.OP_OFFICIAL_BLACKBOX || officialFile("BlackBox", "BlackBox_023"));
@@ -222,7 +222,7 @@ const codes = await page.evaluate(async () => {
     const dev = { id: { text, model: "BlackBox", version }, link: { send: () => { sent++; }, close() {} } };
     try { await new Updater({}).installOn(dev, null, product, () => {}); } catch (e) { return `${e.code}:${sent}`; }
   };
-  return [await tryIt("BlackBox_023", 23, "BlackBox_0.16.0"), await tryIt("BlackBox_0.16.0", "0.16.0", "BlackBox_023")];
+  return [await tryIt("BlackBox_023", 23, "BlackBox_0.17.0"), await tryIt("BlackBox_0.17.0", "0.17.0", "BlackBox_023")];
 });
 ok(codes.join() === "layout:0,newboot:0", "the updater refuses both directions and sends nothing");
 

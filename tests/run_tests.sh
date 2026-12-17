@@ -247,6 +247,8 @@ for t in "ble_prim_test.c:" "ble_stack_test.c:" "ble_stack_test.c:-DBLE_LL_ENC=1
   (cd third_party/optimist_ble && $CC -w $fl -o ../../build/ble_t tests/$src) || { echo "FAIL build $src $fl"; status=1; continue; }
   run_summary 1 build/ble_t
 done
+(cd third_party/optimist_ble && $CC -w '-DBLE_MANUFACTURER_NAME="Yet Another FX"' -o ../../build/ble_t tests/ble_stack_test.c)
+run_summary 1 build/ble_t
 echo "== installer"
 node tests/test_installer.mjs "$1"
 echo "== version numbers agree (firmware, changelog, installer, docs, page test)"
