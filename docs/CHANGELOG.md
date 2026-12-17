@@ -28,6 +28,11 @@ Two effects have new names, with the same settings: POLY OCTAVE 2 is now POLY OC
 
 Measured on a BlackBox with default settings: BASS SIM takes about 19 % DSP, MONO SYNTH 24 % and TALK BOX 5 %.
 
+**Known limits**
+
+- **Donner Pocket X:** this release has been tested on a real BlackBox, but not yet on a real Pocket X. If you try it on one, please [tell us how it goes](https://github.com/daverage/yafx/issues).
+- **Bluetooth does not work yet.** Bluetooth audio and Bluetooth MIDI are unavailable; use USB.
+
 | Pedal | Firmware file |
 |---|---|
 | Donner Pocket X | `PocketX_0.16.0.fwsc` |
