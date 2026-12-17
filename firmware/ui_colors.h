@@ -3,13 +3,13 @@
  * docs/edicons.js has the same colours in full). The dark ink (UI_BG) reads on each of them: contrast 5 or more. */
 #pragma once
 static const uint16_t BLK_COL[PX_NBLK] = {
-    0x6D3A, 0x6D3A,   /* GT (GATE), DYN (COMP): blue */
-    0xA45A,           /* PIT (PITCH): purple */
-    0xEBC6,           /* SYN: orange */
-    0xDC36,           /* SFX: pink */
-    0x7611,           /* EQ: green */
-    0x951C,           /* MOD: lavender */
-    0x4DF6,           /* DRV (DRIVE): teal */
-    0x9E0A,           /* FLT (FILTER): lime */
-    0xDDC9,           /* BST: yellow */
+    0x3EF5, 0x5D9F,   /* GT (GATE): green, DYN (COMP): blue */
+    0xC767,           /* PIT (PITCH): lime */
+    0xFBC4,           /* SYN: orange */
+    0xFBF8,           /* SFX: pink */
+    0xCEFF,           /* EQ: pale blue */
+    0xACFF,           /* MOD: lavender */
+    0xFB2A,           /* DRV (DRIVE): red */
+    0x471F,           /* FLT (FILTER): cyan */
+    0xFE66,           /* BST: yellow */
 };

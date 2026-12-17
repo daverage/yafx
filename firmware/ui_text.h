@@ -2,14 +2,14 @@
  * OpenPocket — screen drawing over lcd_win / lcd_px / lcd_end / lcd_rect (firmware/openpocket.c on the pedal,
  * tests/uisim.c on the PC): anti-aliased text and rounded boxes. */
 #pragma once
-/* ================= ANTI-ALIASED text (Barlow Condensed, 4-bit alpha) =================
+/* ================= ANTI-ALIASED text (Inter and Barlow Condensed, 4-bit alpha) =================
  * ft_box(x, y, w, ...) draws a box of fixed width w and of the font's height: padding + text + padding,
  * in a single pixel stream (background included). Nothing is cleared first: no flicker. align 0 = left,
  * 1 = centre, 2 = right. Text that is too long is clipped. Capitals are shown in sentence case (ft_pretty). */
 #include "fonts.h"
 static int ft_glyph(const op_font *f, char c)
 {
-    if (f->n == 95 && c >= ' ' && c <= '~') return c - ' ';   /* (the full fonts hold 0x20..0x7E in order, fonts.h) */
+    if (f->n == 96 && c >= ' ') return c - ' ';        /* (the full fonts hold 0x20..0x7E in order, then a middle dot, fonts.h) */
     for (int i = 0; i < f->n; i++) if (f->chars[i] == c) return i;
     return 0;                                          /* unknown -> 1st character (space) */
 }
@@ -26,6 +26,7 @@ static int ft_word(const char *w, uint32_t n, const char *list)      /* is w[0..
     }
     return 0;
 }
+static uint8_t ft_caps;                /* 1: a title or a value: the capitals stay, the units are still written as units */
 static const char *ft_pretty(const char *s, char *out)
 {
     uint32_t n = 0;
@@ -44,6 +45,7 @@ static const char *ft_pretty(const char *s, char *out)
         if (ft_word(s + i, len, "HZ")) out[i + 1u] = 'z';
         else if (ft_word(s + i, len, "KHZ")) { out[i] = 'k'; out[i + 2u] = 'z'; }
         else if (ft_word(s + i, len, "DB")) out[i] = 'd';
+        else if (ft_caps && !ft_word(s + i, len, "MS")) { i = e; continue; }
         else {                                         /* a capital: at the start ("Uni-Vibe": of both) and after a wide gap */
             uint32_t w0 = i;                           /* the first character of what the hyphen joins */
             while (w0 && s[w0 - 1u] != ' ') w0--;

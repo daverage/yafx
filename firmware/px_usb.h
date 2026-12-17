@@ -106,7 +106,7 @@ static void ota_show(uint32_t step, int32_t code)
     static const char *const STEP[] = {"", "PACKAGE", "CHECK", "LOADER", "CONFIRM", "RESTART"};
     PX_LIGHTS_OFF();
     lcd_rect(0, 0, 240, 240, UI_BG);
-    ft_box(0, 92, 240, "UPDATE", &FT_MD, UI_ACC, UI_BG, 1);
+    ft_caps = 1; ft_box(0, 80, 240, "UPDATE", &FT_NM, UI_ACC, UI_BG, 1); ft_caps = 0;
     if (step < 9u) {
         ft_box(0, 124, 240, STEP[step < 6u ? step : 0], &FT_SM, UI_TXT, UI_BG, 1);
         ft_box(0, 150, 240, "DO NOT UNPLUG", &FT_SM, UI_DIM, UI_BG, 1);
@@ -178,7 +178,7 @@ static void px_usb_service(uint32_t now)        /* every main-loop pass */
     if (usb.uboot_req) {                        /* SysEx soft key: the chip's UBOOT (rescue) */
         px_audio_halt();
         lcd_rect(0, 0, 240, 240, UI_BG);
-        ft_box(0, 110, 240, "UBOOT (USB)", &FT_MD, UI_ACC, UI_BG, 1);
+        ft_box(0, 102, 240, "UBOOT (USB)", &FT_NM, UI_ACC, UI_BG, 1);
         guard.pending = 0;
         op_diag.stage = ST_OK;
         usb_detach();

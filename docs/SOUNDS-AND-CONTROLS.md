@@ -144,12 +144,13 @@ to +12 dB in 0.5 dB steps. Level changes the gain after the valve stage. Set it 
 at low Drive. Press PARA from either setting to toggle Valve, or hold PARA to save the preset. Presets saved before
 Level was added load at 0 dB. In the browser editor, switch **Valve** on in the Sound section, beside the block's settings. The Level slider appears on supported firmware.
 
-**Screen**: each effect has one colour and one icon, the same on the pedal and in the web editor. PLAY is filled with the
-colour of the effect that makes the sound. It shows the preset number and name, the patch volume, the chain as ten icons
-(a coloured cell is on, a dark one is off, the outlined one is selected) and the name of the selected effect's type. EDIT
-shows one setting at a time, with its value in large type and a bar for each of the settings; the page takes the effect's
-colour while the type line is selected and the effect is on. Names are stored in capitals and shown in sentence case.
-`DSP xx%` (top of PLAY, bottom right of EDIT) is the DSP load; `Vol` is the MASTER volume. The diagnostics page shows
+**Screen**: each effect has one colour, the same on the pedal and in the web editor. PLAY shows the chain as ten tiles in
+signal order, joined by a line: a filled tile is on, a dark one with coloured letters is off, the outlined one is selected.
+Below them are the preset's number and name and the type of the selected effect. EDIT shows an effect's settings as rows, each
+with its value and a bar. The page is filled with the effect's colour and has a red dot while the effect is on, and is dark
+while it is off. The other pages (presets, save, tuner, patch, scenes, MIDI, Global) are pale, with the chosen row in black. Names are
+stored in capitals and shown in sentence case.
+`DSP xx%` (top left of PLAY, top right of EDIT) is the DSP load; `Vol` is the MASTER volume. The diagnostics page shows
 which cores ran. **Overload guard**: the effects are bypassed until the next change, the page turns red and reads
 `Overload: switch an effect off`, with the peak load in place of the DSP load.
 Top right of PLAY: the **battery**, from the chip's own VBAT/4 channel (`USB` when the 5 V supply is there); the

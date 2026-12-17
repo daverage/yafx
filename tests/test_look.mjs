@@ -4,14 +4,14 @@
 //   node tests/test_look.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLORS, ICONS, SHORT, pretty, dress } from "../docs/edicons.js";
+import { COLORS, SHORT, pretty, dress } from "../docs/edicons.js";
 
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const table = /BLK_COL\[PX_NBLK\] = \{([\s\S]*?)\};/.exec(read("firmware/ui_colors.h"))[1].replace(/\/\*[\s\S]*?\*\//g, "");
 const pedal = table.match(/0x[0-9A-Fa-f]{4}/g).map(Number);
 const to565 = (hex) => { const n = parseInt(hex.slice(1), 16), q = (v, top) => Math.round((v & 255) * top / 255); return q(n >> 16, 31) << 11 | q(n >> 8, 63) << 5 | q(n, 31); };
 assert.equal(pedal.length, COLORS.length, "a colour for each effect");
-assert.equal(ICONS.length, COLORS.length); assert.equal(SHORT.length, COLORS.length);
+assert.equal(SHORT.length, COLORS.length);
 COLORS.forEach((c, b) => assert.equal(to565(c).toString(16), pedal[b].toString(16), `${SHORT[b]}: the editor's ${c} is not the pedal's colour`));
 
 const names = [.../\*const N\[\]\[2\] = \{([\s\S]*?)\};/.exec(read("tests/uisim.c"))[1].matchAll(/\{"([^"]*)",\s*"([^"]*)"\}/g)];

@@ -2,7 +2,7 @@
 // OpenPocket web editor: the current sound. Its name and what can be done with it, the signal chain (the order, what is
 // on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
 
-import { app, $, h, icon, fxIcon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
 import { costPct } from "./pxcost.js";
 import { LOAD_LIMIT, reading, othersLoad, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
@@ -294,7 +294,7 @@ function renderTiles() {
     const B = blk(b), is = !!p.on[b], sel = b === app.focus;
     const tsel = h("button", { type: "button", class: "tsel", tabIndex: sel ? 0 : -1, "aria-pressed": sel ? "true" : "false",
       "aria-label": `${B.title}, ${typeOf(p, b).title}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
-      h("span", { class: "node" }, fxIcon(b)), h("span", { class: "tl", text: B.title }));
+      h("span", { class: "tl", text: B.label }), h("span", { class: "tn", text: typeOf(p, b).title }));
     const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
       h("i"), h("span", { text: is ? "On" : "Off" }));
     const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)
@@ -413,7 +413,6 @@ function renderPage(fromPush) {
   $("block").style.setProperty("--c", B.color);
   $("block").classList.toggle("off", !is);
   $("bname").textContent = B.title;
-  $("bicon").replaceChildren(fxIcon(b));
   const pos = p.order.indexOf(b);
   $("bpos").textContent = `${pos + 1} of ${p.order.length}`;
   const sw = $("onoff");
@@ -423,7 +422,8 @@ function renderPage(fromPush) {
   $("mvl").disabled = pos <= 0; $("mvr").disabled = pos >= p.order.length - 1;
   const sel = $("type");
   if (sel.dataset.b !== String(b) || sel.options.length !== B.types.filter((t) => t.name).length) {         // (v75: the pedal sends no retired type: it turns one into a live type, off)
-    for (const o of [...sel.options]) o.remove();           // (its button, editor.html, stays)
+    for (const o of [...sel.children].slice(1)) o.remove();           // (its button, editor.html, stays)
+    sel.append(h("div", { class: "o-h" }, h("b", { text: B.title }), "Choose the type · share of the DSP"));   // (the styled list's head)
     B.types.forEach((t, i) => { if (t.name) sel.append(h("option", { value: i, text: t.title })); });
     sel.dataset.b = b;
   }
@@ -492,7 +492,7 @@ function showVal(k) {
 function renderNote() {
   const note = $("blocknote"), gate = !!$("gmeter") && !!app.st.preset.on[app.focus];
   note.hidden = !gate;
-  if (gate && !note.firstChild) note.append(h("p", { class: "dim", text: "The line under Thresh is your guitar's level, green while the gate is open. Stop the strings and set Thresh just above what is left." }));
+  if (gate && !note.firstChild) note.append(h("p", { class: "dim", text: "The thin bar under Thresh is your guitar's level, solid while the gate is open. Stop the strings and set Thresh just above what is left." }));
   renderDots();
   runMeter();
 }

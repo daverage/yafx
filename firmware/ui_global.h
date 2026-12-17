@@ -9,7 +9,6 @@ enum { GL_EQ, GL_PA, GL_HPF, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS,
 enum { GL_PA_IR, GL_PA_RV, GL_PA_MIX, GL_PA_DEC, GL_PA_TONE, GL_PA_ROWS };   /* the PA OUTPUT page (engine/px_pa.h) */
 static uint8_t gl_row, gl_eq_page, gl_pa_page, gl_tr_page, gl_edit, gl_dirty, gl_redraw;
 #define GL_TRN 32u                                     /* LIMITER, LEVELLER: the value is the trained one */
-static int gl_shown[GL_ROWS];
 
 static unsigned global_value(unsigned row)
 {
@@ -54,30 +53,27 @@ static void global_text(char *s, unsigned row, unsigned value)
 /* the training's page: what to play, how far it is, how loud the guitar is */
 static void global_train_draw(void)
 {
-    static uint8_t state, pct, level;
     px_train_t t;
     if (lt_service(&t)) gl_dirty = 1;
     const int playing = t.state == PX_TRAIN_LOUD || t.state == PX_TRAIN_NORMAL;
-    if (gl_redraw || t.state != state) {
-        static const char *const L1[] = {"STOPPED", "PLAY AS LOUD", "NOW PLAY", "TRAINED", "NOT LOUD ENOUGH"};
-        static const char *const L2[] = {"", "as you can", "as you normally do", "", "PLAY LOUDER IN STEP 1"};
-        char s[40] = "";
-        gl_redraw = 0; state = t.state; pct = level = 0xFF;
-        ui_page_header("LEVEL TRAINING");
-        ft_box(0, 44, 240, state == PX_TRAIN_LOUD ? "STEP 1 OF 2" : state == PX_TRAIN_NORMAL ? "STEP 2 OF 2" : "", &FT_SM, UI_DIM, UI_BG, 1);
-        ft_box(0, 70, 240, L1[state], &FT_MD, state == PX_TRAIN_ALIKE ? UI_BAD : UI_TXT, UI_BG, 1);
-        if (state == PX_TRAIN_DONE) { b_str(s, "LOUD IS "); b_num(s, ((unsigned)t.np - t.lp + 1u) / 2u); b_str(s, " DB OVER NORMAL"); }
-        else b_str(s, L2[state]);
-        ft_box(0, 98, 240, s, state == PX_TRAIN_ALIKE || state == PX_TRAIN_DONE ? &FT_SM : &FT_MD, UI_TXT, UI_BG, 1);
-        if (playing) {
-            ft_box(20, 180, 200, "GUITAR", &FT_SM, UI_DIM, UI_BG, 0);
-            ft_box(20, 132, 200, "PROGRESS", &FT_SM, UI_DIM, UI_BG, 0);
-        }
-        ui_hint(playing ? "HOME: CANCEL" : state == PX_TRAIN_DONE ? "PUSH: OK" : "PUSH: TRY AGAIN   HOME: CANCEL");
+    if (gl_redraw) { gl_redraw = 0; uc.full = 1; }
+    const uint32_t k[3] = {t.state, playing ? t.pct : 0u, playing ? t.level : 0u};
+    if (!ui_page_due(SCR_TRAIN, ui_sum(2166136261u, k, sizeof k))) return;
+    static const char *const L[] = {"STOPPED", "PLAY AS LOUD AS YOU CAN", "PLAY AS YOU NORMALLY DO", "TRAINED", "PLAY LOUDER IN STEP 1"};
+    char s[40] = "";
+    if (t.state == PX_TRAIN_DONE) { b_str(s, "LOUD IS "); b_num(s, ((unsigned)t.np - t.lp + 1u) / 2u); b_str(s, " DB OVER NORMAL"); }
+    else b_str(s, playing ? (t.state == PX_TRAIN_LOUD ? "Step 1 of 2" UI_DOT "Home: cancel" : "Step 2 of 2" UI_DOT "Home: cancel") : t.state == PX_TRAIN_ALIKE ? "NOT LOUD ENOUGH" : "");
+    ui_colors(t.state == PX_TRAIN_DONE ? UI_OK : UI_PAPER, C_INK);
+    if (ui_head("LEVEL TRAINING", s, 0, HD_NONE)) { ft_caps = 1; ui_big(PG_Y0, 3u * PG_H, L[t.state], pg.fg, pg.bg); ft_caps = 0; }
+    ui_rows(PG_ROWS, 0);
+    if (playing) {
+        char p[12] = ""; b_num(p, t.pct > 100u ? 100u : t.pct); b_str(p, "%");
+        ui_row(3, "PROGRESS", p, t.pct, RW_PLAIN, 0);
+        ui_row(4, "GUITAR", "", t.level, RW_PLAIN, 0);
+    } else {
+        ui_row(3, "", "", -1, RW_PLAIN, 0);
+        ui_row(4, t.state == PX_TRAIN_DONE ? "PUSH: OK" : "PUSH: TRY AGAIN", "", -1, RW_PLAIN, 0);
     }
-    if (!playing) return;
-    if (t.pct != pct) { pct = t.pct; const uint32_t w = 2u * (pct > 100u ? 100u : pct); lcd_rect(20, 150, 200, 14, C_BAR); if (w) lcd_rect(20, 150, w, 14, UI_ACC); }
-    if (t.level != level) { level = t.level; const uint32_t w = 2u * (level > 100u ? 100u : level); if (w) lcd_rect(20, 198, w, 10, UI_OK); if (w < 200u) lcd_rect(20u + w, 198, 200u - w, 10, C_BAR); }
 }
 static void global_train(uint8_t want) { lt_start(LT_PEDAL, want); gl_tr_page = gl_redraw = 1; gl_edit = 0; }
 static uint8_t global_untrained(void)                  /* what is set to TRAINED and has no baseline yet */
@@ -102,23 +98,21 @@ static void global_draw(void)
     static const char *const BANDS[5] = {"80 HZ", "250 HZ", "1 KHZ", "3.5 KHZ", "9 KHZ"};
     static const char *const PA[GL_PA_ROWS] = {"CAB IR", "ROOM REVERB", "REVERB MIX", "REVERB DECAY", "REVERB TONE"};
     const int sub = gl_eq_page || gl_pa_page;
-    if (gl_redraw) {
-        gl_redraw = 0;
-        ui_page_header(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL");
-        ui_hint(sub ? "PUSH: EDIT   HOME: BACK" : "PUSH: EDIT   HOME: SAVE/EXIT");
-        for (unsigned i = 0; i < GL_ROWS; i++) gl_shown[i] = -1;
-    }
     const unsigned count = gl_eq_page ? 5u : gl_pa_page ? (unsigned)GL_PA_ROWS : GL_ROWS;
-    for (unsigned i = 0; i < count; i++) {
-        unsigned value = global_value(i);
-        int selected = i == gl_row;
-        int state = (int)value | selected << 8 | (selected && gl_edit) << 9;
-        if (gl_shown[i] == state) continue;
-        gl_shown[i] = state;
-        uint32_t y = 33u + i * (sub ? 32u : 21u);
+    if (gl_redraw) { gl_redraw = 0; uc.full = 1; }
+    unsigned k[GL_ROWS + 3u] = {gl_row, gl_edit, (unsigned)gl_eq_page | (unsigned)gl_pa_page << 1};
+    for (unsigned i = 0; i < count; i++) k[3u + i] = global_value(i);
+    if (!ui_page_due(SCR_GLOBAL, ui_sum(2166136261u, k, sizeof k))) return;
+    ui_colors(UI_PAPER, C_INK);
+    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", sub ? "Push: edit" UI_DOT "Home: back" : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
+    const uint32_t top = ui_rows(count, gl_row);
+    for (uint32_t i = 0; i < PG_ROWS && top + i < count; i++) {
+        const unsigned row = top + i, value = global_value(row);
         char s[24] = "";
-        global_text(s, i, value);
-        ui_set_row(y, sub ? 29u : 20u, gl_eq_page ? BANDS[i] : gl_pa_page ? PA[i] : ROWS[i], s, &FT_SM, selected, selected && gl_edit, 1);
+        global_text(s, row, value);
+        ui_row(i, gl_eq_page ? BANDS[row] : gl_pa_page ? PA[row] : ROWS[row], s,
+               gl_eq_page ? (int)value * 100 / 48 : gl_pa_page && row > GL_PA_RV ? (int)value : -1,
+               row != gl_row ? RW_PLAIN : gl_edit ? RW_EDIT : RW_SEL, 0);
     }
 }
 
@@ -205,7 +199,7 @@ static int global_save(void (*then)(void))   /* 1: it failed, the message is up 
     lt_fix();
     if (!gl_dirty) return 0;
     if (!st_commit()) { gl_dirty = 0; return 0; }
-    ft_box(0, F_Y + 3u, 240, "GLOBAL SAVE FAILED", &FT_SM, UI_TXT, C_ALERT, 1);
+    ui_note("GLOBAL SAVE FAILED", UI_TXT, C_ALERT);
     ui_msg_hold(then);
     return 1;
 }

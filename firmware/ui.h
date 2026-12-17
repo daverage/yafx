@@ -1,18 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * OpenPocket X — UI v5 (YAFX): colour fields. The screen takes the colour of what it shows: PLAY the colour of the preset's
- * leading effect, an effect's page its own, the tuner green when in tune, an overload red. Names and values are as large as the
- * screen allows; every effect is an icon (docs/edicons.js). No flicker: nothing is cleared, every element is a fixed box redrawn
- * in one pixel stream, and only when it changed.
+ * OpenPocket X — UI v6 (YAFX): tiles. Every effect has a colour and a short name, no pictures. PLAY is the chain on black; every
+ * other page is a title and up to five rows on a field of colour: an effect's own, or pale blue; an overload is red, a note in
+ * tune green. No flicker: nothing is cleared, every element is a fixed box, redrawn in one pixel stream and only when it changed.
  *
- *  PLAY                                   EDIT (an effect)
+ *  PLAY                                   EDIT (an effect), and every settings page
  *  +------------------------------+       +------------------------------+
- *  | 21    DSP 42%  Vol 80  [] 78%|       | (icon) Ensemble           On |  all in the effect's colour
- *  |                              |       | Attack                       |  the selected setting
- *  |  String                      |       |  35                          |  its value (dark while the knob changes it)
- *  |  pad                         |       |                              |
- *  | +3 dB            Hold to save|       |                              |
- *  | [][][][][][][][][][]         |  the  | [##] [# ] [##] [# ] [##]     |  all its settings, the selected one cream
- *  | Ensemble                  On |  chain| 21  Push: edit       DSP 42% |
+ *  | DSP 42%  Vol 80  Patch   [ ] |       | ENSEMBLE                  o  |  o: the effect is on
+ * -|-[GT ]-[BST]-[DYN]-[PIT]-[SYN]+       | Synth . 5 of 10      DSP 42% |
+ *  |+-----------------------------+       | Tone                      62 |  a row: its name, its value
+ *  |+[FLT]-[DRV]-[SFX]-[EQ ]-[MOD]|-      | ###################......... |  and its bar
+ *  |                              |       |#Attack####################35#|  the selected one, dark
+ *  | 21 String pad                |       | Release                   48 |
+ *  | Ensemble          Push: edit |       | ...                          |
  *  +------------------------------+       +------------------------------+
  *
  * Controls (ui_buttons, ui_turn and ui_action below: the main loop and the simulator both use them):
@@ -55,30 +54,31 @@ static void global_back(void);
 static uint32_t ui_mode = M_CHAIN, ui_blk = PX_B_SYN, ui_item = 0;
 #define UI_PAGE (ui_mode == M_BLOCK || ui_mode == M_EDIT)   /* the block page has the focus */
 
-#define C_OFF  UI_SEL                  /* a block switched off */
-#define C_LINE UI_LINE                 /* thin lines */
-#define C_BAR  UI_LINE                 /* the empty part of a bar */
-#define C_INK  UI_BG                   /* dark text on a colour */
+#define C_OFF   UI_SEL                 /* a tile switched off */
+#define C_BAR   UI_LINE                /* the empty part of a bar on a dark page */
+#define C_INK   UI_BG                  /* dark text on a colour */
+#define C_ALERT UI_ALERT
 #include "ui_colors.h"                 /* BLK_COL: the blocks' colours (also the web editor's, px_editor.h) */
 
-/* geometry (font heights: FT_SM 15, FT_MD 23, FT_NM 35, FT_HG 55, FT_XL 86, the icons 20 px) */
-#define P_TOP    8u                    /* PLAY: number, load, volume, battery */
-#define P_NAME_Y 33u                   /* PLAY: the name, up to P_INFO_Y */
-#define P_INFO_Y 146u                  /* PLAY: scene, footswitches or patch level; "Hold to save" */
-#define T_Y0     166u                  /* PLAY: the chain, 10 cells */
-#define T_W      24u
-#define T_H      40u
-#define P_SEL_Y  211u                  /* PLAY: the selected effect */
-#define E_LBL_Y  40u                   /* EDIT: the selected setting's name */
-#define E_VAL_Y  66u                   /* EDIT: its value */
-#define E_VAL_H  88u
-#define E_BAR_Y  162u                  /* EDIT: a bar for each setting */
-#define E_BAR_H  48u
-#define F_Y      218u                  /* the bottom line of every page but PLAY */
-#define ST_W     66u                   /* the load figure's box (wide enough for "Safe 999%" and "Peak 999%") */
-#define ST_PX    52u                   /* its x on PLAY */
-#define ST_EX    162u                  /* its x on an effect's page */
-#define C_ALERT  UI_ALERT
+/* geometry (font heights: FT_SM 15, FT_LB 17, FT_MD 23, FT_NM 35, FT_HG 44, FT_XL 86) */
+#define P_TOP    7u                    /* PLAY: load, volume, footswitch mode, battery */
+#define T_X0     5u                    /* PLAY: the chain, two rows of five cells, a 40 x 50 tile in each */
+#define T_Y0     29u
+#define T_Y1     95u
+#define T_W      46u
+#define T_H      56u
+#define P_NAME_Y 157u                  /* PLAY: the number and the name */
+#define P_INFO_Y 195u                  /* PLAY: scene, footswitches, or how to bring shed effects back */
+#define P_FOOT_Y 216u                  /* PLAY: the selected effect, and what PUSH does */
+#define PG_SUB_Y 43u                   /* a page: the line under its title */
+#define PG_Y0    65u                   /* a page: its rows */
+#define PG_H     35u
+#define PG_ROWS  5u
+#define F_Y      221u                  /* the bottom line of the diagnostics */
+#define ST_W     68u                   /* the load figure's box (wide enough for "Safe 999%" and "Peak 999%") */
+#define ST_PX    10u                   /* its x on PLAY */
+#define ST_EX    160u                  /* its x on an effect's page */
+#define UI_DOT   " \177 "              /* a middle dot between two facts (fonts.h) */
 
 static void num3(char *b, uint32_t v)  /* number without leading zeros */
 {
@@ -106,16 +106,7 @@ static void global_db(char *s, int steps)   /* half-dB steps: "-1.5 DB" (the glo
     if (magnitude & 1u) b_str(s, ".5");
     b_str(s, " DB");
 }
-static uint16_t ui_shade(uint16_t c) { return ft_mix(C_INK, c, 4); }   /* a block's colour, darker: the empty part of a bar on it */
-/* the colour a preset is known by: that of its leading effect, the first of these that is on; none is on: cream */
-static uint16_t ui_color_of(const px_preset_t *p)
-{
-    static const uint8_t LEAD[PX_NBLK] = {PX_B_SYN, PX_B_PITCH, PX_B_DRIVE, PX_B_MOD, PX_B_FILTER, PX_B_SFX, PX_B_BST, PX_B_EQ, PX_B_COMP, PX_B_GATE};
-    for (int i = 0; i < PX_NBLK; i++) if (p->on[LEAD[i]]) return BLK_COL[LEAD[i]];
-    return UI_TXT;
-}
-/* words as large as they fit in a box: one or two lines, from the largest font that fits (digits: FT_XL first), in one pass */
-static int ui_digits(const char *s) { for (; *s; s++) if (!((*s >= '0' && *s <= '9') || *s == '+' || *s == '-' || *s == '.')) return 0; return 1; }
+/* words as large as they fit in a box: one or two lines, from the largest font that fits */
 static void ui_big(uint32_t y, uint32_t h, const char *s, uint16_t fg, uint16_t bg)
 {
     static const op_font *const F[3] = {&FT_HG, &FT_NM, &FT_MD};
@@ -126,8 +117,7 @@ static void ui_big(uint32_t y, uint32_t h, const char *s, uint16_t fg, uint16_t 
     s = ft_pretty(s, t);
     for (i = 0; s[i] && i < 40u; i++) l[0][i] = s[i];
     l[0][i] = 0; l[1][0] = 0;
-    if (ui_digits(s) && ft_width(&FT_XL, s) <= w && FT_XL.h <= h) f = &FT_XL;
-    else for (k = 0; k < 3u; k++) {
+    for (k = 0; k < 3u; k++) {
         uint32_t best = ~0u, cut = 0;
         f = F[k]; n = 1;
         if (ft_width(f, l[0]) <= w) break;
@@ -153,11 +143,21 @@ static void ui_big(uint32_t y, uint32_t h, const char *s, uint16_t fg, uint16_t 
     }
     if (h > top + n * f->h) lcd_rect(0, y + top + n * f->h, 240, h - top - n * f->h, bg);
 }
-static void ui_icon(uint32_t x, uint32_t y, int b, uint16_t fg, uint16_t bg)   /* a block's icon, 20 x 20 */
+/* a line of text in a box taller than its font */
+static void ui_tbox(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const char *s, const op_font *f, uint16_t fg, uint16_t bg, int align)
 {
-    const char g[2] = {(char)('0' + b), 0};
-    ft_box(x, y, 20, g, &FT_IC, fg, bg, 0);
+    const uint32_t top = (h - f->h) / 2u;
+    if (top) lcd_rect(x, y, w, top, bg);
+    ft_box(x, y + top, w, s, f, fg, bg, align);
+    if (h > top + f->h) lcd_rect(x, y + top + f->h, w, h - top - f->h, bg);
 }
+static uint32_t ui_sum(uint32_t h, const void *p, uint32_t n)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+static uint32_t ui_sum_str(uint32_t h, const char *s) { for (; *s; s++) h = (h ^ (uint8_t)*s) * 16777619u; return h * 16777619u; }
 
 /* what the load figure stands for: the overload banner (BYPASS), a late block (the figure in red), little headroom left
  * (v42: the figure in amber) */
@@ -165,17 +165,14 @@ enum { UI_ST_NORM, UI_ST_LATE, UI_ST_BYPASS, UI_ST_HIGH };
 #define UI_LOAD_HIGH 80u               /* above this load the figure turns amber */
 
 /* ---- cache of what is on screen ---- */
+enum { SCR_PLAY, SCR_EDIT, SCR_VALVE, SCR_PATCH, SCR_SCENES, SCR_FOOT, SCR_GLOBAL, SCR_TRAIN, SCR_MIDI, SCR_LIST, SCR_SAVE, SCR_OVERLOAD, SCR_BYPASS };
 static struct {
-    int full, screen;                  /* screen: 0 PLAY, 1 EDIT, 2.. the settings pages, -1 another page was drawn over it */
+    int full, screen;                  /* screen: SCR_..., -1 another page was drawn over it */
     uint32_t preset, vol; char name[14];
-    int dirty;
-    uint16_t field;                    /* PLAY's colour */
     char play_info[40];
-    uint8_t tile_on[PX_NBLK], tile_sel[PX_NBLK], tile_blk[PX_NBLK], tile_mv[PX_NBLK];
-    int info_b, info_t, info_on, info_m;
-    int blk, type, item, mode, on;
-    uint8_t val[PX_NPAR];
-    int hint; uint32_t bnum;
+    uint8_t tile_on[PX_NBLK], tile_sel[PX_NBLK], tile_blk[PX_NBLK];
+    uint32_t foot;                     /* what PLAY's bottom line shows */
+    int fsm;                           /* the footswitch mode it shows */
     char status[12]; int status_kind;
 } uc;
 static void ui_invalidate(void) { uc.full = 1; }
@@ -184,7 +181,6 @@ static void ui_page_redraw(void) { lcd_rect(0, 0, 240, 240, UI_BG); uc.screen = 
  * every pass) and then calls ui_msg_then (NULL: redraw the page). Until then the screen is held: ui_render and ui_status
  * draw nothing. A button pressed or the knob turned meanwhile ends it at once, then acts as usual. */
 #define UI_MSG_MS 700u
-static int ui_byp_shown = -1;          /* the full-screen BYPASS (ui_byp_draw): what it shows, -1 not up */
 static uint8_t ui_msg;                 /* 0 none, 1 shown (its time starts at the next ui_buttons), 2 timing */
 static uint32_t ui_msg_t;
 static void (*ui_msg_then)(void);
@@ -201,6 +197,113 @@ static void ui_msg_tick(uint32_t now)
     if (ui_msg == 1u) { ui_msg = 2; ui_msg_t = now; }
     else if (ui_msg == 2u && now - ui_msg_t >= UI_MSG_MS) ui_msg_end();
 }
+/* ---- a page: a title, a line under it, five rows. Each part remembers what it shows and draws only a change; the parts cover
+ * the whole screen, so a page is never cleared ---- */
+static struct { uint16_t bg, fg; uint32_t key, head, row[PG_ROWS], top, n, scroll; } pg;
+static int ui_page_due(int screen, uint32_t key)   /* is page "screen", whose contents sum to key, to be drawn? */
+{
+    if (uc.screen != screen || uc.full) {
+        if (uc.screen != screen) pg.top = 0;
+        uc.screen = screen; uc.full = 0;
+        pg.head = pg.scroll = 0; pg.n = 0;
+        for (uint32_t i = 0; i < PG_ROWS; i++) pg.row[i] = 0;
+    } else if (pg.key == key) return 0;
+    pg.key = key;
+    return 1;
+}
+static void ui_colors(uint16_t bg, uint16_t fg) { pg.bg = bg; pg.fg = fg; }
+enum { HD_NONE, HD_DOT, HD_ON, HD_OFF };   /* at the title's right: a red dot (it is on), ON or OFF as the selected item */
+static int ui_head(const char *title, const char *sub, int inv, int mark)   /* inv: the title is the selected item */
+{
+    const uint16_t bg = inv ? pg.fg : pg.bg, fg = inv ? pg.bg : pg.fg;
+    const uint32_t k[2] = {(uint32_t)bg | (uint32_t)fg << 16, (uint32_t)mark};
+    const uint32_t h = ui_sum_str(ui_sum_str(ui_sum(2166136261u, k, sizeof k), title), sub) | 1u, w = mark ? 172u : 228u;
+    if (h == pg.head) return 0;
+    pg.head = h;
+    lcd_rect(0, 0, 240, 6, bg); lcd_rect(0, 6, 12, 35, bg);
+    ft_caps = 1;
+    ui_tbox(12, 6, w, 35, title, ft_width(&FT_NM, title) <= w ? &FT_NM : &FT_MD, fg, bg, 0);
+    if (mark == HD_DOT) {
+        lcd_rect(184, 6, 33, 35, bg); lcd_rect(217, 6, 11, 9, bg); lcd_rect(217, 26, 11, 15, bg); lcd_rect(228, 6, 12, 35, bg);
+        ui_rbox(217, 15, 11, 11, 5, C_ALERT, bg);
+    } else if (mark) {
+        lcd_rect(184, 6, 4, 35, bg); lcd_rect(188, 6, 40, 4, bg); lcd_rect(188, 37, 40, 4, bg); lcd_rect(228, 6, 12, 35, bg);
+        lcd_rect(188, 10, 40, 2, fg); ft_box(188, 12, 40, mark == HD_ON ? "ON" : "OFF", &FT_MD, bg, fg, 1); lcd_rect(188, 35, 40, 2, fg);
+    }
+    ft_caps = 0;
+    lcd_rect(0, 41, 240, PG_SUB_Y - 41u, bg); lcd_rect(0, PG_SUB_Y, 12, 15, bg);
+    ft_box(12, PG_SUB_Y, 228, sub, &FT_SM, ft_mix(fg, bg, 12), bg, 0);
+    lcd_rect(0, PG_SUB_Y + 15u, 240, PG_Y0 - PG_SUB_Y - 15u, bg);
+    return 1;
+}
+static uint32_t ui_rows(uint32_t n, uint32_t sel)   /* n rows, sel selected: the first one shown; a scroll mark when they do not all fit */
+{
+    if (sel < pg.top) pg.top = sel;
+    if (sel >= pg.top + PG_ROWS) pg.top = sel - PG_ROWS + 1u;
+    if (n <= PG_ROWS) pg.top = 0; else if (pg.top > n - PG_ROWS) pg.top = n - PG_ROWS;
+    if ((n > PG_ROWS) != (pg.n > PG_ROWS)) for (uint32_t i = 0; i < PG_ROWS; i++) pg.row[i] = 0;   /* (the rows' width changes) */
+    pg.n = n;
+    const uint32_t k[4] = {n, pg.top, pg.bg, pg.fg}, h = ui_sum(2166136261u, k, sizeof k) | 1u;
+    if (n > PG_ROWS && h != pg.scroll) {
+        const uint32_t all = PG_ROWS * PG_H, len = all * PG_ROWS / n, at = (all - len) * pg.top / (n - PG_ROWS);
+        lcd_rect(236, PG_Y0, 4, at, ft_mix(pg.fg, pg.bg, 3));
+        lcd_rect(236, PG_Y0 + at, 4, len, pg.fg);
+        lcd_rect(236, PG_Y0 + at + len, 4, all - at - len, ft_mix(pg.fg, pg.bg, 3));
+    }
+    pg.scroll = h;
+    return pg.top;
+}
+enum { RW_PLAIN, RW_SEL, RW_EDIT };    /* RW_EDIT: the knob changes it: "< 35 >" */
+static int ui_row(uint32_t i, const char *label, const char *value, int bar, int st, uint32_t salt)   /* row i on the screen; bar: 0..100, -1 none; 1: it was drawn */
+{
+    uint16_t bg = st ? pg.fg : pg.bg, fg = st ? pg.bg : pg.fg;
+    if (st == RW_EDIT) { if (pg.fg == C_INK) fg = UI_TXT; else { bg = UI_TXT; fg = C_INK; } }
+    const uint32_t k[4] = {(uint32_t)bg | (uint32_t)fg << 16, (uint32_t)bar, (uint32_t)st, salt};
+    const uint32_t h = ui_sum_str(ui_sum_str(ui_sum(2166136261u, k, sizeof k), label), value) | 1u;
+    if (i >= PG_ROWS || h == pg.row[i]) return 0;
+    pg.row[i] = h;
+    char v[32] = "";
+    if (value[0]) { if (st == RW_EDIT) b_str(v, "< "); b_str(v, value); if (st == RW_EDIT) b_str(v, " >"); }
+    const uint32_t y = PG_Y0 + i * PG_H, th = bar < 0 ? PG_H : 28u, edge = pg.n > PG_ROWS ? 8u : 12u;
+    const uint32_t lw = ft_width(&FT_LB, label);
+    const op_font *vf = &FT_MD;
+    ft_caps = 1;
+    uint32_t vw = ft_width(vf, v);
+    ft_caps = 0;
+    if (st == RW_EDIT && vw && lw + 8u + vw > 216u) { v[0] = 0; b_str(v, value); ft_caps = 1; vw = ft_width(vf, v); ft_caps = 0; }   /* (too long for the arrows) */
+    if (vw && lw + 8u + vw > 216u) { vf = &FT_SM; vw = ft_width(vf, v); }
+    const uint32_t room = 216u - vw;
+    lcd_rect(0, y, 12, th, bg);
+    ui_tbox(12, y, room, th, label, lw + (vw ? 8u : 0u) <= room ? &FT_LB : &FT_SM, fg, bg, 0);
+    ft_caps = vf == &FT_MD;
+    if (vw) ui_tbox(228u - vw, y, vw, th, v, vf, fg, bg, 0);
+    ft_caps = 0;
+    lcd_rect(228, y, edge, th, bg);
+    if (bar >= 0) {
+        const uint32_t w = (uint32_t)(bar > 100 ? 100 : bar) * 216u / 100u;
+        lcd_rect(0, y + 28u, 12, 5, bg);
+        if (w) lcd_rect(12, y + 28u, w, 5, fg);
+        if (w < 216u) lcd_rect(12u + w, y + 28u, 216u - w, 5, ft_mix(fg, bg, 3));
+        lcd_rect(228, y + 28u, edge, 5, bg); lcd_rect(0, y + 33u, 228u + edge, 2, bg);
+    }
+    return 1;
+}
+static void ui_rows_end(uint32_t i)    /* the rows from i on are empty */
+{
+    for (; i < PG_ROWS; i++) {
+        const uint32_t h = 2u | (uint32_t)pg.bg << 8;
+        if (pg.row[i] != h) { pg.row[i] = h; lcd_rect(0, PG_Y0 + i * PG_H, 240, PG_H, pg.bg); }
+    }
+}
+static void ui_line(uint32_t y, uint32_t h, const char *s, const op_font *f, int align)   /* a line of its own, as wide as the page */
+{
+    lcd_rect(0, y, 12, h, pg.bg); ui_tbox(12, y, 216, h, s, f, pg.fg, pg.bg, align); lcd_rect(228, y, 12, h, pg.bg);
+}
+static void ui_note(const char *s, uint16_t fg, uint16_t bg)   /* a message over the bottom row */
+{
+    lcd_rect(0, 205, 12, 35, bg); ui_tbox(12, 205, 228, 35, s, &FT_LB, fg, bg, 0);
+    pg.row[PG_ROWS - 1u] = 0;
+}
 static int ui_np(void) { return px_nparams((int)ui_blk, PRESET.type[ui_blk]); }
 static int ui_nitems(void) { return 2 + ui_np(); }     /* 0 = type, 1 = on/off, 2.. = parameters */
 static const char *ui_block_name(int b) { return b == PX_B_SYN ? "SYNTH" : px_block_name(b); }   /* (the documents' name) */
@@ -216,7 +319,7 @@ static int bat_percent(int mv)         /* a Li-ion cell at rest: 4.15 V full, 3.
     for (int i = 1; i < 12; i++) if (mv < V[i]) return P[i - 1] + (P[i] - P[i - 1]) * (mv - V[i - 1]) / (V[i] - V[i - 1]);
     return 100;
 }
-/* battery, top right of PLAY: a cell and "78%", "USB" when the 5 V supply is there, "--" while there is no reading; on red when low */
+/* battery, top right of PLAY: a cell, red when low; "USB" when the 5 V supply is there, "--" while there is no reading */
 static int ui_battery(int *usb)        /* the battery's percent (-1: no reading); usb: the 5 V supply is there */
 {
     *usb = bat_usb_mv > 4300;
@@ -225,24 +328,23 @@ static int ui_battery(int *usb)        /* the battery's percent (-1: no reading)
 static void draw_battery(int force)
 {
     static int last = -100;
-    int usb, pct = ui_battery(&usb), key = usb ? 1000 + (pct < 0 ? 0 : pct) : pct;
+    int usb, pct = ui_battery(&usb), key = usb ? 1000 : pct;
     if (!force && key == last) return;
     last = key;
-    const int low = !usb && pct >= 0 && pct <= 15;
-    const uint16_t bg = low ? C_ALERT : uc.field, fg = low || uc.field == C_ALERT ? UI_TXT : C_INK;
-    const uint32_t x = 176u, y = P_TOP + 4u;            /* the cell: 18 x 10 and its tip */
-    lcd_rect(x - 4u, P_TOP, 60, 4, bg); lcd_rect(x - 4u, y + 10u, 60, 4, bg);
-    lcd_rect(x - 4u, y, 4, 10, bg);
-    lcd_rect(x, y, 18, 1, fg); lcd_rect(x, y + 9u, 18, 1, fg); lcd_rect(x, y + 1u, 1, 8, fg); lcd_rect(x + 17u, y + 1u, 1, 8, fg);
-    lcd_rect(x + 18u, y, 2, 3, bg); lcd_rect(x + 18u, y + 3u, 2, 4, fg); lcd_rect(x + 18u, y + 7u, 2, 3, bg);
-    const uint32_t f = pct < 0 ? (usb ? 16u : 0u) : (uint32_t)pct * 16u / 100u;
-    if (f) lcd_rect(x + 1u, y + 1u, f, 8, fg);
-    if (f < 16u) lcd_rect(x + 1u + f, y + 1u, 16u - f, 8, bg);
-    char b[8] = "USB";
-    if (!usb && pct < 0) { b[0] = '-'; b[1] = '-'; b[2] = 0; }
-    else if (!usb) { num3(b, (uint32_t)pct); b_str(b, "%"); }
-    lcd_rect(x + 20u, y, 4, 10, bg);
-    ft_box(x + 24u, P_TOP + 1u, 32, b, &FT_SM, fg, bg, 0);
+    if (usb || pct < 0) {
+        ft_box(194, P_TOP, 36, usb ? "USB" : "--", &FT_SM, usb ? UI_OK : UI_DIM, UI_BG, 2);
+        lcd_rect(230, P_TOP, 10, 15, UI_BG);
+        return;
+    }
+    const uint16_t c = pct <= 15 ? UI_BAD : UI_TXT;
+    const uint32_t x = 208u, y = P_TOP + 3u;            /* the cell: 20 x 10 and its tip */
+    lcd_rect(194, P_TOP, 46, 3, UI_BG); lcd_rect(194, y + 10u, 46, 2, UI_BG);
+    lcd_rect(194, y, 14, 10, UI_BG); lcd_rect(x + 22u, y, 10, 10, UI_BG);
+    lcd_rect(x, y, 20, 1, c); lcd_rect(x, y + 9u, 20, 1, c); lcd_rect(x, y + 1u, 1, 8, c); lcd_rect(x + 19u, y + 1u, 1, 8, c);
+    lcd_rect(x + 20u, y, 2, 3, UI_BG); lcd_rect(x + 20u, y + 3u, 2, 4, c); lcd_rect(x + 20u, y + 7u, 2, 3, UI_BG);
+    const uint32_t f = (uint32_t)pct * 18u / 100u;
+    if (f) lcd_rect(x + 1u, y + 1u, f, 8, pct <= 15 ? UI_BAD : UI_OK);
+    if (f < 18u) lcd_rect(x + 1u + f, y + 1u, 18u - f, 8, UI_BG);
 }
 
 /* ---- status bar / footer, shared ---- */
@@ -272,7 +374,6 @@ static void ui_scene_pack(px_preset_t *base, px_scene_record *record)
 
 static void ui_scene_load(const px_scene_record *record)
 {
-    uc.hint = -1;
     ui_scene_revision++;
     ui_scene_start = record->start & (PX_SCENE_TWO - 1u);
     ui_scene_count = record->start & PX_SCENE_TWO ? 2u : PX_SCENES;
@@ -329,7 +430,6 @@ static void ui_scene_name(unsigned scene, const char *name)
     memset(ui_scene_names[scene], 0, PX_SCENE_NAME);
     for (unsigned i = 0; i < PX_SCENE_NAME - 1u && name[i]; i++)
         ui_scene_names[scene][i] = name[i];
-    uc.hint = -1;
     ui_scene_revision++;
 }
 
@@ -402,14 +502,16 @@ static int ui_whammy_unison(void)
 {
     return ui_whammy_enabled() && (!ui_whammy_down || ui_byp);
 }
-static uint16_t ui_ink(void) { return uc.field == C_ALERT ? UI_TXT : C_INK; }   /* PLAY's text colour */
 static void draw_status(int force)
 {
-    if (uc.screen != 0) return;
     if (force || uc.vol != master_vol) {
         char b[10] = "VOL "; num3(b + 4, master_vol);
-        ft_box(122, P_TOP + 1u, 46, b, &FT_SM, ui_ink(), uc.field, 0);
+        ft_box(88, P_TOP, 50, b, &FT_SM, UI_DIM, UI_BG, 0);
         uc.vol = master_vol;
+    }
+    if (force || uc.fsm != (int)ui_fs_mode()) {
+        uc.fsm = (int)ui_fs_mode();
+        ft_box(146, P_TOP, 48, uc.fsm == 2 ? "SCENE" : uc.fsm ? "STOMP" : "PATCH", &FT_SM, uc.fsm ? UI_TXT : UI_DIM, UI_BG, 0);
     }
     draw_battery(force);
 }
@@ -432,249 +534,237 @@ static int ui_load_kind(uint32_t l, int safe, int bypass, int late)
 {
     return bypass ? UI_ST_BYPASS : late ? UI_ST_LATE : !safe && (l > UI_LOAD_HIGH || ui_shed) ? UI_ST_HIGH : UI_ST_NORM;
 }
-static uint16_t ui_page_bg(void);
-static uint16_t ui_page_fg(void);
+/* an effect's page: its colour, dark ink on it; switched off: dark, with its colour for the ink; overload: red */
+static uint16_t ui_page_bg(void) { return uc.status_kind == UI_ST_BYPASS ? C_ALERT : PRESET.on[ui_blk] ? BLK_COL[ui_blk] : C_OFF; }
+static uint16_t ui_page_fg(void) { return uc.status_kind == UI_ST_BYPASS ? UI_TXT : PRESET.on[ui_blk] ? C_INK : BLK_COL[ui_blk]; }
+static void ui_status_draw(void)       /* the load figure: amber when high, on a red chip when a block ran late */
+{
+    uint16_t bg = UI_BG, fg = UI_DIM;
+    if (uc.screen == SCR_EDIT) {
+        const int inv = ui_mode == M_BLOCK && !ui_item;   /* (the title is selected: the head's colours are swapped) */
+        bg = inv ? ui_page_fg() : ui_page_bg(); fg = inv ? ui_page_bg() : ui_page_fg();
+    }
+    if (uc.status_kind == UI_ST_LATE) { bg = C_ALERT; fg = UI_TXT; }
+    else if (uc.status_kind == UI_ST_HIGH) { bg = C_INK; fg = UI_ACC; }
+    ft_box(uc.screen == SCR_EDIT ? ST_EX : ST_PX, uc.screen == SCR_EDIT ? PG_SUB_Y : P_TOP, ST_W, uc.status, &FT_SM, fg, bg,
+           uc.status_kind == UI_ST_LATE || (uc.screen == SCR_EDIT && uc.status_kind == UI_ST_HIGH) ? 1 : uc.screen == SCR_EDIT ? 2 : 0);
+}
 static void ui_status(const char *s, int kind)
 {
-    if (ui_mode == M_TUNER || ui_mode == M_SAVE || ui_mode == M_MIDI || ui_mode == M_LIST || ui_mode == M_DIAG || ui_mode == M_GLOBAL || ui_mode == M_SCENES || ui_mode == M_FOOTSWITCH) return;
-    if (ui_msg || ui_byp_shown >= 0 || uc.screen > 1) {   /* the screen is held (a message, BYPASS) or a settings page is up: kept for PLAY */
-        for (int i = 0; i < 12; i++) { uc.status[i] = s[i]; if (!s[i]) break; }
-        uc.status[11] = 0; uc.status_kind = kind;
-        return;
-    }
-    int same = uc.status_kind == kind;
+    const int was = uc.status_kind;
+    int same = was == kind;
     for (int i = 0; i < 12; i++) { if (uc.status[i] != s[i]) same = 0; if (!s[i]) break; }
     if (same && !uc.full) return;
-    int was = uc.status_kind;
     for (int i = 0; i < 12; i++) { uc.status[i] = s[i]; if (!s[i]) break; }
     uc.status[11] = 0;
     uc.status_kind = kind;
-    if ((was == UI_ST_BYPASS) != (kind == UI_ST_BYPASS)) { uc.full = 1; return; }   /* an overload comes or goes: the whole page changes colour */
-    /* plain on the page's colour; on a dark chip in amber when high, on a red one when a block ran late */
-    uint16_t bg = kind == UI_ST_LATE ? C_ALERT : kind == UI_ST_HIGH ? C_INK : uc.screen ? ui_page_bg() : uc.field;
-    uint16_t fg = kind == UI_ST_LATE ? UI_TXT : kind == UI_ST_HIGH ? UI_ACC : uc.screen ? ui_page_fg() : ui_ink();
-    if (uc.screen) ft_box(ST_EX, F_Y, ST_W, s, &FT_SM, fg, bg, kind == UI_ST_NORM ? 2 : 1);
-    else ft_box(ST_PX, P_TOP + 1u, ST_W, s, &FT_SM, fg, bg, 1);
+    if (ui_msg || uc.full || !(ui_mode == M_CHAIN || ui_mode == M_MOVE || UI_PAGE)) return;   /* (the screen is held, or the next ui_render draws it) */
+    if ((was == UI_ST_BYPASS) != (kind == UI_ST_BYPASS)) { uc.full = 1; return; }   /* an overload comes or goes: another page */
+    if (uc.screen == SCR_PLAY || uc.screen == SCR_EDIT) ui_status_draw();
 }
-/* an effect's page: its colour, dark ink on it; switched off: dark, with its colour for the text that names it; overload: red */
-static uint16_t ui_page_bg(void) { return uc.status_kind == UI_ST_BYPASS ? C_ALERT : PRESET.on[ui_blk] ? BLK_COL[ui_blk] : UI_PANEL; }
-static uint16_t ui_page_fg(void) { return uc.status_kind != UI_ST_BYPASS && PRESET.on[ui_blk] ? C_INK : UI_TXT; }
 static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL", "EQ", "MOD", "DRIVE", "FILTER", "BOOST"};   /* the editor's names, docs/edicons.js */
 static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? "WHAMMY" : "--"; }
-static void draw_hint(int force)       /* EDIT's bottom line: the preset's number and what the controls do */
-{
-    const int alert = uc.status_kind == UI_ST_BYPASS, key = (int)ui_mode | alert << 4 | (int)ui_item << 5;
-    if (!force && uc.hint == key) return;
-    uc.hint = key;
-    char t[40]; num2(t, cur_preset + 1u);
-    b_str(t, alert ? "   OVERLOAD: SWITCH OFF" : ui_mode == M_EDIT ? "   PUSH: DONE" : ui_item == 1u ? "   PUSH: ON / OFF" : "   PUSH: EDIT");
-    lcd_rect(0, F_Y, 12, 15, ui_page_bg());
-    ft_box(12, F_Y, ST_EX - 12u, t, &FT_SM, ui_page_fg(), ui_page_bg(), 0);
-}
 
 /* ===================================================== PLAY ======== */
 static const char *ui_type_label(int b, int t)   /* (v75: a retired type never reaches the screen: px_preset_canonical turns it into a live type, off) */
 { return px_type_name(b, t); }
-static void ui_play_info(char *t)      /* the line under the name: the overload, what the footswitches do, or the patch level */
+static void ui_play_info(char *t)      /* the line under the name: what the footswitches do, or how to bring shed effects back */
 {
     t[0] = 0;
-    if (uc.status_kind == UI_ST_BYPASS) { b_str(t, "OVERLOAD: SWITCH AN EFFECT OFF"); return; }
     if (ui_shed) { b_str(t, "FX + PUSH: RESTORE EFFECTS"); return; }
     if (ui_scene_start) {
         char a[2] = {(char)('A' + ui_scene), 0};
-        if (!ui_scene_names[ui_scene][0]) b_str(t, "SCENE ");
-        b_str(t, a);
+        b_str(t, "SCENE "); b_str(t, a);
         if (ui_scene_names[ui_scene][0]) { b_str(t, "  "); b_str(t, ui_scene_names[ui_scene]); }
         if (ui_stomp) b_str(t, "  ");
     }
     if (ui_stomp) { b_str(t, "L "); b_str(t, ui_sw_name(ui_fs_get(0))); b_str(t, "  R "); b_str(t, ui_sw_name(ui_fs_get(1))); }
-    if (!t[0]) { ui_db_tenths(t, ((int)PRESET.patch_volume - 50) * 3); b_str(t, " DB"); }
 }
-static void draw_play_top(int force)
+static void draw_name(int force)
 {
-    const uint16_t bg = uc.field, fg = ui_ink();
-    if (force || uc.preset != cur_preset) {
-        char b[4]; num2(b, cur_preset + 1u);
-        ft_box(12, P_TOP - 2u, 34, b, &FT_MD, fg, bg, 0);
-        uc.preset = cur_preset;
-    }
-    int nchg = force;
+    int nchg = force || uc.preset != cur_preset;
     for (int i = 0; i < 14; i++) if (uc.name[i] != PRESET.name[i]) nchg = 1;
     if (nchg) {
-        ui_big(P_NAME_Y, P_INFO_Y - P_NAME_Y, PRESET.name, fg, bg);
+        char b[4]; num2(b, cur_preset + 1u);
+        const uint32_t x = 10u + ft_width(&FT_NM, b) + 9u;
+        ft_box(10, P_NAME_Y, x - 10u, b, &FT_NM, UI_ACC, UI_BG, 0);
+        if (ft_width(&FT_NM, PRESET.name) <= 236u - x) ft_box(x, P_NAME_Y, 240u - x, PRESET.name, &FT_NM, UI_TXT, UI_BG, 0);
+        else {                                         /* (smaller, on the same baseline) */
+            lcd_rect(x, P_NAME_Y, 240u - x, 9, UI_BG);
+            ft_box(x, P_NAME_Y + 9u, 240u - x, PRESET.name, &FT_MD, UI_TXT, UI_BG, 0);
+            lcd_rect(x, P_NAME_Y + 32u, 240u - x, 3, UI_BG);
+        }
+        uc.preset = cur_preset;
         for (int i = 0; i < 14; i++) uc.name[i] = PRESET.name[i];
     }
     char info[40];
     memset(info, 0, sizeof info);
     ui_play_info(info);
-    const int alert = uc.status_kind == UI_ST_BYPASS, d = ui_dirty() && !alert && !ui_shed;   /* the sound differs from its saved slot */
-    if (force || d != uc.dirty || memcmp(uc.play_info, info, sizeof info)) {
-        ft_box(12, P_INFO_Y, d ? 144u : 228u, info, &FT_SM, fg, bg, 0);
-        if (d) ft_box(156, P_INFO_Y, 84, "HOLD TO SAVE", &FT_SM, UI_TXT, C_INK, 1);
-        memcpy(uc.play_info, info, sizeof info); uc.dirty = d;
+    if (force || memcmp(uc.play_info, info, sizeof info)) {
+        ft_box(10, P_INFO_Y, 230, info, &FT_SM, ui_shed ? UI_ACC : UI_DIM, UI_BG, 0);
+        memcpy(uc.play_info, info, sizeof info);
     }
 }
-/* ---- the chain: cell i shows block PRESET.order[i]: its colour when it is on, a cream frame on the selected one ---- */
+/* ---- the chain: cell i shows block PRESET.order[i]: a tile in its colour when it is on, dark with its name in the colour when
+ * off, a white outline around the selected one; the wire runs through them ---- */
 static void draw_tile(int i)
 {
-    int b = PRESET.order[i];
-    const uint32_t x = (uint32_t)i * T_W, y = T_Y0;
-    int on = PRESET.on[b] != 0, sel = (b == (int)ui_blk), mv = sel && ui_mode == M_MOVE;
-    const uint16_t bg = mv ? UI_TXT : on ? BLK_COL[b] : C_OFF, fg = on || mv ? C_INK : UI_DIM, fr = sel ? UI_TXT : bg;
-    lcd_rect(x, y, T_W, 3, fr); lcd_rect(x, y + T_H - 3u, T_W, 3, fr);
-    lcd_rect(x, y + 3u, 2, T_H - 6u, fr); lcd_rect(x + T_W - 2u, y + 3u, 2, T_H - 6u, fr);
-    lcd_rect(x + 2u, y + 3u, 20, 7, bg); lcd_rect(x + 2u, y + 30u, 20, 7, bg);
-    ui_icon(x + 2u, y + 10u, b, fg, bg);
-    uc.tile_on[i] = (uint8_t)on; uc.tile_sel[i] = (uint8_t)sel; uc.tile_blk[i] = (uint8_t)b; uc.tile_mv[i] = (uint8_t)mv;
+    const int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = b == (int)ui_blk;
+    const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = i < 5 ? T_Y0 : T_Y1, tx = x + 3u, ty = y + 3u;
+    const uint16_t bg = on ? BLK_COL[b] : C_OFF, fg = on ? C_INK : BLK_COL[b], ring = sel ? UI_TXT : UI_BG;
+    lcd_rect(x, y, T_W, 2, ring); lcd_rect(x, y + T_H - 2u, T_W, 2, ring);
+    lcd_rect(x + 2u, y + 2u, T_W - 4u, 1, UI_BG); lcd_rect(x + 2u, y + T_H - 3u, T_W - 4u, 1, UI_BG);
+    for (uint32_t s = 0; s < 2u; s++) {                /* the sides: the outline, or the wire */
+        const uint32_t rx = s ? x + T_W - 2u : x, gx = s ? x + T_W - 3u : x + 2u, wx0 = s ? x + T_W - 3u : x;
+        if (sel) { lcd_rect(rx, y + 2u, 2, T_H - 4u, ring); lcd_rect(gx, y + 3u, 1, T_H - 6u, UI_BG); continue; }
+        lcd_rect(rx, y + 2u, 2, T_H - 4u, UI_BG); lcd_rect(gx, y + 3u, 1, T_H - 6u, UI_BG);
+        lcd_rect(wx0, y + T_H / 2u, 3, 2, UI_WIRE);
+    }
+    if (sel) for (uint32_t c = 0; c < 4u; c++) lcd_rect(c & 1u ? x + T_W - 1u : x, c & 2u ? y + T_H - 1u : y, 1, 1, UI_BG);
+    for (uint32_t k = 0; k < 4u; k++) {                /* the two rows at the top and at the bottom, with the corners cut */
+        const uint32_t in = k & 1u ? 1u : 2u, yy = k < 2u ? ty + k : ty + 51u - k;
+        lcd_rect(tx, yy, in, 1, UI_BG); lcd_rect(tx + in, yy, 40u - 2u * in, 1, bg); lcd_rect(tx + 40u - in, yy, in, 1, UI_BG);
+    }
+    lcd_rect(tx, ty + 2u, 40, 20, bg);
+    lcd_rect(tx, ty + 22u, 4, 23, bg);
+    ft_caps = 1; ft_box(tx + 4u, ty + 22u, 36, px_block_label(b), &FT_MD, fg, bg, 0); ft_caps = 0;
+    lcd_rect(tx, ty + 45u, 40, 3, bg);
+    uc.tile_on[i] = (uint8_t)on; uc.tile_sel[i] = (uint8_t)sel; uc.tile_blk[i] = (uint8_t)b;
 }
 static void draw_tiles(int force)
 {
     ui_order_fix();
+    if (force) {                                       /* around the cells: the wire in, from the first row to the second, and out */
+        const uint32_t w0 = T_Y0 + T_H / 2u, w1 = T_Y1 + T_H / 2u, mid = T_Y0 + T_H + 4u, r = T_X0 + 5u * T_W;
+        lcd_rect(0, T_Y0, T_X0, T_H, UI_BG); lcd_rect(r, T_Y0, 240u - r, T_H, UI_BG);
+        lcd_rect(0, T_Y0 + T_H, 240, T_Y1 - T_Y0 - T_H, UI_BG);
+        lcd_rect(0, T_Y1, T_X0, T_H, UI_BG); lcd_rect(r, T_Y1, 240u - r, T_H, UI_BG);
+        lcd_rect(0, w0, T_X0, 2, UI_WIRE); lcd_rect(r, w0, 3, 2, UI_WIRE);
+        lcd_rect(r + 1u, w0, 2, mid - w0, UI_WIRE); lcd_rect(2, mid, r + 1u, 2, UI_WIRE);
+        lcd_rect(2, mid, 2, w1 + 2u - mid, UI_WIRE); lcd_rect(4, w1, 1, 2, UI_WIRE); lcd_rect(r, w1, 240u - r, 2, UI_WIRE);
+    }
     for (int i = 0; i < PX_NBLK; i++) {
-        int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = (b == (int)ui_blk), mv = sel && ui_mode == M_MOVE;
-        if (force || uc.tile_blk[i] != b || uc.tile_on[i] != on || uc.tile_sel[i] != sel || uc.tile_mv[i] != mv) draw_tile(i);
+        int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = (b == (int)ui_blk);
+        if (force || uc.tile_blk[i] != b || uc.tile_on[i] != on || uc.tile_sel[i] != sel) draw_tile(i);
     }
 }
-static void draw_info(int force)       /* the selected effect: its type, on / off */
+static void draw_foot(int force)       /* the selected effect's type, and what PUSH does: "Hold: save" while the sound differs from its slot */
 {
-    int b = (int)ui_blk, t = PRESET.type[b], on = PRESET.on[b] != 0, mv = ui_mode == M_MOVE;
-    if (!force && uc.info_b == b && uc.info_t == t && uc.info_on == on && uc.info_m == mv) return;
-    ft_box(12, P_SEL_Y, 168, ui_type_label(b, t), &FT_MD, on ? BLK_COL[b] : UI_DIM, UI_BG, 0);
-    lcd_rect(180, P_SEL_Y, 60, 6, UI_BG); lcd_rect(180, P_SEL_Y + 21u, 60, 2, UI_BG);
-    ft_box(180, P_SEL_Y + 6u, 48, mv ? "MOVE" : on ? "ON" : "OFF", &FT_SM, mv ? UI_TXT : on ? BLK_COL[b] : UI_DIM, UI_BG, 2);
-    lcd_rect(228, P_SEL_Y + 6u, 12, 15, UI_BG);
-    uc.info_b = b; uc.info_t = t; uc.info_on = on; uc.info_m = mv;
+    const int b = (int)ui_blk, t = PRESET.type[b], mv = ui_mode == M_MOVE, d = !mv && !ui_shed && ui_dirty();
+    const uint32_t key = (uint32_t)b | (uint32_t)t << 4 | (uint32_t)mv << 12 | (uint32_t)d << 13 | (uint32_t)(PRESET.on[b] != 0) << 14;
+    if (!force && key == uc.foot) return;
+    uc.foot = key;
+    char s[40] = "";
+    if (mv) { b_str(s, "MOVING "); b_str(s, UI_BN[b]); } else b_str(s, ui_type_label(b, t));
+    ft_box(10, P_FOOT_Y, 140, s, &FT_SM, PRESET.on[b] || mv ? BLK_COL[b] : UI_DIM, UI_BG, 0);
+    ft_box(150, P_FOOT_Y, 80, mv ? "PUSH: DROP" : d ? "HOLD: SAVE" : "PUSH: EDIT", &FT_SM, d ? UI_ACC : UI_DIM, UI_BG, 2);
+}
+static void draw_play(int f)
+{
+    if (f) {                                           /* the background, drawn once, around the fixed boxes */
+        lcd_rect(0, 0, 240, P_TOP, UI_BG); lcd_rect(0, P_TOP, ST_PX, 15, UI_BG);
+        lcd_rect(ST_PX + ST_W, P_TOP, 88u - ST_PX - ST_W, 15, UI_BG); lcd_rect(138, P_TOP, 8, 15, UI_BG);
+        lcd_rect(0, P_TOP + 15u, 240, T_Y0 - P_TOP - 15u, UI_BG);
+        lcd_rect(0, T_Y1 + T_H, 240, P_NAME_Y - T_Y1 - T_H, UI_BG); lcd_rect(0, P_NAME_Y, 10, 240u - P_NAME_Y, UI_BG);
+        lcd_rect(10, P_NAME_Y + 35u, 230, P_INFO_Y - P_NAME_Y - 35u, UI_BG);
+        lcd_rect(10, P_INFO_Y + 15u, 230, P_FOOT_Y - P_INFO_Y - 15u, UI_BG);
+        lcd_rect(230, P_FOOT_Y, 10, 15, UI_BG); lcd_rect(10, P_FOOT_Y + 15u, 230, 240u - P_FOOT_Y - 15u, UI_BG);
+        ui_status_draw();
+    }
+    draw_status(f);
+    draw_tiles(f);
+    draw_name(f);
+    draw_foot(f);
+}
+/* an overload while playing: what to do, how much it is, and the selected effect (the knob and the buttons work as on PLAY) */
+static void draw_overload(void)
+{
+    const int b = (int)ui_blk;
+    const uint32_t k[3] = {ui_blk, PRESET.type[b], PRESET.on[b]};
+    if (!ui_page_due(SCR_OVERLOAD, ui_sum_str(ui_sum(2166136261u, k, sizeof k), uc.status))) return;
+    char s[40] = "";
+    ui_colors(C_ALERT, UI_TXT);
+    ui_head("OVERLOAD", "EFFECTS ARE BYPASSED", 0, HD_NONE);
+    ft_caps = 1; ui_line(65, 50, "SWITCH AN", &FT_HG, 0); ui_line(115, 50, "EFFECT OFF", &FT_HG, 0); ft_caps = 0;
+    ui_line(165, 35, uc.status, &FT_LB, 0);
+    b_str(s, UI_BN[b]); b_str(s, PRESET.on[b] ? " IS ON" : " IS OFF");
+    lcd_rect(0, 200, 240, P_FOOT_Y - 200u, C_ALERT); lcd_rect(0, P_FOOT_Y, 12, 15, C_ALERT);
+    ft_box(12, P_FOOT_Y, 136, s, &FT_SM, UI_TXT, C_ALERT, 0); ft_box(148, P_FOOT_Y, 80, "PUSH: EDIT", &FT_SM, UI_TXT, C_ALERT, 2);
+    lcd_rect(228, P_FOOT_Y, 12, 15, C_ALERT); lcd_rect(0, P_FOOT_Y + 15u, 240, 240u - P_FOOT_Y - 15u, C_ALERT);
 }
 
 /* ===================================================== EDIT ======== */
-static void draw_head(void)             /* the icon, the type (the effect's name while the type is selected), on / off */
+static void draw_types(void)           /* the type is being changed: the effect's types */
 {
-    const uint16_t bg = ui_page_bg(), fg = ui_page_fg();
-    const int on = PRESET.on[ui_blk] != 0 || uc.status_kind == UI_ST_BYPASS;   /* (on red: in its text colour) */
-    ui_icon(12, 10, (int)ui_blk, on ? fg : BLK_COL[ui_blk], bg);
-    ft_box(40, 9, 158, ui_item ? ui_type_label((int)ui_blk, PRESET.type[ui_blk]) : ui_block_name((int)ui_blk), &FT_MD, on ? fg : BLK_COL[ui_blk], bg, 0);
-    ft_box(198, 14, 30, PRESET.on[ui_blk] ? "ON" : "OFF", &FT_SM, fg, bg, 2);
+    uint8_t list[64];
+    uint32_t n = 0, at = 0;
+    for (int q = 0; q < px_ntypes((int)ui_blk) && n < sizeof list; q++)
+        if (px_type_name((int)ui_blk, q)[0]) { if (q <= (int)PRESET.type[ui_blk]) at = n; list[n++] = (uint8_t)q; }   /* (a retired type has no name) */
+    if (ui_head(ui_block_name((int)ui_blk), "CHOOSE THE TYPE", 0, PRESET.on[ui_blk] ? HD_DOT : HD_NONE)) ui_status_draw();
+    const uint32_t top = ui_rows(n, at);
+    for (uint32_t i = 0; i < PG_ROWS && top + i < n; i++)
+        ui_row(i, ui_type_label((int)ui_blk, list[top + i]), "", -1, top + i == at ? RW_SEL : RW_PLAIN, 0);
+    ui_rows_end(n);
 }
-static void draw_value(int label)      /* the selected item, as large as it fits; dark while the knob changes it */
+static void draw_edit(void)
 {
-    const int ed = ui_mode == M_EDIT, k = (int)ui_item - 2, t = PRESET.type[ui_blk];
-    const uint16_t bg = ed ? (PRESET.on[ui_blk] ? C_INK : UI_TXT) : ui_page_bg();
-    const uint16_t fg = ed ? (PRESET.on[ui_blk] ? BLK_COL[ui_blk] : C_INK) : ui_page_fg();
-    char b[16];
-    if (label) {
-        lcd_rect(0, E_LBL_Y - 2u, 240, 2, bg); lcd_rect(0, E_LBL_Y + 23u, 240, E_VAL_Y - E_LBL_Y - 23u, bg);
-        lcd_rect(0, E_LBL_Y, 12, 23, bg);
-        char n[24] = "TYPE";                           /* "Type  3 / 8" on a block of several types */
-        uint32_t at = 0, all = 0;                      /* (a retired type has no name) */
-        for (int q = 0; q < px_ntypes((int)ui_blk); q++) if (px_type_name((int)ui_blk, q)[0]) { all++; if (q <= t) at++; }
-        if (all > 1u) { b_str(n, "  "); b_num(n, at); b_str(n, " / "); b_num(n, all); }
-        ft_box(12, E_LBL_Y, 228, k >= 0 ? px_param_name((int)ui_blk, t, k) : ui_item ? "EFFECT" : n, &FT_MD, fg, bg, 0);
+    const int b = (int)ui_blk, t = PRESET.type[b], on = PRESET.on[b] != 0, np = ui_np(), item = (int)ui_item, pos = ui_pos_of(ui_blk);
+    const int k[7] = {b, t, on, item, (int)ui_mode, pos, uc.status_kind};
+    if (!ui_page_due(SCR_EDIT, ui_sum(ui_sum(2166136261u, k, sizeof k), PRESET.p[b], PX_NPAR))) return;
+    ui_colors(ui_page_bg(), ui_page_fg());
+    if (ui_mode == M_EDIT && !item) { draw_types(); return; }
+    char s[40] = "";
+    if (uc.status_kind == UI_ST_BYPASS) b_str(s, "OVERLOAD: SWITCH OFF");
+    else { char q[41]; ft_pretty(UI_BN[b], q); b_str(s, q); b_str(s, UI_DOT); b_num(s, (uint32_t)pos + 1u); b_str(s, " of "); b_num(s, PX_NBLK); }
+    if (ui_head(ui_type_label(b, t), s, ui_mode == M_BLOCK && !item, item == 1 ? (on ? HD_ON : HD_OFF) : on ? HD_DOT : HD_NONE)) ui_status_draw();
+    ui_rows((uint32_t)np, 0);
+    for (int i = 0; i < np; i++) {
+        const int v = PRESET.p[b][i] > 100u ? 100 : PRESET.p[b][i];
+        char x[16];
+        if (!px_param_text(b, t, i, v, x)) num3(x, (uint32_t)v);   /* "+5TH", "440 MS"... */
+        ui_row((uint32_t)i, px_param_name(b, t, i), x, v, item != i + 2 ? RW_PLAIN : ui_mode == M_EDIT ? RW_EDIT : RW_SEL, 0);
     }
-    if (k < 0) { ui_big(E_VAL_Y, E_VAL_H, ui_item ? (PRESET.on[ui_blk] ? "ON" : "OFF") : ui_type_label((int)ui_blk, t), fg, bg); return; }
-    uint32_t v = PRESET.p[ui_blk][k]; if (v > 100u) v = 100u;
-    if (!px_param_text((int)ui_blk, t, k, (int)v, b)) num3(b, v);   /* "+5TH", "440 MS"... */
-    ui_big(E_VAL_Y, E_VAL_H, b, fg, bg);
-}
-static void draw_bar(int k)            /* setting k's bar */
-{
-    const int np = ui_np(), sel = (int)ui_item == k + 2;
-    const uint32_t w = (216u - 4u * (uint32_t)(np - 1)) / (uint32_t)np, x = 12u + (uint32_t)k * (w + 4u);
-    uint32_t v = PRESET.p[ui_blk][k]; if (v > 100u) v = 100u;
-    const uint32_t h = v * E_BAR_H / 100u;
-    const int on = PRESET.on[ui_blk] != 0;
-    if (h < E_BAR_H) lcd_rect(x, E_BAR_Y, w, E_BAR_H - h, on ? ui_shade(ui_page_bg()) : C_BAR);
-    if (h) lcd_rect(x, E_BAR_Y + E_BAR_H - h, w, h, sel ? UI_TXT : on ? C_INK : UI_DIM);
-    uc.val[k] = (uint8_t)PRESET.p[ui_blk][k];
-}
-static void draw_edit(int force)
-{
-    const int type = PRESET.type[ui_blk], np = ui_np(), on = PRESET.on[ui_blk] != 0, item = (int)ui_item;
-    if (force || uc.blk != (int)ui_blk || uc.type != type || uc.on != on || uc.bnum != cur_preset) {
-        const uint16_t bg = ui_page_bg();
-        if (force || uc.blk != (int)ui_blk || uc.on != on || uc.bnum != cur_preset) {   /* the page's colour: its edges */
-            lcd_rect(0, 0, 240, 9, bg); lcd_rect(0, 32, 240, E_LBL_Y - 34u, bg);
-            lcd_rect(0, 9, 12, 23, bg); lcd_rect(12, 9, 20, 1, bg); lcd_rect(12, 30, 20, 2, bg); lcd_rect(32, 9, 8, 23, bg);
-            lcd_rect(198, 9, 42, 5, bg); lcd_rect(198, 29, 42, 3, bg); lcd_rect(228, 14, 12, 15, bg);
-            lcd_rect(0, E_VAL_Y + E_VAL_H, 240, E_BAR_Y - E_VAL_Y - E_VAL_H, bg);
-            lcd_rect(0, E_BAR_Y + E_BAR_H, 240, F_Y - E_BAR_Y - E_BAR_H, bg);
-            lcd_rect(ST_EX, F_Y, ST_W, 15, bg); lcd_rect(ST_EX + ST_W, F_Y, 240u - ST_EX - ST_W, 15, bg); lcd_rect(0, F_Y + 15u, 240, 240u - F_Y - 15u, bg);
-            uc.hint = -1;
-            if (!force) { char t[12]; memcpy(t, uc.status, sizeof t); const int full = uc.full; uc.full = 1; ui_status(t, uc.status_kind); uc.full = full; }
-        }
-        uc.blk = (int)ui_blk; uc.type = type; uc.item = item; uc.mode = (int)ui_mode; uc.on = on; uc.bnum = cur_preset;
-        draw_head(); draw_value(1);
-        lcd_rect(0, E_BAR_Y, 240, E_BAR_H, bg);
-        for (int k = 0; k < np; k++) draw_bar(k);
-        return;
-    }
-    int value = 0;
-    if (uc.item != item || uc.mode != (int)ui_mode) {    /* the selection moved, or the knob now changes it */
-        const int old = uc.item;
-        uc.item = item; uc.mode = (int)ui_mode;
-        if (!old != !item) draw_head();
-        if (old != item) {
-            if (old >= 2 && old - 2 < np) draw_bar(old - 2);
-            if (item >= 2) draw_bar(item - 2);
-        }
-        draw_value(1);
-        value = 1;
-    }
-    for (int k = 0; k < np; k++) if (uc.val[k] != PRESET.p[ui_blk][k]) { draw_bar(k); if (!value && k == item - 2) draw_value(0); }
+    ui_rows_end((uint32_t)np);
 }
 
-static void ui_page_header(const char *title)   /* a settings page: cleared, its title */
+static void ui_page_header(const char *title)   /* the diagnostics: cleared, its title */
 {
     lcd_rect(0, 0, 240, 240, UI_BG);
-    ft_box(12, 7, 228, title, &FT_MD, UI_TXT, UI_BG, 0);
+    ft_caps = 1; ft_box(12, 7, 228, title, &FT_MD, UI_TXT, UI_BG, 0); ft_caps = 0;
 }
-static void ui_hint(const char *s) { ft_box(0, F_Y + 3u, 240, s, &FT_SM, UI_DIM, UI_BG, 1); }   /* what the controls do, at a page's bottom */
-/* one row of a settings page: selected, dark on amber; while the knob changes it, dark on cream */
-static void ui_set_row(uint32_t y, uint32_t h, const char *label, const char *value, const op_font *vf, int sel, int edit, int live)
-{
-    const uint32_t vh = vf == &FT_MD ? 23u : 15u;
-    const uint16_t bg = edit ? UI_TXT : sel ? UI_ACC : UI_BG;
-    lcd_rect(0, y, 240, h, bg);
-    ft_box(12, y + (h - 15u + 1u) / 2u, 112, label, &FT_SM, sel ? C_INK : live ? UI_TXT : UI_DIM, bg, 0);
-    ft_box(124, y + (h - vh + 1u) / 2u, 104, value, vf, sel ? C_INK : UI_DIM, bg, 2);
-}
+static void ui_hint(const char *s) { ft_box(0, F_Y, 240, s, &FT_SM, UI_DIM, UI_BG, 1); }   /* what the controls do, at its bottom */
 /* ---- render: sends only what changed to the screen ---- */
 static void ui_valve_draw(void)
 {
-    static unsigned shown;
-    const int edit_level = ui_item == 1u;
-    const unsigned state = PRESET.valve_drive | (unsigned)PRESET.valve_on << 8
-                         | (unsigned)PRESET.valve_level << 9 | (unsigned)edit_level << 16;
-    if (uc.screen != 2 || uc.full) {
-        uc.screen = 2; uc.full = 0; shown = ~0u;
-        ui_page_header("VALVE INPUT");
-    }
-    if (shown == state) return;
-    shown = state;
+    const uint32_t k[4] = {PRESET.valve_on, PRESET.valve_drive, PRESET.valve_level, ui_item};
+    if (!ui_page_due(SCR_VALVE, ui_sum(2166136261u, k, sizeof k))) return;
     char drive[16] = "", level[16] = "";
     b_num(drive, (unsigned)px_valve_drive_db(PRESET.valve_drive));
     b_str(drive, " DB");
     global_db(level, (int)PRESET.valve_level - (int)PX_VALVE_LEVEL_UNITY);
-    ui_set_row(40, 36, "VALVE", PRESET.valve_on ? "ON" : "OFF", &FT_MD, 0, 0, PRESET.valve_on);   /* (PUSH switches it: never selected) */
-    ui_set_row(80, 36, "DRIVE", drive, &FT_MD, !edit_level, !edit_level, 1);
-    ui_set_row(120, 36, "LEVEL", level, &FT_MD, edit_level, edit_level, 1);
-    ui_hint(edit_level ? "FX: NEXT   PUSH: ON/OFF" : "FX: LEVEL   PUSH: ON/OFF");
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("VALVE", "Push: on / off" UI_DOT "FX: next", 0, PRESET.valve_on ? HD_DOT : HD_NONE);
+    ui_rows(3, 0);
+    ui_row(0, "VALVE", PRESET.valve_on ? "ON" : "OFF", -1, RW_PLAIN, 0);   /* (PUSH switches it: never selected) */
+    ui_row(1, "DRIVE", drive, PRESET.valve_drive, ui_item == 1u ? RW_PLAIN : RW_EDIT, 0);
+    ui_row(2, "LEVEL", level, (int)PRESET.valve_level * 100 / (int)PX_VALVE_LEVEL_MAX, ui_item == 1u ? RW_EDIT : RW_PLAIN, 0);
+    ui_rows_end(3);
 }
 static void ui_patch_draw(void)
 {
-    static unsigned shown = ~0u;
-    if (uc.screen != 3 || uc.full) {
-        uc.screen = 3; uc.full = 0; shown = ~0u;
-        ui_page_header("PATCH SETTINGS");
-        ui_hint("PUSH: SCENES  FX: SWITCHES");
-    }
-    if (shown != PRESET.patch_volume) {
-        shown = PRESET.patch_volume;
-        char value[16] = "";
-        ui_db_tenths(value, ((int)shown - 50) * 3);
-        b_str(value, " DB");
-        ft_box(12, E_LBL_Y, 228, "PATCH VOLUME", &FT_MD, UI_ACC, UI_BG, 0);
-        ui_big(E_VAL_Y, E_VAL_H, value, UI_TXT, UI_BG);
-    }
+    const uint32_t k[3] = {PRESET.patch_volume, cur_preset, ui_scene_start};
+    if (!ui_page_due(SCR_PATCH, ui_sum_str(ui_sum(2166136261u, k, sizeof k), PRESET.name))) return;
+    char value[16] = "", s[32], q[41];
+    ui_db_tenths(value, ((int)PRESET.patch_volume - 50) * 3);
+    b_str(value, " DB");
+    num2(s, cur_preset + 1u); b_str(s, "  "); b_str(s, ft_pretty(PRESET.name, q));
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("PATCH", s, 0, HD_NONE);
+    ui_rows(3, 0);
+    ui_row(0, "VOLUME", value, PRESET.patch_volume, RW_EDIT, 0);
+    ui_row(1, "SCENES", "PUSH", -1, RW_PLAIN, 0);        /* (the control that opens it) */
+    ui_row(2, "FOOTSWITCHES", "FX", -1, RW_PLAIN, 0);
+    ui_rows_end(3);
 }
 enum { SC_ENABLE, SC_ACTIVE, SC_NAME, SC_COPY, SC_DEFAULT, SC_SWITCHES, SC_COUNT, SC_ROWS };
 static struct {
@@ -690,54 +780,36 @@ static void ui_scenes_open(void)
 
 static void ui_scenes_draw(void)
 {
-    static uint32_t last_revision;
-    static int last_row, last_editing, last_value, last_cursor, last_scene, last_mode;
-    static char last_name[PX_SCENE_NAME];
-    const int redraw = uc.screen != 4 || uc.full;
-    if (redraw) {
-        uc.screen = 4;
-        uc.full = 0;
-        ui_page_header("SCENES");
-    }
-    if (!redraw && last_revision == ui_scene_revision && last_row == sc.row &&
-        last_editing == sc.editing && last_value == sc.value && last_cursor == sc.cursor &&
-        last_scene == ui_scene && last_mode == ui_scene_mode &&
-        !memcmp(last_name, sc.name, sizeof last_name)) return;
-    last_revision = ui_scene_revision;
-    last_row = sc.row; last_editing = sc.editing; last_value = sc.value; last_cursor = sc.cursor;
-    last_scene = ui_scene; last_mode = ui_scene_mode;
-    memcpy(last_name, sc.name, sizeof last_name);
-
+    const uint32_t k[7] = {ui_scene_revision, sc.row, sc.editing, sc.value, sc.cursor, ui_scene, (uint32_t)ui_fs_mode()};
+    if (!ui_page_due(SCR_SCENES, ui_sum(ui_sum(2166136261u, k, sizeof k), sc.name, sizeof sc.name))) return;
     static const char *const labels[SC_ROWS] = {"SCENES", "ACTIVE", "NAME", "COPY TO", "DEFAULT", "FOOTSWITCHES", "SCENE COUNT"};
-    for (unsigned row = 0; row < SC_ROWS; row++) {
-        const int selected = row == sc.row;
-        const int editing = selected && sc.editing;
-        const int live = row == SC_ENABLE || ui_scene_start;
-        const unsigned y = 36u + row * 25u;
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("SCENES", !sc.editing ? "Push: edit" UI_DOT "Hold: save" : sc.row == SC_NAME ? "Push: next" UI_DOT "FX: done"
+                                  : "Push: apply" UI_DOT "Home: cancel", 0, ui_scene_start ? HD_DOT : HD_NONE);
+    const uint32_t n = ui_scene_start ? SC_ROWS : 1u, top = ui_rows(n, sc.row);
+    for (uint32_t i = 0; i < PG_ROWS && top + i < n; i++) {
+        const uint32_t row = top + i;
+        const int selected = row == sc.row, editing = selected && sc.editing;
         const char *value = "";
         char letter[2] = {0};
-        if (row == SC_ENABLE) value = (editing ? sc.value : ui_scene_start) ? "ON" : "OFF";
-        else if (ui_scene_start) {
-            switch (row) {
-            case SC_COUNT: value = (editing ? sc.value : ui_scene_count) == 2u ? "2 (A/B)" : "3 (A/B/C)"; break;
-            case SC_ACTIVE: letter[0] = (char)('A' + (editing ? sc.value : ui_scene)); value = letter; break;
-            case SC_NAME: value = ui_scene_names[ui_scene]; break;
-            case SC_COPY: if (editing) letter[0] = (char)('A' + sc.value); value = letter; break;
-            case SC_DEFAULT: letter[0] = (char)('A' + (editing ? sc.value : ui_scene_start - 1u)); value = letter; break;
-            case SC_SWITCHES: value = (editing ? sc.value : ui_scene_mode) ? "SCENE" : ui_stomp ? "STOMP" : "PATCH"; break;
-            }
+        uint32_t salt = 0;
+        switch (row) {
+        case SC_ENABLE: value = (editing ? sc.value : ui_scene_start) ? "ON" : "OFF"; break;
+        case SC_COUNT: value = (editing ? sc.value : ui_scene_count) == 2u ? "2 (A/B)" : "3 (A/B/C)"; break;
+        case SC_ACTIVE: letter[0] = (char)('A' + (editing ? sc.value : ui_scene)); value = letter; break;
+        case SC_NAME: if (!editing) value = ui_scene_names[ui_scene]; else salt = ui_sum(2166136261u + sc.cursor, sc.name, sizeof sc.name) | 1u; break;
+        case SC_COPY: if (editing) letter[0] = (char)('A' + sc.value); value = letter; break;
+        case SC_DEFAULT: letter[0] = (char)('A' + (editing ? sc.value : ui_scene_start - 1u)); value = letter; break;
+        case SC_SWITCHES: value = (editing ? sc.value : ui_scene_mode) ? "SCENE" : ui_stomp ? "STOMP" : "PATCH"; break;
         }
-        ui_set_row(y, 24, labels[row], row == SC_NAME && editing ? "" : value, &FT_SM, selected, editing, live);
-        if (row == SC_NAME && editing)
-            for (unsigned i = 0; i < PX_SCENE_NAME - 1u; i++) {
-                const char ch[2] = {sc.name[i] == ' ' ? '_' : sc.name[i], 0};
-                ft_box(124u + i * 12u, y + 5u, 12, ch, &FT_SM, i == sc.cursor ? UI_TXT : C_INK,
-                       i == sc.cursor ? C_INK : UI_TXT, 1);
+        if (ui_row(i, labels[row], value, -1, editing ? RW_EDIT : selected ? RW_SEL : RW_PLAIN, salt) && salt)
+            for (uint32_t c = 0; c < PX_SCENE_NAME - 1u; c++) {   /* its letters, the one the knob turns in a box */
+                const char ch[2] = {sc.name[c] == ' ' ? '_' : sc.name[c], 0};
+                const int at = c == sc.cursor;
+                ft_caps = 1; ft_box(228u - (PX_SCENE_NAME - 1u - c) * 14u, PG_Y0 + i * PG_H + 6u, 14, ch, &FT_MD, at ? C_INK : UI_TXT, at ? UI_TXT : C_INK, 1); ft_caps = 0;
             }
     }
-    const char *hint = !sc.editing ? "PUSH: EDIT   HOME: BACK" :
-        sc.row == SC_NAME ? "PUSH: NEXT   FX: DONE" : "PUSH: APPLY   HOME: CANCEL";
-    ui_hint(hint);
+    ui_rows_end(n);
 }
 
 static void ui_scenes_turn(int delta, int fast)
@@ -826,7 +898,7 @@ static const char *ui_ga_name(uint8_t action, unsigned row)
     case UI_GA_PREV: return "PREV PATCH";
     case UI_GA_TUNER: return "TUNER";
     case UI_GA_MODE: return "SWITCH MODE";
-    case UI_GA_DEFAULT: return row & 1u ? "OFF" : "NEXT (DEFAULT)";
+    case UI_GA_DEFAULT: return row & 1u ? "OFF" : "DEFAULT";
     default: return "OFF";
     }
 }
@@ -839,27 +911,18 @@ static void ui_foot_open(void)
 
 static void ui_foot_draw(void)
 {
-    static uint32_t shown;
-    static unsigned shown_edit;
-    uint32_t gestures = (uint32_t)ui_gs[0] | (uint32_t)ui_gs[1] << 8 |
-                        (uint32_t)ui_gs[2] << 16 | (uint32_t)ui_gs[3] << 24;
-    unsigned edit = uf.row | uf.editing << 2 | uf.action << 3;
-    if (uc.screen != 5 || uc.full) {
-        uc.screen = 5;
-        uc.full = 0;
-        shown_edit = ~0u;
-        ui_page_header("FOOTSWITCHES");
-        ft_box(0, 184, 240, "DOUBLE TAP: STOMP / SCENE", &FT_SM, UI_DIM, UI_BG, 1);
-    }
-    if (shown == gestures && shown_edit == edit) return;
-    shown = gestures;
-    shown_edit = edit;
+    const uint8_t k[7] = {ui_gs[0], ui_gs[1], ui_gs[2], ui_gs[3], uf.row, uf.editing, uf.action};
+    if (!ui_page_due(SCR_FOOT, ui_sum(2166136261u, k, sizeof k))) return;
     static const char *const labels[] = {"LEFT DOUBLE", "LEFT HOLD", "RIGHT DOUBLE", "RIGHT HOLD"};
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("FOOTSWITCHES", uf.editing ? "Push: apply" UI_DOT "Home: cancel" : "Push: edit" UI_DOT "Hold: save", 0, HD_NONE);
+    ui_rows(4, uf.row);
     for (unsigned row = 0; row < 4; row++) {
-        int editing = row == uf.row && uf.editing;
-        ui_set_row(40u + row * 32u, 30, labels[row], ui_ga_name(editing ? uf.action : ui_gs[row], row), &FT_SM, row == uf.row, editing, 1);
+        const int editing = row == uf.row && uf.editing;
+        ui_row(row, labels[row], ui_ga_name(editing ? uf.action : ui_gs[row], row), -1, editing ? RW_EDIT : row == uf.row ? RW_SEL : RW_PLAIN, 0);
     }
-    ui_hint(uf.editing ? "PUSH: APPLY  HOME: CANCEL" : "PUSH: EDIT  HOLD: SAVE");
+    ui_line(205, 16, "DOUBLE TAP: IN STOMP AND SCENE MODE", &FT_SM, 0);
+    ui_line(221, 19, "DEFAULT: NEXT PATCH", &FT_SM, 0);
 }
 
 static void ui_foot_turn(int delta)
@@ -876,69 +939,47 @@ static void ui_foot_turn(int delta)
     uf.action = UI_GA_OPTIONS[(i + (delta > 0 ? 1u : count - 1u)) % count];
 }
 
-/* BYPASS engaged (STOMP mode, a footswitch or gesture): the whole play screen says so, so it can't be missed on stage.
- * Drawn once per change (the preset, the footswitches' assignment); leaving it redraws the page. */
+/* BYPASS engaged (STOMP mode, a footswitch or gesture): the whole play screen says so, so it can't be missed on stage. */
 static int ui_byp_screen(void) { return ui_mode == M_CHAIN && ui_byp; }   /* (any footswitch mode: a gesture can engage it in SCENE and PATCH too) */
 static void ui_byp_draw(void)
 {
-    int shown = ui_byp_shown;
-    const int key = (int)cur_preset | (int)ui_fs << 8 | (int)ui_fs_mode() << 16 | (int)ui_scene << 18;
-    if (!uc.full && shown == key) return;
-    ui_byp_shown = key; uc.full = 0; uc.screen = -1;        /* (-1: the page redraws in full when BYPASS ends) */
-    char t[40];
-    lcd_rect(0, 0, 240, 240, C_ALERT);
-    ui_big(56, 80, "BYPASSED", UI_TXT, C_ALERT);
-    num2(t, cur_preset + 1u); b_str(t, "  "); b_str(t, PRESET.name);
-    ft_box(12, 140, 228, t, &FT_MD, UI_TXT, C_ALERT, 0);
+    const uint32_t k[4] = {cur_preset, ui_fs, (uint32_t)ui_fs_mode(), ui_scene};
+    if (!ui_page_due(SCR_BYPASS, ui_sum_str(ui_sum(2166136261u, k, sizeof k), PRESET.name))) return;
+    char t[40], q[41];
+    ui_colors(C_ALERT, UI_TXT);
+    ui_head("BYPASSED", "THE GUITAR PLAYS DRY", 0, HD_NONE);
+    num2(t, cur_preset + 1u);
+    ui_line(65, 95, t, &FT_XL, 0);
+    ui_line(160, 45, ft_pretty(PRESET.name, q), ft_width(&FT_NM, PRESET.name) <= 216u ? &FT_NM : &FT_MD, 0);
     t[0] = 0;
     if (ui_stomp) { b_str(t, "L "); b_str(t, ui_sw_name(ui_fs_get(0))); b_str(t, "  R "); b_str(t, ui_sw_name(ui_fs_get(1))); }
     else if (ui_scene_mode) { b_str(t, "SCENE "); char s[2] = {(char)('A' + ui_scene), 0}; b_str(t, s); }
     else b_str(t, "PATCH MODE");
-    ft_box(12, F_Y, 228, t, &FT_SM, UI_TXT, C_ALERT, 0);
+    ui_line(205, 35, t, &FT_SM, 0);
 }
 static void ui_render(void)
 {
     if (ui_msg) return;                /* a timed message holds the screen (ui_msg_hold) */
     if (ui_byp_screen()) { ui_byp_draw(); return; }
-    ui_byp_shown = -1;
-    if (ui_mode == M_TUNER || ui_mode == M_DIAG) return;   /* (the main loop draws them every 100 ms: tuner_draw, diag_draw) */
-    if (ui_mode == M_SAVE) { save_draw(); return; }
-    if (ui_mode == M_MIDI) { midi_draw(); return; }
-    if (ui_mode == M_LIST) { list_draw(); return; }
-    if (ui_mode == M_PATCH) { ui_patch_draw(); return; }
-    if (ui_mode == M_FOOTSWITCH) { ui_foot_draw(); return; }
-    if (ui_mode == M_SCENES) {
+    switch (ui_mode) {
+    case M_TUNER: case M_DIAG: return;                 /* (the main loop draws them every 100 ms: tuner_draw, diag_draw) */
+    case M_SAVE: save_draw(); return;
+    case M_MIDI: midi_draw(); return;
+    case M_LIST: list_draw(); return;
+    case M_PATCH: ui_patch_draw(); return;
+    case M_FOOTSWITCH: ui_foot_draw(); return;
+    case M_VALVE: ui_valve_draw(); return;
+    case M_GLOBAL: global_draw(); return;
+    case M_SCENES:
         if (!ui_scene_start && sc.row != SC_ENABLE) sc.row = sc.editing = 0;
         ui_scenes_draw();
         return;
     }
-    if (ui_mode == M_VALVE) { ui_valve_draw(); return; }
-    if (ui_mode == M_GLOBAL) { global_draw(); return; }
-    const int scr = UI_PAGE ? 1 : 0;
-    const uint16_t field = uc.status_kind == UI_ST_BYPASS ? C_ALERT : ui_color_of(&PRESET);
-    if (scr != uc.screen) { uc.screen = scr; uc.full = 1; }
-    if (scr == 0 && field != uc.field) { uc.field = field; uc.full = 1; }
-    const int f = uc.full;
-    if (scr == 0) {
-        if (f) {                                                 /* the page's background, drawn once, around the fixed boxes */
-            lcd_rect(0, 0, 240, P_TOP - 2u, field);
-            lcd_rect(0, P_TOP - 2u, 12, 23, field); lcd_rect(46, P_TOP - 2u, 194, 3, field);
-            lcd_rect(46, P_TOP + 1u, ST_PX - 46u, 15, field); lcd_rect(ST_PX + ST_W, P_TOP + 1u, 122u - ST_PX - ST_W, 15, field);
-            lcd_rect(168, P_TOP + 1u, 4, 15, field); lcd_rect(232, P_TOP + 1u, 8, 15, field); lcd_rect(46, P_TOP + 16u, 194, 5, field);
-            lcd_rect(0, P_TOP + 21u, 240, P_NAME_Y - P_TOP - 21u, field);
-            lcd_rect(0, P_INFO_Y, 12, 15, field); lcd_rect(0, P_INFO_Y + 15u, 240, T_Y0 - P_INFO_Y - 15u, field);
-            lcd_rect(0, T_Y0 + T_H, 240, P_SEL_Y - T_Y0 - T_H, UI_BG);
-            lcd_rect(0, P_SEL_Y, 12, 23, UI_BG); lcd_rect(0, P_SEL_Y + 23u, 240, 240u - P_SEL_Y - 23u, UI_BG);
-        }
-        draw_status(f);
-        draw_play_top(f);
-        draw_tiles(f);
-        draw_info(f);
-    } else {
-        draw_edit(f);
-        draw_hint(f);
-    }
-    if (f) { char s[12]; for (int i = 0; i < 12; i++) s[i] = uc.status[i]; uc.full = 1; ui_status(s, uc.status_kind); uc.full = 0; }
+    if (UI_PAGE) { draw_edit(); return; }
+    if (uc.status_kind == UI_ST_BYPASS && ui_mode == M_CHAIN) { draw_overload(); return; }
+    const int f = uc.full || uc.screen != SCR_PLAY;
+    uc.screen = SCR_PLAY; uc.full = 0;
+    draw_play(f);
 }
 
 /* ---- actions ---- */
@@ -1002,35 +1043,24 @@ static void ui_home(void) { if (ui_mode == M_MOVE) ui_move_cancel(); ui_mode = M
  * HOME cancels. Saving to another slot copies the sound there and moves to it. */
 #define SV_FACTORY 52u
 static void ui_page_close(void) { ui_mode = M_CHAIN; ui_item = 0; ui_page_redraw(); }   /* back to PLAY, drawn whole */
-static uint32_t sv_dest, sv_shown = ~0u;
-static void save_open(void)
-{
-    ui_mode = M_SAVE; sv_dest = cur_preset; sv_shown = ~0u;
-    ui_page_header("SAVE");
-    ft_box(60, 12, 168, PRESET.name, &FT_SM, UI_DIM, UI_BG, 2);
-}
+static uint32_t sv_dest;
+static void save_open(void) { ui_mode = M_SAVE; sv_dest = cur_preset; uc.screen = -1; }
 static void save_draw(void)
 {
-    if (sv_shown == sv_dest) return;
-    sv_shown = sv_dest;
-    char b[20];
-    int restore = sv_dest == SV_FACTORY, can = !restore || st_saved(cur_preset);   /* (v42: nothing to restore: PUSH does nothing) */
-    ui_hint(!can ? "KNOB: SLOT   HOME: NO" : restore ? "PUSH: RESTORE   HOME: NO" : "KNOB: SLOT  PUSH: SAVE  HOME: NO");
+    const uint32_t k[3] = {sv_dest, cur_preset, st_gen};
+    if (!ui_page_due(SCR_SAVE, ui_sum(2166136261u, k, sizeof k))) return;
+    char b[4], r[40] = "THIS PRESET", q[41];
+    const int restore = sv_dest == SV_FACTORY, can = !restore || st_saved(cur_preset);   /* (v42: nothing to restore: PUSH does nothing) */
+    const int copy = !restore && sv_dest != cur_preset;
+    ui_colors(UI_PAPER, C_INK);
+    ui_head(restore ? "RESTORE" : "SAVE", !can ? "Knob: slot" UI_DOT "Home: cancel" : restore ? "Push: restore" UI_DOT "Home: cancel" : "Knob: slot" UI_DOT "Push: save", 0, HD_NONE);
+    num2(b, (restore ? cur_preset : sv_dest) + 1u);
+    ui_line(65, 100, b, &FT_XL, 1);
+    if (restore) { r[0] = 0; b_str(r, can ? "BACK TO THE FACTORY SOUND" : "ALREADY THE FACTORY SOUND"); }
+    else if (copy) { px_preset_t d; st_get(sv_dest, &d); r[0] = 0; b_str(r, "Replaces "); b_str(r, ft_pretty(d.name, q)); }
+    ui_line(165, 40, r, ft_width(&FT_LB, r) <= 216u ? &FT_LB : &FT_SM, 1);
     /* v42: the pedal cannot rename: a copy keeps the name (the web editor renames) */
-    ft_box(12, 186, 228, restore || sv_dest == cur_preset ? "" : "THE NAME STAYS: RENAME IN THE EDITOR", &FT_SM, UI_DIM, UI_BG, 0);
-    if (restore) {
-        ui_big(44, 92, "RESTORE FACTORY", UI_ACC, UI_BG);
-        b[0] = 0; b_str(b, "SLOT "); num2(b + 5, cur_preset + 1u);
-        ft_box(12, 144, 228, can ? b : "ALREADY FACTORY", &FT_MD, UI_TXT, UI_BG, 0);
-        return;
-    }
-    px_preset_t d;
-    st_get(sv_dest, &d);
-    num2(b, sv_dest + 1u);
-    ui_big(44, 92, b, UI_ACC, UI_BG);
-    char r[32] = "THIS SLOT";
-    if (sv_dest != cur_preset) { char q[41]; r[0] = 0; b_str(r, "Replaces "); b_str(r, ft_pretty(d.name, q)); }
-    ft_box(12, 144, 228, r, &FT_MD, UI_TXT, UI_BG, 0);
+    ui_line(205, 35, copy ? "RENAME IT IN THE EDITOR" : "", &FT_SM, 1);
 }
 static void save_close(void) { ui_page_close(); }
 static void save_knob(int dd)
@@ -1041,7 +1071,7 @@ static void save_confirm(void)
 {
     int rc;
     if (sv_dest == SV_FACTORY && !st_saved(cur_preset)) return;
-    ft_box(12, 182, 228, "SAVING...", &FT_MD, UI_ACC, UI_BG, 0);
+    ui_note("SAVING...", UI_TXT, C_INK);
     if (sv_dest == SV_FACTORY) { rc = st_reset(cur_preset); }
     else { rc = ui_save_patch(sv_dest); if (!rc) cur_preset = sv_dest; }
     st_gen++;
@@ -1049,7 +1079,7 @@ static void save_confirm(void)
     {
         char b[16] = "ERROR -";
         if (rc) { b[7] = (char)('0' + (uint32_t)(-rc) % 10u); b[8] = 0; }
-        ft_box(12, 182, 228, rc ? b : "SAVED", &FT_MD, rc ? UI_BAD : UI_OK, UI_BG, 0);
+        ui_note(rc ? b : "SAVED", rc ? UI_TXT : C_INK, rc ? C_ALERT : UI_OK);
     }
     ui_mode = M_CHAIN; ui_item = 0;    /* (as save_close; the page is cleared when the message ends) */
     ui_msg_hold(0);
@@ -1064,17 +1094,16 @@ enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_REAMP, MI_RIN, MI_ROUT, MI_ROWS };   /* (
 #else
 enum { MI_CHAN, MI_SEND, MI_ROWS };
 #endif
-static uint32_t mi_row, mi_shown_hash = ~0u;
+static uint32_t mi_row;
 static uint8_t mi_orig, mi_ua, mi_ra_in, mi_ra_out;
 static void midi_persist(void);                 /* openpocket.c: writes the settings to the store */
 static void midi_open(void)
 {
-    ui_mode = M_MIDI; mi_row = 0; mi_shown_hash = ~0u; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
+    ui_mode = M_MIDI; mi_row = 0; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
 #if OP_UAUDIO
     mi_ra_in = px_ra_in; mi_ra_out = px_ra_out;
 #endif
-    ui_page_header("MIDI");
-    ui_hint("KNOB: SET   PUSH: NEXT   HOME: OK");
+    uc.screen = -1;
 }
 static void midi_draw(void)
 {
@@ -1084,8 +1113,7 @@ static void midi_draw(void)
 #if OP_UAUDIO
     h ^= ((uint32_t)px_ra_in | (uint32_t)px_ra_out << 6 | (uint32_t)ua_reamp << 12 | (uint32_t)px_ua_on << 13) * 0x9E3779B1u;
 #endif
-    if (h == mi_shown_hash) return;
-    mi_shown_hash = h;
+    if (!ui_page_due(SCR_MIDI, h)) return;
 #if OP_UAUDIO
     static const char *const NAME[MI_ROWS] = {"CHANNEL", "SEND", "USB AUDIO", "REAMP", "REAMP IN", "REAMP OUT"};
 #else
@@ -1110,25 +1138,21 @@ static void midi_draw(void)
         b_str(s, " DB");
     }
 #endif
-    const uint32_t pitch = MI_ROWS > 3u ? 22u : 30u;   /* (v110: six rows of 22 px; four of 30 before) */
-    for (uint32_t r = 0; r < MI_ROWS; r++) {
-        const int sel = r == mi_row;
-        ui_set_row((MI_ROWS > 3u ? 33u : 36u) + r * pitch, MI_ROWS > 3u ? 22u : 24u, NAME[r], v[r], MI_ROWS > 3u ? &FT_SM : &FT_MD, sel, sel, 1);
-    }
-    const uint32_t yb = MI_ROWS > 3u ? 166u : 162u;
-    ft_box(0, yb, 240, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST", &FT_SM, mid_usb_up ? UI_OK : UI_DIM, UI_BG, 1);
-    char l[24]; l[0] = 0;
-    if (mid_last[0] == PXM_PC) { b_str(l, "LAST: PC "); b_num(l, mid_last[1] + 1u); }
-    else if (mid_last[0] == PXM_CC) { b_str(l, "LAST: CC "); b_num(l, mid_last[1]); b_str(l, " = "); b_num(l, mid_last[2]); }
-    else b_str(l, "LAST: NONE");
-    ft_box(0, yb + (MI_ROWS > 3u ? 18u : 24u), 240, l, &FT_SM, UI_TXT, UI_BG, 1);
-    /* v41: the second core retired (one core left until a power cycle: presets that need both go to BYP), and why */
-    char c[32]; c[0] = 0;
+    /* under the title: the second core retired (v41: one core left until a power cycle), else the last message, else the host */
+    char l[40] = "";
     if (mid_c1_off) {
         static const char *const WHY[] = {"", "MISREAD", "LATE", "UNTIL POWER-OFF", "FAULT", "SILENT"};
-        b_str(c, "CORE 2 OFF: "); b_str(c, mid_c1_off <= 5u ? WHY[mid_c1_off] : "?");
+        b_str(l, "CORE 2 OFF: "); b_str(l, mid_c1_off <= 5u ? WHY[mid_c1_off] : "?");
     }
-    ft_box(0, yb + (MI_ROWS > 3u ? 37u : 42u), 240, c, &FT_SM, UI_BAD, UI_BG, 1);
+    else if (mid_last[0] == PXM_PC) { b_str(l, "LAST: PC "); b_num(l, mid_last[1] + 1u); }
+    else if (mid_last[0] == PXM_CC) { b_str(l, "LAST: CC "); b_num(l, mid_last[1]); b_str(l, " = "); b_num(l, mid_last[2]); }
+    else b_str(l, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST");
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("MIDI", l, 0, HD_NONE);
+    const uint32_t top = ui_rows(MI_ROWS, mi_row);
+    for (uint32_t i = 0; i < PG_ROWS && top + i < MI_ROWS; i++)   /* (the knob changes the selected one at once) */
+        ui_row(i, NAME[top + i], v[top + i], -1, top + i == mi_row ? RW_EDIT : RW_PLAIN, 0);
+    ui_rows_end(MI_ROWS);
 }
 static void midi_close(void)
 {
@@ -1164,12 +1188,6 @@ static px_preset_t ui_kept;
 static px_scene_record ui_kept_scenes;
 static uint8_t ui_kept_active, ui_kept_fs, ui_kept_gs[4];
 static uint32_t ui_kept_slot = ~0u, ui_kept_sum;     /* (the sum of what the slot held when the edit was kept) */
-static uint32_t ui_sum(uint32_t h, const void *p, uint32_t n)
-{
-    const uint8_t *b = (const uint8_t *)p;
-    for (uint32_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
-    return h;
-}
 static uint32_t ui_slot_sum(uint32_t k)  /* all that ui_goto gives back, as slot k stores it: the sound, scenes, footswitches, gestures */
 {
     px_preset_t p;
@@ -1236,45 +1254,27 @@ static void ui_fx_cycle(void)          /* FX: the next of its blocks along the p
 
 
 /* ===================================================== preset list ======== */
-/* v42: HOME on PLAY: the knob browses the presets by name without loading them, PUSH loads the one in the middle, HOME goes
- * back. The one in the middle is in its preset's colour, with the effects that are on; the playing preset's number is amber. */
-static uint32_t ls_at, ls_shown = ~0u;
-static void list_open(void) { ui_mode = M_LIST; ls_at = cur_preset; ls_shown = ~0u; uc.screen = -1; }
-static void list_row(uint32_t y, uint32_t k)
-{
-    px_preset_t q;
-    char b[4];
-    st_get(k, &q);
-    num2(b, k + 1u);
-    lcd_rect(0, y, 240, 11, UI_BG); lcd_rect(0, y + 34u, 240, 10, UI_BG); lcd_rect(0, y + 11u, 12, 23, UI_BG);
-    ft_box(12, y + 11u, 32, b, &FT_MD, k == cur_preset ? UI_ACC : UI_DIM, UI_BG, 0);
-    ft_box(44, y + 11u, 196, q.name, &FT_MD, UI_DIM, UI_BG, 0);
-}
+/* v42: HOME on PLAY: the knob browses the presets by name without loading them, PUSH loads the one in the middle, HOME goes back */
+static uint32_t ls_at;
+static void list_open(void) { ui_mode = M_LIST; ls_at = cur_preset; uc.screen = -1; }
 static void list_draw(void)
 {
-    uint32_t key = ls_at | cur_preset << 8 | st_gen << 16;
-    if (key == ls_shown) return;
-    ls_shown = key;
-    const uint32_t n = (uint32_t)px_preset_count();
-    list_row(0, (ls_at + n - 2u) % n); list_row(44, (ls_at + n - 1u) % n);
-    list_row(152, (ls_at + 1u) % n); list_row(196, (ls_at + 2u) % n);
-    px_preset_t q;
-    char b[20];
-    st_get(ls_at, &q);
-    const uint16_t c = ui_color_of(&q);
-    num2(b, ls_at + 1u);
-    lcd_rect(0, 88, 240, 3, c); lcd_rect(0, 91, 12, 35, c);
-    ft_box(12, 91, 38, b, &FT_NM, C_INK, c, 0);
-    ft_box(50, 91, 190, q.name, ft_width(&FT_NM, q.name) <= 186u ? &FT_NM : &FT_MD, C_INK, c, 0);
-    if (ft_width(&FT_NM, q.name) > 186u) lcd_rect(50, 114, 190, 12, c);
-    uint32_t x = 12;                                   /* the effects that are on, in chain order */
-    lcd_rect(0, 126, 12, 20, c); lcd_rect(0, 146, 240, 6, c);
-    if (!px_order_valid(q.order)) px_order_default(q.order);
-    for (int i = 0; i < PX_NBLK && x < 172u; i++) if (q.on[q.order[i]]) { ui_icon(x, 126, q.order[i], C_INK, c); lcd_rect(x + 20u, 126, 4, 20, c); x += 24u; }
-    b[0] = 0;
-    if (ls_at == cur_preset) b_str(b, "PLAYING"); else { ui_db_tenths(b, ((int)q.patch_volume - 50) * 3); b_str(b, " DB"); }
-    lcd_rect(x, 126, 240u - x, 2, c); lcd_rect(x, 143, 240u - x, 3, c);
-    ft_box(x, 128, 228u - x, b, &FT_SM, C_INK, c, 2); lcd_rect(228, 128, 12, 15, c);
+    const uint32_t n = (uint32_t)px_preset_count(), k[3] = {ls_at, cur_preset, st_gen};
+    if (!ui_page_due(SCR_LIST, ui_sum(2166136261u, k, sizeof k))) return;
+    char s[40] = "";
+    b_num(s, ls_at + 1u); b_str(s, " of "); b_num(s, n);
+    if (ls_at == cur_preset) b_str(s, UI_DOT "playing");
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("PRESETS", s, 0, HD_NONE);
+    ui_rows(PG_ROWS, 0);
+    for (uint32_t i = 0; i < PG_ROWS; i++) {
+        const uint32_t p = (ls_at + n - 2u + i) % n;
+        px_preset_t q;
+        char b[48], name[41];
+        st_get(p, &q);
+        num2(b, p + 1u); b_str(b, "  "); b_str(b, ft_pretty(q.name, name));
+        ui_row(i, b, "", -1, i == 2u ? RW_SEL : RW_PLAIN, 0);
+    }
 }
 static void list_knob(int dd) { int n = px_preset_count(); ls_at = (uint32_t)(((int)ls_at + n + dd) % n); }
 static void list_close(void) { ui_mode = M_CHAIN; ui_item = 0; uc.screen = -1; ui_invalidate(); }
@@ -1291,14 +1291,12 @@ static uint8_t ui_tn_dirty, ui_tn_fresh, tn_in_tune;
 static int tn_last_ok;
 static int ui_tn_c;                                    /* v75: the reading for the lights (px_lights.h): the cents off, and whether there is a note */
 static uint8_t ui_tn_have;
-static uint16_t tn_bg(void) { return tn_last_ok == 1 ? UI_OK : UI_BG; }      /* in tune: the whole screen is green */
-static uint16_t tn_fg(void) { return tn_last_ok == 1 ? C_INK : UI_TXT; }
-static uint16_t tn_quiet(void) { return tn_last_ok == 1 ? C_INK : UI_DIM; }
-static uint16_t tn_track(void) { return tn_last_ok == 1 ? ui_shade(UI_OK) : C_BAR; }
+static uint16_t tn_bg(void) { return tn_last_ok == 1 ? UI_OK : UI_PAPER; }   /* in tune: the whole screen is green */
+static uint16_t tn_track(void) { return ft_mix(C_INK, tn_bg(), 3); }
 static void tuner_ref_text(void)
 {
-    char b[12] = "A = "; num3(b + 4, (uint32_t)(ui_tn_ref + 0.5f));
-    ft_box(140, 12, 88, b, &FT_SM, tn_quiet(), tn_bg(), 2);
+    char b[40] = "A = "; num3(b + 4, (uint32_t)(ui_tn_ref + 0.5f)); b_str(b, " Hz" UI_DOT "Hold Home: global");
+    ft_box(12, PG_SUB_Y, 228, b, &FT_SM, ft_mix(C_INK, tn_bg(), 12), tn_bg(), 0);
 }
 static void tuner_ref_turn(int dd)
 {
@@ -1309,18 +1307,16 @@ static void tuner_ref_turn(int dd)
     ui_tn_ref = r; ui_tn_dirty = 1; tuner_ref_text();
     tn_last_note = -2; tn_last_c = 1000;                     /* the note is read again against the new A */
 }
-#define TN_BAR_Y 172u
+#define TN_NOTE_Y 70u
+#define TN_BAR_Y  172u                 /* the bar, 12 high, 2 px a cent */
 static void tuner_frame(void)          /* the page but for the reading, in the colour of tn_last_ok */
 {
     const uint16_t bg = tn_bg();
     lcd_rect(0, 0, 240, 240, bg);
-    ft_box(12, 7, 120, "TUNER", &FT_MD, tn_fg(), bg, 0);
+    ft_caps = 1; ft_box(12, 6, 228, "TUNER", &FT_NM, C_INK, bg, 0); ft_caps = 0;
     tuner_ref_text();
-    lcd_rect(18, TN_BAR_Y, 204, 10, tn_track());
-    lcd_rect(119, TN_BAR_Y - 8u, 2, 26, tn_fg());
-    ft_box(12, TN_BAR_Y + 18u, 40, "-50", &FT_SM, tn_quiet(), bg, 0);
-    ft_box(188, TN_BAR_Y + 18u, 40, "+50", &FT_SM, tn_quiet(), bg, 2);
-    ft_box(0, F_Y + 3u, 240, "KNOB: REFERENCE   HOLD HOME: GLOBAL", &FT_SM, tn_quiet(), bg, 1);
+    lcd_rect(12, TN_BAR_Y, 216, 12, tn_track());
+    lcd_rect(119, TN_BAR_Y - 6u, 2, 24, C_INK);
     tn_last_note = -2; tn_last_x = -1; tn_last_c = 1000; tn_last_dir = 2;
 }
 static void tuner_open(void)
@@ -1330,7 +1326,7 @@ static void tuner_open(void)
     tn_in_tune = 0; tn_last_ok = 0; ui_tn_fresh = 1;
     tuner_frame();
 }
-static void tuner_close(void) { ui_tn_have = 0; a_tmute = 0; ui_mode = M_CHAIN; lcd_rect(0, 0, 240, 240, UI_BG); uc.screen = -1; ui_invalidate(); }
+static void tuner_close(void) { ui_tn_have = 0; a_tmute = 0; ui_mode = M_CHAIN; uc.screen = -1; ui_invalidate(); }
 static void tuner_draw(float hz)       /* hz <= 0: no note */
 {
     int note = -1, c = 0; float cents = 0.0f;
@@ -1349,29 +1345,29 @@ static void tuner_draw(float hz)       /* hz <= 0: no note */
     if (ok != tn_last_ok) { tn_last_ok = ok; tuner_frame(); }
     const uint16_t bg = tn_bg();
     if (note != tn_last_note) {
-        ft_box(56, 42, 128, note < 0 ? "-" : NOTE_N[note], &FT_XL, note < 0 ? UI_DIM : tn_fg(), bg, 1);
+        ft_box(56, TN_NOTE_Y, 128, note < 0 ? "-" : NOTE_N[note], &FT_XL, note < 0 ? ft_mix(C_INK, bg, 6) : C_INK, bg, 1);
         tn_last_note = note;
     }
     int dir = note < 0 || ok ? 0 : c < 0 ? -1 : 1;           /* which way to turn: an arrow toward in tune, on the side the note is */
     if (dir != tn_last_dir) {
-        ft_box(10, 76, 46, dir < 0 ? ">>" : "", &FT_MD, UI_ACC, bg, 1);
-        ft_box(184, 76, 46, dir > 0 ? "<<" : "", &FT_MD, UI_ACC, bg, 1);
+        ft_box(10, 102, 46, dir < 0 ? ">>" : "", &FT_MD, C_INK, bg, 1);
+        ft_box(184, 102, 46, dir > 0 ? "<<" : "", &FT_MD, C_INK, bg, 1);
         tn_last_dir = dir;
     }
     if (c != tn_last_c || note < 0) {
         char b[12] = "";
         if (note >= 0) { int a = c < 0 ? -c : c; b[0] = (char)(c < 0 ? '-' : '+'); num3(b + 1, (uint32_t)a); b_str(b, " ct"); }
-        ft_box(60, 136, 120, b, &FT_MD, tn_fg(), bg, 1);
+        ft_box(60, 203, 120, b, &FT_MD, C_INK, bg, 1);
         tn_last_c = note < 0 ? 1000 : c;
     }
     int x = -1;
     if (note >= 0) { x = 120 + c * 2; if (x < 22) x = 22; if (x > 216) x = 216; }
     if (x != tn_last_x) {                                     /* needle: erase the old one, draw the new one */
         if (tn_last_x >= 0) {
-            lcd_rect((uint32_t)tn_last_x - 3u, TN_BAR_Y, 7, 10, tn_track());
-            lcd_rect(119, TN_BAR_Y - 8u, 2, 26, tn_fg());
+            lcd_rect((uint32_t)tn_last_x - 5u, TN_BAR_Y, 10, 12, tn_track());
+            lcd_rect(119, TN_BAR_Y - 6u, 2, 24, C_INK);
         }
-        if (x >= 0) lcd_rect((uint32_t)x - 3u, TN_BAR_Y, 7, 10, ok ? C_INK : UI_ACC);
+        if (x >= 0) lcd_rect((uint32_t)x - 5u, TN_BAR_Y, 10, 12, C_INK);
         tn_last_x = x;
     }
 }

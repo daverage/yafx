@@ -5,27 +5,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YAFX | OpenPocket simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
 <style>
-  :root { color-scheme: dark; --bg: #14161a; --panel: #1e2127; --line: #323741; --txt: #e6e8ec; --dim: #8b92a0; --acc: #ff9f1a; }
+  :root { color-scheme: dark; --bg: #101418; --panel: #1d242b; --line: #39434d; --txt: #f2f5f7; --dim: #a9b4bd; --acc: #ffd02e; --head: "Barlow Condensed", "Arial Narrow", Inter, sans-serif; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.4 system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.4 Inter, system-ui, sans-serif; }
   header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: baseline; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
-  h1 { margin: 0; font-size: 1.1rem; }
+  h1 { margin: 0; font: 700 1.75rem/1 var(--head); }
   header a { color: var(--acc); }
   #conn { color: var(--dim); margin-left: auto; }
   main { display: flex; flex-wrap: wrap; gap: 1rem; padding: 1rem; align-items: flex-start; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; }
-  h2 { margin: 0 0 .5rem; font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+  h2 { margin: 0 0 .5rem; font: 700 1.4rem/1 var(--head); }
   #screen { display: block; width: min(480px, 90vw); aspect-ratio: 1; image-rendering: pixelated; background: #000; border-radius: 4px; }
   .pad { display: grid; grid-template-columns: repeat(3, minmax(4.5rem, 1fr)); gap: .4rem; }
-  button { font: inherit; color: var(--txt); background: #2b3039; border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; cursor: pointer; }
+  button { font: inherit; color: var(--txt); background: #252d35; border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; cursor: pointer; }
   button:hover { border-color: var(--acc); }
   button:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
   .fs { grid-column: span 3; display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
   .fs button { padding: 1rem; font-weight: 600; }
   .row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .5rem; }
   label { color: var(--dim); }
-  input[type=number] { width: 5.5rem; font: inherit; color: var(--txt); background: #101216; border: 1px solid var(--line); border-radius: 6px; padding: .35rem; }
+  input[type=number] { width: 5.5rem; font: inherit; color: var(--txt); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .35rem; }
   table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { padding: .15rem .6rem; text-align: right; }
   th:first-child, td:first-child { text-align: left; }

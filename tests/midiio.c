@@ -51,13 +51,10 @@ static int commits, commit_rc, shown_fail;
 static int ui_nitems(void) { return 2 + px_nparams(PX_B_SYN, PRESET.type[PX_B_SYN]); }
 static void load_preset(uint32_t i) { px_preset_factory(&PRESET, (int)i); }
 static int st_commit(void) { commits++; return commit_rc; }
-typedef struct { int dummy; } op_font;
-static op_font FT_MD;
-static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f, uint16_t fg, uint16_t bg, int a)
-{ (void)x; (void)y; (void)w; (void)f; (void)fg; (void)bg; (void)a; if (!strcmp(s, "NOT SAVED")) shown_fail++; return 0; }
-#define UI_ACC 0
+static void ui_note(const char *s, uint16_t fg, uint16_t bg) { (void)fg; (void)bg; if (!strcmp(s, "NOT SAVED")) shown_fail++; }
+#define UI_TXT 0
 #define UI_BG 0
-#define UI_BAD 0
+#define UI_ALERT 0
 static void fm1_wdt_feed(void) { }
 static void fm1_delay_ms(int ms) { (void)ms; }
 static uint32_t ms_now(void) { return 0; }

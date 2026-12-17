@@ -2,7 +2,7 @@
 // OpenPocket web editor: the start. Finding the pedal and every way that can fail, the sections and the way between
 // them, the DSP load, the keyboard. The sections themselves: edsound.js, edpresets.js, edmidi.js.
 
-import { app, $, h, icon, on, emit, say, busy, toast, act } from "./edcore.js";
+import { app, $, h, icon, on, emit, popHead, say, busy, toast, act } from "./edcore.js";
 import { Editor } from "./pxedit.js";
 import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
@@ -207,10 +207,10 @@ function renderLoadPop() {
     over: "Overload guard: the pedal passes the guitar through without effects. Switch an effect off, or choose a lighter type." };
   if (p.shed && app.shed && app.st) words.high = `Overload: ${app.shed.blocks.map((b) => app.cat.blocks[b].title).join(", ")} ${app.shed.blocks.length > 1 ? "are" : "is"} switched off to keep the sound going. Choose a lighter type, switch another effect off, or bring it back.`;
   pop.textContent = "";
-  pop.append(h("h2", { text: "DSP load" }), h("p", { class: lv === "ok" ? "dim" : "warn", text: words[lv] }),
+  pop.append(popHead(`DSP ${p.load}%`, words[lv]),
     h("dl", { class: "facts" },
-      h("dt", { text: "Now" }), h("dd", { text: `${p.load}%${p.c1 ? "" : " (on the main core)"}` }),
-      p.peak !== undefined && [h("dt", { text: "Peak, this preset" }), h("dd", { text: `${p.peak}%` }), h("dt", { text: "Peak since power-on" }), h("dd", { text: `${p.peakAll}%` }),
+      !p.c1 && [h("dt", { text: "Runs on" }), h("dd", { text: "the main core" })],
+      p.peak !== undefined && [h("dt", { text: "Peak, this preset" }), h("dd", { class: "fig", text: `${p.peak}%` }), h("dt", { text: "Peak since power-on" }), h("dd", { class: "fig", text: `${p.peakAll}%` }),
         h("dt", { text: "Late audio blocks" }), h("dd", { text: p.xrun ? `${p.xrun} since power-on (each one is a click)` : "none" }),
         h("dt", { text: "Blocks at the clipper" }), h("dd", { text: p.clip ? `${p.clip} since power-on: lower the patch volume` : "none" })]));
   if (p.shed && app.shed) pop.append(h("button", { type: "button", class: "btn small", text: "Bring back the effects", onclick: restoreShed }));
@@ -223,21 +223,21 @@ function renderLoadPop() {
     const rest = p.load - p.prof.reduce((a, v) => a + (v || 0), 0) - (p.profOut || 0) - (p.profIn || 0) - (p.profIo || 0);
     if (!p.bypass && rest >= 0.5) rows.push({ name: "Other", v: Math.round(rest * 10) / 10, c: "var(--dim)" });   // input, audio driver, the second core's hand-over: what no block's clock covers
     if (rows.length) pop.append(h("h3", { text: "Where it goes" }), h("div", { class: "prof" }, rows.map((r) =>
-      h("div", { class: "prof-r" }, h("span", { text: r.name }), h("span", { class: "prof-b" }, h("i", { style: `width:${Math.min(100, r.v)}%;background:${r.c}` })), h("span", { text: `${Number.isInteger(r.v) ? r.v : r.v.toFixed(1)}%` })))));
+      h("div", { class: "prof-r", style: `--c:${r.c}` }, h("span", { text: r.name }), h("span", { class: "prof-b" }, h("i", { style: `width:${Math.min(100, r.v * 2)}%` })), h("span", { text: `${Number.isInteger(r.v) ? r.v : r.v.toFixed(1)}%` })))));
   }
 }
 function renderConnPop() {
   const pop = $("connpop"), i = app.info;
   pop.textContent = "";
   if (!i) return;
-  pop.append(h("h2", { text: i.identity.replace(/_9?\d+$/, "") }),
+  pop.append(popHead(i.identity.replace(/_[\d.]+$/, ""), "Connected over USB"),
     h("dl", { class: "facts" }, h("dt", { text: "Firmware" }), h("dd", { text: `${i.version} (${i.identity})` }), h("dt", { text: "Port" }), h("dd", { text: i.port }),
       h("dt", { text: "Presets" }), h("dd", { text: `${i.nslot}, ${app.slots.filter((s) => s.saved).length} of yours` })),
     h("a", { class: "btn small", href: "install.html", text: "Installer and updates" }));
 }
 
 function renderKeysPop() {
-  $("keyspop").replaceChildren(h("h2", { text: "Keys" }),
+  $("keyspop").replaceChildren(popHead("Keys"),
     h("dl", { class: "keys" }, h("dt", { text: "Drag" }), h("dd", { text: "an effect to move it (with a finger: hold it first)" }), h("dt", { text: "←  →" }), h("dd", { text: "on an effect: choose the next one; with Alt, move it" }), h("dt", { text: "Space" }), h("dd", { text: "on an effect: switch it" }), h("dt", { text: "/" }), h("dd", { text: "search the presets" }), h("dt", { text: "[  ]" }), h("dd", { text: "previous, next preset" }),
       h("dt", { text: "Ctrl or ⌘ + S" }), h("dd", { text: "save" }), h("dt", { text: "Ctrl or ⌘ + Z" }), h("dd", { text: "undo; with Shift, redo" }), h("dt", { text: "Enter" }), h("dd", { text: "on a slider: type its value" }), h("dt", { text: "F2" }), h("dd", { text: "rename the preset chosen in the list" })));
 }

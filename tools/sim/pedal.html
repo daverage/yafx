@@ -5,10 +5,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>YAFX | OpenPocket simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
 <style>
-  :root { color-scheme: light; --ink: oklch(0.25 0 none); --dim: oklch(0.45 0 none); --stage: oklch(0.97 0 none); --line: oklch(0.85 0 none); --lit: oklch(0.96 0.02 255); }
+  :root { color-scheme: dark; --ink: #f2f5f7; --dim: #a9b4bd; --stage: #101418; --panel: #1d242b; --raised: #252d35; --line: #39434d; --acc: #ffd02e; --head: "Barlow Condensed", "Arial Narrow", Inter, sans-serif; accent-color: var(--acc); --lit: oklch(0.96 0.02 255); }
   * { box-sizing: border-box; }
-  body { margin: 0; min-block-size: 100dvh; display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: center; padding: 1rem; background: var(--stage); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  body { margin: 0; min-block-size: 100dvh; display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: center; padding: 1rem; background: var(--stage); color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; }
   .stage { flex: 1 1 24rem; min-inline-size: 0; display: flex; justify-content: center; }
   .pedal { --u: calc(100cqw / 1000); container-type: inline-size; position: relative; inline-size: min(100%, calc((100dvh - 2rem) * 1000 / 1046)); aspect-ratio: 1000 / 1046; user-select: none; -webkit-user-select: none; }
   .body { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
@@ -38,21 +40,21 @@
   }
 
   aside { flex: 0 1 22rem; min-inline-size: 0; }
-  h1 { margin: 0; font-size: 1.1rem; }
+  h1 { margin: 0; font: 700 2rem/1 var(--head); }
   #conn { margin: 0.1rem 0 1rem; color: var(--dim); }
-  h2 { margin: 1rem 0 0.25rem; font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  h2 { margin: 1.1rem 0 0.35rem; font: 700 1.4rem/1 var(--head); }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.9rem; margin: 0; }
   dt { font-variant-numeric: tabular-nums; white-space: nowrap; }
   dd { margin: 0; color: var(--dim); }
-  kbd { font: inherit; padding-inline: 0.3em; border: 1px solid var(--line); border-radius: 4px; background: oklch(1 0 none); }
+  kbd { font: inherit; padding-inline: 0.3em; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
   nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
-  a { color: oklch(0.45 0.13 250); }
+  a { color: var(--acc); }
   a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
   #sound { display: grid; gap: 0.5rem; }
   #sound p { margin: 0; }
   #sound .hint { color: var(--dim); font-size: 0.85rem; overflow-wrap: anywhere; }
-  #sound .warn { padding: 0.4rem 0.6rem; border-inline-start: 3px solid oklch(0.7 0.16 70); background: oklch(0.96 0.04 85); font-size: 0.85rem; }
+  #sound .warn { padding: 0.4rem 0.6rem; border-inline-start: 3px solid var(--acc); background: var(--panel); font-size: 0.85rem; }
   #sound [hidden] { display: none; }
   fieldset { display: flex; gap: 0.25rem 1rem; flex-wrap: wrap; margin: 0; padding: 0; border: 0; }
   legend { padding: 0; margin-block-end: 0.15rem; color: var(--dim); }
@@ -61,12 +63,12 @@
   .field select { grid-column: 2 / -1; min-inline-size: 0; }
   .field input[type=range], .field meter { inline-size: 100%; margin: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
-  #play { min-inline-size: 5rem; padding: 0.3rem 0.8rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: oklch(1 0 none); color: inherit; cursor: pointer; }
-  #play:active { background: var(--lit); }
-  #play:focus-visible { outline: 2px solid oklch(0.45 0.13 250); outline-offset: 2px; }
-  @media (hover: hover) and (pointer: fine) { #play:hover { background: var(--lit); } }
+  #play { min-inline-size: 5rem; padding: 0.3rem 0.8rem; font: inherit; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: inherit; cursor: pointer; }
+  #play:active { background: var(--raised); }
+  #play:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) { #play:hover { background: var(--raised); } }
   #drop { display: block; padding: 0.7rem; border: 1px dashed var(--line); border-radius: 6px; }
-  #drop[data-over] { background: var(--lit); }
+  #drop[data-over] { background: var(--raised); }
 </style>
 </head>
 <body>

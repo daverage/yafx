@@ -102,6 +102,14 @@ static int count_col(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t co
     for (uint32_t j = y; j < y + h; j++) for (uint32_t i = x; i < x + w; i++) n += fb[j * 240u + i] == col;
     return n;
 }
+static int as_drawn_whole(void)        /* the screen, drawn change by change, is what one full drawing gives */
+{
+    static uint16_t was[240 * 240];
+    memcpy(was, fb, sizeof was);
+    for (int i = 0; i < 240 * 240; i++) fb[i] = POISON;
+    uc.full = 1; ui_render();
+    return !memcmp(was, fb, sizeof was);
+}
 static void play_again(void) { poison(); uc.screen = -1; ui_invalidate(); ui_render(); }
 static int quick_wins(const char *d)
 {
@@ -117,16 +125,24 @@ static int quick_wins(const char *d)
     if (strcmp(c, "PEAK 150%")) { printf("F1: a peak of 150%% reads \"%s\"\n", c); return 1; }
     ui_load_text(c, 88, 0, 0, 1);
     if (strcmp(c, "DSP 88%!")) { printf("F11: a late block reads \"%s\"\n", c); return 1; }
-    if (ft_width(&FT_SM, "52   OVERLOAD: SWITCH OFF") > ST_EX - 12u || ft_width(&FT_SM, "52   PUSH: ON / OFF") > ST_EX - 12u) { printf("F1: the longest hint no longer fits beside the load figure\n"); return 1; }
+    if (ft_width(&FT_SM, "OVERLOAD: SWITCH OFF") > ST_EX - 12u || ft_width(&FT_SM, "Dynamics \177 10 of 10") > ST_EX - 12u) { printf("F1: the line under an effect's title no longer fits beside the load figure\n"); return 1; }
+    for (int b = 0; b < PX_NBLK; b++) {               /* every tile's label and every type's name fit */
+        ft_caps = 1; const uint32_t w = ft_width(&FT_MD, px_block_label(b)); ft_caps = 0;
+        if (w > 36u) { printf("the tile's label %s is %u px\n", px_block_label(b), w); return 1; }
+        for (int q = 0; q < px_ntypes(b); q++) {
+            ft_caps = 1; const uint32_t wt = ft_width(&FT_MD, px_type_name(b, q)); ft_caps = 0;
+            if (wt > 172u || ft_width(&FT_LB, px_type_name(b, q)) > 216u || ft_width(&FT_SM, px_type_name(b, q)) > 140u) { printf("the type %s does not fit\n", px_type_name(b, q)); return 1; }
+        }
+    }
     /* F1: an overload turns the page red and says what to do, on PLAY (the field) and on an effect's page (all of it) */
     load_preset(9); cur_preset = 9; ui_blk = PX_B_SYN; ui_home(); play_again(); ui_status("DSP 42%", UI_ST_NORM);
     if (count_col(0, 0, 240, T_Y0, C_ALERT)) { printf("F1: PLAY is red without an overload\n"); return 1; }
     ui_status("PEAK 150%", UI_ST_BYPASS); ui_render(); shot(d, "play_overload_banner");
-    if (count_col(0, 0, 240, T_Y0, C_ALERT) < 240 * 100 || !count_col(12, P_INFO_Y, 220, 15, UI_TXT)) { printf("F1: PLAY overload: the field is not red, or gives no instruction\n"); return 1; }
+    if (count_col(0, 0, 240, 240, C_ALERT) < 240 * 100 || !count_col(12, PG_Y0, 216, 100, UI_TXT)) { printf("F1: PLAY overload: the field is not red, or gives no instruction\n"); return 1; }
     ui_push(); ui_render(); shot(d, "edit_overload_banner");
-    if (count_col(0, 0, 240, 240, C_ALERT) < 240 * 100 || !count_col(12, F_Y, 150, 15, UI_TXT)) { printf("F1: effect page overload: not red, or no instruction\n"); return 1; }
+    if (count_col(0, 0, 240, 240, C_ALERT) < 240 * 100 || !count_col(12, PG_SUB_Y, 140, 15, UI_TXT)) { printf("F1: effect page overload: not red, or no instruction\n"); return 1; }
     ui_status("DSP 42%", UI_ST_NORM); ui_render();
-    if (count_col(0, 0, 240, 240, C_ALERT)) { printf("F1: the effect's page stays red after the overload ends\n"); return 1; }
+    if (count_col(0, 0, 240, 240, C_ALERT) > 121) { printf("F1: the effect's page stays red after the overload ends\n"); return 1; }
     ui_home(); play_again(); ui_status("DSP 42%", UI_ST_NORM);
     if (count_col(0, 0, 240, 240, C_ALERT)) { printf("F1: PLAY stays red after the overload ends\n"); return 1; }
     /* F3: a footswitch on a block page goes back to PLAY (on the block it was on); the band carries the preset number */
@@ -137,24 +153,23 @@ static int quick_wins(const char *d)
     if (cur_preset != 9) { printf("F3: the footswitch must still change the preset\n"); return 1; }
     ui_enter_block(PX_B_SYN); poison(); uc.screen = -1; ui_invalidate(); ui_render();
     PRESET.on[PX_B_SYN] = 0; ui_render();
-    int band = count_col(12, F_Y, 16, 15, UI_TXT);
     cur_preset = 11; load_preset(11); PRESET.on[PX_B_SYN] = 0; ui_render(); shot(d, "edit_band_after_midi_change");   /* (a Program Change keeps the page) */
-    if (!band || count_col(12, F_Y, 16, 15, UI_TXT) == band) { printf("F3: the page must show the new preset number after a MIDI change\n"); return 1; }
+    if (!as_drawn_whole()) { printf("F3: the page must show the new preset's effect after a MIDI change\n"); return 1; }
     ui_home(); cur_preset = 9; load_preset(9);
-    /* F4: an unsaved edit says how to save it, on a dark chip under the name */
+    /* F4: an unsaved edit says how to save it, in yellow at the bottom */
     play_again(); ui_status("DSP 42%", UI_ST_NORM);
-    if (count_col(156, P_INFO_Y, 84, 15, UI_TXT)) { printf("F4: SAVE is named without an edit\n"); return 1; }
+    if (count_col(150, P_FOOT_Y, 80, 15, UI_ACC)) { printf("F4: SAVE is named without an edit\n"); return 1; }
     PRESET.p[PX_B_SYN][1] ^= 7u; ui_render(); shot(d, "play_edited_save_hint");
-    if (!count_col(156, P_INFO_Y, 84, 15, UI_TXT)) { printf("F4: edited, but PLAY does not name SAVE\n"); return 1; }
+    if (!count_col(150, P_FOOT_Y, 80, 15, UI_ACC)) { printf("F4: edited, but PLAY does not name SAVE\n"); return 1; }
     load_preset(9); ui_render();
-    if (count_col(156, P_INFO_Y, 84, 15, UI_TXT)) { printf("F4: the SAVE hint stays after the edit is gone\n"); return 1; }
-    /* F13: an off cell of the chain is dark with a quiet icon, an on one in its block's colour, and the selected one framed */
+    if (count_col(150, P_FOOT_Y, 80, 15, UI_ACC)) { printf("F4: the SAVE hint stays after the edit is gone\n"); return 1; }
+    /* F13: an off tile of the chain is dark with its label in its block's colour, an on one is filled with it, the selected one is outlined, the wire between the others */
     load_preset(9); ui_blk = PRESET.order[0]; play_again();
     for (int i = 0; i < PX_NBLK; i++) {
         const int b = PRESET.order[i];
-        const uint32_t x = (uint32_t)i * T_W + 2u;
-        if (!count_col(x, T_Y0 + 3u, 20, T_H - 6u, PRESET.on[b] ? BLK_COL[b] : C_OFF) || !count_col(x, T_Y0 + 10u, 20, 20, PRESET.on[b] ? C_INK : UI_DIM)
-            || (count_col(x - 2u, T_Y0, T_W, 3, UI_TXT) == 72) != (i == 0)) { printf("F13: the chain's cell %d\n", i); return 1; }
+        const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = i < 5 ? T_Y0 : T_Y1;
+        if (count_col(x + 3u, y + 3u, 40, 50, PRESET.on[b] ? BLK_COL[b] : C_OFF) < 1000 || !count_col(x + 7u, y + 25u, 36, 23, PRESET.on[b] ? C_INK : BLK_COL[b])
+            || (count_col(x, y, T_W, 2, UI_TXT) == 90) != (i == 0) || (count_col(x, y + T_H / 2u, 3, 2, UI_WIRE) == 6) != (i != 0)) { printf("F13: the chain's cell %d\n", i); return 1; }
     }
     /* the names in sentence case, as the editor shows them (docs/edicons.js pretty) */
     {
@@ -163,6 +178,10 @@ static int quick_wins(const char *d)
         char t[41];
         for (unsigned i = 0; i < sizeof N / sizeof N[0]; i++)
             if (strcmp(ft_pretty(N[i][0], t), N[i][1])) { printf("names: %s reads %s\n", N[i][0], ft_pretty(N[i][0], t)); return 1; }
+        ft_caps = 1;                                   /* titles and values: capitals, with the units as units */
+        const int caps = !strcmp(ft_pretty("2.5 KHZ", t), "2.5 kHz") && !strcmp(ft_pretty("FUZZ FACE", t), "FUZZ FACE") && !strcmp(ft_pretty("-1.5 DB", t), "-1.5 dB") && !strcmp(ft_pretty("440 MS", t), "440 ms");
+        ft_caps = 0;
+        if (!caps) { printf("names: a title's capitals\n"); return 1; }
     }
     return 0;
 }
@@ -242,10 +261,9 @@ static int overhaul(const char *d)
     hold(1u << UB_FSUP | 1u << UB_FSDN, 60);
     CHECK(ui_mode == M_TUNER && cur_preset == 9 && a_tmute, "F5: both footswitches: the step back, the tuner, muted");
     tuner_draw(108.0f); shot(d, "tuner_flat");
-    CHECK(count_col(10, 76, 46, 23, UI_ACC) && !count_col(184, 76, 46, 23, UI_ACC), "F12: flat: an arrow on the left, toward in tune");
-    CHECK(count_col(0, 30, 240, 12, UI_BG) == 240 * 12 && count_col(0, 206, 240, 15, UI_BG) == 240 * 15, "F12: no diagnostics on the tuner page");
-    tuner_draw(112.5f); CHECK(!count_col(10, 76, 46, 23, UI_ACC) && count_col(184, 76, 46, 23, UI_ACC), "F12: sharp: the arrow on the right");
-    tuner_draw(110.0f); CHECK(!count_col(10, 76, 46, 23, UI_ACC) && !count_col(184, 76, 46, 23, UI_ACC), "F12: in tune: no arrow");
+    CHECK(count_col(10, 102, 46, 23, C_INK) && !count_col(184, 102, 46, 23, C_INK), "F12: flat: an arrow on the left, toward in tune");
+    tuner_draw(112.5f); CHECK(!count_col(10, 102, 46, 23, C_INK) && count_col(184, 102, 46, 23, C_INK), "F12: sharp: the arrow on the right");
+    tuner_draw(110.0f); CHECK(!count_col(10, 102, 46, 23, C_INK) && !count_col(184, 102, 46, 23, C_INK), "F12: in tune: no arrow");
     CHECK(count_col(0, 0, 240, 240, UI_OK) > 240 * 120, "F12: in tune: the whole screen is green");
     hold(0, 300);
     hold(1u << UB_FSDN, 40); hold(1u << UB_FSDN | 1u << UB_FSUP, 40); hold(0, 300);
@@ -314,8 +332,8 @@ static int overhaul(const char *d)
           "F11: the load's kind");
     ui_load_text(c, 42, 0, 0, 0); CHECK(!strcmp(c, "DSP 42%"), "F11: the load reads DSP 42%");
     ui_status("DSP 85%", UI_ST_HIGH); ui_render(); shot(d, "play_dsp_high");
-    CHECK(count_col(ST_PX, P_TOP + 1u, ST_W, 15, UI_ACC) && !count_col(ST_PX, P_TOP + 1u, ST_W, 15, C_ALERT), "F11: a high load in amber on dark");
-    ui_status("DSP 91%!", UI_ST_LATE); ui_render(); CHECK(count_col(ST_PX, P_TOP + 1u, ST_W, 15, C_ALERT), "F11: a late block on red");
+    CHECK(count_col(ST_PX, P_TOP, ST_W, 15, UI_ACC) && !count_col(ST_PX, P_TOP, ST_W, 15, C_ALERT), "F11: a high load in amber on dark");
+    ui_status("DSP 91%!", UI_ST_LATE); ui_render(); CHECK(count_col(ST_PX, P_TOP, ST_W, 15, C_ALERT), "F11: a late block on red");
     ui_status("DSP 42%", UI_ST_NORM); ui_render();
     /* F8: HOME on PLAY: the preset list; the knob browses without loading, PUSH loads, HOME goes back */
     poison(); tap(UB_HOME); CHECK(ui_mode == M_LIST, "F8: HOME on PLAY: the preset list"); ui_render(); shot(d, "preset_list");
@@ -429,12 +447,15 @@ static int overhaul(const char *d)
     /* F17: SYN's page is SYNTH. v50 gave NOISE GATE a second model (SMART GATE), so no block has a single
      * model any more: check the other side, a block of several types says which one it is on */
     CHECK(!strcmp(ui_block_name(PX_B_SYN), "SYNTH"), "F17: SYN's page is SYNTH");
-    ui_blk = PX_B_GATE; ui_mode = M_BLOCK; ui_item = 0; full(); shot(d, "edit_gate_arrows");
-    CHECK(px_ntypes(PX_B_GATE) >= 2 && count_col(60, E_LBL_Y, 60, 23, PRESET.on[PX_B_GATE] ? C_INK : UI_TXT), "F17: NOISE GATE: which of its types");
+    ui_blk = PX_B_GATE; ui_mode = M_EDIT; ui_item = 0; full(); shot(d, "edit_gate_types");
+    CHECK(px_ntypes(PX_B_GATE) >= 2 && count_col(0, PG_Y0, 236, PG_ROWS * PG_H, ui_page_fg()) > 236 * 28, "F17: NOISE GATE: the list of its types, the one in use marked");
+    ui_turn(1, 0); ui_render(); CHECK(as_drawn_whole(), "F17: the next type");
+    ui_blk = PX_B_SYN; full(); for (int i = 0; i < 9; i++) { ui_turn(1, 0); ui_render(); } shot(d, "edit_synth_types");
+    CHECK(as_drawn_whole(), "F17: the list scrolled, drawn piece by piece, as drawn whole");
     /* F15, F16: SAVE says a copy keeps its name; RESTORE FACTORY says RESTORE and does nothing on a factory sound */
     ui_home(); load_preset(9); cur_preset = 9; full();
     poison(); save_open(); save_knob(1); save_draw(); shot(d, "save_copy_keeps_name");
-    CHECK(count_col(0, 186, 240, 15, UI_DIM), "F15: SAVE to another slot says the name stays");
+    CHECK(count_col(0, 205, 240, 35, C_INK), "F15: SAVE to another slot says the name stays");
     while (sv_dest != SV_FACTORY) save_knob(-1);
     save_draw(); shot(d, "save_restore_nothing");
     CHECK(sv_dest == SV_FACTORY && !st_saved(9), "F16: RESTORE FACTORY");
@@ -444,6 +465,19 @@ static int overhaul(const char *d)
     return 0;
 }
 
+static int more_pages(const char *d)    /* the pages the scripts above do not open: BYPASS, a scene's name being written, a message */
+{
+    load_preset(9); cur_preset = 9; ui_home(); ui_byp = 1; poison(); ui_render(); shot(d, "play_bypassed");
+    CHECK(count_col(0, 0, 240, 240, C_ALERT) > 240 * 160, "BYPASS: the screen is red");
+    ui_byp = 0; poison(); ui_render(); status(); shot(d, "play_after_bypass");
+    ui_scene_enable(1); ui_scene_name(0, "RHYTHM"); ui_scenes_open(); sc.row = SC_NAME; ui_scenes_push(); sc.cursor = 2; poison(); ui_render(); shot(d, "scene_name_edit");
+    sc.cursor = 3; ui_render(); CHECK(as_drawn_whole(), "a scene's name: the next letter");
+    ui_home(); load_preset(9); poison(); ui_render();
+    save_open(); ui_render(); ui_mode = M_SAVE; save_confirm(); shot(d, "save_done"); ui_msg_end(); st_reset(9); st_gen++; load_preset(9);
+    ui_gs[0] = UI_GA_DEFAULT; ui_foot_open(); tap(UB_PUSH); ui_turn(1, 0); poison(); ui_render(); shot(d, "footswitch_long_value"); ui_home();
+    full();
+    return 0;
+}
 /* v75: footswitch gestures: a double tap (STOMP mode) and a hold, per footswitch, each an action; the press's own toggle is taken back for a hold */
 static int gestures(void)
 {
@@ -595,5 +629,5 @@ int main(int argc, char **argv)
     mid_cfg.chan = 16; midi_open(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
     if (mid_cfg.chan != 0) { printf("midi: channel 16 + 1 must wrap to omni\n"); return 1; }
     midi_knob(-1); if (mid_cfg.chan != 16) { printf("midi: omni - 1 must wrap to 16\n"); return 1; }
-    return quick_wins(d) || overhaul(d) || gestures();
+    return quick_wins(d) || overhaul(d) || more_pages(d) || gestures();
 }

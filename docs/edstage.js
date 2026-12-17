@@ -3,7 +3,7 @@
 // The preset that plays, the blocks that are on (tap one to switch it), the two footswitches with what they do (tap one as on the pedal), the next and
 // previous preset, a tuner (the pedal's own: it hears the guitar, the editor draws the note), a screen lock and three looks. Everything here is the pedal's
 // own state, read through the editor protocol; nothing is kept in the page except the look.
-import { app, $, h, icon, fxIcon, pretty, on } from "./edcore.js";
+import { app, $, h, icon, pretty, on } from "./edcore.js";
 import { setOn, setValveOn } from "./edsound.js";
 import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
@@ -45,8 +45,8 @@ function render() {
     h("button", { type: "button", class: "st-btn", text: "Close", "aria-label": "Close the stage view", disabled: locked, onclick: closeStage }));
   const chain = h("div", { class: "st-chain", role: "group", "aria-label": "Effects" }, p.order.map((b) => {
     const on_ = !!p.on[b], B = blockName(b);
-    return h("button", { type: "button", class: `st-blk${on_ ? " on" : ""}`, style: `--c:${B.color}`, disabled: locked, "aria-pressed": on_ ? "true" : "false", onclick: () => setOn(b, !p.on[b]) },
-      fxIcon(b), h("b", { text: B.title }), h("span", { text: typeName(b) }), h("i", { class: "vh", text: on_ ? "On" : "Off" }));
+    return h("button", { type: "button", class: `st-blk${on_ ? " on" : ""}`, style: `--c:${B.color}`, disabled: locked, "aria-label": `${B.title}, ${typeName(b)}`, "aria-pressed": on_ ? "true" : "false", onclick: () => setOn(b, !p.on[b]) },
+      h("b", { text: B.label }), h("span", { text: typeName(b) }), h("i", { class: "vh", text: on_ ? "On" : "Off" }));
   }));
   const side = (i, name) => {
     if (!fs) return "";

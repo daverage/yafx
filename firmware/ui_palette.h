@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * OpenPocket — the screen's palette (RGB565): openpocket.c on the pedal, tests/simlcd.h on the PC. The blocks' colours:
- * ui_colors.h. UI_BG is also the dark ink on a block's colour, on amber and on cream. */
+ * OpenPocket — the screen's palette (RGB565): openpocket.c on the pedal, tests/simlcd.h on the PC; docs/editor.css and
+ * docs/yafx.css have the same colours in full. The blocks' colours: ui_colors.h. UI_BG is also the dark ink on every colour. */
 #pragma once
-enum { UI_BG = 0x18A2, UI_PANEL = 0x20E3, UI_SEL = 0x2923, UI_LINE = 0x39A5,   /* a warm black, and what lies on it */
-       UI_TXT = 0xF75B, UI_DIM = 0xA4D1, UI_ACC = 0xEC89,                      /* cream, quiet text, amber */
-       UI_OK = 0x7611, UI_BAD = 0xDA88, UI_ALERT = 0xC1A5 };                   /* green, red text, a red field (cream on it) */
+enum { UI_BG = 0x10A3, UI_PANEL = 0x2125, UI_SEL = 0x2125, UI_LINE = 0x3A29,   /* a blue black, and what lies on it */
+       UI_TXT = 0xEFBE, UI_DIM = 0xAD97, UI_ACC = 0xFE66,                      /* white, quiet text, yellow */
+       UI_PAPER = 0xDF3D, UI_WIRE = 0x3C73,                                    /* the settings pages' pale blue, the chain's wire */
+       UI_OK = 0x4EEE, UI_BAD = 0xFB2A, UI_ALERT = 0xE105 };                   /* green, red text, a red field (white on it) */

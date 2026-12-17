@@ -3,7 +3,7 @@
 // current preset; controls learned from another MIDI device (a foot controller on this computer), which this page
 // passes on to the pedal as editor commands while it is open; and a monitor of what arrives. docs/MIDI.md, docs/pxmidi.js.
 
-import { app, $, h, icon, fxIcon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
 import { selectPreset, stepPreset } from "./edpresets.js";
 import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR } from "./pxmidi.js";
@@ -245,13 +245,13 @@ function renderMap() {
   const rows = app.cat.blocks.map((B, b) => {
     const T = typeOf(p, b);
     return h("tr", { style: `--c:${B.color}` },
-      h("th", { scope: "row" }, h("i", { class: `led${p.on[b] ? " on" : ""}` }, fxIcon(b)), h("span", { text: B.title }), h("small", { text: T.title })),
+      h("th", { scope: "row" }, h("div", { class: `cc-t${p.on[b] ? " on" : ""}` }, h("b", { text: B.title }), h("small", { text: T.title }))),
       h("td", {}, cell({ kind: "on", b, mode: "toggle" }, "On / off", ccOn(b), `flip ${ccToggle(b)}`)),
       h("td", {}, cell({ kind: "type", b }, "Type", ccType(b))),
       Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].title, ccParam(b, k))
         : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}: the pedal stores CC ${ccParam(b, k)} and ignores it.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: `CC ${ccParam(b, k)}` })))));
   });
-  rows.unshift(h("tr", {}, h("th", { scope: "row", text: "Patch" }), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: 11, k: 0 }, "Patch volume", 3))));
+  rows.unshift(h("tr", {}, h("th", { scope: "row" }, h("div", { class: "cc-t" }, h("b", { text: "Patch" }))), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: 11, k: 0 }, "Patch volume", 3))));
   const learned = cfg.mappings;
   el.append(
     h("div", { class: "card-head" }, h("h2", { id: "midimap-h", text: "Controls" })),

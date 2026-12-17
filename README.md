@@ -89,4 +89,4 @@ Research notes and prototypes removed in the v111 cleanup are preserved at `arch
 
 YAFX builds on [isod89's original OpenPocket](https://github.com/isod89/openpocket). The new identity preserves the project history, versioning, existing identifiers, copyright notices and credits.
 
-GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Barlow is OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.
+GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Barlow and Inter are OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.

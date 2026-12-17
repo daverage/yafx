@@ -2,7 +2,7 @@
 // OpenPocket web editor: the 52 presets. Reading them, loading one, and everything that writes a slot (save, save as,
 // copy, move, rename, back to factory, import), each with what it replaces said beforehand and an Undo afterwards.
 
-import { app, $, h, icon, fxIcon, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
+import { app, $, h, icon, fxChip, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
   fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
 import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, cleanName } from "./pxedit.js";
 
@@ -85,7 +85,7 @@ export async function selectPreset(slot, opt = {}) {
   await setCompare(false);
   if (app.st.dirty && opt.ask !== false) {
     const r = await confirmDialog({
-      title: `Save the changes to ${pretty(app.st.preset.name)}?`,
+      title: "Save changes?", sub: label(app.st.slot),
       body: `${label(app.st.slot)} has changes that are not saved. Loading ${label(slot)} drops them.`,
       confirm: "Save, then load", other: { label: "Drop the changes", value: "drop" },
     });
@@ -323,7 +323,7 @@ export function renderList() {
       h("span", { class: "n", text: slotName(s.slot) }),
       h("span", { class: "nm", text: name }),
       cur && app.st.dirty ? h("span", { class: "tag edited", text: "Edited" }) : s.saved && h("span", { class: "tag", text: "Yours" }),
-      h("span", { class: "sum" }, h("span", { class: "vh", text: fx.map((b) => blk(b).title).join(", ") }), fx.slice(0, 5).map((b) => fxIcon(b))),
+      h("span", { class: "sum" }, h("span", { class: "vh", text: fx.map((b) => blk(b).title).join(", ") }), fx.slice(0, 5).map((b) => fxChip(b))),
       h("button", { type: "button", class: "more", tabIndex: -1, "aria-label": `Actions for ${slotName(s.slot)} ${name}`, "aria-haspopup": "menu",
         onclick: (ev) => { ev.stopPropagation(); rowMenu(s.slot, ev.currentTarget); } }, icon("more")));
     row.onclick = () => { active = s.slot; selectPreset(s.slot); };

@@ -2,7 +2,7 @@
 // OpenPocket editor: the global settings (v75, protocol 9): what is set once for the pedal and the room, outside the presets.
 // A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the PA output, the lights.
 // Changes go to the pedal at once (it plays them), and are written to its flash a moment after the last one (COMMIT: the presets are written with them).
-import { app, $, h, icon, on, toast } from "./edcore.js";
+import { app, $, h, icon, on, popHead, toast } from "./edcore.js";
 
 const HPF = [0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140];
 const LIM = [0, -0.5, -1, -2, -3, -4, -6, -9, -12];
@@ -77,7 +77,7 @@ function trainPaint() {
 }
 function trainView() {
   const [step, title, text] = STEP[train.state], running = train.state === "loud" || train.state === "normal";
-  return [h("h2", { text: "Level training" }), h("p", { class: "dim", text: step }), h("h3", { text: title, role: "status" }), h("p", { text }),
+  return [popHead("Level training", step), h("h3", { text: title, role: "status" }), h("p", { text }),
     ...(running ? [h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Progress" }), h("progress", { id: "gltrainp", max: 100, value: train.pct, "aria-label": "Progress" })),
       h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Guitar" }), h("meter", { id: "gltrainl", min: 0, max: 100, value: train.level, "aria-label": "Guitar level" }))] : []),
     h("div", { class: "gl-foot" }, running ? "" : h("button", { type: "button", class: "btn small", text: "Try again", onclick: () => trainStart(train.want, train.then) }),
@@ -104,13 +104,12 @@ function render() {
   const pop = $("globpop");
   if (!pop) return;
   pop.textContent = "";
-  if (!v) { pop.append(h("h2", { text: "Global settings" }), h("p", { class: "dim", text: app.ed && !app.ed.hasGlobal ? "This firmware has no global settings. Update to current YAFX firmware." : "Connect the pedal first." })); return; }
+  if (!v) { pop.append(popHead("Global"), h("p", { class: "dim", text: app.ed && !app.ed.hasGlobal ? "This firmware has no global settings. Update to current YAFX firmware." : "Connect the pedal first." })); return; }
   if (train) { pop.append(...trainView()); return; }
   const tr = v.trained !== undefined;                    // (protocol 19)
   const refs = Array.from({ length: 52 }, (_, i) => 415 + i);
   pop.append(
-    h("div", { class: "pset-head" }, h("h2", { text: "Global settings" }), h("button", { type: "button", class: "btn ghost icon", "aria-label": "Close", onclick: () => pop.hidePopover() }, icon("x"))),
-    h("p", { class: "dim", text: "Applies across presets. Changes take effect live and save automatically." }),
+    popHead("Global", "For every preset. Saved as you change it.", h("button", { type: "button", class: "btn ghost icon", "aria-label": "Close", onclick: () => pop.hidePopover() }, icon("x"))),
     ...(app.ed?.hasValve ? [h("p", { class: "dim", text: "On the pedal, hold HOME for the tuner, release it, then hold HOME again for Global." })] : []),
     h("h3", { text: "Input" }),
     sel("High-pass", HPF, v.hpf, (x) => (x ? `${x} Hz` : "Off"), (x) => change({ hpf: x }), "Cuts a steady low rumble before every effect. 25 Hz and below for bass; 80 Hz for a guitar on a loud stage."),

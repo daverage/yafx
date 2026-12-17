@@ -95,7 +95,7 @@ const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`)
   const notes = await latest.request.get(url + "CHANGELOG.md");
   ok(notes.ok() && (await notes.text()).includes("YAFX 0.14.0"), "the 0.14.0 release notes are available");
   ok(await latest.locator(".top .wordmark").isVisible(), "installer uses the shared YAFX navigation");
-  ok(await latest.locator("body").evaluate(el => getComputedStyle(el).backgroundColor) === "rgb(22, 24, 25)", "installer uses the shared graphite palette");
+  ok(await latest.locator("body").evaluate(el => getComputedStyle(el).backgroundColor) === "rgb(16, 20, 24)", "installer uses the shared dark palette");
   await latest.screenshot({ path: join(OUT, "page_0.14.0.png"), fullPage: true });
   await latest.goto(url);
   ok(await latest.getByRole("heading", {name:/Small pedal/}).isVisible(), "YAFX product homepage is accessible");

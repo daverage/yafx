@@ -661,14 +661,14 @@ static int boot_report(void)
             ft_box(0, 114, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
             l[0] = 0; b_str(l, "DSP CODE AT "); hex8(h, (uint32_t)(uintptr_t)px_block_label); b_str(l, h);
             ft_box(0, 132, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-            l[0] = 0; b_str(l, "UPTIME "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
+            l[0] = 0; b_str(l, "UP "); b_num(l, fm1_crash.uptime_ms); b_str(l, " MS  DBG "); hex8(h, fm1_crash.dbg); b_str(l, h);
             ft_box(0, 150, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
         }
-        l[0] = 0; b_str(l, "BLOCKS "); b_num(l, op_diag.blocks); b_str(l, "  LOAD "); b_num(l, op_diag.load);
-        b_str(l, "%  PEAK "); b_num(l, op_diag.peak); b_str(l, "%");
+        l[0] = 0; b_str(l, "BLOCKS "); b_num(l, op_diag.blocks); b_str(l, " LOAD "); b_num(l, op_diag.load);
+        b_str(l, "/"); b_num(l, op_diag.peak); b_str(l, "%");
         ft_box(0, 168, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
-        l[0] = 0; b_str(l, "NAN "); b_num(l, op_diag.nans); b_str(l, "  CPU1 "); b_num(l, op_diag.c1);
-        b_str(l, "  LOOPS "); b_num(l, op_diag.loops);
+        l[0] = 0; b_str(l, "NAN "); b_num(l, op_diag.nans); b_str(l, " CPU1 "); b_num(l, op_diag.c1);
+        b_str(l, " LOOPS "); b_num(l, op_diag.loops);
         ft_box(0, 186, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
         ft_box(0, 212, 240, "PHOTO THIS FOR A BUG REPORT", &FT_SM, UI_ACC, UI_BG, 1);
         for (int i = 0; i < 120; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }   /* 12 s */
@@ -749,7 +749,7 @@ static void app_main(void)
         b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0); b_str(l, " (BOOT LEVELS)");
         ft_box(12, 196, 228, l, &FT_SM, UI_BG, UI_ACC, 0);
         char h[9]; l[0] = 0;
-        b_str(l, "RST "); rst_names(l, op_pwr.rst); b_str(l, " PINR "); hex8(h, op_pwr.pinr); b_str(l, h + 6);
+        b_str(l, "PINR "); hex8(h, op_pwr.pinr); b_str(l, h + 6); b_str(l, " RST "); rst_names(l, op_pwr.rst);   /* (the names last: several are cut at the edge) */
         ft_box(12, 214, 228, l, &FT_SM, UI_BG, UI_ACC, 0);
     }
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }

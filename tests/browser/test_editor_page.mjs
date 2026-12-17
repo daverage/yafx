@@ -445,7 +445,7 @@ await sleep(200);
 {
   await go("midi");
   ok(/Foot Controller/.test(await text("#midictl")) && /hold FX for 0\.8 s/.test(await text("#midiconn")), "MIDI: the controller the browser sees, and where the pedal's own settings are");
-  const synRow = page.locator("#midimap tbody tr").filter({ has: page.locator("th span", { hasText: /^Synth$/ }) }).first();   /* (the rows follow the chain's order, not the block ids) */
+  const synRow = page.locator("#midimap tbody tr").filter({ has: page.locator("th b", { hasText: /^Synth$/ }) }).first();   /* (the rows follow the chain's order, not the block ids) */
   ok(/Synth/.test(await synRow.locator("th").textContent()) && /CC 23/.test(await synRow.textContent()) && /CC 55/.test(await synRow.textContent()) && /CC 50/.test(await synRow.textContent()), `the pedal's own map: SYN on/off 23, type 55, its 2nd setting 50: ${(await synRow.textContent()).replace(/\s+/g, " ")}`);
   await shot("editor_8_midi.png");
   await page.click('.cc-cell[data-t="param:3:1"]');
@@ -574,7 +574,7 @@ await sleep(200);
   ok(await page.evaluate(() => {
     const s = document.getElementById("type"), c = getComputedStyle(s), g = document.createElement("canvas").getContext("2d");
     g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
-    return g.measureText("Lowest octave HQ").width <= s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    return g.measureText(c.textTransform === "uppercase" ? "LOWEST OCTAVE HQ" : "Lowest octave HQ").width <= s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
   }), "phone width: the type's name itself is not cut off");
   await shot("editor_11_cost_phone.png");
   await page.setViewportSize({ width: 1440, height: 900 });

@@ -53,14 +53,10 @@ export function icon(name) {
   s.append(u);
   return s;
 }
-// a block's own icon (edicons.js)
-export function fxIcon(b) {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  s.setAttribute("class", "fx"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
-  p.setAttribute("d", blk(b).icon);
-  s.append(p);
-  return s;
-}
+// an effect as a chip of its colour (edicons.js)
+export const fxChip = (b) => h("i", { class: "fxc", style: `--c:${blk(b).color}` });
+// the head of everything that opens: its title, a line under it, and a button on the right (a close button)
+export const popHead = (title, text, button, id) => h("div", { class: "pop-h" }, h("div", {}, h("h2", { id, text: title }), text && h("p", { text })), button);
 export { pretty } from "./edicons.js";
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -197,13 +193,13 @@ function openDialog(build) {
     d.showModal();
   });
 }
-const dlgHead = (title) => h("h2", { id: "dlg-h", text: title });
+const dlgHead = (title, text) => popHead(title, text, null, "dlg-h");
 const dlgFoot = (...btns) => h("div", { class: "dlg-foot" }, ...btns);
 
 // -> true, false (cancelled), or the `other` button's value
-export function confirmDialog({ title, body, confirm = "OK", danger = false, other = null }) {
+export function confirmDialog({ title, sub, body, confirm = "OK", danger = false, other = null }) {
   return openDialog((done) => [
-    dlgHead(title),
+    dlgHead(title, sub),
     h("div", { class: "dlg-body" }, typeof body === "string" ? h("p", { text: body }) : body),
     dlgFoot(
       h("button", { type: "button", class: "btn", text: "Cancel", onclick: () => done(false) }),
@@ -264,7 +260,7 @@ export function pickDialog({ title, intro, items, initial, consequence, searchab
     };
     sync();
     setTimeout(() => { const s = list.querySelector('[aria-selected="true"]'); if (s) s.scrollIntoView({ block: "center" }); (search || list).focus(); }, 0);
-    return [dlgHead(title), h("div", { class: "dlg-body" }, intro && h("p", { class: "dim", text: intro }), search, list, note),
+    return [dlgHead(title, intro), h("div", { class: "dlg-body" }, search, list, note),
       dlgFoot(h("button", { type: "button", class: "btn", text: "Cancel", onclick: () => done(null) }), ok)];
   });
 }

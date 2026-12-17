@@ -19,9 +19,9 @@ static void midi_persist(void)                  /* the page's HOME: save the set
     st_midi = px_midi_cfg_pack(&mid_cfg);
     st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;     /* v110: the reamp levels */
     st_usb = (uint8_t)((st_usb & ~1u) | (px_ua_on & 1u));   /* v42: USB AUDIO (px_usb.h then presents the device anew) */
-    ft_box(0, 186, 240, "SAVING...", &FT_MD, UI_ACC, UI_BG, 1);
+    ui_note("SAVING...", UI_TXT, UI_BG);
     if (!st_ok || st_commit()) {                /* not written: say so (the settings stay in RAM until the next save) */
-        ft_box(0, 186, 240, "NOT SAVED", &FT_MD, UI_BAD, UI_BG, 1);
+        ui_note("NOT SAVED", UI_TXT, UI_ALERT);
         for (int i = 0; i < 7; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
     }
 }
