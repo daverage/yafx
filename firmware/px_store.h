@@ -109,13 +109,14 @@ static void st_cfg_unpack(const uint8_t *r)     /* a block that is not ours, or 
 /* the PA output's global settings (engine/px_pa.h): 16 bytes in sector 1's spare gap after its slots (0x1EF0 .. 0x1EFF; erased: off), written with
  * every copy, like the block above, with their own check byte.
  *   [0] 'P'  [1] 1 (version)  [2] IR 0/1  [3] room 0/1  [4] MIX  [5] DECAY  [6] TONE (0 .. 100)
- *   the level training (engine/px_train.h; 0xFF, as earlier saves: never trained): [7] what uses it (PX_TRN_*)  [8..10] the baseline  [11..14] 0xFF  [15] check: the XOR of [0..14] and 0x5A */
+ *   the level training (engine/px_train.h; 0xFF, as earlier saves: never trained): [7] what uses it (PX_TRN_*)  [8..10] the baseline  [11] HUM FILTER (px_global_t.hum; 0xFF, as earlier saves: off)  [12..14] 0xFF  [15] check: the XOR of [0..14] and 0x5A */
 #define ST_PA_OFF 0x1EF0u
 typedef char st_pa_gap_check[(0x1000u + (ST_NSLOT - ST_S0N) * ST_SLOT <= ST_PA_OFF && ST_PA_OFF + 16u <= 0x1F00u) ? 1 : -1];
 static void st_pa_pack(uint8_t *r)
 {
     memset(r, 0xFF, 16);
     r[0] = 'P'; r[1] = 1; r[2] = st_cfg.g.ir; r[3] = st_cfg.g.rv; r[4] = st_cfg.g.rv_mix; r[5] = st_cfg.g.rv_dec; r[6] = st_cfg.g.rv_tone;
+    r[11] = st_cfg.g.hum;
     if (px_trained(&st_cfg.g)) { r[7] = st_cfg.g.trn; r[8] = st_cfg.g.nl; r[9] = st_cfg.g.np; r[10] = st_cfg.g.lp; }
     uint8_t c = 0x5Au; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
     r[15] = c;
@@ -128,6 +129,7 @@ static void st_pa_unpack(const uint8_t *r)      /* after st_cfg_unpack (which se
     if (r[4] <= 100u) st_cfg.g.rv_mix = r[4];
     if (r[5] <= 100u) st_cfg.g.rv_dec = r[5];
     if (r[6] <= 100u) st_cfg.g.rv_tone = r[6];
+    st_cfg.g.hum = r[11] <= 3u ? r[11] : 0u;
     if (r[7] <= 3u && r[8] <= 120u && r[9] <= 120u && r[10] <= 120u) {
         st_cfg.g.trn = r[7]; st_cfg.g.nl = r[8]; st_cfg.g.np = r[9]; st_cfg.g.lp = r[10];
         if (!px_trained(&st_cfg.g)) st_cfg.g.trn = st_cfg.g.nl = st_cfg.g.np = st_cfg.g.lp = 0;

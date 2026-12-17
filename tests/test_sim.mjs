@@ -162,6 +162,7 @@ const setGlobal = async (detents) => {
   await act("/api/press/push");
 };
 await setGlobal(2);  // HPF: 25 Hz
+await setGlobal(2);  // Hum filter: 60 Hz
 await setGlobal(4);  // Limiter: -2 dB (TRAINED comes first)
 await setGlobal(7);  // v107 Leveller: AUTO +3 dB (after the five trained ones)
 await act("/api/knob/1"); await act("/api/press/push");   // LEVEL TRAINING: the simulated guitarist plays loud, then normally
@@ -172,13 +173,13 @@ await act("/api/press/push");   // OK: back to the list
 await setGlobal(1);  // Tuner lights: strobe
 await setGlobal(-1); // Button lights: off
 const appliedGlobal = (await state()).global;
-ok(appliedGlobal.hpf === 25 && appliedGlobal.lim === 4 && appliedGlobal.lvl === 4 && appliedGlobal.lights === 6,
-   "Global HPF, limiter, leveller and lights apply live");
+ok(appliedGlobal.hpf === 25 && appliedGlobal.hum === 2 && appliedGlobal.lim === 4 && appliedGlobal.lvl === 4 && appliedGlobal.lights === 6,
+   "Global HPF, hum filter, limiter, leveller and lights apply live");
 ok(!existsSync(flash), "Global knob edits do not write flash");
 await act("/api/press/home");
 ok((await state()).mode === "chain" && existsSync(flash), "HOME exits Global and commits the settings without saving a preset");
 await act("/api/press/home_long"); await act("/api/press/home_long");
-await act("/api/knob/8"); await act("/api/press/push");
+await act("/api/knob/9"); await act("/api/press/push");
 ok((await state()).mode === "diag", "Diagnostics opens from the Global list");
 await act("/api/down/fx");
 ok((await state()).mode === "diag", "FX acts at its release");

@@ -14,11 +14,11 @@ static void gate(px_preset_t *p, int type, int on)
 {
     px_preset_base(p); for (int k = 0; k < PX_NBLK; k++) p->on[k] = 0;
     p->on[PX_B_GATE] = (uint8_t)on; p->type[PX_B_GATE] = (uint8_t)type;
-    p->p[PX_B_GATE][0] = 50; p->p[PX_B_GATE][1] = 50; p->p[PX_B_GATE][2] = 0; p->p[PX_B_GATE][3] = 50; p->p[PX_B_GATE][4] = 50;
+    p->p[PX_B_GATE][0] = 50; p->p[PX_B_GATE][1] = 50; p->p[PX_B_GATE][2] = 50; p->p[PX_B_GATE][3] = 50; p->p[PX_B_GATE][4] = 50;
 }
 static void run(int hush, const px_preset_t *p, float *out)
 {
-    px_global_t g; px_global_default(&g); px_preset_t q = *p; q.p[PX_B_GATE][3] = (uint8_t)hush;
+    px_global_t g; px_global_default(&g); px_preset_t q = *p; q.p[PX_B_GATE][2] = (uint8_t)hush;
     px_engine_init(&e, FS); px_engine_set(&e, &q); px_engine_globals(&e, &g);
     for (int at = 0; at + 64 <= N; at += 64) px_engine_process(&e, x + at, out + at, 64);
 }
@@ -50,7 +50,7 @@ int main(void)
       gate(&G, PX_GATE_SUPPRESSOR, 0); run(0, &G, ya); run(100, &G, yb); CHECK(!memcmp(ya, yb, sizeof ya), "a gate that is off is untouched by HUSH"); }
     /* A quiet sustained HF sinusoid is musical energy, not a learned hiss floor. */
     {
-        px_preset_t q; gate(&q, PX_GATE_SUPPRESSOR, 1); q.p[0][0] = 0; q.p[0][3] = 100;
+        px_preset_t q; gate(&q, PX_GATE_SUPPRESSOR, 1); q.p[0][0] = 0; q.p[0][2] = 100;
         px_engine_init(&e, FS); px_engine_set(&e, &q);
         float g, h;
         for (int k = 0; k < 44100*3; ++k)

@@ -62,7 +62,7 @@ block with its on/off number.
 
 CC **7** (volume) sets the MASTER volume, 0 to 127 to 0 to 100, like the MASTER knob (turning the knob takes over again).
 
-What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUM and setting 4 is HUSH on NOISE SUPPRESSOR, and setting 4 is HUM on TIGHT GATE; setting 1 of DRIVE's FUZZ FACE is FUZZ. Only the settings the model
+What the "setting" numbers mean depends on the model (the screen shows the names): for SYNTH they are the synth's own controls; CC 3 sets patch volume independently of GATE (0..100, 50 = 0 dB); GATE setting 3 is HUSH on NOISE SUPPRESSOR and RELEASE on TIGHT GATE; setting 1 of DRIVE's FUZZ FACE is FUZZ. Only the settings the model
 has do anything; the others are stored and ignored. See [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md) and
 [EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md).
 
@@ -79,7 +79,7 @@ number is unique, reserved ones are free, and a value sent by one pedal is appli
 The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.js`, `docs/pxmidi.js`) does three things:
 
 - **The map, named for the current preset.** The table above with each setting's name in the preset on the pedal
-  (setting 1 of the AMP is GAIN for a fitted amp and MODEL for NAM), and the settings a type does not have marked.
+  (setting 1 of SYNTH is REGISTER for HAMMOND and VOICE for MONO SYNTH), and the settings a type does not have marked.
 - **Learned controls.** For a controller plugged into the computer, not into the pedal: click a control in the table,
   then move a knob or press a switch on the controller. From then on the page passes that Control Change on to the
   pedal as an editor command (`SET`, `SELECT`), scaled as the pedal scales its own. A switch can flip on each press or
@@ -142,14 +142,14 @@ full, so a DAW sending clock or notes would, after a few dozen messages, also ha
 which arrive in the same packets. The ring is now always drained (messages the pedal does not use are dropped), and the
 overflow flag `usb.c` sets is cleared once the ring is empty. A test floods the ring and checks it recovers.
 
-Code map: `engine/px_dsp.c` has `px_dly_value_for_ms` (the TIME value nearest a delay time); `firmware/px_midi.h` is the pure
-logic (decoder, CC map, what to send, settings byte, clock), with no hardware; `firmware/px_midi_io.h` is the glue to the rings
+Code map: `firmware/px_midi.h` is the pure
+logic (decoder, CC map, what to send, settings byte), with no hardware; `firmware/px_midi_io.h` is the glue to the rings
 and the pedal's state; `firmware/ui.h` has the MIDI page; `firmware/px_store.h` keeps the settings byte.
 
 ## Cost and safety
 
 - **CPU and audio.** The MIDI code runs on the main loop (CPU0), not in the audio interrupt and not on the DSP core. Per pass it
-  reads the ring (usually empty) and compares the 84 on/model/setting bytes of the preset with the last values sent. The binary
+  reads the ring (usually empty) and compares the 70 on/model/setting bytes of the preset with the last values sent. The binary
   grows by about 3.3 KB. The DSP load was **not measured on a pedal** (no hardware here): the hardware checklist asks for the
   "DSP xx%" reading with and without MIDI traffic. Nothing was added to the audio path.
 - **Flash.** The only new write is the settings save, in the preset store's own area, through the existing commit.

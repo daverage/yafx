@@ -16,10 +16,10 @@ YAFX is an independent fork and evolution of [isod89's OpenPocket](https://githu
 
 | Capability | What YAFX offers |
 | --- | --- |
-| Pitch & octaves | Poly Octave 2, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, momentary Whammy, harmonizer and detune |
-| Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; dedicated single-note voices |
+| Pitch & octaves | Poly Octave, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, Bass Sim, momentary Whammy, harmonizer and detune |
+| Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; Mono Synth for single notes |
 | Tone & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face and Poly Oct Fuzz |
-| Creative effects | Acoustic simulation, modulation, filters, compression, EQ and noise suppression |
+| Creative effects | Acoustic simulation, Talk Box, modulation, filters, compression, EQ and noise suppression |
 | Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
 | Editing & recording | Browser editor, Stage view, tuner, MIDI learn, JSON preset backup, USB audio and reamping |
 

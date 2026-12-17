@@ -51,7 +51,6 @@ int main(void)
         {PX_B_SFX, PX_SFX_CRUSH, 2},
         {PX_B_SFX, PX_SFX_LOFI, 2},
         {PX_B_SFX, PX_SFX_SLICER, 1},
-        {PX_B_SYN, PX_SYN_SQUARE, 3},
     };
     int failures = 0;
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i)

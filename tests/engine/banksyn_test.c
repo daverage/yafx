@@ -66,14 +66,40 @@ int main(void)
         render(PX_SYN_ENSEMBLE, q, 1); CHECK(!memcmp(ref, out, sizeof ref), "ENSEMBLE %s: block size 1 gives the same sound", nm);
         CHECK((e.bs.drone > 0.0f) == (v == 90), "ENSEMBLE %s: drones only on the bagpipes", nm);
     }
-    static const int LEADS[] = {PX_SYN_SQ_BRASS, PX_SYN_SQ_FLUTE};
     static const float NOTES[] = {82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f};
-    for (unsigned l = 0; l < sizeof LEADS / sizeof *LEADS; l++) for (unsigned j = 0; j < 6; j++) {
-        const int t = LEADS[l]; uint8_t q[5]; px_type_defaults(PX_B_SYN, t, q); q[3] = 0;   /* SUB off: the note itself */
-        pluck(NOTES[j]); render(t, q, 64);
-        const float want = NOTES[j], got = pitch(2646, 4096);
-        const float c = 1200.0f * log2f(got / want);
-        if (!(want < 50.0f)) CHECK(fabsf(c) < 20.0f, "%s plays %.1f Hz as %.1f Hz (%+.0f cents)", px_type_name(PX_B_SYN, t), want, got, c);
+    /* a held low note is one pick: the brass burst fired every 60 ms through it (heard as stutter) */
+    static const float LOW[] = {61.74f, 82.41f, 98.0f, 110.0f, 146.83f};
+    static const struct { int t, v; } LV[] = {{PX_SYN_ENSEMBLE, 30}};
+    for (unsigned l = 0; l < sizeof LV / sizeof *LV; l++) for (unsigned j = 0; j < sizeof LOW / sizeof *LOW; j++) {
+        for (int i = 0; i < N; i++) {                  /* plucked at a seventh of the string, its partials stretched, a weak fundamental */
+            const float tt = (float)i / 44100.0f; float s = 0.0f;
+            for (int h = 1; h < 40 && (float)h * LOW[j] < 6000.0f; h++)
+                s += (h == 1 ? 0.6f : 1.0f) * sinf(3.14159265f * (float)h / 7.0f) / (float)h * expf(-tt * (0.7f + 0.0012f * (float)h * LOW[j]))
+                   * sinf(6.2831853f * (float)h * LOW[j] * sqrtf(1.0f + 6e-5f * (float)(h * h)) * tt + 0.7f * (float)(h * h));
+            in[i] = 0.1f * s * (1.0f - expf(-tt / 0.002f));
+        }
+        uint8_t q[5]; px_type_defaults(PX_B_SYN, LV[l].t, q); q[0] = (uint8_t)LV[l].v;
+        px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); p.valve_on = 0;
+        p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = (uint8_t)LV[l].t; memcpy(p.p[PX_B_SYN], q, 5);
+        px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
+        int picks = 0;
+        for (int i = 0; i < N; i++) {
+            px_engine_process(&e, in + i, out + i, 1); picks += e.bs.since == 1;
+        }
+        CHECK(picks == 1, "%s hears one pick on a held %.1f Hz string (%d)", px_type_name(PX_B_SYN, LV[l].t), LOW[j], picks);
+    }
+    for (unsigned l = 0; l < 1; l++) for (unsigned j = 0; j < sizeof LOW / sizeof *LOW; j++) {   /* the brass on a peaky waveform (HAMMOND's, below): the burst opens once */
+        for (int i = 0; i < N; i++) {
+            const float tt = (float)i / 44100.0f; float s = 0.0f;
+            for (int h = 1; h <= 24; h++) s += cosf(6.2831853f * LOW[j] * (float)h * tt) / sqrtf((float)h);
+            in[i] = 0.05f * (1.0f - expf(-tt / 0.002f)) * expf(-tt / 0.8f) * s;
+        }
+        uint8_t q[5]; px_type_defaults(PX_B_SYN, LV[l].t, q); q[0] = (uint8_t)LV[l].v;
+        px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); p.valve_on = 0;
+        p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = (uint8_t)LV[l].t; memcpy(p.p[PX_B_SYN], q, 5);
+        px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
+        int picks = 0; for (int i = 0; i < N; i++) { px_engine_process(&e, in + i, out + i, 1); picks += e.bs.since == 1; }
+        CHECK(picks == 1, "%s: one burst on a held, peaky %.1f Hz note (%d)", px_type_name(PX_B_SYN, LV[l].t), LOW[j], picks);
     }
     static const int ORGANS[] = {PX_SYN_HAMMOND2};
     for (unsigned o = 0; o < 1; o++) for (unsigned j = 0; j < 6; j++) {

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* SIXPENCE: circuit-informed behavioural model of buffered TL082 boost.
+/* BMBOOST: circuit-informed behavioural model of buffered TL082 boost.
  * Fitted to the owner's 16 nonzero control combinations and bypass.
  * Calibration provisionally maps engine +/-0.5 to capture +/-1.0.
  * Two pre-clip HP poles, asymmetric rail clipping, two post-clip LP poles,
  * volume-dependent loading and independent gain/output. No iterative solve.
  * All transcendental operations outside the sample loop. */
-#ifndef PX_SIXPENCE_H
-#define PX_SIXPENCE_H
+#ifndef PX_BMBOOST_H
+#define PX_BMBOOST_H
 #include <math.h>
 #include <stdint.h>
 #include "px_range_master.h"
@@ -22,14 +22,14 @@ typedef struct {
     float h1, h2, l1, l2, d;
     px6_controls cur, target;
     unsigned fade;
-} px_sixpence;
+} px_bmboost;
 /* (the pole, the one-pole low-pass and the control curve are RANGE MASTER's: pxrm_pole, pxrm_lowpass, pxrm_curve) */
 static inline float px6_mag(float sr, float hz, float f, int high) {
     float a = 3.14159265359f * hz/sr, b = 3.14159265359f * f/sr;
     float p = sinf(a)/cosf(a), w = sinf(b)/cosf(b);
     return (high ? w : p) / sqrtf(p*p+w*w);
 }
-static inline void px6_set(px_sixpence *s, float sr, uint8_t volume, uint8_t gain) {
+static inline void px6_set(px_bmboost *s, float sr, uint8_t volume, uint8_t gain) {
     static const float gv[5] = {0, 11.24623f, 32.27290f, 51.50588f, 59.26404f};
     static const float gm[5] = {6.356f, 14.65f, 20.09f, 11.06f, 2.02f};
     static const float vv[5] = {0, .17919f, .45859f, .79783f, 1};
@@ -38,7 +38,7 @@ static inline void px6_set(px_sixpence *s, float sr, uint8_t volume, uint8_t gai
     static const float z[5] = {0};
     const int initial = s->sr != sr;
     if (initial) {
-        *s = (px_sixpence){0}; s->sr=sr;
+        *s = (px_bmboost){0}; s->sr=sr;
         s->glide=1.0f-expf(-100.0f/sr);
         s->hp1=pxrm_pole(sr,216.64f); s->hp2=pxrm_pole(sr,694.25f);
         s->dc=1.0f-expf(-6.2831853f*8.0f/sr);
@@ -70,7 +70,7 @@ static inline __attribute__((always_inline)) float px6_clip(float x) {
     else {const float d=a-start; y=a-d*d/(4.0f*k);}
     return x<0?-y:y;
 }
-static inline __attribute__((always_inline)) float px6_tick(px_sixpence *s, float x) {
+static inline __attribute__((always_inline)) float px6_tick(px_bmboost *s, float x) {
     px6_controls *k=&s->cur;
     if(s->fade) {
         const float a=--s->fade?s->glide:1.0f;

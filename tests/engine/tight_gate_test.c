@@ -42,16 +42,18 @@ static float closed_ms(float stop)                     /* ms after the stop unti
 }
 int main(void)
 {
-    px_preset_t p, q; char b[16];
-    CHECK(px_nparams(PX_B_GATE, PX_GATE_TIGHT) == 4, "four controls");
-    {   /* NOISE REDUCER (id 2) is reserved: not in the menus, a saved one becomes NOISE SUPPRESSOR with its RELEASE and HUM, still on */
+    px_preset_t p, q;
+    CHECK(px_nparams(PX_B_GATE, PX_GATE_TIGHT) == 3, "three controls");
+    {   /* NOISE REDUCER (id 2) is reserved: not in the menus, a saved one becomes NOISE SUPPRESSOR with its RELEASE, still on */
         px_preset_t r; px_preset_base(&r); r.on[PX_B_GATE] = 1; r.type[PX_B_GATE] = 2;
-        static const uint8_t was[PX_NPAR] = {50, 60, 20, 80, 0}, now[PX_NPAR] = {40, 20, 80, 0, 0};
+        static const uint8_t was[PX_NPAR] = {50, 60, 20, 80, 0}, now[PX_NPAR] = {40, 20, 0, 0, 0};
         memcpy(r.p[PX_B_GATE], was, PX_NPAR); px_preset_canonical(&r); px_preset_canonical(&r);
         CHECK(px_type_retired(PX_B_GATE, 2) && px_nlive(PX_B_GATE) == 3 && PX_GATE_TIGHT == 3, "NOISE REDUCER is reserved, three live gates");
         CHECK(r.on[PX_B_GATE] && r.type[PX_B_GATE] == PX_GATE_SUPPRESSOR && !memcmp(r.p[PX_B_GATE], now, PX_NPAR), "a saved NOISE REDUCER loads as NOISE SUPPRESSOR");
+        static const uint8_t old[PX_NPAR] = {67, 20, 100, 35, 0}, moved[PX_NPAR] = {67, 20, 35, 0, 0};   /* (up to 0.15.0: THRESH, RELEASE, HUM, HUSH) */
+        r.type[PX_B_GATE] = PX_GATE_X_SUPPRESSOR; memcpy(r.p[PX_B_GATE], old, PX_NPAR); px_preset_canonical(&r); px_preset_canonical(&r);
+        CHECK(px_type_retired(PX_B_GATE, 1) && r.on[PX_B_GATE] && r.type[PX_B_GATE] == PX_GATE_SUPPRESSOR && !memcmp(r.p[PX_B_GATE], moved, PX_NPAR), "a saved NOISE SUPPRESSOR with HUM keeps THRESH, RELEASE and HUSH");
     }
-    CHECK(px_param_text(PX_B_GATE, PX_GATE_TIGHT, 3, 0, b) && !strcmp(b, "OFF"), "HUM label");
     for (int z = 0; z < 2; z++) {                      /* THRESH 0, RANGE 0: the gate off, bit for bit */
         static float ref[N];
         note(110, 0.1f, 1.0f, 2.0f, 0.0005f);
@@ -87,7 +89,6 @@ int main(void)
     CHECK(fabsf(20.0f * log10f(e.tg.g) + 20.0f) < 0.1f, "RANGE 25 is -20 dB (%.2f)", 20.0f * log10f(e.tg.g));
     float sg[64], x[64]; for (int k = 0; k < 64; k++) x[k] = 0.05f;
     tg_detect(&e, x, 64, sg); CHECK(sg[40] > 0.99f, "a pick opens it within 1 ms (%.3f)", sg[40]);
-    p.p[PX_B_GATE][3] = 26; px_engine_set(&e, &p); CHECK(e.hum_mode == 1, "HUM 50 HZ");
     /* a pitch block before the gate: its late voice is let out */
     p.order[0] = PX_B_PITCH; p.order[1] = PX_B_GATE; for (int i = 2, b2 = 0; b2 < PX_NBLK; b2++) if (b2 != PX_B_PITCH && b2 != PX_B_GATE) p.order[i++] = (uint8_t)b2;
     p.on[PX_B_PITCH] = 1; px_engine_set(&e, &p); CHECK(e.tg.late > 4000u, "the gate waits for a pitch block before it (%u)", e.tg.late);

@@ -35,7 +35,7 @@ the simulator (a few seconds). Stop it with Ctrl-C or by killing the process **y
 
 Every request is applied before it is answered. The pedal's pages: `chain` (PLAY) -> `block` -> `edit`; `push_long` opens
 `save` (knob picks the slot, `push` saves); `home_long` opens the tuner, any control leaves it. A worked path to change a
-setting: `press/amp`, `knob/2`, `press/push`, `knob/8`, then `state` shows `preset.p[5][0]` up by 8 and `dirty: 1`.
+setting: `press/amp`, `knob/2`, `press/push`, `knob/8`, then `state` shows `preset.p[3][0]` up by 8 and `dirty: 1`.
 Prove a screen claim by reading `screen.png`, not only the state.
 
 ## Browser
@@ -44,7 +44,7 @@ Prove a screen claim by reading `screen.png`, not only the state.
 footswitches, drag or wheel the knobs, click PARA for PUSH, or use the keys listed on the page. Scripts on the page have
 `window.pedal` (`down`, `up`, `tap`, `turn`, `master`, `state`); a control is `[data-control=NAME]`, `#master` or `#para`.
 `$U/plain` is the plain page with the screen, every control as a button, the battery, the tuner pitch and the state.
-`$U/site/index.html` (installer) and `$U/site/editor.html`
+`$U/site/install.html` (installer) and `$U/site/editor.html`
 (editor) are `docs/` with a virtual Web MIDI injected, so Connect finds the simulated pedal in any browser; drive them with
 `chrome-devtools-axi` or Playwright. For the installer use the update flow instead of the pedal:
 `node tools/op.mjs sim --update FLASH.bin` (an image such as `flash_old.bin` from `python3 tests/fixtures.py DIR`).
@@ -60,8 +60,7 @@ renders the loops to WAV. After any change to `engine/`, run `node tools/op.mjs 
 
 ## Limits (say so when verifying)
 
-No LEDs or bypass footswitch (the firmware has none: the skin's backlights are
-its own reading of the state), no USB or Bluetooth. `press/NAME` has no timing, `down` and `up` do. The panel's TUNER line
+No button lights (the skin's backlights are its own reading of the state), no USB or Bluetooth. `press/NAME` has no timing, `down` and `up` do. The panel's TUNER line
 is the stock firmware's: in OpenPocket both footswitches are two presses, and the tuner is a long press of HOME.
 `press()` and the `button_*` functions in `tests/edsim.c` mirror the control dispatch of `firmware/openpocket.c`: if that
 loop changes, change them too. The proof is the firmware's real code on a PC, not the pedal.

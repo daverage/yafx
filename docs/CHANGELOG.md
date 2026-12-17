@@ -4,6 +4,35 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.16.0
+
+Three new effects, a hum filter for every preset, and an editor that explains itself. **Presets are kept**, but some will sound different: see "Check these presets" below.
+
+- **PITCH BASS SIM is new: your guitar as an electric bass.** Everything you play, chords too, sounds an octave down with a bass's tone. MODEL picks a bright Jazz, a mellow Vintage or dark, thumpy Flats. Controls: MODEL, TONE, ATTACK, SUSTAIN, LEVEL.
+- **FILTER TALK BOX is new: the guitar says words.** WORD picks WOW, YEAH, YOU, WHY or TALK, and your picking opens the mouth. Chords work. Controls: WORD, SENS, SPEED, BUZZ, LEVEL.
+- **SYNTH MONO SYNTH is new: a classic synth for leads and bass lines.** It finds the note you play and sounds it with its own oscillators, one note at a time. VOICE picks LEAD, SQUARE, PULSE, BASS or FLUTE. Controls: VOICE, TONE, SUB, GLIDE, LEVEL.
+- **The hum filter is now a GLOBAL setting**, so it works in every preset, with or without a gate. Choose OFF, 50 HZ, 60 HZ or AUTO on the pedal's GLOBAL page or in the editor.
+- **POLY OCTAVE: RANGE now keeps the low octave to the low notes of a chord.** Before, a low note in a chord brought the low octave back under the high notes too.
+- **Editor: every effect has a short description**, and a **?** beside each setting says what it does.
+- **Website:** audio demos on the Sounds page, and pictures of the pedal's screens on the home page.
+
+**Check these presets**
+
+- **You used HUM on NOISE SUPPRESSOR or TIGHT GATE:** the hum filter is off after the update. Switch it on once on the GLOBAL page.
+- **SQUARE SYNTH, SQ BRASS, SQ BASS and SQ FLUTE are retired.** A preset that used one loads MONO SYNTH with the closest voice.
+- **CONTINUUM 2 is retired.** A preset that used it loads CONTINUUM with the same settings, so its amps are different.
+- **POLY OCTAVE with RANGE above 0** has less low octave under chords, and a little less of the low octave's upper harmonics on low notes.
+- **MIDI: the values that choose a GATE, SYNTH, PITCH, FILTER or DRIVE type have moved**, as types were added, retired or put in a new order. On the gates, setting 3 is now HUSH on NOISE SUPPRESSOR, and HUM is gone. Check any controller or song that uses them.
+
+Two effects have new names, with the same settings: POLY OCTAVE 2 is now POLY OCTAVE, and SIXPENCE is now BMBOOST. The factory presets SQUARE LEAD and SQ BRASS are now MONO LEAD and SYNTH BASS.
+
+Measured on a BlackBox with default settings: BASS SIM takes about 19 % DSP, MONO SYNTH 24 % and TALK BOX 5 %.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.16.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.16.0.fwsc` |
+
 ## YAFX 0.15.0
 
 A new look on the pedal and the web pages, and menus that all work the same way. **Presets are kept, and the sound is unchanged.**
@@ -187,7 +216,7 @@ When you assign a stomp action by holding a footswitch and pressing a block butt
 
 ## Sounds
 
-- **Sixpence** joins BOOST / PREAMP with independent Volume and Gain. The shipped rail limits restore loud-input dynamics while keeping the existing EQ and tapers. In the BlackBox recordings, strongest-input compression at 440 Hz was within 0.20 dB of the physical reference across all 16 active control combinations. At Volume 50 and Gain 50, 220 Hz THD fell from 22.27% to 1.30% compared with the initial model.
+- **BMBoost** joins BOOST / PREAMP with independent Volume and Gain. The shipped rail limits restore loud-input dynamics while keeping the existing EQ and tapers. In the BlackBox recordings, strongest-input compression at 440 Hz was within 0.20 dB of the physical reference across all 16 active control combinations. At Volume 50 and Gain 50, 220 Hz THD fell from 22.27% to 1.30% compared with the initial model.
 - **Lowest Octave HQ** uses the evaluated low-note tracking layout for the octave-down voice. RANGE continues to set the upper note cutoff for that voice.
 
 The [v107 Leveller, global EQ and limiter](SOUNDS-AND-CONTROLS.md#global-settings) are available across presets. See the [pedal controls guide](SOUNDS-AND-CONTROLS.md) and [installation and recovery guide](BUILDING.md).
@@ -207,7 +236,7 @@ The [v107 Leveller, global EQ and limiter](SOUNDS-AND-CONTROLS.md#global-setting
 
 ## Sounds
 
-- **Sixpence** joins BOOST / PREAMP with independent Volume and Gain. The shipped rail limits restore loud-input dynamics while keeping the existing EQ and tapers. In the BlackBox recordings, strongest-input compression at 440 Hz was within 0.20 dB of the physical reference across all 16 active control combinations. At Volume 50 and Gain 50, 220 Hz THD fell from 22.27% to 1.30% compared with the initial model.
+- **BMBoost** joins BOOST / PREAMP with independent Volume and Gain. The shipped rail limits restore loud-input dynamics while keeping the existing EQ and tapers. In the BlackBox recordings, strongest-input compression at 440 Hz was within 0.20 dB of the physical reference across all 16 active control combinations. At Volume 50 and Gain 50, 220 Hz THD fell from 22.27% to 1.30% compared with the initial model.
 - **Lowest Octave HQ** uses the evaluated low-note tracking layout for the octave-down voice. RANGE continues to set the upper note cutoff for that voice.
 
 The [v107 Leveller, global EQ and limiter](SOUNDS-AND-CONTROLS.md#global-settings) are available across presets. See the [pedal controls guide](SOUNDS-AND-CONTROLS.md) and [installation and recovery guide](BUILDING.md).

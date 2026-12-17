@@ -370,17 +370,20 @@ export class Editor {
 //   lvlTrained, limTrained (protocol 19): the leveller measures each sound once and remembers it, the limiter's ceiling follows the player's normal level (lim is
 //   then -0.5); trained: there is a baseline to do it with (read only, with normalPeak and loudPeak in dB)
 //   tunerLights: how the button lights show the tuner (0 HOME blinks, 1 needle, 2 strobe), lightsOff: the lights are dark outside the tuner,
-//   the PA output (absent from an older pedal; left out, it is not changed): ir, rv (booleans: the cabinet IR, the room reverb), rvMix, rvDecay, rvTone (0..100) }
+//   the PA output (absent from an older pedal; left out, it is not changed): ir, rv (booleans: the cabinet IR, the room reverb), rvMix, rvDecay, rvTone (0..100)
+  //   hum (protocol 21; absent from an older pedal): the hum filter, 0 off, 1 50 Hz, 2 60 Hz, 3 auto }
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
   async global(v) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
       Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0),
       ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0))),
-        ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0)])])] : [];
+        ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0),
+          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0))])])])] : [];
     const r = await this.request(C.GLOBAL, args);
     return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4),
       ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}),
-      ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}) };
+      ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}),
+      ...(r.length >= 21 ? { hum: r[20] } : {}) };
   }
   // the level training (protocol 19): the pedal listens to the player, loud and then normal; the leveller and the limiter use what it heard.
   // train() reads where it is (ask at least every 5 s, or it stops); train({ lvl, lim }) starts it, and switches the trained leveller or limiter on when
@@ -413,7 +416,7 @@ export class Editor {
 export function presetToJSON(q, cat, slot) {
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: 99,                                                       // v99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
+    v: 100,                                                      // 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
     name: q.name,
     patchVolume: q.patchVolume,
     ...(q.sceneData && { sceneData: [...q.sceneData] }),
@@ -425,7 +428,8 @@ export function presetToJSON(q, cat, slot) {
 export function filePresets(presets) { return { format: "openpocket-presets", version: 1, presets }; }
 
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
-const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55 };   // 0.14.0 (HAMMOND kept its name)
+const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55,   // 0.14.0 (HAMMOND kept its name)
+  "SQ BRASS": 45, "SQ BASS": 46, "SQ FLUTE": 47, "SQUARE SYNTH": 52 };   // MONO SYNTH
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
@@ -449,10 +453,13 @@ export function presetFromJSON(o, cat, base) {
     q.on[i] = ob.on ? 1 : 0;
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
     if (ob.block === "SYN" && t < 0) t = RETIRED_SYN[ob.type] ?? t;   // the pedal turns the old id and its settings, scenes too, into the type that replaced it
+    if (ob.block === "PIT" && ob.type === "POLY OCTAVE 2") t = cat.blocks[i].types.findIndex((x) => x.name === "POLY OCTAVE");   // its name until 0.15.0
+    if (ob.block === "GT" && ob.type === "NOISE SUPPRESSOR" && !(o.v >= 100) && t > 1) t = 1;   // its settings still hold HUM: the old id, which the pedal converts, scenes too
     if (ob.block === "BST" && t < 0) {
       const rangeMaster = cat.blocks[i].types.findIndex((x) => x.name === "RANGE MASTER");
       if (rangeMaster >= 0 && ob.type === "RANGEMASTER") t = 0;  // the firmware upgrades the old id and its scenes
       if (rangeMaster >= 0 && ob.type === "RM CAL TEST") t = rangeMaster;
+      if (ob.type === "SIXPENCE") t = cat.blocks[i].types.findIndex((x) => x.name === "BMBOOST");   // its name until 0.15.0
     }
     if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}`); t = q.type[i]; }
     q.type[i] = t;

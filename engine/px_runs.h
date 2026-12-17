@@ -149,10 +149,10 @@ static __attribute__((noinline)) void bst_run(px_engine *e, int type, float *res
     if (m > 0) switch (type) {
     case PX_BST_RANGEMASTER:
     case PX_BST_RANGEMASTER_LEGACY: rm_block(&e->range_master, x, m); break;
-    case PX_BST_SIXPENCE: {
-        px_sixpence s = e->sixpence;
+    case PX_BST_BMBOOST: {
+        px_bmboost s = e->bmboost;
         for (int k = 0; k < m; k++) x[k] = px6_tick(&s, x[k]);
-        e->sixpence = s;
+        e->bmboost = s;
     } break;
     case PX_BST_EPBOOST: ep_block(&e->ep, x, m); break;
     case PX_BST_MAXIMIZER: bbe_block(&e->bbe, x, m, w); break;
@@ -251,6 +251,7 @@ static __attribute__((noinline)) void sfx_run(px_engine *e, int type, float *res
 }
 static __attribute__((noinline)) void flt_run(px_engine *e, int type, float *restrict xb, int n, float strim)
 {
+    if (type == PX_FLT_TALKBOX) { tb_run(&e->tb, xb, n, strim); return; }
     if (type != PX_FLT_VOXWAH) { fx_run(&e->flt, e->sr, type == PX_FLT_ENVWAH ? PX_SFX_AUTOWAH : PX_SFX_LFOWAH, xb, n, strim); return; }
     int at = 0;
     for (; at < n && e->vw.dirty; at++) xb[at] = pxp_vw_tick(&e->vw, xb[at]) * strim;   /* POSITION moving: a new curve every 16 samples */

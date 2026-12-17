@@ -134,8 +134,8 @@ await check("the scenes' sounds from a patch: the default scene is the preset, t
   assert.equal(sceneSounds(sound()), null); assert.equal(sceneSounds({ ...q, sceneData: data(0) }), null);
 });
 const cat = { blocks: Array.from({ length: 10 }, (_, b) => ({ label: `B${b}`, name: `BLOCK ${b}`, types: [{ name: "ONE" }, { name: "TWO" }] })) };
-cat.blocks[2] = { label: "PIT", name: "PITCH", types: [{ name: "DETUNE" }, { name: "POLY OCTAVE 2" }] };
-cat.blocks[3] = { label: "SYN", name: "SYNTH", types: [{ name: "SQUARE SYNTH" }, { name: "ENSEMBLE" }] };
+cat.blocks[2] = { label: "PIT", name: "PITCH", types: [{ name: "DETUNE" }, { name: "POLY OCTAVE" }] };
+cat.blocks[3] = { label: "SYN", name: "SYNTH", types: [{ name: "MONO SYNTH" }, { name: "ENSEMBLE" }] };
 await check("the load of the other blocks: the reading, less the block, plus what changed since", () => {
   const now = sound(); now.on[2] = 1; now.type[2] = 1;
   const prof = [0, 0, 44, 0, 0, 0, 0, 0, 0, 0], r = reading({ load: 60, prof }, now);
@@ -145,9 +145,9 @@ await check("the load of the other blocks: the reading, less the block, plus wha
   assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costPct("SYN", "ENSEMBLE"), "a block switched on since counts at the table's cost");
   const off = clonePreset(now); off.on[2] = 0;
   assert.equal(othersLoad(r, cat.blocks, off, 3), 16, "and one switched off since is gone");
-  assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE 2"), "no shares from the pedal: the table");
-  assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE 2"), "a block shed for the load comes back with its cost");
-  assert.ok(costPct("SYN", "ENSEMBLE") > 0 && costPct("PIT", "POLY OCTAVE 2") > 0);
+  assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE"), "no shares from the pedal: the table");
+  assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE"), "a block shed for the load comes back with its cost");
+  assert.ok(costPct("SYN", "ENSEMBLE") > 0 && costPct("PIT", "POLY OCTAVE") > 0);
   assert.equal(pct(0.4), "under 1%"); assert.equal(pct(12.6), "13%"); assert.equal(pct(0), "0%");
 });
 const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };
@@ -183,7 +183,7 @@ await check("undo: back and forth; a new change drops what could be redone; the 
 });
 await check("undo: a step in words", () => {
   const a = sound(), say = (fn) => describe({ d: soundDiff(a, changed(a, fn)) }, cat);
-  assert.equal(say((q) => { q.type[2] = 1; }), "PITCH DETUNE → POLY OCTAVE 2");
+  assert.equal(say((q) => { q.type[2] = 1; }), "PITCH DETUNE → POLY OCTAVE");
   assert.equal(say((q) => { q.on[3] = 1; }), "SYNTH on"); assert.equal(say((q) => { q.order.reverse(); }), "block order");
   assert.equal(say((q) => { q.p[4][1] = 99; }), "B4 1 21 → 99"); assert.equal(say((q) => { q.valveOn = true; }), "Valve on");
   assert.equal(say((q) => { q.p[4][1] = 99; q.on[4] = 1; }), "2 settings"); assert.equal(say((q) => { q.name = "B"; }), "name A → B");

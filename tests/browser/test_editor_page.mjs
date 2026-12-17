@@ -118,6 +118,26 @@ ok(true, "a pedal plugged in afterwards is found without another click");
 ok(/PocketX · Firmware v39/.test(await text("#status")), `status: ${await text("#status")}`);
 ok(await page.locator("#list .row").count() === 52, "52 presets listed");
 ok(await page.inputValue("#name") === "Clean comp" && await text("#num") === "01", "header: 01 Clean comp");
+// ---- the "?" beside each setting, and the bars in line whatever the names ----
+{
+  const tip = () => page.evaluate(() => { const t = document.getElementById("helptip"); return t?.matches(":popover-open") ? t.textContent : ""; });
+  const rows = await page.$$eval("#params .prm", (r) => r.map((x) => { const c = x.querySelector("input, .seg, select").getBoundingClientRect(); return { help: !!x.querySelector(".help"), bar: !!x.querySelector("input"), l: Math.round(c.left), r: Math.round(c.right) }; }));
+  ok(rows.length > 0 && rows.every((r) => r.help), "every setting has a ?");
+  ok(new Set(rows.map((r) => r.l)).size === 1 && new Set(rows.filter((r) => r.bar).map((r) => r.r)).size === 1, "the settings' bars share both edges");
+  const about = () => page.evaluate(() => { const a = document.getElementById("about"); return a.hidden ? "" : a.textContent; });
+  const first = await about();
+  ok(first.length > 20, `the effect is described under its name: ${first}`);
+  await page.hover("#params .help");
+  const said = await tip();
+  ok(said.length > 12 && (await page.getAttribute("#params .help", "aria-label")).endsWith(said), `pointing at a ? explains the setting: ${said}`);
+  await page.mouse.move(2, 2); await sleep(300);
+  ok(await tip() === "", "the explanation leaves with the pointer");
+  await page.focus("#onoff"); await page.keyboard.press("Tab");
+  ok(await tip() === said, "the keyboard reaches the ? too");
+  await page.keyboard.press("Escape");
+  ok(await tip() === "", "Esc closes it");
+  await page.evaluate(() => document.activeElement.blur());
+}
 ok(await page.locator("#tiles .tile").count() === 10, "10 blocks in the chain");
 await page.waitForFunction(() => /42%/.test(document.getElementById("loadv").textContent), null, { timeout: 4000 }).catch(() => {});
 ok(/42%/.test(await text("#loadv")) && await page.getAttribute("#load", "data-level") === "ok", "top bar: the DSP load (PING)");
@@ -560,7 +580,7 @@ await sleep(200);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
   list = await opts();
-  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 30) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^SQ brass · 5%$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 30) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 2[45]%$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
   await pickOpt("#type", /^Hammond ·/);
   await until(() => /^Hammond/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
   ok(/it may not fit/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");
@@ -585,7 +605,7 @@ await sleep(200);
 
   // a value typed
   await tile(3);
-  await pickOpt("#type", /^SQ brass/);
+  await pickOpt("#type", /^Mono synth/);
   await sleep(400);
   const val = "#params .prm:nth-child(2) .val";
   const p1 = async () => (await pedal()).preset.p[3][1];

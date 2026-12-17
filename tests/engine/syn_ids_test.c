@@ -32,11 +32,12 @@ int main(void)
         px_preset_t p = off; p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = (uint8_t)t;
         for (int k = 0; k < 5; k++) p.p[PX_B_SYN][k] = (uint8_t)(10 + 17 * k + t % 7);
         px_preset_t q = p; px_block_canonical(PX_B_SYN, &q.type[PX_B_SYN], q.p[PX_B_SYN]);
-        const int moved = t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND || (t >= PX_SYN_BS_STRINGS && t <= PX_SYN_BS_PIPE) || t == PX_SYN_BS_STRINGS_OCT || t == PX_SYN_BS_CHOIR_OCT;   /* (0.14.0) */
+        const int moved = t == PX_SYN_ORGAN || t == PX_SYN_HAMMOND || (t >= PX_SYN_BS_STRINGS && t <= PX_SYN_BS_PIPE) || t == PX_SYN_BS_STRINGS_OCT || t == PX_SYN_BS_CHOIR_OCT   /* (0.14.0) */
+            || (t >= PX_SYN_SQ_BRASS && t <= PX_SYN_SQ_FLUTE) || t == PX_SYN_SQUARE;   /* MONO SYNTH */
         if (!moved) CHECK(!memcmp(&p, &q, sizeof p), "px_block_canonical keeps a stored type and its settings");
         else {
             px_preset_t r = q; px_block_canonical(PX_B_SYN, &r.type[PX_B_SYN], r.p[PX_B_SYN]);
-            CHECK(px_syn_runs(q.type[PX_B_SYN]) && !memcmp(&q, &r, sizeof q) && (t == PX_SYN_ORGAN || q.p[PX_B_SYN][4] == p.p[PX_B_SYN][4]), "a retired pad or organ becomes a live type, once, its LEVEL kept");
+            CHECK(px_syn_runs(q.type[PX_B_SYN]) && !memcmp(&q, &r, sizeof q) && (t == PX_SYN_ORGAN || t == PX_SYN_SQUARE || q.p[PX_B_SYN][4] == p.p[PX_B_SYN][4]), "a retired pad or organ becomes a live type, once, its LEVEL kept");
             for (int k = 0; k < 5; k++) CHECK(q.p[PX_B_SYN][k] <= 100, "in range");
         }
         render(&p, out);
@@ -60,6 +61,8 @@ int main(void)
         {PX_SYN_BS_CHOIR, {10, 35, 50, 50, 50}, PX_SYN_CHOIR, {50, 35, 50, 50, 50}}, {PX_SYN_BS_CHOIR_OCT, {100, 35, 50, 0, 50}, PX_SYN_CHOIR, {100, 35, 50, 50, 50}},
         {PX_SYN_ORGAN, {10, 50, 25, 50, 50}, PX_SYN_HAMMOND2, {30, 37, 0, 0, 100}}, {PX_SYN_ORGAN, {100, 50, 25, 50, 50}, PX_SYN_HAMMOND2, {90, 0, 0, 0, 100}},
         {PX_SYN_HAMMOND, {30, 60, 35, 30, 50}, PX_SYN_HAMMOND2, {30, 60, 35, 30, 50}},
+        {PX_SYN_SQ_BRASS, {50, 40, 50, 0, 45}, PX_SYN_MONO, {30, 60, 0, 0, 45}}, {PX_SYN_SQ_BASS, {30, 30, 50, 30, 50}, PX_SYN_MONO, {10, 48, 15, 0, 50}},
+        {PX_SYN_SQ_FLUTE, {45, 20, 30, 0, 50}, PX_SYN_MONO, {90, 57, 0, 0, 50}}, {PX_SYN_SQUARE, {50, 50, 60, 100, 0}, PX_SYN_MONO, {30, 60, 30, 0, 50}},
     };
     for (unsigned i = 0; i < sizeof M / sizeof *M; i++) {
         px_preset_t p = off; p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = M[i].t; memcpy(p.p[PX_B_SYN], M[i].p, 5); px_preset_canonical(&p);

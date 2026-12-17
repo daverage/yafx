@@ -55,7 +55,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 20 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 21 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -76,11 +76,11 @@ ok(refreshed.blocks[1].types.length === 5 && refreshed.blocks[1].types.at(-1).na
 const ntypes = cat.blocks.reduce((n, b) => n + b.types.length, 0);
 ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,DYN,PIT,SYN,SFX,EQ,MOD,DRV,FLT,BST", `catalogue: 10 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
 ok(cat.blocks[3].name === "SYNTH" && cat.blocks[3].color === "#ff7920", `catalogue: the SYNTH block and its tile colour (${cat.blocks[3].color})`);
-ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") &&
+ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") && cat.blocks[2].types.some((t) => t.name === "BASS SIM" && t.params.length === 5) &&
    !cat.blocks[2].types.some((t) => ["POLY SHIFTER", "DOWN TUNE", "DROP TUNE"].includes(t.name)), "Catalogue: Pitch Shift available, Poly Shifter and Down Tune retired");
 {
   const syn = cat.blocks[3].types.map((t) => t.name).filter(Boolean);
-  ok(syn.join() === "SQ BRASS,SQ BASS,SQ FLUTE,ARCADE,SQUARE SYNTH,ENSEMBLE,CHOIR,HAMMOND", `Catalogue: the SYNTH types (${syn.join(", ")})`);
+  ok(syn.join() === "ARCADE,ENSEMBLE,CHOIR,HAMMOND,MONO SYNTH", `Catalogue: the SYNTH types (${syn.join(", ")})`);
 }
 const withTexts = cat.blocks.flatMap((b) => b.types.flatMap((t) => t.params.filter((p) => p.texts))).length;
 ok(withTexts > 0 && cat.blocks[7].types[0].params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))), `catalogue: value texts for ${withTexts} parameters (delay time...)`);
@@ -98,20 +98,28 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
 }
 
 {
-  const sixpence = cat.blocks[9].types[9];
-  ok(sixpence?.name === "SIXPENCE" && sixpence.params.map((p) => p.name).join() === "VOLUME,GAIN",
-    "SIXPENCE: catalogue exposes BOOST type 9 with Volume and Gain");
+  const bmboost = cat.blocks[9].types[9];
+  ok(bmboost?.name === "BMBOOST" && bmboost.params.map((p) => p.name).join() === "VOLUME,GAIN",
+    "BMBOOST: catalogue exposes BOOST type 9 with Volume and Gain");
   await ed.set(9, 2, 0, 9);
   const selected = (await ed.state()).preset;
   ok(selected.type[9] === 9 && selected.p[9][0] === 50 && selected.p[9][1] === 50,
-    "SIXPENCE: selecting the model sets both controls to 50");
+    "BMBOOST: selecting the model sets both controls to 50");
   await ed.setParam(9, 0, 24);
   await ed.setParam(9, 1, 71);
   const edited = (await ed.state()).preset;
   const restored = presetFromJSON(presetToJSON(edited, cat), cat, st.preset);
   ok(!restored.warn.length && restored.preset.type[9] === 9 &&
     restored.preset.p[9][0] === 24 && restored.preset.p[9][1] === 71,
-    "SIXPENCE: edited controls round-trip through the preset file");
+    "BMBOOST: edited controls round-trip through the preset file");
+  const was = presetFromJSON({ v: 99, blocks: [{ block: "BST", on: true, type: "SIXPENCE", params: [24, 71] }, { block: "GT", on: true, type: "NOISE SUPPRESSOR", params: [67, 20, 100, 35, 0] }] }, cat, st.preset);
+  ok(!was.warn.length && was.preset.type[9] === 9, "BMBOOST: a preset file with its old name, SIXPENCE");
+  const old = (block, type) => { const r = presetFromJSON({ v: 100, blocks: [{ block, on: true, type, params: [50, 40, 50, 20, 50] }] }, cat, st.preset); return r.warn.length ? -1 : r.preset.type[block === "PIT" ? 2 : 3]; };
+  ok(cat.blocks[2].types[old("PIT", "POLY OCTAVE 2")]?.name === "POLY OCTAVE", "POLY OCTAVE: a preset file with its old name, POLY OCTAVE 2");
+  ok(["SQ BRASS", "SQ BASS", "SQ FLUTE", "SQUARE SYNTH"].map((t) => old("SYN", t)).join() === "45,46,47,52", "a preset file with a retired one-note synth keeps its id, which the pedal turns into MONO SYNTH");
+  await ed.put(was.preset);
+  const gate = (await ed.state()).preset;
+  ok(gate.type[0] === 4 && gate.p[0].slice(0, 3).join() === "67,20,35", `NOISE SUPPRESSOR: a file from before HUM FILTER was global keeps HUSH (${gate.type[0]}: ${gate.p[0]})`);
   await ed.select(st.slot);
 }
 
@@ -243,7 +251,25 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
-  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE 2") > 40 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE 2 is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
+  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 40 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
+}
+// the "?" beside every setting: docs/edhelp.js explains every setting of every live type, and nothing that is not there
+{
+  const { HELP, helpFor } = await import("../docs/edhelp.js");
+  const missing = [], known = new Set(["VALVE:DRIVE", "VALVE:LEVEL", "PATCH:VOLUME"]);
+  for (const B of cat.blocks) for (const t of B.types) if (t.name) for (const q of t.params) {
+    known.add(`${B.label}:${t.name}:${q.name}`);
+    if (helpFor(B.label, t.name, q.name).length < 12) missing.push(`${B.label}:${t.name}:${q.name}`);
+  }
+  const extra = Object.entries(HELP).flatMap(([t, o]) => Object.keys(o).map((k) => `${t}:${k}`)).filter((k) => !known.has(k));
+  const long = Object.entries(HELP).flatMap(([t, o]) => Object.entries(o).filter(([, x]) => x.length > 150).map(([k]) => `${t}:${k}`));
+  ok(missing.length === 0 && extra.length === 0, `edhelp.js explains every setting (missing: ${missing.join(", ") || "none"}; unknown: ${extra.join(", ") || "none"})`);
+  const { ABOUT } = await import("../docs/edabout.js");
+  const live = cat.blocks.flatMap((B) => B.types.filter((t) => t.name).map((t) => `${B.label}:${t.name}`));
+  const noAbout = live.filter((t) => !ABOUT[t]), oldAbout = Object.keys(ABOUT).filter((t) => !live.includes(t));
+  const longAbout = Object.keys(ABOUT).filter((t) => ABOUT[t].length > 120);
+  ok(noAbout.length === 0 && oldAbout.length === 0 && longAbout.length === 0, `edabout.js describes each of the ${live.length} effects, briefly (missing: ${noAbout.join(", ") || "none"}; unknown: ${oldAbout.join(", ") || "none"}; over 120 characters: ${longAbout.join(", ") || "none"})`);
+  ok(long.length === 0, `edhelp.js: short texts (over 150 characters: ${long.join(", ") || "none"})`);
 }
 // v75: the factory bank through the editor: 52 presets, none with a block the pedal could not carry (the estimated processor share of what is on, docs/pxcost.js, under 80 %)
 {
@@ -388,7 +414,7 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
 // v75 (protocol 9): GLOBAL (the settings outside the presets) and TUNER
 {
   const g0 = await ed.global();
-  ok(ed.hasGlobal && g0.tuner === 440 && g0.hpf === 0 && g0.eq.every((d) => d === 0) && g0.lim === 0  && g0.tunerLights === 1 && g0.lightsOff === false, "GLOBAL: the defaults (flat, no limiter, the tuner's needle (v76), lights on)");
+  ok(ed.hasGlobal && g0.tuner === 440 && g0.hpf === 0 && g0.eq.every((d) => d === 0) && g0.lim === 0  && g0.tunerLights === 1 && g0.lightsOff === false && g0.hum === 0, "GLOBAL: the defaults (flat, no limiter, the tuner's needle (v76), lights on)");
   const g1 = await ed.global({ tuner: 432, hpf: 80, eq: [3, -1.5, 0, 6, -12], lim: -3, hush: 40, tunerLights: 2, lightsOff: true });
   ok(g1.tuner === 432 && g1.hpf === 80 && g1.eq.join() === "3,-1.5,0,6,-12" && g1.lim === -3  && g1.tunerLights === 2 && g1.lightsOff === true, `GLOBAL set: read back as set (${JSON.stringify(g1)})`);
   const g2 = await ed.global({ tuner: 440, hpf: 0, eq: [50, -50, 0, 0, 0], lim: -99, hush: 500 });
@@ -399,9 +425,11 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
   const { ir, rv, rvMix, rvDecay, rvTone, ...older } = g3;   // an older page: 11 values, the PA output untouched
   const g4 = await ed.global(older);
   ok(g4.ir && g4.rv && g4.rvMix === 40, "GLOBAL: an older page's 11 values leave the PA output as it was");
+  const gh = await ed.global({ ...g4, hum: 3 });
+  ok(gh.hum === 3 && (await ed.global(older)).hum === 3 && (await ed.global({ ...gh, hum: 9 })).hum === 3, "GLOBAL: HUM FILTER set, kept by an older page, clamped (protocol 21)");
   // the level training (protocol 19)
   ok(ed.hasTraining && g4.trained === false && !g4.lvlTrained, "TRAIN: no baseline at first");
-  const g5 = await ed.global({ ...g4, lvl: 3, lim: -0.5, lvlTrained: true, limTrained: true });
+  const g5 = await ed.global({ ...g4, hum: 3, lvl: 3, lim: -0.5, lvlTrained: true, limTrained: true });
   ok(g5.lvl === 3 && !g5.lvlTrained && !g5.limTrained, "GLOBAL: TRAINED without a baseline is refused (AUTO, a fixed ceiling)");
   await ed.global({ ...g5, lvl: -1, lim: 0 });
   const runTraining = async (want) => { let t = await ed.train(want); const seen = new Set(); for (let i = 0; i < 400 && (t.state === "loud" || t.state === "normal"); i++) { seen.add(t.state); await sleep(25); t = await ed.train(); } return { ...t, seen: [...seen].join() }; };
@@ -474,7 +502,7 @@ list = await ed.list();
   let u = await ed.usbAudio();
   ok(u.on && u.rc === 0, "USB audio: still on after a power cycle");
   const gp = await ed.global();
-  ok(gp.tuner === 466 && gp.hpf === 25 && gp.eq[2] === 1  && gp.tunerLights === 1 && gp.ir && gp.rvMix === 40, `GLOBAL: still set after a power cycle (${JSON.stringify(gp)})`);
+  ok(gp.tuner === 466 && gp.hpf === 25 && gp.eq[2] === 1  && gp.tunerLights === 1 && gp.ir && gp.rvMix === 40 && gp.hum === 3, `GLOBAL: still set after a power cycle (${JSON.stringify(gp)})`);
   ok(!u.recording && !u.playing && Object.keys(u.counts).length === 20, "USB audio: the streams' state and 20 counts");
   ok(!u.reamp, "USB audio: reamp is off by default");
   u = await ed.usbAudio(true, { reamp: true });

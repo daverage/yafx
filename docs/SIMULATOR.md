@@ -33,7 +33,7 @@ Only the control dispatch is mirrored: `press()` and the `button_*` functions in
 loop of `firmware/openpocket.c` does with a debounced press (PUSH, HOME, footswitches, the block buttons, a long press of
 PUSH or HOME, a double click on PUSH, and their 800, 700 and 350 ms). If that loop changes, change them with it.
 
-**Not simulated:** the LEDs and any bypass footswitch (the firmware does not drive any), USB and Bluetooth, the debounce. `POST press` has no timing: a double click or a long press
+**Not simulated:** the button lights (the skin draws its own), USB and Bluetooth, the debounce. `POST press` has no timing: a double click or a long press
 is one request; `POST down` and `POST up` have the firmware's.
 
 ## In a browser
@@ -66,9 +66,9 @@ firmware only counts them, so that number is an assumption.
 Scripts on the page have `window.pedal`: `down(name)`, `up(name)`, `tap(name, ms)`, `turn(detents, fast)`, `master(volume)`
 and `state()`. Each control has `data-control` (or the id `master` or `para`), and a button has `data-lit`.
 
-The firmware drives no LEDs, so the backlights are the skin's own reading of the state (`backlights()` in
+The simulator does not run the firmware's light code (`firmware/px_lights.h`), so the backlights are the skin's own reading of the state (`backlights()` in
 `tools/sim/pedal-input.js`). `data-lit` is `off`, `on` or `focus`. A block button is on when its block is on; FX when one
-of its seven blocks is on; a button is `focus` on its own page; HOME is `focus` on the chain page. A footswitch's ring
+of its five blocks or the Valve is on; a button is `focus` on its own page; HOME is `focus` on the chain page. A footswitch's ring
 brightens while it is held.
 
 The panel's Sound section plays guitar through the pedal: see "The sound".
@@ -110,7 +110,7 @@ it through. Echo cancelling, noise suppression and automatic gain are turned off
 browser has been allowed to use the input, which it asks for at the first Play. Scripts have `window.pedal.audio()`:
 `{running, sampleRate, playing, device, muted, heard, latencyMs}`, where `heard` is the name of the preset the engine runs.
 
-The level matters to the sound: the amps are voiced for a guitar at the pedal's input, about 0.15 of full scale at the
+The level matters to the sound: the effects are voiced for a guitar at the pedal's input, about 0.15 of full scale at the
 engine (`tools/calib_levels.py`), which is what 100 % gives a full-scale recording. Drive it harder with Input level.
 
 **Why WebAssembly in a worklet, and not the native engine streamed over a WebSocket.** Latency: the worklet adds one
@@ -120,7 +120,7 @@ at 44.1 kHz as at the sound card's 48 kHz; the output device adds what it adds (
 and the page shows the sum. Fidelity:
 it is the same code with the same 128-frame blocks and the firmware's own `px_math.c`; `tests/test_audio.mjs` holds it to
 the native build exactly, on all 52 factory presets (the pedal's MASTER is scaled by 0.25 there so nothing clips, which is exact). Effort: Node has no WebSocket server, and the repository has no dependencies.
-The price is a committed binary: `tools/sim/px_engine.wasm` (82 KB), so that the simulator still needs only a C
+The price is a committed binary: `tools/sim/px_engine.wasm` (about 200 KB), so that the simulator still needs only a C
 compiler. `node tools/op.mjs wasm` (`make wasm`) rebuilds it in the container with Debian's clang and lld. Next to it,
 `px_engine.wasm.sources` holds the sources' checksum, and the test fails when the engine changes without a rebuild.
 
@@ -178,15 +178,15 @@ before it is answered, so a state read right after a press shows the press.
 `state`:
 
 ```json
-{"slot": 0, "name": "TWIN CLEAN", "dirty": 0, "saved": 0, "mode": "chain", "block": 5, "item": 0, "volume": 80,
+{"slot": 0, "name": "CLEAN COMP", "dirty": 0, "saved": 0, "mode": "chain", "block": 5, "item": 0, "volume": 80,
  "battery_mv": 3920, "usb_mv": 0, "tuner_hz": 0, "writes_ok": 1, "frame": 35324,
  "dsp": {"load": 42, "bypass": 0, "core1": 1}, "last_press": "fs_up", "presses": 1, "knob": 0, "held": [],
- "preset": {"name": "TWIN CLEAN", "on": [..12], "type": [..12], "order": [..12], "p": [[..5] x 12]}}
+ "preset": {"name": "CLEAN COMP", "on": [..10], "type": [..10], "order": [..10], "p": [[..5] x 10]}}
 ```
 
 `slot` is 0..51 (the pedal shows 1..52); `dirty`: the sound differs from its slot (the pedal's "EDITED"); `saved`: the
-slot holds a saved preset (0: factory); `mode`: the page, one of `chain` `block` `edit` `tuner` `save` `move` `midi` `list` `diag` `valve` `global`; `block`:
-the focused block (0 GATE, 1 COMP, 2 PITCH, 3 SFX, 4 DRIVE, 5 AMP, 6 CAB, 7 EQ, 8 MOD, 9 DELAY, 10 REVERB, 11 SYN);
+slot holds a saved preset (0: factory); `mode`: the page, one of `chain` `block` `edit` `tuner` `save` `move` `midi` `list` `diag` `valve` `global` `patch` `scenes` `footswitch`; `block`:
+the focused block (0 GATE, 1 DYNAMICS, 2 PITCH, 3 SYNTH, 4 SFX, 5 EQ, 6 MOD, 7 DRIVE, 8 FILTER, 9 BST);
 `writes_ok` is 0 once the firmware tried to write outside the preset area of the flash; `frame` counts the drawing
 calls: it changes when the screen does; `knob`: the detents PARA has turned since the start; `held`: the buttons that are
 down (`POST down`). `preset` is the current sound, as in `docs/EDITOR-PROTOCOL.md`. Its Valve fields are
@@ -197,7 +197,7 @@ Examples:
 
 ```sh
 curl -X POST localhost:8766/api/press/fs_up                      # next preset
-curl -X POST localhost:8766/api/press/amp                        # the AMP page
+curl -X POST localhost:8766/api/press/amp                        # the AMP button: the SYNTH page
 curl -X POST "localhost:8766/api/knob/2"                         # select the first setting
 curl -X POST localhost:8766/api/press/push                       # edit it
 curl -X POST "localhost:8766/api/knob/8"                         # +8
@@ -218,7 +218,7 @@ The installer needs the update code, which is a different program, so `--update 
 pedal: `tests/devsim.c` answers the handshake and runs the update of `ota.c` and `ldr_core.c` on a copy of the image in
 memory (the file is never written; the result goes to `build/sim/update-dump.bin` when the simulator stops). The
 port renames itself as the real pedal's does ("YAFX" -> "YAFX Update" -> "YAFX"; `devsim --legacy` starts as "OpenPocket", the name before v113); the shim reports each
-change as a Web MIDI `statechange`. Open `/site/index.html`. `GET info` shows the program's `log` (the steps it took).
+change as a Web MIDI `statechange`. Open `/site/install.html`. `GET info` shows the program's `log` (the steps it took).
 Controls, screen and state answer 409 in this mode. `tests/fixtures.py DIR` builds a flash image (`flash_old.bin`) and
 fake packages for a try.
 

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Waveform-following synths: nothing here estimates a note. Three families, all following the guitar sample by sample
+/* Waveform-following synths: nothing here estimates a note. Two families, all following the guitar sample by sample
  * (tests/experiments/organ_bank, docs/research/SQUARE-FOLLOWER-VOICES.md):
  *  - PADS (polyphonic): POLY OCTAVE HQ's 26-band bank. Each band holds the guitar near one partial as a complex signal
  *    z = |z| u; its harmonic k is |z| Re(u^k) (16' = the octave-down half phase). Drawbar weights mix them; the post
@@ -7,8 +7,6 @@
  *  - LEADS (one note): the same bank; the lowest band holding real level is the note's fundamental, and the phase step
  *    of that band from one bank sample to the next is its frequency right now (no period count, no confirmation). That
  *    drives a band-limited saw / pulse and a resonant filter.
- *  - SQUARE family (one note): the original SFX SQUARE SYNTH's crossings (700 Hz low-pass, +-10 % of a 2/150 ms
- *    follower), square and sub, shaped after the fact.
  * Included by px_dsp.c (needs its bank, filters and helpers). */
 
 static float opk(float sr, float hz) { float k = 2.0f * PI_F * hz / sr; return k > 0.9f ? 0.9f : k; }   /* one-pole */
@@ -31,7 +29,7 @@ static inline float bs_atan2(float y, float x)         /* |error| < 1e-5 rad (v7
 #ifndef BS_ARCADE_GAIN
 #define BS_ARCADE_GAIN 0.69f                   /* (the first STRINGS' level on an A major chord, host) */
 #endif
-enum { BS_PAD, BS_BRASS, BS_CHIP, BS_SQUARE };   /* (BS_CHIP: v98 ARCADE, a pad) */
+enum { BS_PAD, BS_BRASS, BS_CHIP };   /* (BS_CHIP: v98 ARCADE, a pad) */
 typedef struct {
     uint8_t family;           /* BS_* */
     uint8_t wave;             /* SQUARE: 0 brass, 1 bass, 2 flute */
@@ -40,12 +38,6 @@ typedef struct {
     float gain;               /* level at LEVEL 50, matched by ear-level measurement (host, fast-play DI) */
 } bs_voice;
 
-static const bs_voice BS_VOICES[] = {
-    /* PX_SYN_SQ_BRASS   */ {BS_SQUARE, 0, 0, {0}, 0.195f},
-    /* PX_SYN_SQ_BASS    */ {BS_SQUARE, 1, 0, {0}, 0.229f},
-    /* PX_SYN_SQ_FLUTE   */ {BS_SQUARE, 2, 0, {0}, 0.398f},
-};
-static inline int bs_index(int t) { return t - PX_SYN_SQ_BRASS; }
 /* v98 ARCADE: a polyphonic chip voice on the bank (nothing tracked): each partial's square / pulse made from its own
  * multiples, an octave-flip arpeggio, and a sample-rate and bit crush. WAVE's harmonic amplitudes (a_k, k = 1..6, 8) */
 static const bs_voice BS_ARCADE_V = {BS_CHIP, 0, 0, {0}, BS_ARCADE_GAIN};
@@ -53,7 +45,7 @@ static const float BS_CHIP_A[3][7] = {
     {1.0f, 0, 0.333f, 0, 0.2f, 0, 0},                          /* square */
     {0.707f, 0.5f, 0.236f, 0, 0.141f, 0.167f, 0},              /* pulse 25 % */
     {0.383f, 0.354f, 0.308f, 0.25f, 0.185f, 0.118f, 0}};       /* pulse 12.5 % */
-static inline int px_syn_bs(int t) { return (t >= PX_SYN_SQ_BRASS && t <= PX_SYN_SQ_FLUTE) || t == PX_SYN_BS_ARCADE || t == PX_SYN_ENSEMBLE || t == PX_SYN_CHOIR; }
+static inline int px_syn_bs(int t) { return t == PX_SYN_BS_ARCADE || t == PX_SYN_ENSEMBLE || t == PX_SYN_CHOIR; }
 /* ENSEMBLE's five voices, each with its own way to start, hold and shine: STRINGS a saw that swells in, behind a chorus; BRASS a drive and a filter that
  * bursts open on the pick and closes again; PIPE ranks that speak at once and stand still; MIXTURE the same organ with its
  * fifths and high ranks drawn; BAGPIPES a chanter of reed harmonics (a weak fundamental) over three drones that stay in A whatever is played. att: the shortest attack and what ATTACK adds (s) */
@@ -403,7 +395,7 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
 {
     px_bsyn *b = &e->bs;
     const int ens = q[0] * BS_ENS_N / 101;       /* ENSEMBLE's VOICE */
-    const bs_voice *v = t == PX_SYN_BS_ARCADE ? &BS_ARCADE_V : t == PX_SYN_ENSEMBLE ? &BS_ENS[ens].v : t == PX_SYN_CHOIR ? &BS_CHOIR_V : &BS_VOICES[bs_index(t)];
+    const bs_voice *v = t == PX_SYN_BS_ARCADE ? &BS_ARCADE_V : t == PX_SYN_ENSEMBLE ? &BS_ENS[ens].v : &BS_CHOIR_V;
     float wadd[8]; int two = 0;
     const float k0 = f01(q[0]), k1 = f01(q[1]), k2 = f01(q[2]), k3 = f01(q[3]), k4 = f01(q[4]);
     b->family = v->family; b->wave = v->wave; b->formant = v->formant;
@@ -427,7 +419,7 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
                 for (int j = 0; j < 3; ++j) { b->dinc[j] = hz[j] / sr; b->dinv[j] = sr / hz[j]; }
                 b->datt = onepole_k(sr, 0.12f); b->drel = onepole_k(sr, 0.35f); b->dlpk = opk(sr, 1800.0f);
             }
-            b->hitk = 0.99985f; b->cut0 = 250.0f; b->cut1 = 350.0f; b->cut2 = 8.0f;
+            b->hitk = 0.99985f; b->cut0 = 250.0f; b->cut1 = 900.0f; b->cut2 = 8.0f;
         } else {
             const float vp = 4.0f * k0; const int vi = vp >= 3.999f ? 3 : (int)vp; const float vf = vp - (float)vi;
             erb_prepare(e);
@@ -456,15 +448,6 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
         b->tone_hz = 12000.0f; b->chorus = 0.0f;
         b->lvl = v->gain * 2.0f * (k4 < 0.5f ? 4.0f * k4 * k4 : db2lin(12.0f * (k4 - 0.5f)));
     }
-    if (v->family == BS_SQUARE) {                              /* CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL */
-        b->cut = 120.0f + 5000.0f * k0 * k0;
-        b->damp = 1.6f - 1.45f * k1;
-        b->envamt = k2;
-        b->sub = k3;
-        b->att = onepole_k(sr, 0.0015f);
-        b->rel = onepole_k(sr, 0.15f);
-        bq_lowpass(&b->sqlp, sr, 700.0f, 0.7f);
-    }
     b->lpk = v->family <= BS_CHIP ? opk(sr, b->tone_hz) : 1.0f;
     for (int j = 0; j < 3; ++j) b->cinc[j] = (0.23f + 0.17f * (float)j) / sr;
     b->arp_inc = b->arp / sr; b->xf_inc = (b->arp > 41.7f ? 3.0f * b->arp : 125.0f) / sr;   /* (8 ms, or a third of a step at the fastest) */
@@ -478,7 +461,7 @@ static void bs_reset(px_engine *e)
     memset(&e->erb_syn, 0, sizeof e->erb_syn);
     const float lvl = e->bs.lvl;
     memset(&e->bs, 0, sizeof e->bs);
-    e->bs.lvl = lvl; e->bs.since = 1 << 20;   /* (the first pick counts) */ e->bs.sqprev = -1.0f; e->bs.sqff = 1.0f;
+    e->bs.lvl = lvl; e->bs.since = 1 << 20;   /* (the first pick counts) */
 }
 
 #if PX_WP4_ERB
@@ -498,10 +481,14 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
     for (int k = 0; k < n; ++k) {
         const float x = xb[k], a = x < 0.0f ? -x : x;
         /* the guitar's own envelopes: fast / slow (picks), the recent peak (the gate closes 22 dB under it) */
-        b->fast += (a - b->fast) * 0.0224f; b->slow += (a - b->slow) * 0.0011f;
+        b->fast += (a - b->fast) * 0.0224f;
         b->peak = b->fast > b->peak ? b->fast : b->peak * 0.99995f;
-        const int pick = b->fast > 1.8f * b->slow && b->fast > 2e-3f && b->since > 2646;
-        if (pick) { b->since = 0; b->hit = 1.0f; }
+        /* a pick: the peak envelope (~45 ms release) over its own average, once, until it has come back near it. (The 1 ms follower rode the
+         * waveform of a low note and fired every 60 ms through it: the brass burst open again and again.) */
+        b->pk = a > b->pk ? a : b->pk * 0.9995f;
+        b->slow += (b->pk - b->slow) * 0.0011f;
+        if (b->pk < 1.3f * b->slow || b->pk < 1e-3f) b->arm = 1;
+        if (b->arm && b->pk > 1.8f * b->slow && b->pk > 2e-3f && b->since > 2646) { b->since = 0; b->hit = 1.0f; b->arm = 0; }
         if (b->since < (1 << 30)) b->since++;
         const int open = b->fast > 1.5e-3f && b->fast > 0.08f * b->peak;
         float y = 0.0f;
@@ -533,28 +520,6 @@ static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
                     y = b->hold;
                 }
             }
-        } else {                                         /* SQUARE family: the original Square's crossings */
-            b->env += (a - b->env) * (a > b->env ? b->att : b->rel);
-            const float s = bq_run(&b->sqlp, x), h = b->env * 0.1f;
-            if (b->sqprev <= 0.0f && s > h) { b->sqprev = 1.0f; b->sqff = -b->sqff; }
-            else if (b->sqprev > 0.0f && s < -h) b->sqprev = -1.0f;
-            float osc = b->sqprev + b->sub * b->sqff;
-            b->hit *= 0.9997f;
-            float lvl = b->env * 6.0f; lvl = lvl / (1.0f + lvl);
-            if (b->wave == 2) {                          /* flute: the square rounded by a leaky integrator, levelled, a breath */
-                b->tri += (osc - b->tri) * 0.03f;
-                b->tagc += (px_abs(b->tri) - b->tagc) * 0.001f;
-                osc = b->tri / (b->tagc + 0.05f) * 0.5f;
-                /* the breath: all of it on ENVELOPE (0 = a clean note), a soft puff on the pick and a little under the note,
-                 * the noise darkened by a one-pole (~1.8 kHz) so it reads as air, not hiss */
-                b->noise = b->noise * 1664525u + 1013904223u;
-                b->nlp += (((float)(int32_t)b->noise * (1.0f / 2147483648.0f)) - b->nlp) * 0.25f;
-                osc += b->nlp * 0.12f * b->envamt * (0.25f + 0.75f * b->hit * b->hit);
-            }
-            const float base = b->wave == 1 ? b->cut * 0.4f : b->cut;
-            const float c = base * (1.0f + (b->wave == 1 ? 3.0f : 8.0f) * b->envamt * (b->wave == 0 ? b->hit + 0.3f * lvl : lvl));
-            y = bs_svf(b, osc, c > 12000.0f ? 12000.0f : c, b->damp) * lvl * 0.5f;
-            if (b->wave == 0) y += 0.15f * x;            /* a little guitar through, for the pick */
         }
         b->lp += (y - b->lp) * b->lpk;
         y = b->lp;

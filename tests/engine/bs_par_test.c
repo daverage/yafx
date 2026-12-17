@@ -83,7 +83,7 @@ int main(void)
         {"ARCADE", PX_SYN_BS_ARCADE, {40, 0, 30, 50, 50}, 1},
         {"ARCADE ARP", PX_SYN_BS_ARCADE, {40, 60, 30, 50, 50}, 1}, {"ENSEMBLE strings", PX_SYN_ENSEMBLE, {10, 35, 35, 50, 50}, 1}, {"ENSEMBLE brass", PX_SYN_ENSEMBLE, {30, 35, 35, 70, 50}, 1},
         {"ENSEMBLE mixture", PX_SYN_ENSEMBLE, {70, 35, 35, 50, 50}, 1}, {"ENSEMBLE bagpipes", PX_SYN_ENSEMBLE, {90, 35, 35, 50, 50}, 1},
-        {"CHOIR", PX_SYN_CHOIR, {30, 35, 35, 50, 50}, 1}, {"HAMMOND", PX_SYN_HAMMOND2, {60, 80, 35, 70, 50}, 1}, {"SQ BRASS", PX_SYN_SQ_BRASS, {50, 50, 50, 50, 50}, 0},
+        {"CHOIR", PX_SYN_CHOIR, {30, 35, 35, 50, 50}, 1}, {"HAMMOND", PX_SYN_HAMMOND2, {60, 80, 35, 70, 50}, 1}, {"MONO SYNTH", PX_SYN_MONO, {10, 55, 20, 15, 50}, 0},
         {"OCT FUZZ", PX_DRV_OCTFUZZ, {50, 50, 50, 50, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ down only", PX_DRV_OCTFUZZ, {80, 0, 70, 30, 50}, 1, PX_B_DRIVE},
         {"OCT FUZZ up only", PX_DRV_OCTFUZZ, {0, 90, 20, 70, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ no octaves, then DOWN up (taken from then on)", PX_DRV_OCTFUZZ, {0, 0, 50, 50, 50}, 0, PX_B_DRIVE},
     };

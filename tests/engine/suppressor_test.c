@@ -10,7 +10,7 @@ static void patch(px_preset_t *p) {
     px_preset_base(p); memset(p->on, 0, sizeof p->on);
     p->on[PX_B_GATE] = 1; p->type[PX_B_GATE] = PX_GATE_SUPPRESSOR;
     p->p[PX_B_GATE][0] = 40; p->p[PX_B_GATE][1] = 20;
-    p->p[PX_B_GATE][2] = p->p[PX_B_GATE][3] = 0;
+    p->p[PX_B_GATE][2] = 0;
 }
 static void plain_gate(void)
 {
@@ -55,9 +55,9 @@ int main(void) {
     plain_gate();
     px_preset_t p, q; patch(&p);
     CHECK(px_nparams(PX_B_GATE, PX_GATE_NORMAL) == 2, "plain gate has two controls");
-    CHECK(px_nparams(PX_B_GATE, PX_GATE_SUPPRESSOR) == 4, "suppressor has four controls");
+    CHECK(px_nparams(PX_B_GATE, PX_GATE_SUPPRESSOR) == 3, "suppressor has three controls");
     float x[64], y[64], z[64];
-    /* THRESH 0 is transparent, including when HUSH/HUM are independently off. */
+    /* THRESH 0 is transparent, including when HUSH is off. */
     p.p[0][0] = 0; q = p; q.on[0] = 0;
     px_engine_init(&e, 44100); px_engine_set(&e, &p);
     px_engine_init(&other, 44100); px_engine_set(&other, &q);
@@ -109,13 +109,13 @@ int main(void) {
         suppressor_detect(&e, 0.005f*(t*0.5f)*sinf(t*6.2831853f*65.406f), &gain, &hf);
     }
     CHECK(gain > 0.999f, "slow quiet volume swell opens");
-    /* Switching the block off disables its input HUM even when knobs stay put. */
-    p.p[PX_B_GATE][2] = 26; px_engine_set(&e, &p);
+    /* HUM FILTER is global: the block does not touch it. */
+    { px_global_t g; px_global_default(&g); g.hum = 1; px_engine_globals(&e, &g); } px_engine_set(&e, &p);
     q = p; q.on[PX_B_GATE] = 0; px_engine_knobs(&e, &q);
-    CHECK(e.hum_mode == 0, "block toggle disables input HUM without a knob change");
+    CHECK(e.hum_mode == 1, "switching the block off leaves the global HUM FILTER on");
     q.on[PX_B_GATE] = 1; px_engine_knobs(&e, &q);
-    CHECK(e.hum_mode == 1 && e.suppressor.active, "block toggle restores suppression and HUM");
-    p.p[PX_B_GATE][2] = 0; px_engine_set(&e, &p);
+    CHECK(e.hum_mode == 1 && e.suppressor.active, "block toggle restores suppression");
+    { px_global_t g; px_global_default(&g); px_engine_globals(&e, &g); } px_engine_set(&e, &p);
     q = p; q.patch_volume = 73;
     CHECK(px_engine_change(&e, &q) == PX_CH_KNOBS, "patch volume is a live independent setting");
     printf("suppressor: min sustain %.6f, closing step %.8f, transitions %d, state %zu bytes; %d problems\n", minnote, maxstep, transitions, sizeof(e.suppressor), bad);

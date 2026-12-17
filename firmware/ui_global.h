@@ -5,7 +5,7 @@
 typedef char sv_n_check[SV_FACTORY == ST_NSLOT ? 1 : -1];   /* SAVE's FACTORY entry (ui.h) comes right after the last slot */
 #endif
 
-enum { GL_EQ, GL_PA, GL_HPF, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_DIAG, GL_ROWS };
+enum { GL_EQ, GL_PA, GL_HPF, GL_HUM, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_DIAG, GL_ROWS };
 enum { GL_PA_IR, GL_PA_RV, GL_PA_MIX, GL_PA_DEC, GL_PA_TONE, GL_PA_ROWS };   /* the PA OUTPUT page (engine/px_pa.h) */
 static uint8_t gl_row, gl_eq_page, gl_pa_page, gl_tr_page, gl_edit, gl_dirty, gl_redraw, gl_was_dirty, gl_was_lights;
 static px_global_t gl_was;                             /* the settings as an edit began (HOME puts them back) */
@@ -23,6 +23,7 @@ static unsigned global_value(unsigned row)
     }
     switch (row) {
     case GL_HPF: return st_cfg.g.hpf;
+    case GL_HUM: return st_cfg.g.hum;
     case GL_LIMITER: return st_cfg.g.trn & PX_TRN_LIM ? GL_TRN : st_cfg.g.lim;
     case GL_LEVELLER: return st_cfg.g.lvl | (st_cfg.g.trn & PX_TRN_LVL ? GL_TRN : 0u);
     case GL_TRAIN: return px_trained(&st_cfg.g);
@@ -38,6 +39,7 @@ static void global_text(char *s, unsigned row, unsigned value)
     if (gl_pa_page) { if (row <= GL_PA_RV) b_str(s, value ? "ON" : "OFF"); else b_num(s, value); return; }
     switch (row) {
     case GL_HPF: if (value) { b_num(s, value); b_str(s, " HZ"); } else b_str(s, "OFF"); break;
+    case GL_HUM: b_str(s, value == 1u ? "50 HZ" : value == 2u ? "60 HZ" : value ? "AUTO" : "OFF"); break;
     case GL_LIMITER: if (value & GL_TRN) b_str(s, "TRAINED"); else if (value) global_db(s, -(int)value); else b_str(s, "OFF"); break;
     case GL_LEVELLER:                                  /* v107: the target over the guitar; AUTO: measured again after every change */
         if (!value) { b_str(s, "OFF"); break; }
@@ -94,7 +96,7 @@ static void global_train_end(void)                     /* cancelled: what waited
 static void global_draw(void)
 {
     if (gl_tr_page) { global_train_draw(); return; }
-    static const char *const ROWS[GL_ROWS] = {"OUTPUT EQ", "PA OUTPUT", "INPUT HIGH-PASS", "LIMITER", "LEVELLER", "LEVEL TRAINING",
+    static const char *const ROWS[GL_ROWS] = {"OUTPUT EQ", "PA OUTPUT", "INPUT HIGH-PASS", "HUM FILTER", "LIMITER", "LEVELLER", "LEVEL TRAINING",
                                             "TUNER LIGHTS", "BUTTON LIGHTS", "DIAGNOSTICS"};
     static const char *const BANDS[5] = {"80 HZ", "250 HZ", "1 KHZ", "3.5 KHZ", "9 KHZ"};
     static const char *const PA[GL_PA_ROWS] = {"CAB IR", "ROOM REVERB", "REVERB MIX", "REVERB DECAY", "REVERB TONE"};
@@ -174,6 +176,7 @@ static void global_turn(int dd, int fast)
     }
     else switch (gl_row) {
     case GL_HPF: st_cfg.g.hpf = (uint8_t)global_step(HPF, sizeof HPF, before, dd); break;
+    case GL_HUM: st_cfg.g.hum = (uint8_t)global_clamp((int)before + dd, 3); break;
     case GL_LIMITER: {
         const unsigned v = global_next(LIMITER, sizeof LIMITER, before, dd);
         st_cfg.g.lim = v == GL_TRN ? 1u : (uint8_t)v;

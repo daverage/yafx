@@ -226,23 +226,9 @@ static inline float erb_inverse_root(float power)
 #include "px_erb_host.h"                               /* v98: the host-only experiment hooks (tools/research); nothing on the pedal */
 /* v98: the voice switches read once (state's floats could alias the band state it writes, so they were read again for
  * every band), the per-band limits from erb_prepare's tables; FULL = 0: a build without the 2', the 2 2/3' and the -24 */
-#ifndef POLY2_GATE_ENV
-#define POLY2_GATE_ENV 0.02f                           /* v104: the RANGE gate's band level smoothing, per bank step */
-#endif
-#ifndef POLY2_GATE_SENSE
-#define POLY2_GATE_SENSE 0.3f                          /* v104: a band counts as sounding above this share of the loudest band (the lowest such is the note) */
-#endif
-#ifndef POLY2_GATE_FADE
-#define POLY2_GATE_FADE 0.005f                         /* v104: the RANGE gate's fade, per bank step (about 20 ms) */
-#endif
 PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, float down, float up2, float range, const int FULL,
                                       const int STAB, float *upo, const int SPLIT)
 {
-    /* v104 POLY OCTAVE 2 RANGE gate: while the lowest sounding band is below the cut, the bands above the cut are restored
-     * (so a kept note keeps its harmonics); a chord takes its cut notes' bands back with it. Uses low_env (unused on this path). */
-    const int gate = SPLIT && range < (float)ERB_P_BANDS;
-    int low_next = -1; float top_next = 0.0f;
-    const float gate_on = gate ? state->gate_on : 0.0f, gate_top = state->gate_top;
     const int lowest = !SPLIT && state->low_sel > 0.0f;
     const px_erb_band *const bands = SPLIT ? erb_pband : lowest ? erb_lband : erb_oband;
     const float *const floor2s = SPLIT ? erb_p_floor2 : lowest ? erb_l_floor2 : erb_o_floor2;
@@ -343,15 +329,6 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
         /* Taper the octave-down band mix around the selected input pitch.
          * Keep phase history for every band while the dial moves. */
         float weight = range + 0.5f - (float)i;
-        if (gate) {
-            float *he = &state->low_env[i];
-            const float lvl = power * inv;
-            *he += (lvl - *he) * POLY2_GATE_ENV;
-            top_next = *he > top_next ? *he : top_next;
-            if (low_next < 0 && *he > POLY2_GATE_SENSE * gate_top) low_next = i;
-            const float tw = weight < 0.0f ? 0.0f : weight > 1.0f ? 1.0f : weight;
-            weight = tw + gate_on * (1.0f - tw);
-        }
         if (g < 1.0f) weight = weight < g ? weight : g;
         ERB_HOST_SIG(real * g);
         if (use_down && weight > 0.0f) {
@@ -364,11 +341,6 @@ PX_AINL static inline float erb_bank_t(px_erb_octave *state, float x, float up, 
             ERB_HOST_SAMPLE(sample, i, cohere);
             lowered += (phase & 2) ? -sample : sample;
         }
-    }
-    if (gate) {                                        /* v104: the cut test is the lowest band's position against the cut's (no margin: a band above it is cut) */
-        const float kept = state->gate_low >= 0 && (float)state->gate_low < range ? 1.0f : 0.0f;
-        state->gate_on += (kept - state->gate_on) * POLY2_GATE_FADE;
-        state->gate_top = top_next; state->gate_low = low_next;
     }
     if (SPLIT) {                                       /* v98 POG OCTAVE HQ: the upper voices apart from the lower, for their voicing */
         *upo = up * raised * ERB_GAIN_UP + up2 * raised2 * ERB_GAIN_UP2 + up3 * raised3 * 0.55f + mid8w * mid8;
@@ -413,7 +385,7 @@ static PX_HOT float erb_bank(const px_engine *e, px_erb_octave *state, float x, 
         pog_weights(state);
         float upo;
         const float u2 = e->pog.h4 * up + e->pog.o2;  /* the 4th multiple: CHARACTER's share, and OCT +2 */
-        const float rng = e->pog.ranged ? range : (float)ERB_P_BANDS;   /* POLY OCTAVE 2's RANGE: the band taper, as POLY OCTAVE HQ's; POG OCTAVE HQ: every band */
+        const float rng = e->pog.ranged ? range : (float)ERB_P_BANDS;   /* POLY OCTAVE's RANGE: the band taper, as POLY OCTAVE HQ's; POG OCTAVE HQ: every band */
         const float dn = stab ? erb_bank_t(state, x, up, down, u2, rng, 1, 1, &upo, 1)
                               : erb_bank_t(state, x, up, down, u2, rng, 1, 0, &upo, 1);
         upo = pog_bq(e->pog.eq[2], state->pog_z[2], pog_bq(e->pog.eq[1], state->pog_z[1], pog_bq(e->pog.eq[0], state->pog_z[0], upo)));

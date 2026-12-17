@@ -23,7 +23,7 @@ Four types model analogue pedals as **circuits and structures**, not as fitted w
 
 The original circuit and its full nodal comparison remain in `engine/px_pedals.h` and `tools/research/pedals/rm_circuit.py` for reference. Earlier NAM captures of the Rangemaster, BBE and EP Booster were used offline to compare the circuit responses.
 
-## Sixpence (BOOST / PREAMP)
+## BMBoost (BOOST / PREAMP)
 
 A buffered treble boost with separate **Gain** and **Volume** controls, both defaulting to 50. Gain sets how hard
 the boost drives its clipping stage. Volume sets output level. Either knob at zero mutes the block after it settles.
@@ -39,9 +39,9 @@ Measured with `node tests/pedal_levels.mjs OUT && python3 tests/pedal_levels_mea
 | ENHANCE BETTER 100 | -0.3 dB | -0.3 dB |
 The MAXIMIZER's makeup is `pxp_bbe_makeup_db` (a 3 x 3 grid over the knobs with a 1.2 dB margin); the tests use a K-weighted loudness measure so they follow the loops, not plain RMS (the BBE scoops the mids the weighting favours).
 
-## POLY OCTAVE HQ (retired in v105, replaced by POLY OCTAVE 2): the -1 and RANGE
+## POLY OCTAVE HQ (retired in v105, replaced by POLY OCTAVE): the -1 and RANGE
 
-*v105: the type id 4 now runs POLY OCTAVE 2 (below); this section describes the earlier voicing.*
+*v105: the type id 4 now runs POLY OCTAVE (below); this section describes the earlier voicing.*
 
 RANGE thins the octave-down out (the bank follows fewer notes): on a single low E the -1 was 7 dB quieter at RANGE 1 than at 100 (a chord 13 dB), and LOWEST OCTAVE HQ is about 9 dB louder than this type anyway. Engaged (RANGE 1..99) the -1 now gets the make-up `(100 / RANGE)^0.196` (`PX_POLY_RANGE_MAKEUP`) and a further +9 dB (`PX_POLY_RANGE_LIFT`, LOWEST's volume; full by RANGE 90, fading out to nothing at 100 so there is no jump): about -27 to -28 dB across RANGE 1..90 on a single low E against -36.4 dB at 100 and LOWEST's -24 to -27 dB (`tests/engine/poly_range_test.c`). A chord at RANGE 1 is -36 dB against -45 before. RANGE 0 and 100 are unchanged.
 
@@ -57,13 +57,13 @@ POLY OCTAVE HQ's phase-scaled octaves on a finer bank, voiced after the Electro-
 - **Gain staging**: a fixed trim from the knobs keeps several voices together from clipping, and each voice holds its level across CHARACTER.
 - **Chords**: a band much quieter than its neighbour (mostly that neighbour's leakage) fades its +1 and +2, cutting intermodulation further; quiet chord notes keep their octaves.
 
-## POLY OCTAVE 2 (PIT, v104; since v105 it is the type that was POLY OCTAVE HQ): POG's voicing with a RANGE that keeps notes whole
+## POLY OCTAVE (PIT, v104, named POLY OCTAVE 2 until 0.15.0; since v105 it is the type that was POLY OCTAVE HQ): POG's voicing with a RANGE for the low octave
 
 POG OCTAVE HQ's bank (36 bands from 60 Hz, 20 Hz + 5 % apart) with its +1 and -1 voicing at CHARACTER 0, no OCT +2, and the controls **DRY, OCT -1, OCT +1, RANGE, OCT -2**.
 
-- **RANGE** is the highest note that gets an octave-down: 1 is B1, 50 is C4, 100 is about C#6; 0 is no cut. The bands above the cutoff are cut by a taper; while the lowest sounding band is below the cutoff they are restored (a 20 ms crossfade), so a note below the cutoff keeps its harmonics: on single notes E2, A2 and E3 at RANGE 20..100 the octave-down is within 0.1 dB of RANGE 0. A note above the cutoff alone stays cut (A4 -58 dB at RANGE 30), but in a chord with a lower kept note its octave returns with it: the chord matches RANGE 0.
-- **Why a gate and not an EQ.** The taper alone took 30 to 50 dB out of the 250 Hz to 2 kHz bands of a kept note, and a chord lost only 1 to 3 dB of the same bands, so no single EQ curve fits both.
-- **Load** (BlackBox, every knob at 50 %): 63 %, 1 point over POG OCTAVE HQ (62 %), 22 over POLY OCTAVE HQ (41 %); with the gate a RANGE below 100 costs what RANGE 0 costs, because the restored bands run. Measured on the host (all voices, RANGE 50): 36 bands 0.42 s, 32 bands 0.38 s, 30 bands 0.36 s; a coarser layout also moves individual notes' -1 level by up to 3 dB, so it was not taken.
+- **RANGE** tapers the OCT −1 voice above the selected input pitch. Set it lower to add bass beneath the low notes of a chord or keep OCT −1 out of high leads. 1 is B1, 50 is C4, 100 is about C#6, and 0 is full range. The taper also reduces some upper harmonics of low notes. OCT +1 and OCT −2 have their own level controls.
+- **Until 0.15.0** a gate restored the bands above the cut while a low note sounded, to keep its harmonics; it also brought the low octave back under the high notes of a chord, so it was removed. The taper alone takes 30 to 50 dB out of the 250 Hz to 2 kHz bands of a kept note, and a chord lost only 1 to 3 dB of the same bands, so no single EQ curve fits both.
+- **Load** (BlackBox, every knob at 50 %): 63 %, 1 point over POG OCTAVE HQ (62 %), 22 over POLY OCTAVE HQ (41 %). Those measurements used the earlier RANGE behavior. Measured on the host (all voices, RANGE 50): 36 bands 0.42 s, 32 bands 0.38 s, 30 bands 0.36 s; a coarser layout also moves individual notes' -1 level by up to 3 dB, so it was not taken.
 
 ## FUZZ FACE (BST, v75): the circuit solved, not a clipper
 

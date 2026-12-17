@@ -17,8 +17,7 @@ static px_engine *mk(int type, int thr, int on)
     p.on[PX_B_GATE] = (uint8_t)on; p.type[PX_B_GATE] = (uint8_t)type;
     px_type_defaults(PX_B_GATE, type, p.p[PX_B_GATE]);
     p.p[PX_B_GATE][0] = (uint8_t)thr;
-    if (type == PX_GATE_SUPPRESSOR) p.p[PX_B_GATE][2] = p.p[PX_B_GATE][3] = 0;
-    if (type == PX_GATE_TIGHT) p.p[PX_B_GATE][3] = 0;
+    if (type == PX_GATE_SUPPRESSOR) p.p[PX_B_GATE][2] = 0;
     px_engine_set(e, &p);
     return e;
 }

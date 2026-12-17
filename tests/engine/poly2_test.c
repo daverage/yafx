@@ -1,4 +1,4 @@
-/* POLY OCTAVE 2 (PX_PIT_POLY2_HQ, v104): POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2.
+/* POLY OCTAVE (PX_PIT_POLY2_HQ, v104): POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2.
  *  - finite and bounded at every knob's 0 / 50 / 100
  *  - OCT -2 adds an octave-down-of-the-octave: with OCT -2 at 100 the output carries more energy at a quarter of the note
  *  - RANGE: the band taper (as POLY OCTAVE HQ's): a note above the cutoff gives no octave-down
@@ -82,14 +82,27 @@ int main(void)
         const double up100 = amp_at(out, 220.0);
         printf("note above C4 (A4): its octave-down at 220 Hz: RANGE 100 %.5f, RANGE 50 %.5f\n", up100, up50);
         if (!(up50 < 0.02 * up100)) { printf("FAIL RANGE 50 does not remove a note above its cutoff\n"); bad++; }
+        /* Adding a low note must not restore the high note's octave. */
+        for (int i = 0; i < N; i++) in[i] += 0.1f * sinf(6.2831853f * 82.41f * i / RATE);
+        render(PX_PIT_POLY2_HQ, r50);
+        const double chord_hi = amp_at(out, 220.0), chord_lo = amp_at(out, 82.41 / 2.0);
+        render(PX_PIT_POLY2_HQ, r100);
+        const double full_hi = amp_at(out, 220.0), full_lo = amp_at(out, 82.41 / 2.0);
+        printf("RANGE 50 on low E + A4: low octave %.1f%%, high octave %.1f%% of full\n",
+               100.0 * chord_lo / full_lo, 100.0 * chord_hi / full_hi);
+        if (!(chord_hi < 0.02 * full_hi && chord_lo > 0.9 * full_lo)) {
+            printf("FAIL RANGE 50 must keep the low octave and suppress the high octave in a chord\n");
+            bad++;
+        }
+
     }
-    /* steadiness: the same +1-only setting as POG OCTAVE HQ at CHARACTER 0 (the voicing POLY OCTAVE 2 keeps) */
+    /* steadiness: the same +1-only setting as POG OCTAVE HQ at CHARACTER 0 (the voicing POLY OCTAVE keeps) */
     {
         const uint8_t q9[5] = {0, 0, 100, 100, 0}, q8[5] = {0, 0, 100, 0, 0};
         render(PX_PIT_POLY2_HQ, q9); const double r9 = ripple(out);
         render(PX_PIT_POG_HQ, q8); const double r8 = ripple(out);
-        printf("+1 ripple: POLY OCTAVE 2 %.3f, POG OCTAVE HQ at CHARACTER 0 %.3f\n", r9, r8);
-        if (r9 > r8 * 1.2 + 0.005) { printf("FAIL POLY OCTAVE 2's +1 is less steady than POG's\n"); bad++; }
+        printf("+1 ripple: POLY OCTAVE %.3f, POG OCTAVE HQ at CHARACTER 0 %.3f\n", r9, r8);
+        if (r9 > r8 * 1.2 + 0.005) { printf("FAIL POLY OCTAVE's +1 is less steady than POG's\n"); bad++; }
     }
     printf("%s: %d problems\n", bad ? "poly2 FAILED" : "poly2 ok", bad);
     return bad ? 1 : 0;

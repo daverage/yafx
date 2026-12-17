@@ -53,7 +53,8 @@ static void rnd_preset(px_preset_t *p, int nam)
     px_preset_factory(p, (int)(rnd() % 24));
     for (int z = 0; z < PX_NBLK; z++) {
         p->on[z] = (rnd() & 3) != 0;
-        p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)px_ntypes(z)));   /* (NOISE GATE and SUPPRESSOR: the third id is reserved since NOISE REDUCER went, TIGHT GATE is newer) */
+        p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)px_ntypes(z)));
+        if (z == PX_B_GATE && p->type[z]) p->type[z] = PX_GATE_SUPPRESSOR;   /* (NOISE GATE and SUPPRESSOR, whose id moved when HUM became a global setting: the third id is reserved since NOISE REDUCER went, TIGHT GATE is newer) */
         for (int k = 0; k < 5; k++) { const uint32_t r = rnd() % 8; p->p[z][k] = (uint8_t)(r == 0 ? 0 : r == 1 ? 100 : rnd() % 101); }
     }
     (void)nam;

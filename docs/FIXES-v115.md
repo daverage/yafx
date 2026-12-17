@@ -54,8 +54,8 @@ Every fix below changes the sound. So after each change run `make wasm` (the eng
 - `engine/px_dsp.c:996`: each change zeroes the notch filter state.
 - **Fix:** recompute the coefficients with `bq_set` (or `bq_glide` toward the target) and keep `z1/z2`. Reset only when the notch goes from off to on.
 
-### 5. Sixpence at GAIN 0 is completely silent
-- `engine/px_sixpence.h:48,70`: `gv[0] = 0` gives drive 0, so the output is 0.
+### 5. BMBoost at GAIN 0 is completely silent
+- `engine/px_bmboost.h:48,70`: `gv[0] = 0` gives drive 0, so the output is 0.
 - **Decide:** if the real pedal is not silent at minimum gain, set `gv[0]` to a small value (for example the level-law floor, -24 dB relative to unity, about 0.06 × `gv[1]`) and refit `gm[0]`. If it is silent on the real unit, leave it and document it in `docs/SOUNDS-AND-CONTROLS.md`.
 
 ### 6. Final limiter can output ±1.2
@@ -95,7 +95,7 @@ Every fix below changes the sound. So after each change run `make wasm` (the eng
   - The `a_ld`/`a_ldms`/`a_ldn` NAM load counters in `firmware/px_audio.h:595-597`. Check that PING still has a field for the editor before removing them.
 
 ### Sharing
-13. Merge `px6_pole/px6_lp/px6_curve/px6_mag` (`px_sixpence.h`) with `pxrm_pole/pxrm_lowpass/pxrm_curve/pxrm_load` (`px_range_master.h`) into one helper header, using the clamped curve.
+13. Merge `px6_pole/px6_lp/px6_curve/px6_mag` (`px_bmboost.h`) with `pxrm_pole/pxrm_lowpass/pxrm_curve/pxrm_load` (`px_range_master.h`) into one helper header, using the clamped curve.
 14. Use one rotor for ROTARY (`rc_mod`) and the HAMMOND Leslie (`organ_run`): same speeds, same 800 Hz crossover.
 15. Move the copied `td_opt_t` setup for PITCH SHIFT/WHAMMY (`px_dsp.c:953-955` and `:969-971`) into one function.
 16. Make the state-variable filter in `fx_tick` (wahs at :2555, square synth at :2595) one inline helper.

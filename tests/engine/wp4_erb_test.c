@@ -120,7 +120,7 @@ int main(void)
 
     const P sets[] = {
         mk("POLY OCTAVES", 40, 60, 45, 100, 40), mk("no -24", 40, 60, 45, 100, 0), mk("+1 only", 40, 0, 70, 100, 0), mk("-1 only", 40, 80, 0, 100, 0),
-        mk("-24 only", 40, 0, 0, 100, 60), mk("RANGE 0 (gate off)", 40, 60, 45, 0, 40), mk("RANGE 50", 40, 60, 45, 50, 40), mk("RANGE 1", 40, 60, 45, 1, 40), mk("dry only (bank at rest)", 100, 0, 0, 100, 0),
+        mk("-24 only", 40, 0, 0, 100, 60), mk("RANGE 0 (full)", 40, 60, 45, 0, 40), mk("RANGE 50", 40, 60, 45, 50, 40), mk("RANGE 1", 40, 60, 45, 1, 40), mk("dry only (bank at rest)", 100, 0, 0, 100, 0),
     };
     /* POG OCTAVE HQ (type 8): p = {dry, -1, +1, CHARACTER, OCT +2} */
     P pog[] = { mk("POG", 50, 50, 50, 50, 50), mk("POG CHARACTER 0", 40, 60, 45, 0, 0), mk("POG CHARACTER 0 +2", 40, 60, 45, 0, 60), mk("POG CHARACTER 100", 40, 60, 80, 100, 30),

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * OpenPocket WP4 design B: the ERB bank of POLY OCTAVE (the preset "POLY OCTAVES": POLY OCTAVE 2's bank, erb_bank_t with SPLIT = 1)
+ * OpenPocket WP4 design B: the ERB bank of POLY OCTAVE (the preset "POLY OCTAVES": POLY OCTAVE's bank, erb_bank_t with SPLIT = 1)
  * run by two cores. Research flag PX_WP4_ERB, default 0: nothing here is compiled into the release; included by px_erb.h.
  * Design and measurements: docs/research/WP4-IMPLEMENTATION.md.
  *
@@ -7,25 +7,18 @@
  *   - A, the input half-bands (44.1 -> 11.025 kHz) and C, the output half-bands, read and write disjoint rings and the bank never feeds
  *     back into its own input within a call (the voices' levels change only in px_tick), so a call can run A over all its samples, the
  *     bank over all its steps, then C. Same operations, same operands, another interleaving. Serial, on the master.
- *   - Inside the bank every band owns its filter state (z1, z2), its smoothed levels (up_env, low_env), phase (half_phase, quarter): the
- *     bands are independent EXCEPT through (1) pog_weights: a band's +1 weight (pg1/pg2) is refreshed every sixth step from its own and its
- *     two neighbours' up_env of the step before; (2) the RANGE gate (range < 36: the factory preset's cut): gate_on, which weights the -1
- *     of every band, is a function of ALL bands' low_env two steps back (the lowest sounding band, the loudest band); (3) the sums over
- *     bands (raised, lowered, lowered2), float additions in band order.
- *   So the bank runs as two parallel passes with a short serial piece between them, each pass split by bands:
- *     B1  per band, own recursion only: the filter, power, 1/|z| (erb_inverse_root), up_env, low_env. Stores every step's real, imag, power,
- *         inverse root, up_env and low_env (the history).                                                    [two cores]
- *     --  master: the gate's sequence (gate_on per step) from the low_env history, in the original's order. [one core, 16 x 36 compares]
- *     B2  per band: pg1/pg2 refresh from the history (neighbours included: B1 is complete), the +1 term, the -1 and -24 terms with the
- *         gate's weight, phase and quarter. Lane A adds into the sums, the helper's lane stores its terms.     [two cores]
+ *   - Every band owns its filter state, smoothed level and phase. Neighbouring bands share their previous levels with pog_weights.
+ *   The bank runs in two parallel passes, each split by bands:
+ *     B1  filter the input and store each band's real, imaginary, power, inverse root and smoothed level.
+ *     B2  refresh pg1/pg2 from the history, then render the octave terms. RANGE tapers each band's -1 contribution.
  *     --  master: the helper's terms added to the sums in band order, then the closing expression and the voicing filters (pog_bq).
  *   Every float operation is the single-core bank's, on the same operands, so the output is bit-identical for every split m
  *   (tests/engine/wp4_erb_test.c). The helper's range works on private copies of the byte state (half_phase, quarter: two cores never
  *   write one 32-bit word) and writes each band back when the band is finished, so a helper that dies leaves whole bands only and the
  *   master finishes from the first unfinished band.
- * Supported: POLY OCTAVE 2 / POLYOCT HQ, and (after v0.11.0) POG OCTAVE HQ with its upper voices (the 2', 2 2/3' and 8' shares and OCT +2: B2's
- * XV = 1; its onset path is pitch_run's own, outside the bank). XV's three more terms per band go in planes a POG call leaves free: no RANGE
- * gate (low_env's), no -24 (its terms'), and the power's, which XV's B2 works out again from real and imag (so a range can be done twice).
+ * Supported: POLY OCTAVE / POLYOCT HQ, and (after v0.11.0) POG OCTAVE HQ with its upper voices (the 2', 2 2/3' and 8' shares and OCT +2: B2's
+ * XV = 1; its onset path is pitch_run's own, outside the bank). XV's three more terms per band go in planes a POG call leaves free: an extra history plane, the -24 terms,
+ * and the power's, which XV's B2 works out again from real and imag (so a range can be done twice).
  * No lowest-note selection. Anything else takes the single-core path.
  */
 #pragma once
@@ -42,7 +35,7 @@ _Static_assert(ERB_P_BANDS == PX_WP4_BANDS, "px_dsp.h PX_WP4_BANDS");
 #ifndef PX_WP4_M
 #define PX_WP4_M 14u                                    /* the first band of the helper's range at the start (the firmware adapts it) */
 #endif
-enum { ERB_H_R, ERB_H_I, ERB_H_PW, ERB_H_IV, ERB_H_UE, ERB_H_HE, ERB_H_N };       /* the history: real, imag, power, 1/|z| factor, up_env, low_env */
+enum { ERB_H_R, ERB_H_I, ERB_H_PW, ERB_H_IV, ERB_H_UE, ERB_H_UP2, ERB_H_N };       /* the history: real, imag, power, 1/|z| factor, up_env, scratch for the +2 term */
 enum { ERB_T_R1, ERB_T_R2, ERB_T_L, ERB_T_L2, ERB_T_N };                           /* the helper's terms: the +1's two adds, the -1, the -24 */
 #define ERB_BS_NT 9                                     /* v107: the bank synth's terms per band and step (px_banksyn.h) */
 _Static_assert(ERB_BS_NT <= ERB_H_N + ERB_T_N, "the bank synth's terms fit the history's room");
@@ -52,8 +45,8 @@ typedef struct {
     float range, up, down, down2, dsq;
     float up2, up3, mid8;                               /* POG OCTAVE HQ: the levels of the 4th, 3rd and 1st multiples */
     uint32_t xv;                                        /* any of them plays */
-    uint32_t gate, nsteps, use_down, use_down2, pk0, phase;
-    float bx[ERB_L_STEPS], bout[ERB_L_STEPS], gon[ERB_L_STEPS];
+    uint32_t nsteps, use_down, use_down2, pk0, phase;
+    float bx[ERB_L_STEPS], bout[ERB_L_STEPS];
     float acc[6][ERB_L_STEPS];                          /* the sums: raised, lowered, lowered2; XV: raised2, raised3, mid8 */
     float ue0[ERB_L_NB];                                /* up_env at the call's start (the first refresh reads it) */
     union {                                             /* v107: one block's scratch, shared with the bank synths' split (px_banksyn.h): one bank runs at a time */
@@ -84,10 +77,10 @@ int px_wp4_on = PX_WP4_ON_DEFAULT;                       /* set by the caller th
 static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsigned hi, const int helper)
 {
     px_erb_octave *const s = j->st;
-    const int n = (int)j->nsteps, gate = (int)j->gate;
+    const int n = (int)j->nsteps;
     for (unsigned i = lo; i < hi; ++i) {
         const px_erb_band *const b = &erb_pband[i];
-        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, ue = s->up_env[i], he = s->low_env[i];
+        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, ue = s->up_env[i];
         for (int k = 0; k < n; ++k) {
             const float x = j->bx[k];
             const float real = b->b0 * x + z1r;
@@ -102,10 +95,8 @@ static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsign
             ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
             j->h[ERB_H_R][i][k] = real; j->h[ERB_H_I][i][k] = imag; j->h[ERB_H_PW][i][k] = power; j->h[ERB_H_IV][i][k] = inv;
             j->h[ERB_H_UE][i][k] = ue;
-            if (gate) { he += (lvl - he) * POLY2_GATE_ENV; j->h[ERB_H_HE][i][k] = he; }
         }
         s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->up_env[i] = ue;
-        if (gate) s->low_env[i] = he;
         if (helper) j->done = i + 1u - j->lo;
     }
 }
@@ -114,11 +105,10 @@ static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsign
 PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, const int store, const int XV)
 {
     px_erb_octave *const s = j->st;
-    const int n = (int)j->nsteps, gate = XV ? 0 : (int)j->gate, use_down = (int)j->use_down, use_down2 = XV ? 0 : (int)j->use_down2;
+    const int n = (int)j->nsteps, use_down = (int)j->use_down, use_down2 = XV ? 0 : (int)j->use_down2;
     const int use_up2 = XV && j->up2 != 0.0f, use_up3 = XV && j->up3 != 0.0f;
     for (unsigned i = lo; i < hi; ++i) {
         const float floor2 = erb_p_floor2[i], weight0 = j->range + 0.5f - (float)i;
-        const float tw = weight0 < 0.0f ? 0.0f : weight0 > 1.0f ? 1.0f : weight0;
         float pg1 = s->pg1[i], pg2 = s->pg2[i];
         unsigned phase = store ? j->hp[i] : s->half_phase[i], quarter = store ? j->qt[i] : s->quarter[i];
         unsigned at = j->pk0;                                   /* the first of the six bands pog_weights refreshes at step k */
@@ -163,8 +153,7 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
             }
             if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
             phase = (phase & 2) | negative;
-            float weight = weight0;
-            if (gate) weight = tw + j->gon[k] * (1.0f - tw);
+            const float weight = weight0;
             float tl = 0.0f;
             int hasl = 0;
             if (use_down && weight > 0.0f) {
@@ -178,7 +167,7 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
             }
             if (store) {
                 j->t[ERB_T_R1][i][k] = t1; j->t[ERB_T_R2][i][k] = t2; j->t[ERB_T_L][i][k] = tl;
-                if (XV) { j->h[ERB_H_HE][i][k] = tu2; j->t[ERB_T_L2][i][k] = tu3; j->h[ERB_H_PW][i][k] = tm8; }
+                if (XV) { j->h[ERB_H_UP2][i][k] = tu2; j->t[ERB_T_L2][i][k] = tu3; j->h[ERB_H_PW][i][k] = tm8; }
                 else j->t[ERB_T_L2][i][k] = tl2;
             } else {
                 j->acc[0][k] += t1;
@@ -250,7 +239,7 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
     const unsigned pos0 = s->pos, pos20 = s->pos2;
     const float rng = e->pog.ranged ? range_in : (float)ERB_P_BANDS;
     j->st = s; j->range = rng; j->up = up; j->down = down; j->down2 = s->down2; j->dsq = e->pog.dsq;
-    j->gate = rng < (float)ERB_P_BANDS; j->use_down = down != 0.0f; j->use_down2 = s->down2 != 0.0f;
+    j->use_down = down != 0.0f; j->use_down2 = s->down2 != 0.0f;
     j->up2 = e->pog.h4 * up + e->pog.o2; j->up3 = e->pog.h3 * up; j->mid8 = e->pog.h1 * up;
     j->xv = j->up2 != 0.0f || j->up3 != 0.0f || j->mid8 != 0.0f;
     s->idle = 0;
@@ -280,26 +269,7 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
     j->pk0 = s->pk_i;
     for (unsigned i = 0; i < ERB_L_NB; ++i) j->ue0[i] = s->up_env[i];
     for (int k = 0; k < 6; ++k) for (uint32_t t = 0; t < ns; ++t) j->acc[k][t] = 0.0f;
-    /* B1, then the gate's sequence (the master: gate_on of every step, from the history of every band's low_env) */
     erb_l_pass(j, m, 0);
-    if (j->gate) {
-        float gate_on = s->gate_on, gate_top = s->gate_top;
-        int gate_low = s->gate_low;
-        for (uint32_t k = 0; k < ns; ++k) {
-            j->gon[k] = gate_on;
-            float top_next = 0.0f;
-            int low_next = -1;
-            for (unsigned i = 0; i < ERB_L_NB; ++i) {
-                const float he = j->h[ERB_H_HE][i][k];
-                top_next = he > top_next ? he : top_next;
-                if (low_next < 0 && he > POLY2_GATE_SENSE * gate_top) low_next = (int)i;
-            }
-            const float kept = gate_low >= 0 && (float)gate_low < rng ? 1.0f : 0.0f;
-            gate_on += (kept - gate_on) * POLY2_GATE_FADE;
-            gate_top = top_next; gate_low = low_next;
-        }
-        s->gate_on = gate_on; s->gate_top = gate_top; s->gate_low = gate_low;
-    }
     /* B2, then the sums: the helper's terms in band order after the master's range, the closing expression, the voicing */
     erb_l_pass(j, m, 1);
     if (m < ERB_L_NB) {
@@ -309,7 +279,7 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
                 j->acc[0][k] += j->t[ERB_T_R1][i][k];
                 j->acc[0][k] += j->t[ERB_T_R2][i][k];
                 if (j->use_down) j->acc[1][k] += j->t[ERB_T_L][i][k];
-                if (j->xv) { j->acc[3][k] += j->h[ERB_H_HE][i][k]; j->acc[4][k] += j->t[ERB_T_L2][i][k]; j->acc[5][k] += j->h[ERB_H_PW][i][k]; }
+                if (j->xv) { j->acc[3][k] += j->h[ERB_H_UP2][i][k]; j->acc[4][k] += j->t[ERB_T_L2][i][k]; j->acc[5][k] += j->h[ERB_H_PW][i][k]; }
                 else if (j->use_down2) j->acc[2][k] += j->t[ERB_T_L2][i][k];
             }
     }

@@ -14,7 +14,8 @@ semitones, gain in dB, frequency or an effect-specific setting.
 
 ### SYN — waveform-following synths
 Play these voices from a normal guitar. The bank synths shape the guitar’s harmonics to follow picks,
-bends, slides, mutes and chords. The square-wave voices suit single-note lines.
+bends, slides, mutes and chords. MONO SYNTH is the exception: it finds the note you play and sounds it with
+oscillators of its own, for single-note lines.
 
 | Family | Type | Settings | How it works |
 |---|---|---|---|
@@ -22,8 +23,9 @@ bends, slides, mutes and chords. The square-wave voices suit single-note lines.
 | | CHOIR | VOWEL (OO, OH, AH, EH, EE, moving smoothly between them), ATTACK, RELEASE, OCTAVE, LEVEL | the whole choir sings one vowel, shaped by its first three formants |
 | | HAMMOND | REGISTER (JIMMY, BLUES, ROCK, GOSPEL), PERC, DRIVE, LESLIE (0 off, 1-49 CHORALE slow, 50-100 TREMOLO fast), LEVEL | a tonewheel organ's drawbars, with percussion on each pick, a valve drive and its own Leslie whose rotors ramp between speeds |
 | | ARCADE | WAVE (SQUARE, PULSE 25 %, PULSE 12.5 %), ARP (0 off, then an octave flip 6-24 times a second), CRUSH (sample rate and bits), RELEASE, LEVEL | v98: a polyphonic chip voice. Each note becomes a square or pulse built from its own harmonics. Nothing is pitch-tracked, so chords work |
-| One note | SQUARE SYNTH | SWEEP, RESONANCE, SUB, MIX | Square wave and sub from the guitar signal |
-| One note | SQ BRASS, SQ BASS, SQ FLUTE | CUTOFF, RESONANCE, ENVELOPE, SUB, LEVEL | SFX SQUARE SYNTH's square and sub, then a brass filter, a bass filter or a rounded flute with breath |
+| One note | MONO SYNTH | VOICE (LEAD 0-20, SQUARE 21-40, PULSE 41-60, BASS 61-80, FLUTE 81-100), TONE, SUB, GLIDE, LEVEL | A classic one-oscillator-at-a-time synthesizer that plays the note you play, from B1 to E6. LEAD is two detuned saws, SQUARE two detuned squares, PULSE a pulse whose width moves, BASS a saw and a square an octave below the guitar, FLUTE a soft tone with a breath on each pick. A long note gets a late vibrato (not on BASS). TONE is a resonant filter that each pick plucks open; SUB adds a square an octave below; GLIDE slides from note to note (0: at once, 100: about half a second). Play one note at a time: on a chord it keeps the last note it was sure of. After a rest the note sounds about 15 ms (high) to 40 ms (lowest string) after the pick, the time it takes to know the pitch |
+
+SQUARE SYNTH, SQ BRASS, SQ BASS and SQ FLUTE are retired: a preset, its scenes or a preset file that uses one loads MONO SYNTH with the closest voice. The sound is new, so check the preset.
 
 BANK ORGAN, STRINGS, STRINGS OCTAVE, CHOIR PAD, CHOIR OCTAVE, BRASS and PIPE ORGAN are retired. A saved preset, its scenes or a preset file that uses one loads the closest voice of ENSEMBLE, CHOIR or HAMMOND, with the same RELEASE and LEVEL on the pads.
 
@@ -37,20 +39,20 @@ RANGEMASTER, EP BOOST, MAXIMIZER, ACOUSTIC PRE (for a piezo pickup into a PA or 
 
 SIGNATURE combines broad tone shaping, JFET-inspired harmonic color, pick attack enhancement and clean output gain. Its controls are BODY, FOCUS, RICHNESS, PUNCH and LEVEL (−12 to +12 dB). v98: RICHNESS follows your playing level (up to −17 dB of second harmonic at 100 at any level; before, a DI guitar got −30 dB), and PUNCH lifts the pick by up to about 8 dB (it was 5). v99: both keep that strength on a quiet input, down to about -60 dBFS, FOCUS also pushes the mids (+4 dB at 650 Hz at 100, Rangemaster-style), and RICHNESS is the traced Xotic EP Booster V2's JFET stage (RICHNESS turns its GAIN). [SIGNATURE in the pedal guide](PEDALS.md#signature-bst)
 
-SIXPENCE is a buffered treble boost with independent VOLUME and GAIN controls. Both start at 50. GAIN drives the clipping stage, and VOLUME sets the output level. Either control at zero mutes the block once the control has settled. The v108 calibration raises the clipping headroom and preserves the clean gain and EQ.
+BMBOOST is a buffered treble boost with independent VOLUME and GAIN controls. Both start at 50. GAIN drives the clipping stage, and VOLUME sets the output level. Either control at zero mutes the block once the control has settled. The v108 calibration raises the clipping headroom and preserves the clean gain and EQ.
 
 ### Effects
 
 NOISE GATE retains the original, inexpensive algorithm with THRESH and RELEASE.
 NOISE SUPPRESSOR uses a clean-input sidechain before Valve and PRE / BOOST, regardless of its position in the chain.
-Its controls are THRESH, RELEASE, HUM (OFF / 50 HZ / 60 HZ / AUTO), and HUSH. THRESH 0 disables broadband reduction while HUM and HUSH remain available.
-HUM removes three narrow mains harmonics at the input. HUSH gently expands the high band using a fixed complementary crossover.
+Its controls are THRESH, RELEASE and HUSH. THRESH 0 disables broadband reduction while HUSH remains available.
+Mains hum has its own filter in the [global settings](#global-settings). HUSH gently expands the high band using a fixed complementary crossover.
 The suppressor manages hold, hysteresis and its approximately 80 dB maximum reduction internally.
 Set THRESH as low as practical for quiet picking, legato and volume swells. A gate cannot distinguish a wanted note below the noise floor from noise.
 
-TIGHT GATE tells a stopped string from a ringing one. It listens to the clean guitar, as the suppressor does, so it works the same before or after a drive. A note that rings down keeps the gate open to about 6 dB under THRESH and then fades over RELEASE (10 ms to 1 s, 100 ms at 50); a string you mute closes it within about 65 ms whatever RELEASE is set to. RANGE is how far it turns down: 0 = off, 25 = −20 dB, 50 = −40 dB, 100 = −80 dB; a lower RANGE leaves a little room sound between notes. THRESH 0 switches the gate off and leaves HUM working.
+TIGHT GATE tells a stopped string from a ringing one. It listens to the clean guitar, as the suppressor does, so it works the same before or after a drive. A note that rings down keeps the gate open to about 6 dB under THRESH and then fades over RELEASE (10 ms to 1 s, 100 ms at 50); a string you mute closes it within about 65 ms whatever RELEASE is set to. RANGE is how far it turns down: 0 = off, 25 = −20 dB, 50 = −40 dB, 100 = −80 dB; a lower RANGE leaves a little room sound between notes. THRESH 0 switches the gate off.
 
-NOISE REDUCER (0.10.0 to 0.12.0) was removed: it made little audible difference for about 13 % of a core. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE and HUM, THRESH 40 and HUSH 0.
+NOISE REDUCER (0.10.0 to 0.12.0) was removed: it made little audible difference for about 13 % of a core. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE, THRESH 40 and HUSH 0.
 
 **Patch settings → Patch volume** balances patches independently of any effect, from −15 to +15 dB in 0.3 dB steps (50 = 0 dB).
 On the pedal, FX visits Patch settings after Valve, and FX from the patch list opens it directly. Press PARA on **Volume**, turn it to adjust and press again to keep it; the browser list has a Patch volume action. Patch lists show the level alongside each name.
@@ -62,12 +64,12 @@ See [implementation and validation](https://github.com/daverage/yafx/blob/archiv
 
 | Block | Types |
 |---|---|
-| GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUM, HUSH), TIGHT GATE (THRESH, RANGE, RELEASE, HUM) |
+| GT | NOISE GATE (THRESH, RELEASE), NOISE SUPPRESSOR (THRESH, RELEASE, HUSH), TIGHT GATE (THRESH, RANGE, RELEASE) |
 | DYN | SQUASH (Dyna Comp), STUDIO (parallel, MIX), OPTO LA-2 (optical, slow release), SLOW SWELL (violin-style attack) |
-| PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), LOWEST OCTAVE HQ, POLY OCTAVE 2 (since v105 the polyphonic octave of type 4: it replaced POLY OCTAVE HQ, and saved presets keep their settings; POG's +1 and −1 voicing with no CHARACTER, the finer bank: DRY, OCT −1, OCT +1, RANGE, OCT −2), POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see docs/research/POG-OCTAVE.md), WHAMMY (SHIFT −12 to +12 semitones, MIX, GLIDE; since v106 on PITCH SHIFT's low-latency engine, so chords stay whole), HARMONIZER, DETUNE and PITCH SHIFT. PITCH SHIFT moves the whole signal, chords included, from −12 to +12 semitones with FINE ±50 cents and MIX, with about 14 ms of added delay. Presets saved with POLY SHIFTER or DOWN TUNE load as PITCH SHIFT with the same interval. |
+| PIT | OCTAVER (analog: SUB −1, SUB −2, UP +1), LOWEST OCTAVE HQ, POLY OCTAVE (named POLY OCTAVE 2 until 0.15.0; saved presets keep their settings; POG's +1 and −1 voicing with no CHARACTER, the finer bank: DRY, OCT −1, OCT +1, RANGE, OCT −2), POG OCTAVE HQ (a POG-inspired octave on a finer 46-band bank: DRY, OCT −1, OCT +1, OCT +2, CHARACTER; CHARACTER 50 is the POG's measured colour, 100 more of it: a brighter, organ-like +1 that carries the pick, and a thicker −1 with more midrange; see [POG-OCTAVE.md](https://github.com/daverage/yafx/blob/archive/pre-gold/docs/research/POG-OCTAVE.md)), WHAMMY (SHIFT −12 to +12 semitones, MIX, GLIDE; since v106 on PITCH SHIFT's low-latency engine, so chords stay whole), HARMONIZER, DETUNE and PITCH SHIFT. PITCH SHIFT moves the whole signal, chords included, from −12 to +12 semitones with FINE ±50 cents and MIX, with about 14 ms of added delay. Presets saved with POLY SHIFTER or DOWN TUNE load as PITCH SHIFT with the same interval. BASS SIM makes the guitar an electric bass: everything you play, chords too, an octave down on the same engine (about 14 ms of added delay, the attack itself not delayed), then a bass's tone and response. MODEL picks the instrument (JAZZ: bright single coils with roundwound strings; VINTAGE: a mellow neck pickup; FLATS: flatwound strings, dark and thumpy), TONE is the bass's tone control (100 fully open), ATTACK goes from soft fingers (0) over as you play (50) to a hard pick (100), SUSTAIN holds long notes up by as much as 12 dB, LEVEL ±12 dB. JAZZ and VINTAGE are fitted to recordings of real basses; FLATS to a single recorded note, so it is more of a voicing. |
 | SFX | RING MOD, BITCRUSHER, SLICER (8 rhythm patterns), LO-FI RADIO, ACOUSTIC SIM (v101: an electric guitar as a miked steel-string acoustic, polyphonic, no pitch tracking. BLEND goes from PIEZO (the bridge pickup's sound, no body) to MIC (the miked body, the default), level-matched; MODEL DREAD / ORCH / JUMBO picks the body; BODY sets how much the body's resonances and its short wooden ring-out sound (50 as voiced, 0 none, 100 twice); TOP sets the string attack and the air; LEVEL ±12 dB. Inside, a single-coil pickup's resonance is undone and four bands sharpen the pick attack and make the treble die away sooner, as an acoustic's body takes it. Use it with the Valve off and a full-range output. DREAD's body is fitted to measured piezo-to-microphone responses of a real Yamaha dreadnought; ORCH and JUMBO are scaled from it; see [ACOUSTIC_SIM.md](https://github.com/daverage/yafx/blob/archive/pre-gold/docs/ACOUSTIC_SIM.md)) |
-| DRV | FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), POLY OCT FUZZ (octaves up and down on a filter bank into a Fuzz Face clipper: DOWN, UP, FUZZ, TONE, LEVEL), ACOUSTIC DRIVE (a drive for a piezo: it takes the lows and fizz off before a soft clipper and blends the dry guitar back; DRIVE, BLEND, PIEZO, TONE, LEVEL), CONTINUUM (one amp, not a choice of amps: GAIN moves through three amps fitted to captures of the real ones — Vox AC15 Top Boost at 0, Marshall JCM900 at 50, Peavey 5150 at 100 — their stage gains, biases, filters, tone stack and power stage moving together, the 5150's fourth stage fading in over the top half; level matched over GAIN; use a cab sim after it; GAIN, BASS, MID, TREBLE, LEVEL ±12 dB), CONTINUUM 2 (the same amp with another three: Fender Twin Reverb (normal, bright) at GAIN 0, Marshall JCM2000 at 50, Peavey 5150 at 100; same controls) |
-| FLT | FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ENVELOPE WAH (Mu-Tron), AUTO WAH (LFO, or fixed wah with DEPTH 0) |
+| DRV | FUZZ FACE (the two-transistor circuit solved sample by sample, with FUZZ, VOLUME, PICKUP, BIAS and a germanium / silicon TRANSISTOR switch: it cleans up with the guitar's volume), POLY OCT FUZZ (octaves up and down on a filter bank into a Fuzz Face clipper: DOWN, UP, FUZZ, TONE, LEVEL), ACOUSTIC DRIVE (a drive for a piezo: it takes the lows and fizz off before a soft clipper and blends the dry guitar back; DRIVE, BLEND, PIEZO, TONE, LEVEL), CONTINUUM (one amp, not a choice of amps: GAIN moves through three amps fitted to captures of the real ones — Vox AC15 Top Boost at 0, Marshall JCM900 at 50, Peavey 5150 at 100 — their stage gains, biases, filters, tone stack and power stage moving together, the 5150's fourth stage fading in over the top half; level matched over GAIN; use a cab sim after it; GAIN, BASS, MID, TREBLE, LEVEL ±12 dB) |
+| FLT | FIXED WAH (the Vox V847 tone curve with the pedal parked; POSITION, PEAK, LEVEL), ENVELOPE WAH (Mu-Tron), AUTO WAH (LFO, or fixed wah with DEPTH 0), TALK BOX (the envelope wah's idea with a mouth instead of one peak: the guitar is made to buzz as a talk box's driver does, then shaped by the first three formants of a voice, and how hard you play opens the mouth. WORD is what it says as it opens and closes: WOW, YEAH, YOU, WHY, or TALK, another vowel with each pick; SENS how little it takes to open it, SPEED how fast it moves, BUZZ how much there is for the vowels to shape, LEVEL ±12 dB. Chords work and there is no added delay) |
 | EQ | 5 BAND, GRAPHIC 5 (the Mesa "V"), PARAMETRIC |
 | MOD | CE CHORUS, DIMENSION (4 modes), FLANGER, PHASE 90, SMALL STONE, UNI-VIBE, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY (Leslie, real SLOW↔FAST ramp), VIBRATO |
 ### Overload (v75)
@@ -85,9 +87,9 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Drive and fuzz | 06 FUZZ FACE, 07 SILICON FUZZ, 08 POLY FUZZ (POLY OCT FUZZ) |
 | Wah | 09 ENV WAH (with SQUASH), 10 LFO WAH (AUTO WAH), 11 FUZZ + WAH |
 | Modulation | 12 CE CHORUS, 13 JET FLANGER, 14 PHASE 90, 15 UNI-VIBE, 16 SURF TREM (BIAS TREMOLO), 17 ROTARY |
-| Pitch | 18 POLY OCTAVES (POLY OCTAVE 2), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
-| Synths | 21 SQUARE LEAD, 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 STRING PAD (ENSEMBLE), 24 SQ BRASS |
-| Special effects and utility | 25 SLICER, 26 NOISY ROOM (Noise Suppressor with AUTO hum removal, studio compressor) |
+| Pitch | 18 POLY OCTAVES (POLY OCTAVE), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
+| Synths | 21 MONO LEAD (MONO SYNTH), 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 STRING PAD (ENSEMBLE), 24 SYNTH BASS (MONO SYNTH) |
+| Special effects and utility | 25 SLICER, 26 NOISY ROOM (Noise Suppressor, studio compressor) |
 | Your presets (v99) | 27..52: blank (INIT 27..INIT 52: the gate only, LEVEL 0 dB), for your own sounds |
 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
@@ -135,9 +137,9 @@ Select a scene to edit it, and use **Copy scene to** to duplicate its sound sett
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
 footswitches' double tap and hold gestures work as in STOMP mode (v100); pressing both does not open the tuner, so use **Hold HOME**.
 
-On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter**, **Leveller**, **Level Training**,
+On **GLOBAL**, turn PARA to select **Output EQ**, **PA Output**, **Input High-Pass**, **Hum Filter**, **Limiter**, **Leveller**, **Level Training**,
 **Tuner Lights**, or **Button Lights**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
-apply live across presets. Output EQ opens a page for all five bands. Press HOME to go back from EQ, then press HOME on
+apply live across presets. Output EQ and PA Output open pages of their own. Press HOME to go back from them, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
 
 On **VALVE**, press PARA on the first row to switch Valve on or off. **Drive** goes from 0 to +24 dB. The stage sits ahead of the
@@ -159,7 +161,7 @@ which cores ran. **Overload guard**: the effects are bypassed until the next cha
 Top right of PLAY: the **battery**, from the chip's own VBAT/4 channel (`USB` when the 5 V supply is there); the
 diagnostics page shows the same reading in volts.
 
-## MIDI over USB-C (test build v37; [MIDI.md](MIDI.md))
+## MIDI over USB-C ([MIDI.md](MIDI.md))
 **Hold FX** for 0.8 s: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO, REAMP and its IN and OUT levels: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
 Control Change sets the sound; the pedal sends Program Change and Control Change for what you do on it.
 
@@ -203,11 +205,12 @@ guitar). **The knob sets the reference A** (415 to 466 Hz, one hertz a detent; t
 
 ## Global settings
 
-These settings apply across presets. On v81, open **GLOBAL** from the tuner with another HOME hold and press HOME from the main list to save and exit. In the web editor, open **Global** in the header. Changes apply live and the editor saves them automatically.
+These settings apply across presets. Open **GLOBAL** from the tuner with another HOME hold and press HOME from the main list to save and exit. In the web editor, open **Global** in the header. Changes apply live and the editor saves them automatically.
 
 | Setting | What it does |
 |---|---|
 | Input high-pass | off, or 20 to 140 Hz: cuts a steady low rumble before every effect (25 Hz and below for bass, about 80 Hz for a guitar on a loud stage) |
+| Hum filter | off, 50 HZ, 60 HZ or AUTO: three narrow notches on the mains frequency and its next two harmonics, before every effect. AUTO listens for which mains it is. It was the HUM control of NOISE SUPPRESSOR and TIGHT GATE; presets that used it keep their other settings, so switch it on here once |
 | Output EQ | five bands, 80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf, each -12 to +12 dB |
 | PA output | for playing straight into a PA or a desk: CAB IR (a 4x12 cabinet) and ROOM REVERB, each on or off, with REVERB MIX, DECAY and TONE (0 to 100). Also in the web editor's Global panel. See below. |
 | Limiter | off, **TRAINED** (the ceiling follows how you play, see "Level training"), or a fixed ceiling from -0.5 to -12 dB on the output |
@@ -234,7 +237,7 @@ The leveller evens out presets and scenes without taking away the level changes 
 - **Trained** (the first settings in the pedal's list, "Leveller mode" in the editor) measures each sound once, while you play near your normal level, and remembers it. When you come back to a preset, a scene or a stomp setting it has heard, the level is right at once. It measures again only when the sound itself is new or edited. It remembers 104 sounds; after that a new one takes the place of an old one. What it has learned is written to the pedal with the next save (a preset, or the Global page with a change), because writing interrupts the sound for a moment; if you switch off before that, it learns those sounds again.
 - **AUTO** measures after every change, as before training was added. After you pick a preset or scene, or change a setting, it listens to about 3 seconds of your playing. It compares the loudness of your guitar going in with the effects coming out, corrects the difference, and then holds that correction until the next change. It never rides the level while you play, so your dynamics stay as they are.
 - The setting is where everything lands: **0 dB** is as loud as your guitar alone, and **+6 dB** is 6 dB louder.
-- The level controls stay yours. Each effect's **LEVEL** or **VOLUME**, the **GAIN** of EP BOOST, RANGE MASTER and SIXPENCE, ENHANCE's **LOUDER**, **Valve Level**, and the patch volume are kept on top of the target. So a boost with LEVEL +6 dB is still 6 dB louder, and a solo scene with patch volume +3 dB is still 3 dB louder.
+- The level controls stay yours. Each effect's **LEVEL** or **VOLUME**, the **GAIN** of EP BOOST, RANGE MASTER and BMBOOST, ENHANCE's **LOUDER**, **Valve Level**, and the patch volume are kept on top of the target. So a boost with LEVEL +6 dB is still 6 dB louder, and a solo scene with patch volume +3 dB is still 3 dB louder.
 - Tone controls, drive, mix, EQ and type changes are what it corrects. Turning EQ bands up makes the sound brighter or fuller, not louder.
 - Silence and quiet gaps are not measured. While a knob keeps moving (an expression pedal, for example), it doesn't correct; it measures again once the knob has stayed put for about half a second of playing.
 - It corrects by up to ±18 dB. The limiter still comes after it.
@@ -265,7 +268,8 @@ Actions include toggling one of the blocks or Valve, bypass, tuner, next or prev
 - **What a type costs.** The type list shows each type's share of the processor, and marks the ones that **may not fit** beside the other blocks of the sound. You can still choose them. The line under the list gives the total against the 85 % limit. The shares are estimates, measured on a BlackBox with default settings (`docs/pxcost.js`). What the blocks use now is in the DSP panel at the top.
 - **Type a value.** Click the number beside a slider, or press Enter on the slider, and type: `400 ms`, `0.4 s`, `1.5 kHz`, `-6`. The editor takes the nearest value the pedal has. Esc leaves it as it was.
 - **Undo and redo.** The two arrows beside Compare, or Ctrl / ⌘ + Z and Ctrl / ⌘ + Shift + Z. The last 100 changes to the current sound, including those made on the pedal or by MIDI. In a patch with scenes, undo goes to the scene where the change was made. Loading another preset, Revert, Import and switching scenes on or off start it anew.
-- **Gate level.** On the gate's page a line under **Thresh** shows your guitar's level on the same scale, green while the gate is open. Stop the strings and set Thresh just above what is left. The line needs firmware with editor protocol 20.
+- **What a setting does.** Each setting has a **?** beside its name. Point at it, reach it with Tab, or tap it, for a sentence on what the setting does. Esc, or a click elsewhere, closes it. The texts are in `docs/edhelp.js`.
+- **Gate level.** On the gate's page a line under **Thresh** shows your guitar's level on the same scale, brighter while the gate is open. Stop the strings and set Thresh just above what is left. The line needs firmware with editor protocol 20.
 - **Scene dots.** In a patch with scenes, a dot marks every block and setting that is not the same in all of them. Point at the dot beside a setting for its value in each scene.
 
 ## Stage view (v75)
@@ -279,9 +283,9 @@ Open **GLOBAL** by holding HOME for the tuner, releasing it, and holding it agai
 of the list and press PARA. Turn PARA to switch diagnostic pages. Audio plays while they are open. When the load safeguard has paused blocks, PUSH retries them and keeps Diagnostics open. Green indicates normal
 operation, amber indicates DSP load above 80%, and red indicates a late block or bypassed effects.
 
-- **Page 1, the DSP:** the load as a bar with the safety bypass's limit marked (`GUARD 93%` with both cores, 85 % on one)
-  and the peak since the preset was set; which cores ran (`C1` the second core, `C0` the fallback on the main core, `2C`
-  both) and `PK`, the highest block load since boot; a bar for each core while the NAM network is split between them;
+- **Page 1, the DSP:** the load as a bar with the safety bypass's limit marked (`GUARD 85%`)
+  and the peak since the preset was set; which cores ran (`C1` the second core, `C0` the fallback on the main core, `BOTH`)
+  and `PK`, the highest block load since boot; a line for each core, which reads `--` now that the neural amp models are gone;
   `LATE` (blocks that ran late), `CLIP` (blocks at the soft clipper) and `BYPASS`; the four costliest blocks as bars, the
   heaviest in amber.
 - **Page 2, input and power:** a meter for each input channel (`L -62 DB`, dB below full scale; with nothing plugged in,
@@ -292,7 +296,7 @@ operation, amber indicates DSP load above 80%, and red indicates a late block or
 ## Audio input (v26–v28)
 Like the official firmware: input and output in 24 bits (v26), and the guitar read from the left channel only (v28).
 The right input channel only carries constant noise (−77 dB); before v28 it was mixed into the sound, and the
-high-gain amps turned it into a constant hiss, even with nothing plugged in.
+high-gain amps of that time turned it into a constant hiss, even with nothing plugged in.
 
 ## Checks run on the PC (with the pedal's own math library, `firmware/px_math.c`)
 

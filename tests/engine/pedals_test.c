@@ -1,4 +1,4 @@
-/* Range Master, Sixpence, EP Boost and Maximizer through the engine. Range Master's
+/* Range Master, BMBoost, EP Boost and Maximizer through the engine. Range Master's
  * clean EQ, control tapers and compression are checked against the pedal
  * measurements. The older circuit reference lives in pedals_core_test.c. */
 #include <stdio.h>
@@ -176,27 +176,27 @@ static void nodrop_tests(void)
         CHECK(rms1(y) > dry * 0.97f, "MAXIMIZER %d/%d is not quieter than the guitar (%.1f dB; there is no output control)", lo[k] / 10, pr[k] / 10, 20 * log10f(rms1(y) / dry)); }
 }
 
-static void sixpence_tests(void)
+static void bmboost_tests(void)
 {
-    CHECK(PX_BST_SIXPENCE == 9 && PX_BST_RANGEMASTER == 8 &&
-          !strcmp(px_type_name(PX_B_BST, PX_BST_SIXPENCE), "SIXPENCE") &&
-          px_nparams(PX_B_BST, PX_BST_SIXPENCE) == 2, "Sixpence is a separate Boost type");
+    CHECK(PX_BST_BMBOOST == 9 && PX_BST_RANGEMASTER == 8 &&
+          !strcmp(px_type_name(PX_B_BST, PX_BST_BMBOOST), "BMBOOST") &&
+          px_nparams(PX_B_BST, PX_BST_BMBOOST) == 2, "BMBoost is a separate Boost type");
     px_preset_t p;
     preset(&p, 1, 0, 0);
     p.valve_on = 0;
-    p.type[PX_B_BST] = PX_BST_SIXPENCE;
+    p.type[PX_B_BST] = PX_BST_BMBOOST;
     uint8_t *controls = p.p[PX_B_BST];
-    px_type_defaults(PX_B_BST, PX_BST_SIXPENCE, controls);
-    CHECK(controls[0] == 50 && controls[1] == 50, "Sixpence defaults to Volume 50 and Gain 50");
+    px_type_defaults(PX_B_BST, PX_BST_BMBOOST, controls);
+    CHECK(controls[0] == 50 && controls[1] == 50, "BMBoost defaults to Volume 50 and Gain 50");
 
     sine(x, N, 1000.0f, 0.001f);
     render(&p, x, y, N);
     const float noon = mag(y + N / 2, N / 2 - PX_MAX_BLOCK, 1000.0f);
-    CHECK(noon > 0.014f && noon < 0.016f, "Sixpence calibrated low-level boost at noon: %.6f", noon);
+    CHECK(noon > 0.014f && noon < 0.016f, "BMBoost calibrated low-level boost at noon: %.6f", noon);
     controls[0] = 100;
     render(&p, x, y, N);
     const float full = mag(y + N / 2, N / 2 - PX_MAX_BLOCK, 1000.0f);
-    CHECK(full > 0.031f && full < 0.034f, "Sixpence Volume uses its own taper: %.6f", full);
+    CHECK(full > 0.031f && full < 0.034f, "BMBoost Volume uses its own taper: %.6f", full);
 
     static px_engine e;
     enum { edit_at = 64 * PX_MAX_BLOCK, finish = 384 * PX_MAX_BLOCK };
@@ -214,7 +214,7 @@ static void sixpence_tests(void)
         for (int i = edit_at; i < edit_at + PX_MAX_BLOCK; ++i) first_period = fmaxf(first_period, fabsf(y[i]));
         for (int i = finish - 512; i < finish; ++i) late_peak = fmaxf(late_peak, fabsf(y[i]));
         CHECK(first_period > 0.04f && late_peak < 0.00001f,
-              "Sixpence knob %d fades to mute during a live edit: %.6f -> %.6f", knob, first_period, late_peak);
+              "BMBoost knob %d fades to mute during a live edit: %.6f -> %.6f", knob, first_period, late_peak);
     }
 
     controls[0] = controls[1] = 100;
@@ -231,12 +231,12 @@ static void sixpence_tests(void)
     px_engine_process(&e, silence, block, PX_MAX_BLOCK);
     float reengage_peak = 0.0f;
     for (int i = 0; i < PX_MAX_BLOCK; ++i) reengage_peak = fmaxf(reengage_peak, fabsf(block[i]));
-    CHECK(reengage_peak < 0.00001f, "Sixpence re-engages from silence, peak %.6f", reengage_peak);
+    CHECK(reengage_peak < 0.00001f, "BMBoost re-engages from silence, peak %.6f", reengage_peak);
 }
 
 int main(void)
 {
-    sixpence_tests();
+    bmboost_tests();
     px_preset_t p, off; char b[8];
     CHECK(px_type_retired(PX_B_BST, PX_BST_RANGEMASTER_LEGACY), "legacy Rangemaster is hidden");
     CHECK(!strcmp(px_type_name(PX_B_BST, PX_BST_RANGEMASTER), "RANGE MASTER")

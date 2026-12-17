@@ -8,18 +8,18 @@ OpenPocket is GPL-3.0-only (`LICENSE`), except the parts below, which keep their
 | `loader/` (update loader) | felucca-bsp `loader/`, changed for the Pocket X flash layout | MPL-2.0 |
 | `docs/pxota.js`, `docs/pxpkg.js`, `tools/pxpkg.py`, `tools/mkloader.py`, `tools/lz4blk.py` | adapted from [Felucca](https://github.com/hugelton/Felucca)'s web installer and build tools (as used by CLIPPER and SLOOP) | GPL-3.0 |
 | `firmware/sdk/` (I2S and DAC drivers as LLVM bitcode, SPL, cfg files) | JieLi AC79 SDK V1.2.0 (fw-AC79_AIoT_SDK) | Apache-2.0 (`LICENSES/Apache-2.0.txt`) |
-| `firmware/px_cacheram.h` (data-cache ways as RAM, for the NAM network's vector-unit buffers) | [melodee](https://github.com/keremimo/melodee) `firmware/hal/fm1_cache.h`, Kerem Kilic (Ellic Studio), after the AC79 SDK's cache way setup | GPL-3.0 |
+| `firmware/px_cacheram.h` (data-cache ways as RAM) | [melodee](https://github.com/keremimo/melodee) `firmware/hal/fm1_cache.h`, Kerem Kilic (Ellic Studio), after the AC79 SDK's cache way setup | GPL-3.0 |
 | `firmware/fonts.h` (bitmaps generated from Barlow Condensed) | [Barlow](https://github.com/jpt/barlow), The Barlow Project Authors | SIL OFL 1.1 (`LICENSES/OFL-1.1-Barlow.txt`) |
 | `firmware/fonts.h` (bitmaps generated from Inter) | [Inter](https://github.com/rsms/inter), The Inter Project Authors | SIL OFL 1.1 (`LICENSES/OFL-1.1-Inter.txt`) |
 | `engine/px_pa_ir.h` (the PA output's cabinet IR) | resampled and shortened from [Guitarix](https://github.com/brummer10/guitarix)'s 4x12 cabinet (`cab_data_4x12` in `trunk/src/gx_head/engine/gx_cabinet_data.cc`), Copyright (C) 2009, 2010 Hermann Meyer, James Warden, Andreas Degert; (C) 2011 Pete Shorthose | GPL-2.0-or-later, used under GPL-3.0 |
 | `assets/loops/*.wav` (guitar loops for the simulator) | cut from [Guitar-TECHS](https://zenodo.org/records/14963133), credits in `assets/loops/ATTRIBUTION.md` | CC BY 4.0 |
 | (removed in Synth2; kept on the `synth` branch) `engine/px_acoustic.h` (v48: the CELLO and TRUMPET MODEL waveguides) | written for OpenPocket from the bowed-string and brass algorithms of the [Synthesis ToolKit (STK)](https://github.com/thestk/stk) `Bowed` and `Brass`, Copyright (c) 1995-2023 Perry R. Cook and Gary P. Scavone, with their structure and starting constants. STK's licence: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software." (The software is provided "as is", without warranty of any kind.) | MIT-style (STK), within GPL-3.0 |
 
-The factory NAM models (`engine/px_nam_factory.h`, v37) are A2-Lite networks trained by OpenPocket from Neural Amp
+The factory NAM models (`engine/px_nam_factory.h`, v37; removed from YAFX, still in its history) were A2-Lite networks trained by OpenPocket from Neural Amp
 Modeler community captures ([pelennor2170/NAM_models](https://github.com/pelennor2170/NAM_models), GPL v3; authors
 in `docs/NAM.md`) played with DI guitar from [Alec-Wright/Automated-GuitarAmpModelling](https://github.com/Alec-Wright/Automated-GuitarAmpModelling)
 (GPL v3). The NAM A2 architecture is from Neural Amp Modeler (Steven Atkinson, MIT); `engine/px_nam.c`,
-`tools/nam_a2.py` and `tools/train_a2.py` are written for OpenPocket from the published architecture.
+`tools/nam_a2.py` and `tools/train_a2.py` were written for OpenPocket from the published architecture.
 
 Contributors: **Vince Speelman ([VinSpee](https://github.com/VinSpee))**: the simulator's WebAssembly engine and its sound, the
 command-line flasher, MIDI, the Bluetooth test image (removed in v111, at the tag `archive/pre-gold`), and v41's two-core NAM work (the network split by layers, the `rdm` / `post4` / `post5` routines, 24 KB of RAM

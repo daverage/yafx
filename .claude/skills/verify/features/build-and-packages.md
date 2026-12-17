@@ -1,7 +1,7 @@
 # Build and packages
 
 ## Sub-features
-- `firmware/openpocket.bin` (the app), the update loader (`build/loader/ota.bin`), `PocketX_9NN.fwsc` and `BlackBox_9NN.fwsc`, `manifest.json`.
+- `firmware/openpocket.bin` (the app), the update loader (`build/loader/ota.bin`), `PocketX_X.Y.Z.fwsc` and `BlackBox_X.Y.Z.fwsc`, `manifest.json`.
 - Deterministic output: `build/SHA256SUMS`.
 
 ## How to get to it (user POV)

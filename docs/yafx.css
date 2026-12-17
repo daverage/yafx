@@ -59,6 +59,9 @@ nav .nav-install:hover { color: var(--on-c); background: var(--page); }
 .screen { margin: 0; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--panel); overflow: hidden; }
 .screen img { width: 100%; }
 .screen .caption { padding: .7rem 1rem; }
+.simulator-gallery { margin: 1.5rem 0 0; }
+.simulator-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.simulator-gallery .caption { margin-top: .7rem; }
 /* the signal chain, as on the pedal: a tile for each effect, on the wire */
 .chain { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; width: min(var(--max), calc(100% - 48px)); margin: clamp(2rem, 5vw, 3.5rem) auto; padding: 0; list-style: none; }
 .hero { overflow-x: clip; }
@@ -87,8 +90,15 @@ nav .nav-install:hover { color: var(--on-c); background: var(--page); }
 .tile[style] p { color: inherit; font-weight: 500; }
 .tile[style] a { color: inherit; }
 .tile[style] :focus-visible { outline-color: var(--on-c); }
-.effects { margin-top: 1.5rem; }
+.effects { margin-top: 1.5rem; align-items: start; }
 .effects .tile p { font-size: .94rem; }
+.effect-demos { width: 100%; margin-bottom: .85rem; }
+.effect-demos summary { cursor: pointer; font-size: .94rem; font-weight: 700; }
+.effect-demos-more { margin-top: .85rem; }
+.effect-demo { width: 100%; margin: .85rem 0 0; }
+.effect-demo figcaption { margin-bottom: .35rem; font-size: .9rem; font-weight: 600; }
+.effect-demo figcaption small { display: block; font-weight: 400; }
+.effect-demo audio { display: block; width: 100%; }
 .notice { padding: 1.2rem 1.4rem; border-radius: 5px; background: var(--page); color: var(--on-c); margin: 1.3rem 0; }
 .notice h3 { text-transform: uppercase; }
 .notice a { color: inherit; font-weight: 600; }
@@ -146,6 +156,7 @@ caption { text-align: left; padding-bottom: .6rem; }
   .docnav h2 { grid-column: 1 / -1; }
 }
 @media (max-width: 540px) {
+  .simulator-views { grid-template-columns: minmax(0, 1fr); }
   .container, .navwrap, .chain { width: calc(100% - 32px); }
   .grid, .grid.two, .footgrid { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }

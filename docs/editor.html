@@ -140,20 +140,21 @@
               <button type="button" class="switch" id="onoff" role="switch" aria-checked="false"><i></i><span>Off</span></button>
             </div>
           </div>
+          <p class="about" id="about" hidden></p>
           <div class="params" id="params"></div>
           <div class="blocknote" id="blocknote" hidden></div>
         </div>
         <aside class="sound-settings" aria-label="Patch controls">
           <section class="pset" id="patchrow" hidden>
             <h3 class="vh" id="patchtitle">Patch settings</h3>
-            <label class="valve-param"><span id="patchname">Patch volume</span><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></label>
+            <div class="valve-param"><label id="patchname" for="patchvolume">Patch volume</label><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></div>
           </section>
           <section class="pset" id="valverow" hidden>
             <div class="valve-controls" id="valvecontrols">
               <div class="pset-head"><h3 id="valvetitle">Valve</h3>
                 <button type="button" class="switch" id="valveon" role="switch" aria-label="Valve on" aria-checked="false"><i></i><span>Off</span></button></div>
-              <label class="valve-param" id="valvedriverow"><span id="drivename">Drive</span><input id="valvedrive" type="range" min="0" max="100" step="1" value="71"><output id="valvedb" for="valvedrive">+12 dB</output></label>
-              <label class="valve-param" id="valvelevelrow" hidden><span id="levelname">Level</span><input id="valvelevel" type="range" min="-12" max="12" step="0.5" value="0"><output id="valveleveldb" for="valvelevel">0 dB</output></label>
+              <div class="valve-param" id="valvedriverow"><label id="drivename" for="valvedrive">Drive</label><input id="valvedrive" type="range" min="0" max="100" step="1" value="71"><output id="valvedb" for="valvedrive">+12 dB</output></div>
+              <div class="valve-param" id="valvelevelrow" hidden><label id="levelname" for="valvelevel">Level</label><input id="valvelevel" type="range" min="-12" max="12" step="0.5" value="0"><output id="valveleveldb" for="valvelevel">0 dB</output></div>
             </div>
           </section>
           <section class="pset" id="fsrow" hidden>

@@ -60,13 +60,14 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.15.0">
-    <h2>What’s new in 0.15.0</h2>
+  <section class="card" id="whatsnew" data-version="0.16.0">
+    <h2>What’s new in 0.16.0</h2>
     <ul>
-      <li>A new look on the pedal: the chain as ten coloured tiles, filled when an effect is on, and larger text.</li>
-      <li>Every menu on the pedal now works the same way: turn to a row, press to edit or open it, press again to keep the value, HOME to cancel.</li>
-      <li>The web editor, installer and website match the pedal’s colours.</li>
-      <li>Presets are kept, and nothing about the sound has changed.</li>
+      <li>Three new effects: Bass Sim turns your guitar into an electric bass, Talk Box makes it say words, and Mono Synth is a classic one-note synth.</li>
+      <li>The hum filter is now a Global setting. If you used HUM on a gate, switch it on again there: it starts off.</li>
+      <li>Poly Octave’s RANGE now keeps the low octave to the low notes of a chord.</li>
+      <li>The editor describes every effect, and a ? beside each setting says what it does.</li>
+      <li>Presets are kept. Those that used a Square synth, Continuum 2 or Poly Octave’s RANGE will sound different.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -192,7 +193,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.15.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.16.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

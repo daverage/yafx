@@ -14,7 +14,7 @@
  * Metric names end in the unit: _db, _ms, _pct, _cents, _bytes; "hash" is an FNV-1a of the output floats (bit-exact check).
  * Octave-down types are measured WET ONLY (DRY 0, +1 0) so the down voice is not masked by the dry signal.
  *   up_*               the +1 voice alone (A2, then the 4-note chord): pitch, level, AM (warble)
- *   hi_level_db        an A3 note's octave-down level: RANGE's cut (LOWEST: the rule; POLY OCTAVE 2: a note gate)
+ *   hi_level_db        an A3 note's octave-down level: RANGE's cut (LOWEST: the rule; POLY OCTAVE: a note gate)
  *   dy_<pair>_unw_db   power of the upper note's octave-down relative to the wanted (lowest note's) octave-down (lower = better).
  *                      E2E3 is confounded: the upper note's octave is also the low note's own 2nd harmonic's octave.
  *   dy_<pair>_pres_db  wanted octave-down power in the dyad relative to the same note played alone (0 = preserved)
@@ -199,7 +199,7 @@ static void test_octdown(const cfg_t *c, int quick)
     /* a note above the RANGE cut (A3): the octave-down's level, so RANGE's cut shows */
     note_in(N); add_note(in_, SEC(0.3), SEC(2.0), 220.0, 0.12, 1.0); render(c, c->qm, in_, out_, N);
     Mf(20 * log10(rms(out_, SEC(1.0), SEC(1.9)) / rms(in_, SEC(1.0), SEC(1.9)) + 1e-12), "hi_level_db");
-    /* the +1 voice alone (POG / POLY OCTAVE 2 warble on chords is judged here): A2 pitch and level, and the 4-note chord's level and AM */
+    /* the +1 voice alone (POG / POLY OCTAVE warble on chords is judged here): A2 pitch and level, and the 4-note chord's level and AM */
     { const uint8_t qu[5] = {0, 0, 100, 0, 0};
       note_in(N); add_note(in_, SEC(0.3), SEC(2.0), 110.0, 0.12, 1.0); render(c, qu, in_, out_, N);
       spectrum(out_, SEC(0.8)); Mf(peak_cents(220.0), "up_pitch_err_cents");
@@ -339,7 +339,7 @@ static void addb(const char *nm, int blk, int type)   /* a bank user outside the
 { addc(nm, type, 2, 1.0, 0, 0, 0, 0, 0); CFG[ncfg - 1].blk = blk; }
 static void build_cfgs(void)
 {   /* octave-down: DRY 0, -1 100, +1 0, RANGE r (POG: OCT +2 0, CHARACTER 0) */
-    /* type 4 is POLY OCTAVE 2 (v105: the 36-band POG layout, RANGE = a note gate that keeps a chord whole while its lowest note is under the cut); type 9 is its retired alias */
+    /* type 4 is POLY OCTAVE (v105: the 36-band POG layout, RANGE tapers the -1 bands above the selected pitch); type 9 is its retired alias */
     addc("poly2_hq",          PX_PIT_POLYOCT_HQ, 0, 0.5, 0, 100, 0, 0, 0);
     addc("poly2_hq_r25",      PX_PIT_POLYOCT_HQ, 0, 0.5, 0, 100, 0, 25, 0);
     addc("poly2_hq_r75",      PX_PIT_POLYOCT_HQ, 0, 0.5, 0, 100, 0, 75, 0);

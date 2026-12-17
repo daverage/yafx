@@ -1,7 +1,7 @@
 # Pedal screen
 
 ## Sub-features
-Play page (preset, tiles of the 12 blocks), block page, edit page, save page, tuner, boot and error screens.
+Play page (preset, tiles of the 10 blocks), block page, edit page, save page, tuner, valve, patch, scenes, footswitches, MIDI, Global, diagnostics, boot and error screens.
 
 ## How to get to it (user POV)
 Knob, PUSH, HOME, footswitches and block buttons on the pedal.

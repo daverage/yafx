@@ -7,6 +7,7 @@ import { app, $, h, icon, on, popHead, toast } from "./edcore.js";
 const HPF = [0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140];
 const LIM = [0, -0.5, -1, -2, -3, -4, -6, -9, -12];
 const LVL = [-1, 0, 3, 6, 9, 12];   // v107: the leveller's target over the guitar, dB (-1 off)
+const HUM = [0, 1, 2, 3], HUM_NAME = ["Off", "50 Hz", "60 Hz", "Auto"];
 const BANDS = ["80 Hz", "250 Hz", "1 kHz", "3.5 kHz", "9 kHz"];
 const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tunerLights: 1, lightsOff: false };
 const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
@@ -113,6 +114,7 @@ function render() {
     ...(app.ed?.hasValve ? [h("p", { class: "dim", text: "On the pedal, hold HOME for the tuner, release it, then hold HOME again for Global." })] : []),
     h("h3", { text: "Input" }),
     sel("High-pass", HPF, v.hpf, (x) => (x ? `${x} Hz` : "Off"), (x) => change({ hpf: x }), "Cuts a steady low rumble before every effect. 25 Hz and below for bass; 80 Hz for a guitar on a loud stage."),
+    ...(v.hum === undefined ? [] : [sel("Hum filter", HUM, v.hum, (x) => HUM_NAME[x], (x) => change({ hum: x }), "Takes out mains hum before every effect, in every preset. 50 Hz in Europe, 60 Hz in North America; Auto listens for which.")]),
     h("h3", { text: "Output EQ" }),
     h("div", { class: "gl-eq" }, BANDS.map((b, i) => h("label", { class: "gl-band" }, h("span", { text: b }),
       slider(-12, 12, 0.5, v.eq[i], `${b} gain`, (x) => `${x > 0 ? "+" : ""}${x} dB`, (x) => { const eq = [...v.eq]; eq[i] = x; change({ eq }); })))),
@@ -142,7 +144,7 @@ function render() {
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), h("input", { type: "checkbox", checked: v.lightsOff, onchange: (e) => change({ lightsOff: e.target.checked }) }),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}) }; render(); clearTimeout(sendTimer); send(); } }),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }) }; render(); clearTimeout(sendTimer); send(); } }),
       h("span", { class: "dim", text: saved ? "Saved on the pedal" : "Writing…" })));
 }
 export function initGlobal() {

@@ -7,6 +7,8 @@ import { costPct } from "./pxcost.js";
 import { LOAD_LIMIT, reading, othersLoad, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
+import { aboutFor } from "./edabout.js";
+import { HELP, helpFor, helpButton, hideHelp } from "./edhelp.js";
 import { save, saveAs, typedName, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
 
 let dragging = null;
@@ -433,10 +435,15 @@ function renderPage(fromPush) {
   const one = B.types.length < 2;
   sel.disabled = one; $("tprev").disabled = one; $("tnext").disabled = one;
 
+  const about = $("about");
+  about.textContent = aboutFor(B.label, T.name);
+  about.hidden = !about.textContent;
+
   const box = $("params");
   const names = (T.params[0] && T.params[0].texts ? T.params[0].texts.join("|") : "");     // (the slots' names change)
   const sig = `${b}:${p.type[b]}:${names}`;
   if (box.dataset.sig !== sig) {
+    hideHelp();
     box.textContent = "";
     T.params.forEach((param, k) => {
       const id = `p${k}`, opts = paramChoices(b, p.type[b], k, param);
@@ -458,8 +465,10 @@ function renderPage(fromPush) {
       const range = ctl.type === "range", out = range && h("output", { class: "val", for: id });
       if (range) typable(out, ctl, () => ({ name: param.title, texts: param.texts, value: () => app.st.preset.p[b][k], show: () => showVal(k),
         set: (v) => { ctl.value = v; sendParam(b, k, v); } }));
+      const help = helpFor(B.label, T.name, param.name);
       box.append(h("div", { class: `prm${range ? "" : " one"}` },
         h("label", { id: `l${k}`, for: range || ctl.tagName === "SELECT" ? id : null, title: param.title, text: param.title }),
+        help && helpButton(param.title, help),
         range && step(-1), ctl, range && step(1), out,
         range && B.label === "GT" && param.name === "THRESH" && app.ed?.hasLevel && h("span", { class: "gmeter", id: "gmeter", "aria-hidden": "true" }, h("i"))));
     });
@@ -498,6 +507,7 @@ function renderNote() {
 }
 
 export function initSound() {
+  for (const [id, title, text] of [["patchname", "Patch volume", HELP.PATCH.VOLUME], ["drivename", "Valve Drive", HELP.VALVE.DRIVE], ["levelname", "Valve Level", HELP.VALVE.LEVEL]]) $(id).after(helpButton(title, text));
   $("patchvolume").oninput = (e) => { sendParam(PATCH_ACTION, 0, +e.target.value); renderPatch(); };
   $("patchvolume").onblur = renderPatch;
   typable($("patchdb"), $("patchvolume"), () => ({ name: "Patch volume", texts: texts(patchText), value: () => app.st.preset.patchVolume, show: renderPatch,

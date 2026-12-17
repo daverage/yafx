@@ -21,7 +21,7 @@
 #include "wp10/px_tdshift.h"                         /* WP10 DOWN TUNE (host and firmware: built only with -DPX_DROPTUNE) */
 #include "px_pedals.h"                                /* the analogue pedal circuit models (RANGEMASTER, ...) */                                /* SFX ENHANCE's state (the engine holds one) */
 #include "px_range_master.h"
-#include "px_sixpence.h"
+#include "px_bmboost.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,23 +41,27 @@ extern "C" {
 enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_DRIVE, PX_B_FILTER,
        PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
 enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
-       PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_SIXPENCE, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
-enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM, PX_DRV_CONTINUUM2, PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
-enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
+       PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_BMBOOST, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
+enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM,
+       PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; px_block_canonical makes it CONTINUUM, the same knobs) */
+       PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
+enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
-enum { PX_GATE_NORMAL, PX_GATE_SUPPRESSOR,
+enum { PX_GATE_NORMAL,
+       PX_GATE_X_SUPPRESSOR,                            /* reserved: NOISE SUPPRESSOR with its own HUM (up to 0.15.0; px_block_canonical makes it NOISE SUPPRESSOR, HUM is global now) */
        PX_GATE_X_NR,                                    /* reserved: NOISE REDUCER (0.10.0 .. 0.12.0; px_block_canonical makes it NOISE SUPPRESSOR) */
-       PX_GATE_TIGHT, PX_GATE_COUNT };
+       PX_GATE_TIGHT, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
        PX_PIT_POLYSHIFT,                                /* retired v106: POLY SHIFTER (px_block_canonical makes it PITCH SHIFT) */
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
-       PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE 2: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
+       PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
        PX_PIT_DROPTUNE,                                 /* retired v106: WP10 DOWN TUNE (px_block_canonical makes it PITCH SHIFT) */
        PX_PIT_PROPITCH,                                 /* v106 PITCH SHIFT: the whole signal -12..+12 semitones (FINE cents) on the low-latency time-domain engine (engine/wp10/px_tdshift.h) */
+       PX_PIT_BASS,                                     /* BASS SIM: a guitar as an electric bass, PITCH SHIFT's engine an octave down and a bass's response (engine/px_bsim.h) */
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
@@ -93,11 +97,12 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_ENSEMBLE,                                /* strings, brass, pipe organ, its mixture or bagpipes on a VOICE knob (replaces STRINGS, STRINGS OCTAVE, BRASS, PIPE ORGAN) */
        PX_SYN_CHOIR,                                   /* a choir whose vowels are vowels (replaces CHOIR PAD, CHOIR OCTAVE) */
        PX_SYN_HAMMOND2,                                /* HAMMOND: a tonewheel organ on the pads' bank, 36 bands on both cores: percussion, valve drive, its own Leslie */
+       PX_SYN_MONO,                                    /* MONO SYNTH: a pitch tracker and oscillators of its own (engine/px_mono.h); replaces SQ BRASS, SQ BASS, SQ FLUTE, SQUARE SYNTH */
        PX_SYN_COUNT };
 /* does this SYNTH type run? (1: a live type; 0: reserved, or an id beyond the catalogue: both are bypassed) */
 static inline int px_syn_runs(int t)
 {
-    return (t >= PX_SYN_SQ_BRASS && t <= PX_SYN_SQ_FLUTE) || t == PX_SYN_BS_ARCADE || (t >= PX_SYN_SQUARE && t < PX_SYN_COUNT);
+    return t == PX_SYN_BS_ARCADE || (t > PX_SYN_SQUARE && t < PX_SYN_COUNT);
 }
 int         px_type_retired(int blk, int type);        /* 1: a tombstone (the UI skips it, the engine bypasses it) */
 int         px_nlive(int blk);                         /* the types that are not tombstones (MIDI's model slices count only these) */
@@ -161,6 +166,16 @@ typedef struct {
 } px_signature;
 /* v76: ACOUSTIC DRIVE (SFX): a drive shaped for a piezo (high-pass, low-pass and a dip before a soft asymmetric clipper, 2x oversampled), blended with the dry guitar */
 typedef struct { px_bq hp, lp, dip, tone; float g, bias, off, blend, blend_t, blend_step, wet_n, lvl, lvl_t, kl, dc, kdc, dry[19], up[19], down[38]; } px_ad;   /* (dry, up, down: the last samples of the dry delay and of the half-band filters) */
+/* BASS SIM (PITCH, engine/px_bsim.h): the bass's EQ and tone control, the pick's top, sustain */
+typedef struct {
+    px_bq eq[4], eq_t[4], lo, hp;                        /* the MODEL's three filters and TONE, where they glide to; the split for the top */
+    float lvl, lvl_t, atk, sus;
+    float ef, lt, tr, pk, su, hd;                      /* the level and its slow copy (log2), the pick, the note's peak, sustain's gain, the top's loss */
+    float gl, gh, dl, dh;                              /* the lows' and the top's gain, and their steps */
+    float kef, klt, ktu, ktd, ksu, ksd, khd, kl, pd;
+    float eh, nf, ho, knf, kho, khc;                   /* over 2 kHz before the EQ: its level, the noise's (log2), how far the top is closed */
+    int cr, left, glide;
+} px_bg;
 /* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, conditioning, four bands (attack and acoustic decay), a modal
  * body with its short wooden tail, and the radiation EQ. 18 biquads and a 4-line feedback network, about 4.8 KB. */
 #define PX_AS_NB 4                                    /* bands: < 250 Hz, 250..1200, 1.2k..3.5k, > 3.5k */
@@ -205,7 +220,6 @@ typedef struct {
     float sg[4], sb[4], so[4], env[4], w4;
     float g, gt, tb, tbt, tm, tmt, tt, ttt, level, comp, sagk, sag, pw, pwn, envk, bk;
     int fresh;
-    const struct cn_amp_s *rows; const float *ug, *cmp; float w[4]; int v2;   /* the three amps and their tables (CONTINUUM or CONTINUUM 2); v2: every stage weighted */
 } px_cn;
 
 typedef struct {
@@ -225,20 +239,36 @@ typedef struct { float r, i; } px_erb_complex;
 #define BS_CHORUS_N 1024
 typedef struct {                                      /* the waveform-following synths' state (engine/px_banksyn.h) */
     uint8_t family, wave, formant;
-    float w[8], lvl, tone_hz, att, rel, chorus, cut, damp, envamt, sub;
+    float w[8], lvl, tone_hz, att, rel, chorus;
     float fast, slow, peak, hit, agc, env, lp, lo, bp;
     int since;
     float subff, lfo, xf;   /* (xf: ARCADE's arpeggio crossfade, 1 -> 0) */
-    float sqprev, sqff, tri, tagc, nlp; uint32_t noise;
+    float pk; int arm;                                 /* the pick detector: a peak envelope, and re-armed only near its own average (as HAMMOND's) */
+    float tagc;
     px_bq cf[3]; float cfg[3];                         /* CHOIR: the vowel's three formants, at the bank's rate */
     float arp, crush_hz, crush_q, hph, hold;   /* v98 ARCADE */
     float am, arp_inc, xf_inc, crush_inc, lpk, cinc[3];  /* (am: the arpeggio's place, 0 the base step .. 1 the octave; the rest: steps a sample, set with the knobs) */
     float poly[9][9], polyb[9][9]; uint8_t ktop, two;    /* the harmonics as polynomials (bs_poly), a row for each last harmonic; two: what polyb adds, am times (BS_ARP, BS_PERC) */
     float hitk, cut0, cut1, cut2, plain;                 /* ENSEMBLE's brass: how long the burst lasts, the filter at rest, with the level, with the burst; CHOIR: the unfiltered share */
     float drone, denv, datt, drel, dlp, dlpk, dph[3], dinc[3], dinv[3];   /* ENSEMBLE's BAGPIPES: the drones */
-    px_bq sqlp;
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
+#define PX_MO_RING 512
+typedef struct {                                      /* MONO SYNTH (engine/px_mono.h) */
+    uint8_t voice, half;
+    float cut, sub, glk, lvl, lvl_t, krel;
+    px_bq hp, dl[2];
+    float fast, peak, pk, slow, hit, env, inc, inct, p1, p2, lfo, pwm, lo, lo2, bp2, bp, nlp, nhp; uint32_t noise;
+    int since, arm, rest, ok, played, dec;
+    float T, cand; int cnt, w, lag, credit, looked;    /* the tracker: the period, the next one, looks that agree; the correlation in progress */
+    float ring[PX_MO_RING], s[368], e[369], nc[186];
+} px_mono;
+typedef struct {                                      /* TALK BOX (engine/px_talkbox.h) */
+    uint8_t word, say, last;
+    float sens, ka, kb, km, kl, kd, kp, buzz, bz, lvl, lvl_t, w;
+    float env, pk, slow, pos, lp, ref, ft[3], gt[3], f[3], g[3], bp[3], lo[3];
+    int cr, arm, since;
+} px_tb;
 typedef struct {                                      /* POLY SHIFTER (v104 virtual capo): its MIX (the rest is in px_engine: ps_* for the delay-line voice) */
     float mix;
 } px_pshift;
@@ -258,7 +288,6 @@ typedef struct {
     float up_env[PX_ERB_OBANDS];                        /* v98: each band's smoothed level, for the steadied +1 (px_engine up_stab) */
     float pg1[PX_ERB_OBANDS], pg2[PX_ERB_OBANDS];       /* v98 round 3 POG: each band's +1 and +2 weight (peak rule x lift), refreshed in turn */
     uint8_t pk_i;                                      /* (the next band to refresh) */
-    float gate_on, gate_top; int gate_low;             /* v104 POLY OCTAVE 2 RANGE gate: how far the bands above the cut are restored (0..1), the loudest band seen, the lowest sounding band */
     float up3, mid8;                                   /* ORGAN: the 2 2/3' (Re z^3/|z|^2) and the bank's own 8' (Re z) levels; 0 elsewhere */
     unsigned pos, pos2;
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
@@ -274,6 +303,7 @@ typedef struct {
  *   lvl     v107 LEVELLER: 0 off, else the output's loudness is (lvl - 1) dB over the guitar's (1 .. 13: 0 .. +12 dB). A few seconds after a preset,
  *           a scene or a change, it measures what the chain does to the loudness and corrects it, then holds; the level controls (LEVEL, VOLUME,
  *           the boosts' GAIN, Valve Level: engine/px_level_law.h) and the patch volume stay the player's own
+ *   hum     HUM FILTER: 0 off, 1 50 Hz, 2 60 Hz, 3 AUTO (it listens for which): three narrow notches at the input (it was a control of the gates until 0.15.0)
  * All zero (eq 24) is the engine as it was: nothing runs. */
 /* the SPECIAL FX family's state (v99: one per block that plays those sounds: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH) */
 typedef struct {
@@ -283,7 +313,7 @@ typedef struct {
 } px_fxs;
 struct px_engine_s;
 typedef struct {
-    uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone;   /* (v99: tails, for the delay and reverb, removed) */
+    uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone, hum;   /* (v99: tails, for the delay and reverb, removed) */
     uint8_t trn;                                       /* PX_TRN_*: what uses the player's baseline (engine/px_train.h); without a baseline, as if 0 */
     uint8_t nl, np, lp;                                /* the baseline: normal playing's loudness and peak, loud playing's peak, half-dB steps under full scale (1 .. 120), 0 none */
 } px_global_t;
@@ -345,9 +375,9 @@ typedef struct px_engine_s {
     float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_whammy_blend;
     px_erb_octave erb_pitch, erb_syn;
     struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
-        uint8_t on;                                    /* POG OCTAVE HQ or POLY OCTAVE 2: the 36/46-band voicing path */
-        uint8_t ranged;                                /* POLY OCTAVE 2: RANGE gates notes by pitch (gate_hz) */
-        float cut_hz;                                  /* POLY OCTAVE 2: the RANGE cutoff: a note whose fundamental is above it gets no octave-down */
+        uint8_t on;                                    /* POG OCTAVE HQ or POLY OCTAVE: the 36/46-band voicing path */
+        uint8_t ranged;                                /* POLY OCTAVE: RANGE gates notes by pitch (gate_hz) */
+        float cut_hz;                                  /* POLY OCTAVE: the RANGE cutoff: a note whose fundamental is above it gets no octave-down */
         float h1, h3, h4;                              /* the +1's enrichment: the band itself, Re z^3 / |z|^2, Re z^4 / |z|^3, of the +1's level */
         float dsq;                                     /* the -1's per-band shaping */
         float o2;                                      /* OCT +2: Re z^4 / |z|^3 per band (the bands under 1250 Hz) */
@@ -360,6 +390,7 @@ typedef struct px_engine_s {
     uint8_t up_stab;                                   /* v98: POLY / LOWEST OCTAVE HQ's +1 steadied (erb_bank): 0 off, 1 its level smoothed; erb_pitch only */
     td_t dt; int dt_on;                                /* WP10 DOWN TUNE: the time-domain shifter (its own 16 KB ring) */
     int dt_type;                                       /* WP10: the type the time-domain shifter (dt) was set up for (DOWN TUNE or PITCH SHIFT) */
+    px_bg bg;                                          /* PITCH BASS SIM: what follows the shifter (engine/px_bsim.h) */
     float dt_rm;                                       /* WP10 WHAMMY: the ratio its anti-alias filter was last tuned for */
     px_pshift psh;                                     /* POLY SHIFTER's MIX (and DOWN TUNE's) */                 /* (v49: the bank's coefficients are shared statics, px_dsp.c) */
     float erb_pitch_range;
@@ -367,7 +398,8 @@ typedef struct px_engine_s {
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;
     float oct_env, oct_ff, oct_ff2, oct_prev, oct_dry, oct_s1, oct_s2, oct_up;
     /* special fx (v99: FILTER's wahs and SYNTH's SQUARE SYNTH have their own copy) */
-    px_fxs sfx, flt, sqs;
+    px_fxs sfx, flt;
+    px_mono mono; px_tb tb;
     int   crush_n, crush_k; float crush_v, crush_q;
     uint8_t ord[PX_NBLK];
     /* SYNTH block: POLY OCT FUZZ (the only type that runs; Synth2 types are added here) */
@@ -386,7 +418,7 @@ typedef struct px_engine_s {
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
-    px_sixpence sixpence;
+    px_bmboost bmboost;
     px_enhance enh;                                    /* SFX ENHANCE v4 (about 40 bytes); set up by pxe_init in px_engine_init and when the SFX type or on/off changes */
     struct {                                           /* v99 DRIVE POLY OCT FUZZ (was SYNTH): its own octave bank, the Fuzz Face clipper, tone and level */
         px_erb_octave erb;

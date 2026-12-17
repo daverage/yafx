@@ -2,7 +2,7 @@
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block
-count from `INFO` before decoding presets. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
+count from `INFO` before decoding presets. Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
 protocols 7–9 use the ten-block preset layout without Valve fields.
 
 ## Framing
@@ -19,8 +19,8 @@ one incoming frame at a time). While the editor watches (`WATCH`), the pedal als
 | color | an RGB565 color in 3 bytes: bits 0-6, 7-13, 14-15 |
 | preset `P` | 97 bytes in protocol 11, 96 in protocol 10, 94 in protocols 7–9, 86 with the 9 blocks of protocol 6. The layout is `name` 14 (ASCII, 0-padded, at most 13 characters), `on` 10 (0/1), `type` 10, `p` 10 x 5 (0..100), `order` 10 (a permutation of 0..9), followed starting in protocol 10 by `valve_on` (0/1) and `valve_drive` (0..100, 71 for +12 dB). Protocol 11 appends `valve_level` (0..48, with 24 for 0 dB and 0.5 dB per step). Protocol 11 accepts 96- and 94-byte presets and defaults Level to 0 dB. The old COMP type 4 migrates into the Valve fields. Other 94-byte presets get Valve off at +12 dB Drive. |
 
-The 10 blocks (protocol 7), by index: 0 GATE, 1 COMP, 2 OCTAVE, 3 SYNTH, 4 SFX, 5 EQ, 6 MOD, 7 DELAY,
-8 REVERB, 9 BST, PRE / BOOST (`CAT_BLOCK` gives their labels and names; `INFO` gives the count, so read it: protocol 6 has 9). BST is last in the index and sits right after the gate in the default order. A preset sent with a RANGEMASTER, EP BOOST or MAXIMIZER in SFX (types 10..12, which are tombstones now) has it moved to BST. `order` is the processing and display order.
+The 10 blocks (protocol 7), by index: 0 GATE, 1 DYNAMICS, 2 PITCH, 3 SYNTH, 4 SFX, 5 EQ, 6 MOD, 7 DRIVE / FUZZ,
+8 FILTER (v99: 7 and 8 were DELAY and REVERB), 9 BST, PRE / BOOST (`CAT_BLOCK` gives their labels and names; `INFO` gives the count, so read it: protocol 6 has 9). BST is last in the index and sits right after the gate in the default order. A preset sent with a RANGEMASTER, EP BOOST or MAXIMIZER in SFX (types 10..12, which are tombstones now) has it moved to BST. `order` is the processing and display order.
 
 ## Commands
 
@@ -29,13 +29,13 @@ them no reply. The other numbers are unchanged.
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 1 INFO | — | protocol (1), firmware string ("v32"), identity string ("PocketX_932"), blocks (12), parameters per block (5), slots (52), name length (13) |
-| 2 CAT_BLOCK | block | block, label string ("AMP"), name string ("AMPLIFIER"), types, color |
+| 1 INFO | — | protocol (21), firmware string (such as "v0.16.0"), identity string ("PocketX_0.16.0"), blocks (10), parameters per block (5), slots (52), name length (13) |
+| 2 CAT_BLOCK | block | block, label string (such as "SYN"), name string (such as "SYNTH"), types, color |
 | 3 CAT_TYPE | block, type | block, type, name string, parameters n, text mask (bit k: parameter k has its own value texts, see `TEXTS`), then n parameter-name strings |
 | 4 TEXTS | block, type, k | block, type, k, then 101 strings: the text the pedal shows for values 0..100 ("" = the number itself) |
 | 5 STATE | — | slot (0..51), flags (bit 0: the sound differs from the slot's, bit 1: the slot holds a saved preset), focused block, `P` (the current sound) |
 | 6 SET | block, what, k, v | block, what, k, v (after clamping). what 0: parameter k = v (0..100); 1: on = v (0/1); 2: type = v. Starting in protocol 10, index 10 is Valve, with parameter k = 0 (Drive) and on/off. Protocol 11 adds k = 1 (Level, 0..48). |
-| 7 ORDER | 12 bytes | rc (0 ok, 1 not a permutation) |
+| 7 ORDER | one byte per block (10) | rc (0 ok, 1 not a permutation) |
 | 8 NAME | string | the name as stored (13 characters at most, other characters become "?") |
 | 9 PUT | `P` | rc (0 ok, 1 invalid). Replaces the current sound (not saved) |
 | 10 SELECT | slot | slot, rc. Loads the slot as the current sound (unsaved changes are dropped, as on the pedal) |
@@ -51,7 +51,7 @@ them no reply. The other numbers are unchanged.
 | 28 USB_AUDIO | nothing, or on (bit 0), reamp (bit 5, v102 prototype: the computer's playback is the input; not stored); protocol 18 (v110): with two more bytes, REAMP IN and REAMP OUT (each 0..36: 1 dB steps from -24 dB, 24 = 0 dB; stored) | on (0/1), rc (0 ok, 1 this firmware has no USB audio, 2 flash), state, n (20), then n counts of 4 bytes each (bits 0-6, 7-13, 14-20, 21-27), then (protocol 18) REAMP IN and REAMP OUT. Without an argument it only reads. With one it sets the USB AUDIO setting and, if it changed, writes it to the flash; see "USB audio" below |
 | 29 FOOTSWITCH | nothing, or left, right, stomp (each 127: leave it) | left, right, stomp (0/1), bypass (0/1). In STOMP mode a press can toggle a block (0..9), Valve (10, protocol 10), or BYPASS (12). Protocol 17 adds momentary Whammy (13) as a STOMP assignment. It uses the press and release, and leaves the saved PITCH parameters intact. Unassigned is 15. Protocol 9 adds four **gestures** to set and read in this order: left double tap, left hold, right double tap, right hold. Gestures support the same toggle actions as well as 16 tuner, 17 next preset, 18 previous preset and 19 STOMP/PATCH. Use 15 to turn a gesture off and 127 to leave it unchanged. Starting with v108, an unset double tap is reported as 17 and an unset hold as 15. In flash, 0xFF represents the default. The four gestures occupy slot bytes 95..98 in flash. `SAVE` stores the assignments with the preset. STOMP mode (hold CAB on the pedal) is written to flash with the next save. |
 | 30 SHED | nothing, or 1 (bring the blocks back) | block mask low 7 bits, block mask bits 7..13, count low 7 bits, count bits 7..13. The blocks the load safeguard switched off (bit b = block b; protocol 8, v75: it switches the heaviest block off for 4 blocks over 85 % in a row, up to 3 per preset, before it bypasses everything), and how many times it has since power-on. Request 1 sets them all to come back at the next audio block (they fade in). A change on the pedal that switches such a block or changes its type, or another preset, clears it too |
-| 31 GLOBAL | nothing to read, or 11 values to set (16 with the PA output) | tuner A (0: 440, else 414 + n Hz), input high-pass Hz / 5, five output EQ gains (half-dB steps, 24 flat), limiter (0 off, else -n / 2 dB), tails (0/1), smart gate hush (0..100), lights (bits 0..1: the tuner's lights, 0 blink 1 needle 2 strobe; bit 2: lights off). The global settings (protocol 9, v75), outside the presets. Set in the pedal's memory (the engine takes them at its next block); `COMMIT` writes them with the store (sector 0's spare 16 bytes). Then, on a pedal with the PA output, five more: cab IR (0/1), room reverb (0/1), reverb mix, decay, tone (0..100; past 100 the value is kept). Sent with 11 values, those are left as they are; an older pedal's reply ends after the 11th (sector 1's spare 16 bytes). Protocol 19 takes a 17th value, what uses the level training (bit 0: the leveller is the trained one, bit 1: the limiter is; refused without a baseline, and bit 1 needs the limiter at 1, -0.5 dB), and replies with four more: that value, then the baseline in half-dB steps under full scale: normal loudness, normal peak, loud peak (0: never trained) |
+| 31 GLOBAL | nothing to read, or 11 values to set (16 with the PA output) | tuner A (0: 440, else 414 + n Hz), input high-pass Hz / 5, five output EQ gains (half-dB steps, 24 flat), limiter (0 off, else -n / 2 dB), one reserved (0; it was the delay tails), leveller (0 off, else its target is n - 1 dB over the guitar, 1..13), lights (bits 0..1: the tuner's lights, 0 blink 1 needle 2 strobe; bit 2: lights off). The global settings (protocol 9, v75), outside the presets. Set in the pedal's memory (the engine takes them at its next block); `COMMIT` writes them with the store (sector 0's spare 16 bytes). Then, on a pedal with the PA output, five more: cab IR (0/1), room reverb (0/1), reverb mix, decay, tone (0..100; past 100 the value is kept). Sent with 11 values, those are left as they are; an older pedal's reply ends after the 11th (sector 1's spare 16 bytes). Protocol 19 takes a 17th value, what uses the level training (bit 0: the leveller is the trained one, bit 1: the limiter is; refused without a baseline, and bit 1 needs the limiter at 1, -0.5 dB), and replies with four more: that value, then the baseline in half-dB steps under full scale: normal loudness, normal peak, loud peak (0: never trained). Protocol 21 takes an 18th value and replies with a 21st: the hum filter (0 off, 1 50 Hz, 2 60 Hz, 3 auto; past 3 it is kept) |
 | 32 TUNER | nothing, or 1 (open the pedal's tuner page: the output is muted) / 0 (close it) | frequency in 0.01 Hz (3 x 7 bits, 0: no note), 1 if the pedal's tuner page is open, the reference A (0: 440, else 414 + n). What the tuner hears now, steadied (the editor's stage view) |
 | 35 TRAIN | nothing (read), 1 and what to switch on at the end (bit 0: the trained leveller, bit 1: the trained limiter) to start, or 0 to stop | state (0 off, 1 loud step, 2 normal step, 3 done, 4 loud was not 3 dB over normal), percent of this step, the guitar's level now (0..100), then the baseline measured (normal loudness, normal peak, loud peak). Protocol 19. When it is done the pedal sets the baseline and the controls itself: read `GLOBAL`, then `COMMIT`. A training the editor started stops after 5 s without a message |
 | 36 LEVEL | nothing | 1 if a gate runs (0: the gate is off, or the pedal is in bypass), the level low 7 bits, level bits 7..13, 1 if the gate is open. The highest level the gate has heard since the last question, as a setting of its THRESH in half steps (0..200: 120 is THRESH 60): the gate opens where the level reaches THRESH. Protocol 20. Reading it changes nothing in the sound. The editor asks about 12 times a second while the gate's page is shown; `STATE` frames are still pushed in between |
@@ -89,15 +89,15 @@ The Bluetooth test image has no USB audio: it answers `0, 1, 0, 0`.
 ## Preset files
 
 The editor saves presets as JSON: `{"format": "openpocket-presets", "version": 1, "presets": [...]}`, each preset
-`{"slot": 1..52, "name", "blocks": [{"block": "AMP", "on", "type": "type name", "params": [5 numbers]}...],
-"order": ["GATE", ...]}`. Blocks and types are written by name, so a file stays readable and survives a firmware
+`{"slot": 1..52, "name", "blocks": [{"block": "SYN", "on", "type": "type name", "params": [5 numbers]}...],
+"order": ["GT", ...]}`. Blocks and types are written by name, so a file stays readable and survives a firmware
 that adds types; a single preset is the same object with one preset in `presets`.
 
 Protocol 12 uses the current 98-byte preset: the 94-byte block layout, Valve on/drive/level, then patch volume (0..100, 50 = 0 dB). Historical wire layouts are rejected rather than guessed.
 SET block/action 11, operation 0, parameter 0 edits patch volume independently of the catalogue. It is not a footswitch action.
-JSON presets carry `patchVolume` at patch level. GATE parameters are THRESH, RELEASE, HUM and HUSH; NOISE GATE exposes only the first two. GLOBAL byte 9 is reserved and returned as zero.
+JSON presets carry `patchVolume` at patch level. GATE parameters are THRESH and RELEASE for NOISE GATE, THRESH, RELEASE and HUSH for NOISE SUPPRESSOR, THRESH, RANGE and RELEASE for TIGHT GATE. Files with `v` under 100 hold NOISE SUPPRESSOR with HUM as its third setting. GLOBAL's 9th value is reserved.
 
-Flash format 8 retains the 112-byte slots: the base preset and mark stay at 0..94, gestures at 95..98, Valve at 99..101, patch volume at 102, and footswitch assignment at 111. The transition build rewrites current format-7 slots once through the existing CRC-protected dual-copy commit. Unsupported older stores are retained read-only.
+Flash formats 10 (no scenes) and 11 (with scenes) are the ones read and written since v99; they keep the layouts of formats 8 and 9 below with the DRIVE and FILTER blocks. Flash format 8 retains the 112-byte slots: the base preset and mark stay at 0..94, gestures at 95..98, Valve at 99..101, patch volume at 102, and footswitch assignment at 111. The transition build rewrites current format-7 slots once through the existing CRC-protected dual-copy commit. Unsupported older stores are retained read-only.
 
 ### Scenes in protocol 13
 

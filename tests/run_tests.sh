@@ -106,7 +106,7 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hum_test.c firmw
 run_summary 1 build/hum_test
 $CC -O2 -w tests/tunersim.c -lm -o build/tunersim
 run_summary 1 build/tunersim
-# POLY OCTAVE 2 (v104): POG's +1 and -1 at CHARACTER 0 with RANGE and OCT -2: bounds, OCT -2 and RANGE act, +1 steady as POG's (both pitch paths)
+# POLY OCTAVE (v104): POG's +1 and -1 at CHARACTER 0 with RANGE and OCT -2: bounds, OCT -2 and RANGE act, +1 steady as POG's (both pitch paths)
 for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/poly2_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/poly2_test_$runs
   run_summary 1 build/poly2_test_$runs
@@ -121,6 +121,18 @@ for runs in 1 0; do
   run_summary 1 build/propitch_test_$runs
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/whammy_td_test.c firmware/px_math.c -lm -o build/whammy_td_test_$runs
   run_summary 1 build/whammy_td_test_$runs
+done
+# BASS SIM (PITCH): an octave down on the same shifter, a bass's response, attack and sustain (both pitch paths)
+for runs in 1 0; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/bsim_test.c firmware/px_math.c -lm -o build/bsim_test_$runs
+  run_summary 1 build/bsim_test_$runs
+done
+# MONO SYNTH (SYNTH): the pitch tracker, the voices; TALK BOX (FILTER): the mouth follows the playing, the vowels (both paths)
+for runs in 1 0; do
+  for t in mono_test talkbox_test; do
+    $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/$t.c firmware/px_math.c -lm -o build/${t}_$runs
+    run_summary 1 build/${t}_$runs
+  done
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test

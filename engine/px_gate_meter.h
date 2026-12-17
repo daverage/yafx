@@ -10,7 +10,7 @@ static inline float px_gate_level(const px_engine *e, int *open)
 {
     const int t = e->cur.type[PX_B_GATE];
     *open = 0;
-    if (!e->cur.on[PX_B_GATE] || t == PX_GATE_X_NR) return -1.0f;
+    if (!e->cur.on[PX_B_GATE] || t == PX_GATE_X_NR || t == PX_GATE_X_SUPPRESSOR) return -1.0f;
     if (t == PX_GATE_SUPPRESSOR) { *open = e->suppressor.open || e->suppressor.disabled; return e->suppressor.peak; }
     if (t == PX_GATE_TIGHT) {
         float l = e->tg.p0 > e->tg.p1 ? e->tg.p0 : e->tg.p1;

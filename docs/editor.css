@@ -339,11 +339,11 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .seg.fs-modes { display: flex; justify-self: stretch; }
 .fs-modes button { flex: 1 0 auto; }
 .valve-controls { display: grid; gap: 8px; }
-.valve-param { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+.valve-param { display: grid; grid-template-columns: auto 22px minmax(0, 1fr); align-items: center; gap: 2px 8px; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
 .valve-controls .valve-param { font-size: 0.8125rem; }
 .valve-param[hidden] { display: none; }
 .valve-param input[type="range"] { grid-column: 1 / -1; grid-row: 2; inline-size: 100%; min-inline-size: 0; margin: 0; }
-.valve-param output { grid-column: 2; grid-row: 1; white-space: nowrap; color: var(--dim); }
+.valve-param output { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; color: var(--dim); }
 @media (max-width: 1100px) {
   .sound-edit-grid { grid-template-columns: minmax(0, 1fr); }
   }
@@ -406,10 +406,12 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .typecost.warn { color: var(--warn); font-weight: 700; }
 /* the settings: a row each, its name, a solid bar, its value; the row in hand is black, its text in the effect's colour */
 .params { display: grid; }
-.prm { display: grid; grid-template: "l dn c up v" auto ". . g . ." auto / 130px 30px minmax(0, 1fr) 30px 92px; align-items: center; column-gap: 8px; min-block-size: 56px; padding-inline: 22px; }
-.prm.one { grid-template: "l c" auto / 130px minmax(0, 1fr); column-gap: 46px; }
+.about { margin: 0; padding: 12px 22px 4px; max-inline-size: 70ch; font-size: 0.9375rem; line-height: 1.45; color: var(--dim); text-wrap: pretty; }
+.prm { display: grid; grid-template: "l h dn c up v" auto ". . . g . ." auto / 130px 22px 30px minmax(0, 1fr) 30px 92px; align-items: center; column-gap: 8px; min-block-size: 56px; padding-inline: 22px; }
+.prm.one { grid-template: "l h . c" auto / 130px 22px 30px minmax(0, 1fr); }
 .prm:focus-within { --ink: var(--c); --dim: var(--c); --faint: var(--c); --acc: var(--c); --line: color-mix(in srgb, var(--c) 45%, transparent); --raised: color-mix(in srgb, var(--c) 22%, transparent); --hover: var(--raised); background: var(--on-c); color: var(--c); }
 .prm label { grid-area: l; font-weight: 600; font-size: 1.0625rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prm .help { grid-area: h; }
 .prm .val { grid-area: v; text-align: end; font: 700 2.125rem/1 var(--head); white-space: nowrap; }
 .prm .nudge { grid-area: dn; opacity: 0; }
 .prm input ~ .nudge { grid-area: up; }
@@ -424,6 +426,11 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .prm .valin { min-inline-size: 0; }
 @media (hover: hover) and (pointer: fine) { .typable:hover { text-decoration: underline dotted; text-underline-offset: 0.2em; } }
 @media (pointer: coarse) { .valve-param .valin { font-size: 1rem; block-size: 32px; } }
+/* the "?" of a setting: always in a column of its own, so every bar starts and ends at the same place */
+.help { position: relative; display: grid; place-items: center; inline-size: 22px; block-size: 22px; padding: 0; border: 1.5px solid currentColor; border-radius: 50%; background: transparent; color: inherit; font: 700 0.8125rem/1 Inter, system-ui, sans-serif; opacity: 0.75; cursor: help; }
+.help::after { content: ""; position: absolute; inset: -6px; }   /* (a larger target than what is drawn) */
+.help:is(:hover, :focus-visible, .open) { opacity: 1; }
+.helptip { position: fixed; inset: auto; margin: 0; inline-size: max-content; max-inline-size: min(300px, calc(100vw - 16px)); padding: 10px 12px; border: 0; border-radius: var(--r); background: var(--page); color: var(--on-c); font-size: 0.875rem; font-weight: 500; line-height: 1.4; box-shadow: 0 6px 24px rgb(0 0 0 / 0.45); }
 .gmeter { --lv: 0%; grid-area: g; block-size: 5px; margin-block: -10px 8px; background: var(--well); overflow: clip; }   /* what the gate hears, on the slider's scale under it */
 .gmeter i { display: block; block-size: 100%; inline-size: var(--lv); background: currentColor; opacity: 0.55; }
 .gmeter.open i { opacity: 1; }
@@ -462,10 +469,11 @@ input[type="range"]:focus-visible { outline: none; }
   .type select { flex: 0 1 auto; padding-inline-end: 28px; font-size: 1.875rem; }
   .type > button { flex: none; }
   .block-acts { inline-size: 100%; justify-content: space-between; }
-  .block-head, .prm, .blocknote { padding-inline: 16px; }
-  .prm { grid-template: "l l v" auto "dn c up" auto  ". g ." auto / 34px minmax(0, 1fr) 34px; padding-block: 6px 4px; }
+  .block-head, .about, .prm, .blocknote { padding-inline: 16px; }
+  .prm { grid-template: "h l v" auto "dn c up" auto  ". g ." auto / 34px minmax(0, 1fr) 34px; padding-block: 6px 4px; }
+  .prm .help { justify-self: center; }
   .prm .val { justify-self: end; }
-  .prm.one { grid-template: "l" auto "c" auto / minmax(0, 1fr); gap: 6px; padding-block: 6px; }
+  .prm.one { grid-template: "h l" auto "c c" auto / 34px minmax(0, 1fr); row-gap: 6px; padding-block: 6px; }
   .prm .seg { display: flex; justify-self: stretch; }
   .prm .seg button { flex: 1; padding-inline: 4px; }
 }

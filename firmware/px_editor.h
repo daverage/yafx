@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 20u                             /* 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 21u                             /* 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -292,6 +292,7 @@ static void ed_global(const uint8_t *a, uint32_t n)
             if (a[15] <= 100u) st_cfg.g.rv_tone = a[15];
         }
         if (n >= 17u) st_cfg.g.trn = a[16] & (PX_TRN_LVL | PX_TRN_LIM);   /* what uses the baseline (protocol 19) */
+        if (n >= 18u && a[17] <= 3u) st_cfg.g.hum = a[17];   /* HUM FILTER (protocol 21) */
         lt_fix();
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
     }
@@ -300,6 +301,7 @@ static void ed_global(const uint8_t *a, uint32_t n)
     ed_b(st_cfg.g.lim); ed_b(0); ed_b(st_cfg.g.lvl); ed_b(st_cfg.lights);
     ed_b(st_cfg.g.ir); ed_b(st_cfg.g.rv); ed_b(st_cfg.g.rv_mix); ed_b(st_cfg.g.rv_dec); ed_b(st_cfg.g.rv_tone);   /* the PA output (an older pedal's reply ends before) */
     ed_b(st_cfg.g.trn); ed_b(st_cfg.g.nl); ed_b(st_cfg.g.np); ed_b(st_cfg.g.lp);   /* protocol 19: the training (0 0 0 0: never trained) */
+    ed_b(st_cfg.g.hum);                            /* protocol 21: HUM FILTER */
 }
 
 /* protocol 19: TRAIN, the level training (px_level.h): 1 and what to switch on at the end (PX_TRN_*) starts it, 0 stops it, nothing: where it is.

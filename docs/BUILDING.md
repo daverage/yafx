@@ -27,7 +27,7 @@ Apple silicon and other ARM machines Docker emulates it (Rosetta or QEMU); you c
 | Command | What it does |
 | --- | --- |
 | `make doctor` | check Node, Docker and the image, one line each (exit 1 when the build cannot work) |
-| `make build` | `firmware/build.sh` in the container: `firmware/openpocket.bin`, the update loader, `docs/firmware/PocketX_9NN.fwsc`, `BlackBox_9NN.fwsc`, `manifest.json` |
+| `make build` | `firmware/build.sh` in the container: `firmware/openpocket.bin`, the update loader, `docs/firmware/PocketX_X.Y.Z.fwsc`, `BlackBox_X.Y.Z.fwsc`, `manifest.json` |
 | `make package` | `build`, then `build/SHA256SUMS` |
 | `make test` | `tests/run_tests.sh` (engine, preset store, screen, simulated pedal, installer, editor; the browser page tests also run when Playwright is installed) |
 | `make clean` | remove every build output (on the host; needs neither Docker nor the image) |
@@ -42,23 +42,17 @@ Apple silicon and other ARM machines Docker emulates it (Rosetta or QEMU); you c
 
 `make NATIVE=1 build` skips Docker and uses a toolchain installed on the machine (`sh firmware/setup.sh` installs it in
 `~/.jieli`; Linux x86-64 only). `tests/run_tests.sh` also runs directly on macOS and Linux with only a C compiler, Node and
-Python 3. Its NAM check (`tests/test_nam.py`, the fixed-point network against the float reference) also needs NumPy
-and is skipped without it (the container has none).
-
-The NAM factory models (`engine/px_nam_factory.h`, v37) are generated, not hand-written: `tools/train_a2.py` trains each
-A2-Lite network from a capture (needs `pip install jax optax numpy scipy`, about 15 minutes a model on two CPU cores),
-then `tools/mk_nam_factory.py LIST.txt DIR docs/nam_di.wav` writes the header with each model's level trim
-([NAM.md](NAM.md)).
+Python 3.
 
 The `.bat` files `makeimage.bat` and `render.bat` only check that Node is installed and call `tools/op.mjs`. `build.bat` does the same when Node and Docker are there, and otherwise builds in WSL (`build.bat docker` or `build.bat wsl` forces one way). `INSTALL-OFFLINE.bat` needs nothing installed: it serves `docs\` with PowerShell (`tools/serve_offline.ps1`), and falls back to Python (`tools/serve.py`) or WSL only if PowerShell cannot open a port. `tests/test_op.mjs` (part of `make test`) checks the Docker command lines, the friendly errors and `make clean` without Docker, using a fake `docker`. `PUBLISH-GITHUB.bat` and `PUBLISH-SOURCE.bat` (PowerShell
 `tools/publish_github.ps1`) are the maintainer's release tool and still need Windows; nothing else does.
 
 ## Installing from the browser
 
-1. Run `make package` to build the two model-specific packages and their manifest in `docs/firmware/`. For v95 they are `PocketX_995.fwsc` and `BlackBox_995.fwsc`.
+1. Run `make package` to build the two model-specific packages and their manifest in `docs/firmware/`. For 0.16.0 they are `PocketX_0.16.0.fwsc` and `BlackBox_0.16.0.fwsc`.
 2. Run `make serve` and open the localhost address it prints in desktop Chrome or Edge. The default is [localhost:8765](http://localhost:8765/). On Windows, `INSTALL-OFFLINE.bat` can serve the same files.
 3. Power on your pedal, connect it with a USB data cable, close other MIDI apps, and click **Connect**. Allow MIDI access. The page shows the detected model and the firmware it currently reports.
-4. Check the **Available firmware** version and click **Install**. The installer picks the package for the detected model. Keep the pedal powered and connected while it writes and restarts. Confirm the reported identity matches the package for your pedal. For v109, it ends in `_1009`.
+4. Check the **Available firmware** version and click **Install**. The installer picks the package for the detected model. Keep the pedal powered and connected while it writes and restarts. Confirm the reported identity matches the package for your pedal. For 0.16.0, it ends in `_0.16.0`.
 
 If the installer reports **update mode** after a disconnect, use **Resume the update**. The same page can restore the manufacturer’s official `.fwsc`. [Recovery guide](RESCUE.md)
 
