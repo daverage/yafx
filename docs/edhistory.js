@@ -2,7 +2,7 @@
 // OpenPocket web editor: undo and redo. It watches the sound, not the controls: every change of the current sound is a step, whether it was made in the
 // page, on the pedal or by a MIDI controller. A step holds the settings that changed, before and after, and the scene they were changed in.
 // It starts anew with another preset, a revert, a file, or when the scenes are switched on or off.
-import { app, $, on, emit, act, blk } from "./edcore.js";
+import { app, $, on, emit, act, blk, pretty } from "./edcore.js";
 import { clonePreset, VALVE_ACTION, PATCH_ACTION } from "./pxedit.js";
 import { comparing } from "./edpresets.js";
 import { flushed, setFocus, valueText } from "./edsound.js";
@@ -57,16 +57,16 @@ export class History {
 // the step in words. param(b, k, before, after): how a block's setting is said
 export function describe(e, cat, param = (b, k, a, z) => `${cat.blocks[b].label} ${k} ${a} → ${z}`) {
   const keys = [...e.d.keys()], types = keys.filter((k) => k.startsWith("type/"));
-  const B = (k) => cat.blocks[+k.split("/")[1]];
+  const B = (k) => cat.blocks[+k.split("/")[1]], T = (o) => o.title || o.name;      // (the page's names; the pedal's without them)
   if (types.length === 1 && keys.every((k) => k === types[0] || k.startsWith(rowOf(types[0])))) {
     const [a, b] = e.d.get(types[0]);
-    return `${B(types[0]).name} ${B(types[0]).types[a]?.name || "type"} → ${B(types[0]).types[b]?.name || "type"}`;
+    return `${T(B(types[0]))} ${T(B(types[0]).types[a] || { name: "type" })} → ${T(B(types[0]).types[b] || { name: "type" })}`;
   }
   if (keys.length > 1) return `${keys.length} settings`;
   const k = keys[0], [a, b] = e.d.get(k), at = k.split("/").slice(1).map(Number);
-  if (k.startsWith("on/")) return `${B(k).name} ${b ? "on" : "off"}`;
+  if (k.startsWith("on/")) return `${T(B(k))} ${b ? "on" : "off"}`;
   if (k.startsWith("p/")) return param(at[0], at[1], a, b);
-  if (k === "name") return `name ${a} → ${b}`;
+  if (k === "name") return `name ${pretty(a)} → ${pretty(b)}`;
   return { order: "block order", valveOn: `Valve ${b ? "on" : "off"}`, valveDrive: "Valve Drive", valveLevel: "Valve Level", patchVolume: "patch volume" }[k];
 }
 
@@ -75,9 +75,10 @@ const hist = new History();
 let last = null, applying = false;                     // last: { key, scene, preset } as last seen; applying: a step is on its way to the pedal
 let queue = Promise.resolve();
 const contextKey = () => `${app.st.slot}/${app.st.scenes?.start ? app.st.scenes.count : 0}`;
-const words = (e) => `${describe(e, app.cat, (b, k, a, z) => {
+const shown = () => ({ blocks: app.cat.blocks.map((B) => ({ name: B.title, types: B.types.map((t) => ({ name: t.title })) })) });   // the names as the page shows them
+const words = (e) => `${describe(e, shown(), (b, k, a, z) => {
   const t = app.st.preset.type[b], q = blk(b).types[t]?.params[k];
-  return `${blk(b).label} ${q ? q.name : "setting"} ${valueText(b, t, k, a)} → ${valueText(b, t, k, z)}`;
+  return `${blk(b).title} ${q ? q.title.toLowerCase() : "setting"} ${valueText(b, t, k, a)} → ${valueText(b, t, k, z)}`;
 })}${app.st.scenes?.start ? ` (scene ${"ABC"[e.scene]})` : ""}`;
 
 function render() {
@@ -128,8 +129,6 @@ async function step(dir) {
   } finally { applying = false; }
   const keys = [...e.d.keys()], block = keys.map((k) => /^(?:type|p|on)\/(\d+)/.exec(k)).find(Boolean);
   if (block) { if (+block[1] !== app.focus) setFocus(+block[1]); }
-  else if (e.d.has("patchVolume")) $("patchrow").open = true;
-  else if (keys.some((k) => k.startsWith("valve"))) $("valverow").open = true;
   $("histsaid").textContent = said;
 }
 // one at a time, in the order they were asked for

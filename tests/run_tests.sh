@@ -248,5 +248,6 @@ $CC -O1 -Wall -Wno-unused-function -o build/edsim tests/edsim.c engine/px_dsp.c 
 node tests/test_editor.mjs
 node tests/test_ping.mjs
 node tests/test_editor_logic.mjs
+node tests/test_look.mjs
 if node -e "require('playwright')" 2>/dev/null; then echo "== page"; node tests/browser/test_page.mjs build/page; echo "== editor page"; node tests/browser/test_editor_page.mjs build/editor; echo "== pedal skin"; node tests/browser/test_pedal_page.mjs build/pedal; echo "== pedal sound"; node tests/browser/test_audio_page.mjs build/audio; else echo "(Playwright not installed: page tests skipped)"; fi
 exit "$status"

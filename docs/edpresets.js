@@ -2,8 +2,8 @@
 // OpenPocket web editor: the 52 presets. Reading them, loading one, and everything that writes a slot (save, save as,
 // copy, move, rename, back to factory, import), each with what it replaces said beforehand and an Undo afterwards.
 
-import { app, $, h, icon, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
-  fileSafe, blk, typeOf, blockIndex, plural, dropTarget } from "./edcore.js";
+import { app, $, h, icon, fxIcon, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
+  fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
 import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, cleanName } from "./pxedit.js";
 
 // ---- reading the pedal ----
@@ -37,7 +37,7 @@ export async function entry(slot) {
   if (!app.bank[slot]) await refreshBank([slot]);
   return app.bank[slot];
 }
-const label = (slot) => `${slotName(slot)} ${app.slots[slot] ? app.slots[slot].name : ""}`.trim();
+const label = (slot) => `${slotName(slot)} ${app.slots[slot] ? pretty(app.slots[slot].name) : ""}`.trim();
 
 // ---- compare: hear the slot's saved preset, then come back to the edited sound ----
 let edited = null;                              // the edited sound while the saved one plays
@@ -85,7 +85,7 @@ export async function selectPreset(slot, opt = {}) {
   await setCompare(false);
   if (app.st.dirty && opt.ask !== false) {
     const r = await confirmDialog({
-      title: `Save the changes to ${app.st.preset.name}?`,
+      title: `Save the changes to ${pretty(app.st.preset.name)}?`,
       body: `${label(app.st.slot)} has changes that are not saved. Loading ${label(slot)} drops them.`,
       confirm: "Save, then load", other: { label: "Drop the changes", value: "drop" },
     });
@@ -124,7 +124,8 @@ const undo = (what, restore, sound) => ({ label: "Undo", run: () => task(`Undoin
 // a name still being typed in the name box (its change event comes only when the box loses focus): what save applies first
 export const typedName = () => {
   const el = $("name");
-  return el && cleanName(el.value, app.ed.info.nameMax) !== app.st.preset.name ? el.value : null;
+  const was = app.st.preset.name;
+  return el && cleanName(el.value, app.ed.info.nameMax) !== was && el.value !== pretty(was) ? el.value : null;
 };
 export function save(slot = app.st.slot) {
   return task("Saving", async () => {
@@ -146,16 +147,16 @@ export function revert() {
 }
 
 // the 52 slots as a list to pick from; `what(slot)` says what happens to the one picked
-const slotItems = (skip) => app.slots.map((s) => ({ value: s.slot, n: slotName(s.slot), name: s.name, tag: s.saved ? "Yours" : "Factory", disabled: s.slot === skip, why: "This is the preset itself." }));
+const slotItems = (skip) => app.slots.map((s) => ({ value: s.slot, n: slotName(s.slot), name: pretty(s.name), tag: s.saved ? "Yours" : "Factory", disabled: s.slot === skip, why: "This is the preset itself." }));
 function replaces(slot, verb) {
   const s = app.slots[slot];
-  if (s.saved) return { text: `${slotName(slot)} holds your preset ${s.name}. It is replaced; Undo brings it back.`, confirm: `Replace ${slotName(slot)} ${s.name}`, danger: true };
-  return { text: `${slotName(slot)} holds the factory preset ${s.name}. "Back to factory" brings that one back at any time.`, confirm: `${verb} ${slotName(slot)}` };
+  if (s.saved) return { text: `${slotName(slot)} holds your preset ${pretty(s.name)}. It is replaced; Undo brings it back.`, confirm: `Replace ${slotName(slot)} ${pretty(s.name)}`, danger: true };
+  return { text: `${slotName(slot)} holds the factory preset ${pretty(s.name)}. "Back to factory" brings that one back at any time.`, confirm: `${verb} ${slotName(slot)}` };
 }
 export async function saveAs() {
   const cur = app.st.slot;
   const to = await pickDialog({
-    title: `Save ${typedName() !== null ? cleanName(typedName(), app.ed.info.nameMax) : app.st.preset.name} as…`, intro: "Choose the preset number it is saved under.", items: slotItems(-1), initial: cur,
+    title: `Save ${typedName() !== null ? cleanName(typedName(), app.ed.info.nameMax) : pretty(app.st.preset.name)} as…`, intro: "Choose the preset number it is saved under.", items: slotItems(-1), initial: cur,
     consequence: (it) => it.value === cur ? { text: "Its own number: the same as Save.", confirm: `Save as ${slotName(cur)}` } : replaces(it.value, "Save as"),
   });
   if (to !== null) await save(to);
@@ -166,7 +167,7 @@ export async function duplicate(from) {
   if (to === null) return;
   await task("Copying", async () => {
     const restore = await writeSlots([{ slot: to, preset: clonePreset(src.preset) }]);
-    return { text: `${src.preset.name} is also preset ${slotName(to)} now.`, action: undo(`the copy to ${slotName(to)}`, restore) };
+    return { text: `${pretty(src.preset.name)} is also preset ${slotName(to)} now.`, action: undo(`the copy to ${slotName(to)}`, restore) };
   });
 }
 // the preset of `from` takes place `to`; the ones between move one place, as in any list
@@ -180,7 +181,7 @@ export function movePreset(from, to) {
     const changes = [];
     for (let s = from; s !== to; s += step) changes.push({ slot: s, preset: e[s + step].preset });
     changes.push({ slot: to, preset: e[from].preset });
-    const cur = app.st.slot, dirty = app.st.dirty, name = e[from].preset.name;
+    const cur = app.st.slot, dirty = app.st.dirty, name = pretty(e[from].preset.name);
     const sound = dirty ? await captureSound() : null;
     const restore = await writeSlots(changes, "keep");
     const now = cur === from ? to : cur >= lo && cur <= hi ? cur - step : cur;     // the current sound travels with its preset
@@ -192,27 +193,27 @@ export function movePreset(from, to) {
 export async function moveTo(from) {
   const to = await pickDialog({
     title: `Move ${label(from)} to…`, intro: "It takes that place; the presets between move by one. Nothing is replaced.", items: slotItems(from), initial: null,
-    consequence: (it) => ({ text: `${app.slots[from].name} becomes preset ${it.n}. ${plural(Math.abs(it.value - from), "preset")} between ${Math.abs(it.value - from) === 1 ? "moves" : "move"} one place ${it.value > from ? "up" : "down"}.`, confirm: `Move to ${it.n}` }),
+    consequence: (it) => ({ text: `${pretty(app.slots[from].name)} becomes preset ${it.n}. ${plural(Math.abs(it.value - from), "preset")} between ${Math.abs(it.value - from) === 1 ? "moves" : "move"} one place ${it.value > from ? "up" : "down"}.`, confirm: `Move to ${it.n}` }),
   });
   if (to !== null) await movePreset(from, to);
 }
 export async function rename(slot) {
   if (slot === app.st.slot) { emit("view-go", "sound"); const n = $("name"); n.focus(); n.select(); return; }
   const src = await entry(slot);
-  const name = await promptDialog({ title: `Rename ${label(slot)}`, label: "Name (13 characters at most)", value: src.preset.name });
-  if (name === null || cleanName(name) === src.preset.name || !cleanName(name)) return;
+  const name = await promptDialog({ title: `Rename ${label(slot)}`, label: "Name (13 characters at most)", value: pretty(src.preset.name) });
+  if (name === null || name === pretty(src.preset.name) || cleanName(name) === src.preset.name || !cleanName(name)) return;
   await task("Renaming", async () => {
     const restore = await writeSlots([{ slot, preset: { ...clonePreset(src.preset), name: cleanName(name) } }]);
-    return { text: `Preset ${slotName(slot)} is ${cleanName(name)} now.`, action: undo("the rename", restore) };
+    return { text: `Preset ${slotName(slot)} is ${pretty(cleanName(name))} now.`, action: undo("the rename", restore) };
   });
 }
 export async function restoreFactory(slot) {
   const s = app.slots[slot];
-  if (!(await confirmDialog({ title: `Put ${slotName(slot)} back to its factory preset?`, body: `Your preset ${s.name} leaves preset ${slotName(slot)}. Undo brings it back.`, confirm: "Back to factory", danger: true }))) return;
+  if (!(await confirmDialog({ title: `Put ${slotName(slot)} back to its factory preset?`, body: `Your preset ${pretty(s.name)} leaves preset ${slotName(slot)}. Undo brings it back.`, confirm: "Back to factory", danger: true }))) return;
   await task("Restoring", async () => {
     await setCompare(false);
     const restore = await writeSlots([{ slot, preset: null }], "reload");
-    return { text: `Preset ${slotName(slot)} is the factory ${app.slots[slot].name} again.`, action: undo("the factory restore", restore) };
+    return { text: `Preset ${slotName(slot)} is the factory ${pretty(app.slots[slot].name)} again.`, action: undo("the factory restore", restore) };
   });
 }
 
@@ -220,7 +221,7 @@ export async function restoreFactory(slot) {
 export async function exportOne(slot) {
   const cur = slot === app.st.slot, p = cur ? (app.ed.hasScenes ? await app.ed.patchWithScenes() : app.st.preset) : (await entry(slot)).preset;
   download(`${fileSafe(p.name)}.json`, JSON.stringify(filePresets([presetToJSON(p, app.cat, slot)]), null, 1));
-  say(`${p.name} exported${cur && app.st.dirty ? ", with its unsaved changes" : ""}.`, "ok");
+  say(`${pretty(p.name)} exported${cur && app.st.dirty ? ", with its unsaved changes" : ""}.`, "ok");
 }
 export function exportAll() {
   return task("Backing up the presets", async (progress) => {
@@ -241,8 +242,8 @@ export async function importFile(f) {
   if (!ok.length) { say(`${f.name}: none of its ${list.length} presets says which number it belongs to.`, "err"); return; }
   const rows = h("div", { class: "plan" }, mine.slice(0, 60).map((o) => {
     const s = app.slots[o.slot - 1];
-    return h("div", { class: "plan-row" }, h("span", { class: "n", text: slotName(o.slot - 1) }), h("span", { class: "nm", text: cleanName(o.name) }),
-      h("span", { class: s.saved ? "tag warn" : "tag", text: s.saved ? `replaces your ${s.name}` : `over factory ${s.name}` }));
+    return h("div", { class: "plan-row" }, h("span", { class: "n", text: slotName(o.slot - 1) }), h("span", { class: "nm", text: pretty(cleanName(o.name)) }),
+      h("span", { class: s.saved ? "tag warn" : "tag", text: s.saved ? `replaces your ${pretty(s.name)}` : `over factory ${pretty(s.name)}` }));
   }));
   const body = h("div", {},
     h("p", { class: "warn", text: "Only import presets made for the compatible YAFX effect layout. Original OpenPocket presets are not compatible." }),
@@ -269,30 +270,24 @@ export async function importFile(f) {
 }
 // one preset: it becomes the current sound, to listen to before it is saved anywhere
 async function importOne(o, fileName) {
-  if (app.st.dirty && !(await confirmDialog({ title: "Replace the current sound?", body: `${app.st.preset.name} has changes that are not saved. The preset from ${fileName} takes its place.`, confirm: "Replace the sound", danger: true }))) return;
+  if (app.st.dirty && !(await confirmDialog({ title: "Replace the current sound?", body: `${pretty(app.st.preset.name)} has changes that are not saved. The preset from ${fileName} takes its place.`, confirm: "Replace the sound", danger: true }))) return;
   await act(async () => {
     await setCompare(false);
     const r = presetFromJSON(o, app.cat, app.st.preset);
     if (await app.ed.put(r.preset, true)) { say("The pedal refused this preset.", "err"); return; }
     await refreshState({ reset: true });
-    say(`${r.preset.name} is playing now. Save it to keep it.${r.warn.length ? ` Notes: ${r.warn.join("; ")}.` : ""}`, r.warn.length ? "info" : "ok");
+    say(`${pretty(r.preset.name)} is playing now. Save it to keep it.${r.warn.length ? ` Notes: ${r.warn.join("; ")}.` : ""}`, r.warn.length ? "info" : "ok");
     emit("view-go", "sound");
   });
 }
 
 // ---- the list ----
 let filter = "all", query = "", active = -1;     // active: the slot the keyboard is on
-// what a preset is made of, in a few words: its synth, then the other blocks that are on (v70)
-function summary(e) {
-  const p = e.preset, S = blockIndex("SYN"), out = [];
-  if (S >= 0 && p.on[S]) out.push(typeOf(p, S).name);
-  const fx = p.order.filter((b) => p.on[b] && !["SYN", "GT"].includes(blk(b).label)).map((b) => blk(b).label);
-  if (fx.length) out.push(fx.join(" "));
-  return out.join(" · ");
-}
+// what a preset is made of: the effects that are on, in the order of its chain (the gate, on nearly everywhere, says nothing)
+const effects = (p) => p.order.filter((b) => p.on[b] && blk(b).label !== "GT");
 const haystack = (s) => {
   const e = app.bank[s.slot];
-  return `${slotName(s.slot)} ${s.name} ${e ? `${summary(e)} ${e.preset.order.filter((b) => e.preset.on[b]).map((b) => `${blk(b).name} ${typeOf(e.preset, b).name}`).join(" ")}` : ""}`.toLowerCase();
+  return `${slotName(s.slot)} ${s.name} ${e ? e.preset.order.filter((b) => e.preset.on[b]).map((b) => `${blk(b).label} ${blk(b).name} ${blk(b).title} ${typeOf(e.preset, b).name}`).join(" ") : ""}`.toLowerCase();
 };
 const visible = () => app.slots.filter((s) => (filter === "all" || (filter === "user") === s.saved) && (!query || haystack(s).includes(query)));
 
@@ -304,7 +299,7 @@ function rowMenu(slot, anchor) {
     { label: "Patch volume…", run: async () => {
       if (slot !== app.st.slot) await selectPreset(slot);
       if (slot !== app.st.slot) return;
-      emit("view-go", "sound"); $("patchrow").open = true; $("patchvolume").focus();
+      emit("view-go", "sound"); $("patchvolume").focus();
     } },
     { label: "Copy to…", run: () => duplicate(slot) },
     { label: "Move to…", run: () => moveTo(slot) },
@@ -322,12 +317,14 @@ export function renderList() {
   box.textContent = "";
   for (const s of rows) {
     const cur = s.slot === app.st.slot, e = app.bank[s.slot];
-    const row = h("div", { class: `row${s.saved ? " user" : ""}${cur ? " cur" : ""}${s.slot === active ? " act" : ""}`, role: "option", id: `ps${s.slot}`, "data-slot": s.slot, "aria-selected": cur ? "true" : "false" },
+    const p = cur ? app.st.preset : e?.preset, fx = p ? effects(p) : [], name = pretty(cur ? p.name : s.name);
+    const row = h("div", { class: `row${s.saved ? " user" : ""}${cur ? " cur" : ""}${s.slot === active ? " act" : ""}`, role: "option", id: `ps${s.slot}`, "data-slot": s.slot, "aria-selected": cur ? "true" : "false",
+      title: p ? `${fx.map((b) => typeOf(p, b).title).join(", ") || "No effects"}${p.patchVolume === undefined ? "" : `. Volume ${Math.round((p.patchVolume - 50) * 3) / 10} dB`}` : null },
       h("span", { class: "n", text: slotName(s.slot) }),
-      h("span", { class: "nm", text: cur ? app.st.preset.name : s.name }),
-      h("span", { class: "sum", text: (cur && app.st.dirty ? "Edited, not saved" : e ? summary(cur ? { preset: app.st.preset } : e) : "") + ((cur ? app.st.preset : e?.preset)?.patchVolume !== undefined ? ` · ${Math.round(((cur ? app.st.preset : e.preset).patchVolume - 50) * 3) / 10} dB` : "") }),
-      s.saved && h("span", { class: "tag", text: "Yours" }),
-      h("button", { type: "button", class: "more", tabIndex: -1, "aria-label": `Actions for ${slotName(s.slot)} ${s.name}`, "aria-haspopup": "menu",
+      h("span", { class: "nm", text: name }),
+      cur && app.st.dirty ? h("span", { class: "tag edited", text: "Edited" }) : s.saved && h("span", { class: "tag", text: "Yours" }),
+      h("span", { class: "sum" }, h("span", { class: "vh", text: fx.map((b) => blk(b).title).join(", ") }), fx.slice(0, 5).map((b) => fxIcon(b))),
+      h("button", { type: "button", class: "more", tabIndex: -1, "aria-label": `Actions for ${slotName(s.slot)} ${name}`, "aria-haspopup": "menu",
         onclick: (ev) => { ev.stopPropagation(); rowMenu(s.slot, ev.currentTarget); } }, icon("more")));
     row.onclick = () => { active = s.slot; selectPreset(s.slot); };
     box.append(row);

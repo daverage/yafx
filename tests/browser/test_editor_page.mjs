@@ -28,6 +28,7 @@ const server = createServer((req, res) => {
   } catch (_) { res.writeHead(404); res.end(); }
 }).listen(0);
 const url = `http://127.0.0.1:${server.address().port}/editor.html`;
+const { pretty } = await import(new URL("../../docs/edicons.js", import.meta.url));   /* a stored name as the page shows it */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(78)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
@@ -97,6 +98,7 @@ const go = (view) => page.click(`#tabs [data-go="${view}"]`);
 // an option by its text, spaces counted loosely: an option's label has its runs of spaces collapsed, and Playwright
 // versions differ in whether { label } compares it so
 const pickOpt = async (sel, re) => page.selectOption(sel, await page.$$eval(`${sel} option`, (o, src) => (o.find((x) => new RegExp(src).test(x.textContent)) || {}).value, re.source));
+// (the settings are sliders that run left to right)
 const slide = async (sel, frac) => { const b = await page.locator(sel).boundingBox(); await page.mouse.click(b.x + b.width * frac, b.y + b.height / 2); await sleep(300); };
 
 // ---- first run, no pedal, then the pedal appears ----
@@ -115,12 +117,12 @@ await page.waitForSelector('body[data-conn="ready"]', { timeout: 20000 });
 ok(true, "a pedal plugged in afterwards is found without another click");
 ok(/PocketX · Firmware v39/.test(await text("#status")), `status: ${await text("#status")}`);
 ok(await page.locator("#list .row").count() === 52, "52 presets listed");
-ok(await page.inputValue("#name") === "CLEAN COMP" && await text("#num") === "01", "header: 01 CLEAN COMP");
+ok(await page.inputValue("#name") === "Clean comp" && await text("#num") === "01", "header: 01 Clean comp");
 ok(await page.locator("#tiles .tile").count() === 10, "10 blocks in the chain");
 await page.waitForFunction(() => /42%/.test(document.getElementById("loadv").textContent), null, { timeout: 4000 }).catch(() => {});
 ok(/42%/.test(await text("#loadv")) && await page.getAttribute("#load", "data-level") === "ok", "top bar: the DSP load (PING)");
-await page.waitForFunction(() => /DYN/.test(document.querySelector("#ps0 .sum").textContent), null, { timeout: 8000 }).catch(() => {});
-ok(/^DYN\b/.test(await text("#ps0 .sum")), `the list says what each preset is made of: ${await text("#ps0 .sum")}`);
+await page.waitForFunction(() => /Dynamics/.test(document.querySelector("#ps0 .sum").textContent), null, { timeout: 8000 }).catch(() => {});
+ok(/^Dynamics\b/.test(await text("#ps0 .sum")), `the list says what each preset is made of: ${await text("#ps0 .sum")}`);
 await shot("editor_2_connected.png");
 await page.click("#load");
 ok(/Room to spare/.test(await text("#loadpop")) && /Peak, this preset/.test(await text("#loadpop")), "DSP load details: the peaks, late blocks, clipping");
@@ -129,8 +131,8 @@ await page.keyboard.press("Escape");
 await page.evaluate(() => { window.__prof = [1, 2, 0, 0, 0, 3, 9, 1, 0, 0]; });
 await page.waitForFunction(() => parseFloat(document.querySelector('#tiles .tile[data-b="6"] .share').style.width) > 0, null, { timeout: 4000 }).catch(() => {});
 await page.click("#load");
-ok(/Where it goes/.test(await text("#loadpop")) && /9 %/.test(await text("#loadpop")) && /MOD/.test(await text("#loadpop .prof")) && !/PIT/.test(await text("#loadpop .prof")),
-  "with a v40.2 PING: where the DSP time goes, block by block (and a mark under each block)");
+ok(/Where it goes/.test(await text("#loadpop")) && /9%/.test(await text("#loadpop")) && /Mod/.test(await text("#loadpop .prof")) && !/Pitch/.test(await text("#loadpop .prof")),
+  "with a v40.2 PING: where the DSP time goes, block by block ");
 await page.keyboard.press("Escape");
 await page.evaluate(() => { window.__prof = null; });
 
@@ -143,7 +145,6 @@ await page.click("#scenetune");
 await page.fill("#scenename", "Rhythm");
 await page.press("#scenename", "Tab");
 await page.waitForFunction(() => document.querySelector('#sceneactive button[value="1"]').textContent.includes("Rhythm"));
-await page.click("#fsrow summary");
 await page.click("#stomp");
 await page.waitForSelector('#stomp[aria-pressed="true"]');
 await page.click('#sceneactive button[value="0"]');
@@ -171,17 +172,16 @@ await page.click("#patchmode");
 await page.waitForSelector('#patchmode[aria-pressed="true"]');
 await page.click("#sceneenable");
 await page.waitForSelector('#sceneenable[aria-checked="false"]');
-await page.click("#fsrow summary");
 
 // ---- a setting in the page -> the pedal ----
 await page.click('#tiles .tile[data-b="3"] .tsel');
 await sleep(150);
 ok((await pedalState()).focus === 3, "click on the SYN block: the pedal shows the SYNTH page");
-await pickOpt("#type", /HAMMOND/);
+await pickOpt("#type", /^Hammond/);
 await sleep(250);
 ok((await pedalState()).type[3] === 55, "SYNTH type HAMMOND chosen in the page -> the pedal");
 ok(await page.locator("#p0").getAttribute("role") === "radiogroup" && await page.locator("#p0 button").count() === 4, "HAMMOND's REGISTER is four buttons (JIMMY, BLUES, ROCK, GOSPEL), not a slider");
-await page.locator("#p0 button", { hasText: "BLUES" }).click();
+await page.locator("#p0 button", { hasText: "Blues" }).click();
 await sleep(250);
 let ps = await pedalState();
 ok(ps.amp[0] >= 25 && ps.amp[0] < 50, `REGISTER BLUES chosen: the pedal's knob is at ${ps.amp[0]} (25..49)`);
@@ -205,8 +205,8 @@ sim.stdin.write("#pedal set 3 2 7\n");
 await page.waitForFunction(() => document.getElementById("p2").value === "7", null, { timeout: 3000 }).catch(() => {});
 ok(await page.inputValue("#p2") === "7", "a knob turned on the pedal moves the slider in the page");
 sim.stdin.write("#pedal focus 7\n");
-await page.waitForFunction(() => /DRIVE/.test(document.getElementById("bname").textContent), null, { timeout: 3000 }).catch(() => {});
-ok(/DRIVE/.test(await text("#bname")), "the DRV button on the pedal opens the drive in the page");
+await page.waitForFunction(() => /Drive/.test(document.getElementById("bname").textContent), null, { timeout: 3000 }).catch(() => {});
+ok(/Drive/.test(await text("#bname")), "the DRV button on the pedal opens the drive in the page");
 
 // ---- type, on/off, order ----
 await page.selectOption("#type", "1");
@@ -222,7 +222,7 @@ ok((await pedalState()).on[7] === (wasOn ? 0 : 1) && await page.getAttribute("#o
 const modOn = (await pedalState()).on[6];
 await page.click('#tiles .tile[data-b="6"] .pw');
 await sleep(200);
-ok((await pedalState()).on[6] === (modOn ? 0 : 1) && new RegExp(modOn ? "OFF" : "ON").test(await text('#tiles .tile[data-b="6"] .pw')), `the switch on the MOD block switches it ${modOn ? "off" : "on"} (and reads ${modOn ? "OFF" : "ON"})`);
+ok((await pedalState()).on[6] === (modOn ? 0 : 1) && new RegExp(modOn ? "Off" : "On").test(await text('#tiles .tile[data-b="6"] .pw')), `the switch on the MOD block switches it ${modOn ? "off" : "on"} (and reads ${modOn ? "Off" : "On"})`);
 const before = (await pedalState()).order;
 const t0 = await page.locator("#tiles .tile").nth(0).boundingBox();
 const t3 = await page.locator("#tiles .tile").nth(3).boundingBox();
@@ -256,15 +256,15 @@ const a3 = (await pedalState()).order;
 ok(a3.indexOf(nextB) === a2.indexOf(nextB) + 1, "keyboard: Alt + right arrow moves the block one place later");
 // a setting with two named values is a pair of buttons (the rotary's SPEED)
 await page.click('#tiles .tile[data-b="6"] .tsel');
-await pickOpt("#type", /^ROTARY/);
+await pickOpt("#type", /^Rotary/);
 await sleep(250);
 ok(await page.locator("#p0").getAttribute("role") === "radiogroup", "ROTARY's SPEED (SLOW / FAST) is two buttons");
-await page.locator("#p0 button", { hasText: "FAST" }).click();
+await page.locator("#p0 button", { hasText: "Fast" }).click();
 await sleep(250);
-ok(await page.locator("#p0 button", { hasText: "FAST" }).getAttribute("aria-checked") === "true", "FAST chosen");
+ok(await page.locator("#p0 button", { hasText: "Fast" }).getAttribute("aria-checked") === "true", "FAST chosen");
 // a setting with many named values is a list of them (HARMONIZER's INTERVAL: -OCT ... +OCT)
 await page.click('#tiles .tile[data-b="2"] .tsel');
-await pickOpt("#type", /^HARMONIZER/);
+await pickOpt("#type", /^Harmonizer/);
 await sleep(250);
 ok(await page.locator("#p0").evaluate((e) => e.tagName) === "SELECT" && await page.locator("#p0 option").count() === 10, "a setting with named values (HARMONIZER's INTERVAL: -OCT, -5TH ... +OCT) is a list of them");
 
@@ -275,7 +275,7 @@ await sleep(200);
 ok((await pedalState()).name === "MY BIG TONE", "renamed on the pedal");
 await clearToasts();
 await page.keyboard.press("Control+s");
-ok(await toast(/Saved as 01 MY BIG TONE/), "Ctrl + S saves");
+ok(await toast(/Saved as 01 My big tone/), "Ctrl + S saves");
 ok(await text("#star") === "" && /Yours/.test(await row(0).textContent()), "saved: no more Edited, 01 is marked Yours");
 await shot("editor_4_saved.png");
 await page.locator("#toasts .toast-a").click();
@@ -301,11 +301,11 @@ ok((await pedalState()).amp[1] === savedGain && await text("#star") === "", "Rev
 await page.fill("#name", "AMPS");
 await clearToasts();
 await page.keyboard.press("Control+s");
-ok(await toast(/Saved as 01 AMPS/) && (await pedalState()).name === "AMPS", "Ctrl + S with the name still being typed saves it under that name");
+ok(await toast(/Saved as 01 Amps/) && (await pedalState()).name === "AMPS", "Ctrl + S with the name still being typed saves it under that name");
 await page.fill("#name", "MY BIG TONE");
 await clearToasts();
 await page.click("#save");
-ok(await toast(/Saved as 01 MY BIG TONE/), "Save with the name still being typed saves it under that name");
+ok(await toast(/Saved as 01 My big tone/), "Save with the name still being typed saves it under that name");
 
 // ---- presets: load, follow the pedal, unsaved changes ----
 await row(6).click();
@@ -327,7 +327,7 @@ ok((await pedalState()).slot === 2, "Cancel: still on the same preset");
 await page.click("#saveas");
 await dialog();
 await page.click("#pick-9");
-ok(/factory preset LFO WAH/.test(await text(".pick-note")) && /Save as 10/.test(await text("#dlg-ok")), "Save as: choosing 10 says what is there (a factory preset) before anything is written");
+ok(/factory preset LFO wah/.test(await text(".pick-note")) && /Save as 10/.test(await text("#dlg-ok")), "Save as: choosing 10 says what is there (a factory preset) before anything is written");
 await clearToasts();
 await page.click("#dlg-ok");
 ok(await toast(/Saved as 10/), "Save as 10");
@@ -336,7 +336,7 @@ const name10 = await page.inputValue("#name");
 await page.click("#saveas");
 await dialog();
 await page.click("#pick-0");
-ok(/your preset MY BIG TONE/.test(await text(".pick-note")) && /Replace 01 MY BIG TONE/.test(await text("#dlg-ok")), "Save as over a preset of yours: the button names what it replaces");
+ok(/your preset My big tone/.test(await text(".pick-note")) && /Replace 01 My big tone/.test(await text("#dlg-ok")), "Save as over a preset of yours: the button names what it replaces");
 await page.locator("#dlg button", { hasText: "Cancel" }).click();
 
 // ---- move, copy, rename, back to factory ----
@@ -344,12 +344,12 @@ await clearToasts();
 await row(9).locator(".more").click();
 await menuItem("Move up");
 ok(await toast(/is preset 09 now/), "Move up");
-ok((await pedalState()).slot === 8 && (await row(8).textContent()).includes(name10) && /ENV WAH/.test(await row(9).textContent()), "the preset is 09 now, the one that was there is 10, and the pedal followed");
+ok((await pedalState()).slot === 8 && (await row(8).textContent()).includes(name10) && /Env wah/.test(await row(9).textContent()), "the preset is 09 now, the one that was there is 10, and the pedal followed");
 await clearToasts();
 await page.focus("#list");
 await page.keyboard.press("Alt+ArrowDown");
 ok(await toast(/is preset 10 now/), "keyboard: Alt + down arrow in the list moves the preset back");
-ok(/ENV WAH/.test(await row(8).textContent()) && !/Yours/.test(await row(8).textContent()), "a factory preset moved away and back is the factory preset again, not a copy of yours");
+ok(/Env wah/.test(await row(8).textContent()) && !/Yours/.test(await row(8).textContent()), "a factory preset moved away and back is the factory preset again, not a copy of yours");
 await clearToasts();
 await row(9).locator(".more").click();
 await menuItem("Move to…");
@@ -358,10 +358,10 @@ await page.click("#pick-19");
 ok(/becomes preset 20/.test(await text(".pick-note")), "Move to…: it says where the preset goes and what moves");
 await page.click("#dlg-ok");
 ok(await toast(/is preset 20 now/), "moved to 20");
-ok((await row(19).textContent()).includes(name10) && /FUZZ \+ WAH/.test(await row(9).textContent()) && (await pedalState()).slot === 19, "20 holds it, the presets between moved up by one");
+ok((await row(19).textContent()).includes(name10) && /Fuzz \+ wah/.test(await row(9).textContent()) && (await pedalState()).slot === 19, "20 holds it, the presets between moved up by one");
 await page.locator("#toasts .toast-a").click();
 ok(await toast(/Undone: the move/), "Undo of the move");
-ok((await row(9).textContent()).includes(name10) && /FUZZ \+ WAH/.test(await row(10).textContent()) && !/Yours/.test(await row(10).textContent()), "everything is back where it was, the factory presets factory again");
+ok((await row(9).textContent()).includes(name10) && /Fuzz \+ wah/.test(await row(10).textContent()) && !/Yours/.test(await row(10).textContent()), "everything is back where it was, the factory presets factory again");
 await clearToasts();
 await row(9).locator(".more").click();
 await menuItem("Copy to…");
@@ -376,12 +376,12 @@ await menuItem("Rename…");
 await dialog();
 await page.fill("#dlg-input", "THE COPY");
 await page.click("#dlg-ok");
-ok(await toast(/Preset 41 is THE COPY now/), "Rename a preset that is not the current one");
+ok(await toast(/Preset 41 is The copy now/), "Rename a preset that is not the current one");
 await clearToasts();
 await row(40).locator(".more").click();
 await menuItem("Back to factory");
 await dialog();
-ok(/THE COPY leaves preset 41/.test(await text("#dlg")), "Back to factory asks, and names the preset that goes");
+ok(/The copy leaves preset 41/.test(await text("#dlg")), "Back to factory asks, and names the preset that goes");
 await page.click("#dlg-ok");
 ok(await toast(/factory .* again/), "41 is the factory preset again");
 ok(!/Yours/.test(await row(40).textContent()), "41 no longer marked Yours");
@@ -391,7 +391,7 @@ await page.keyboard.press("/");
 ok(await page.evaluate(() => document.activeElement.id === "psearch"), "the / key goes to the search field");
 await page.fill("#psearch", "fuzz");
 const found = await page.locator("#list .row").allTextContents();
-ok(found.length < 52 && ["FUZZ FACE", "SILICON FUZZ", "POLY FUZZ", "FUZZ + WAH"].every((n) => found.some((t) => t.includes(n))) && !found.some((t) => /CE CHORUS/.test(t)),
+ok(found.length < 52 && ["Fuzz face", "Silicon fuzz", "Poly fuzz", "Fuzz + wah"].every((n) => found.some((t) => t.includes(n))) && !found.some((t) => /CE chorus/.test(t)),
   `search "fuzz": ${found.length} presets, by name or by what they hold (FUZZ FACE, SILICON FUZZ, POLY FUZZ, FUZZ + WAH)`);
 await page.fill("#psearch", "zzzz");
 ok(/No preset matches/.test(await text("#listempty")), "a search with no result says so");
@@ -403,7 +403,7 @@ await page.click('#pfilter [data-f="all"]');
 // ---- export, import ----
 const [dl1] = await Promise.all([page.waitForEvent("download"), (async () => { await row(9).locator(".more").click(); await menuItem("Export"); })()]);
 const one = JSON.parse(readFileSync(await dl1.path(), "utf8"));
-ok(one.format === "openpocket-presets" && one.presets.length === 1 && one.presets[0].name === name10, `Export: ${dl1.suggestedFilename()}`);
+ok(one.format === "openpocket-presets" && one.presets.length === 1 && pretty(one.presets[0].name) === name10, `Export: ${dl1.suggestedFilename()}`);
 const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#expall")]);
 const all = JSON.parse(readFileSync(await dl2.path(), "utf8"));
 ok(all.presets.length === 52 && all.presets[0].name === "MY BIG TONE" && all.presets[0].factory === false, `Back up all: 52 presets (${dl2.suggestedFilename()})`);
@@ -415,20 +415,20 @@ const f2 = join(TMP, "two.json");
 writeFileSync(f2, JSON.stringify(mine));
 await page.setInputFiles("#file", f2);
 await dialog();
-ok(/replaces your MY BIG TONE/.test(await text("#dlg")) && /over factory/.test(await text("#dlg")) && /Import 2 presets/.test(await text("#dlg-ok")), "Import: the plan, preset by preset, with what each replaces");
+ok(/replaces your My big tone/.test(await text("#dlg")) && /over factory/.test(await text("#dlg")) && /Import 2 presets/.test(await text("#dlg-ok")), "Import: the plan, preset by preset, with what each replaces");
 await shot("editor_5_import.png");
 await clearToasts();
 await page.click("#dlg-ok");
 ok(await toast(/2 presets imported/), "imported");
-ok((await row(29).textContent()).includes("IMPORTED ONE") && (await row(0).textContent()).includes("IMPORTED TWO"), "the two presets are in 30 and 01");
+ok((await row(29).textContent()).includes("Imported one") && (await row(0).textContent()).includes("Imported two"), "the two presets are in 30 and 01");
 await page.locator("#toasts .toast-a").click();
 ok(await toast(/Undone: the import/), "Undo of the import");
-ok((await row(0).textContent()).includes("MY BIG TONE") && !/Yours/.test(await row(29).textContent()), "01 is MY BIG TONE again, 30 factory again");
+ok((await row(0).textContent()).includes("My big tone") && !/Yours/.test(await row(29).textContent()), "01 is MY BIG TONE again, 30 factory again");
 const f1 = join(TMP, "one.json");
 writeFileSync(f1, JSON.stringify({ ...one, presets: [{ ...one.presets[0], name: "FROM A FILE" }] }));
 await clearToasts();
 await page.setInputFiles("#file", f1);
-ok(await toast(/FROM A FILE is playing now/), "Import one preset: it becomes the current sound");
+ok(await toast(/From A file is playing now/), "Import one preset: it becomes the current sound");
 ok((await pedalState()).name === "FROM A FILE" && await text("#star") === "Edited", "playing, not saved anywhere yet");
 const bad = join(TMP, "bad.json");
 writeFileSync(bad, "{ not json");
@@ -445,14 +445,14 @@ await sleep(200);
 {
   await go("midi");
   ok(/Foot Controller/.test(await text("#midictl")) && /hold FX for 0\.8 s/.test(await text("#midiconn")), "MIDI: the controller the browser sees, and where the pedal's own settings are");
-  const synRow = page.locator("#midimap tbody tr").filter({ has: page.locator("th span", { hasText: /^SYN$/ }) }).first();   /* (the rows follow the chain's order, not the block ids) */
-  ok(/SYN/.test(await synRow.locator("th").textContent()) && /CC 23/.test(await synRow.textContent()) && /CC 55/.test(await synRow.textContent()) && /CC 50/.test(await synRow.textContent()), `the pedal's own map: SYN on/off 23, type 55, its 2nd setting 50: ${(await synRow.textContent()).replace(/\s+/g, " ")}`);
+  const synRow = page.locator("#midimap tbody tr").filter({ has: page.locator("th span", { hasText: /^Synth$/ }) }).first();   /* (the rows follow the chain's order, not the block ids) */
+  ok(/Synth/.test(await synRow.locator("th").textContent()) && /CC 23/.test(await synRow.textContent()) && /CC 55/.test(await synRow.textContent()) && /CC 50/.test(await synRow.textContent()), `the pedal's own map: SYN on/off 23, type 55, its 2nd setting 50: ${(await synRow.textContent()).replace(/\s+/g, " ")}`);
   await shot("editor_8_midi.png");
   await page.click('.cc-cell[data-t="param:3:1"]');
-  ok(/Waiting for a control for SYN · /.test(await text("#learnstate")), "Learn: click a control, the page waits for the controller");
+  ok(/Waiting for a control for Synth · /.test(await text("#learnstate")), "Learn: click a control, the page waits for the controller");
   await page.evaluate(() => window.__ctl([0xB0, 11, 100]));
   await sleep(150);
-  ok(/SYN · .+ now follows CC 11 · ch 1 of Foot Controller, in every preset/.test(await text("#learnstate")), "a knob moved on the controller is learned");
+  ok(/Synth · .+ now follows CC 11 · ch 1 of Foot Controller, in every preset/.test(await text("#learnstate")), "a knob moved on the controller is learned");
   ok(/CC 11 · ch 1/.test(await text('.cc-cell[data-t="param:3:1"]')) && await page.locator("#learned .lrow").count() === 1, "the control shows it, and it is listed under Learned controls");
   await page.evaluate(() => window.__ctl([0xB0, 11, 127]));
   await sleep(400);
@@ -460,7 +460,7 @@ await sleep(200);
   await page.evaluate(() => window.__ctl([0xB0, 11, 32]));
   await sleep(400);
   ok((await pedalState()).amp[1] === 25, "at 32: 25 (the pedal's own scaling)");
-  ok(/SYN · .+ 25/.test(await text("#monlist")), "the monitor shows what arrived and what it did");
+  ok(/Synth · .+ 25/.test(await text("#monlist")), "the monitor shows what arrived and what it did");
   // a footswitch: each press flips the block
   await page.click('.cc-cell[data-t="on:7:0"]');
   await page.evaluate(() => window.__ctl([0xB0, 80, 127]));
@@ -496,7 +496,7 @@ await sleep(200);
   // what the pedal sends itself (SEND on): the monitor names it
   await page.evaluate(() => window.__simIn("b01740"));
   await sleep(200);
-  ok(/Pedal/.test(await page.locator("#monlist li").first().textContent()) && /SYN on \/ off/.test(await page.locator("#monlist li").first().textContent()), "a Control Change the pedal sends is named in the monitor");
+  ok(/Pedal/.test(await page.locator("#monlist li").first().textContent()) && /Synth on \/ off/.test(await page.locator("#monlist li").first().textContent()), "a Control Change the pedal sends is named in the monitor");
   await shot("editor_8_midi_learned.png");
 }
 
@@ -555,26 +555,26 @@ await sleep(200);
   await tile(3);
   const opts = () => page.$$eval("#type option", (o) => o.map((x) => x.textContent));
   let list = await opts();
-  ok(list.some((t) => /^ENSEMBLE · 28 %$/.test(t)) && list.every((t) => /\d %/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
-  ok(/^Switched on it takes about \d+ %, so \d+ % in all\. The limit is 85 %\.$/.test(await text("#typecost")), `cost: the line for a block that is off: ${await text("#typecost")}`);
+  ok(list.some((t) => /^Ensemble · 28%$/.test(t)) && list.every((t) => /\d%/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
+  ok(/^About \d+% DSP when on, \d+% in all$/.test(await text("#typecost")), `cost: the line for a block that is off: ${await text("#typecost")}`);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
   list = await opts();
-  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+) %/.exec(t)[1] >= 30) && list.some((t) => /^HAMMOND · 31 % · may not fit$/.test(t)) && list.some((t) => /^SQ BRASS · 5 %$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
-  await pickOpt("#type", /^HAMMOND ·/);
-  await until(() => /^HAMMOND/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 30) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^SQ brass · 5%$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
+  await pickOpt("#type", /^Hammond ·/);
+  await until(() => /^Hammond/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
   ok(/it may not fit/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");
   await shot("editor_11_cost.png");
   await page.setViewportSize({ width: 390, height: 844 });
   say("#dsp load 70");
   await tile(2);
-  await pickOpt("#type", /^LOWEST OCTAVE HQ/);
-  await until(() => /LOWEST.*may not fit/.test(document.getElementById("type").selectedOptions[0].textContent));
+  await pickOpt("#type", /^Lowest octave HQ/);
+  await until(() => /Lowest.*may not fit/.test(document.getElementById("type").selectedOptions[0].textContent));
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone width, the longest type name with its cost: no sideways scroll");
   ok(await page.evaluate(() => {
     const s = document.getElementById("type"), c = getComputedStyle(s), g = document.createElement("canvas").getContext("2d");
     g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
-    return g.measureText("LOWEST OCTAVE HQ").width <= s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    return g.measureText("Lowest octave HQ").width <= s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
   }), "phone width: the type's name itself is not cut off");
   await shot("editor_11_cost_phone.png");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -585,7 +585,7 @@ await sleep(200);
 
   // a value typed
   await tile(3);
-  await pickOpt("#type", /^SQ BRASS/);
+  await pickOpt("#type", /^SQ brass/);
   await sleep(400);
   const val = "#params .prm:nth-child(2) .val";
   const p1 = async () => (await pedal()).preset.p[3][1];
@@ -608,7 +608,6 @@ await sleep(200);
   await page.fill(val + " input", "loud");
   await page.keyboard.press("Enter");
   ok(await toast(/has no value "loud"/) && await p1() === want && await text(val) === shown, "typed: a value the setting does not have is refused, and said");
-  await page.click("#patchrow summary");
   await page.click("#patchdb");
   await page.fill("#patchdb input", "-6");
   await page.keyboard.press("Enter");
@@ -646,7 +645,7 @@ await sleep(200);
   const moved = (await pedal()).preset;
   ok(moved.on[6] && moved.order.join() !== b0.order.join(), "a block switched on and moved");
   say(`#pedal set 3 1 ${want + 20}`);
-  ok(await until(() => /Undo: SYN/.test(document.getElementById("undo").title)), "undo: a knob turned on the pedal is a step too");
+  ok(await until(() => /Undo: Synth/.test(document.getElementById("undo").title)), "undo: a knob turned on the pedal is a step too");
   await page.click("#undo"); await sleep(400);
   ok(await p1() === want && await page.locator('#tiles .tile[data-b="3"]').evaluate((e) => e.classList.contains("sel")), "undo: the pedal's knob is back, and its block is shown");
   await page.click("#undo"); await sleep(400);
@@ -697,19 +696,19 @@ await sleep(200);
   await tile(0);
   if (!(await pedal()).preset.on[0]) await page.click("#onoff");
   say("#gate 120 1");
-  const bar = () => page.evaluate(() => { const g = document.getElementById("gmeter"); return g && { w: g.firstElementChild.style.width, open: g.classList.contains("open") }; });
-  ok(await until(() => { const g = document.getElementById("gmeter"); return g && g.firstElementChild.style.width === "60%" && g.classList.contains("open"); }), `gate: the bar under THRESH at 60, open (${JSON.stringify(await bar())})`);
-  // (the end of the bar is where the slider's thumb would be)
-  const at = await page.evaluate(() => { const s = document.getElementById("gmeter").parentElement.querySelector("input[type=range]").getBoundingClientRect(), g = document.getElementById("gmeter").getBoundingClientRect(); return { sl: s.left, sr: s.right, gl: g.left, gr: g.right, under: g.top >= s.top + s.height / 2 }; });
-  ok(at.under && at.gl - at.sl >= 0 && at.gl - at.sl <= 10 && at.sr - at.gr >= 0 && at.sr - at.gr <= 10, `gate: the bar lies along its slider (${JSON.stringify(at)})`);
+  const bar = () => page.evaluate(() => { const g = document.getElementById("gmeter"); return g && { level: g.style.getPropertyValue("--lv"), open: g.classList.contains("open") }; });
+  ok(await until(() => { const g = document.getElementById("gmeter"); return g && g.style.getPropertyValue("--lv") === "60%" && g.classList.contains("open"); }), `gate: the bar at THRESH at 60, open (${JSON.stringify(await bar())})`);
+  // (under the slider, on its scale)
+  const at = await page.evaluate(() => { const s = document.getElementById("gmeter").parentElement.querySelector("input[type=range]").getBoundingClientRect(), g = document.getElementById("gmeter").getBoundingClientRect(); return { sl: s.left, sr: s.right, gl: g.left, gr: g.right, under: g.top >= s.top && g.top - s.bottom <= 12 }; });
+  ok(at.under && Math.abs(at.gl - at.sl) <= 10 && Math.abs(at.gr - at.sr) <= 10, `gate: the bar lies along its slider (${JSON.stringify(at)})`);
   ok(/guitar's level/.test(await text("#blocknote")) && await page.isVisible("#blocknote"), "gate: how to use it is said");
   await shot("editor_13_gate.png");
   say("#gate 20 0");
-  ok(await until(() => { const g = document.getElementById("gmeter"); return g.firstElementChild.style.width === "10%" && !g.classList.contains("open"); }), "gate: closed, at 10");
+  ok(await until(() => { const g = document.getElementById("gmeter"); return g.style.getPropertyValue("--lv") === "10%" && !g.classList.contains("open"); }), "gate: closed, at 10");
   say("#pedal set 0 0 77");
   ok(await until(() => document.getElementById("p0").value === "77"), "gate: a knob on the pedal still comes through while the bar runs");
   await page.click("#onoff");
-  ok(await until(() => document.getElementById("gmeter").firstElementChild.style.width.startsWith("0")) && await page.isHidden("#blocknote"), "gate: off, the bar is empty");
+  ok(await until(() => document.getElementById("gmeter").style.getPropertyValue("--lv").startsWith("0")) && await page.isHidden("#blocknote"), "gate: off, the bar is empty");
   await page.click("#sceneenable");
   await page.click("#revert");
   await sleep(400);

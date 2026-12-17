@@ -24,4 +24,4 @@ export function othersLoad(r, blocks, preset, b) {
   });
   return Math.max(0, sum);
 }
-export const pct = (v) => (v > 0 && v < 1 ? "under 1 %" : `${Math.round(v)} %`);
+export const pct = (v) => (v > 0 && v < 1 ? "under 1%" : `${Math.round(v)}%`);

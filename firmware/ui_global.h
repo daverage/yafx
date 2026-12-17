@@ -60,13 +60,12 @@ static void global_train_draw(void)
     const int playing = t.state == PX_TRAIN_LOUD || t.state == PX_TRAIN_NORMAL;
     if (gl_redraw || t.state != state) {
         static const char *const L1[] = {"STOPPED", "PLAY AS LOUD", "NOW PLAY", "TRAINED", "NOT LOUD ENOUGH"};
-        static const char *const L2[] = {"", "AS YOU CAN", "AS YOU NORMALLY DO", "", "PLAY LOUDER IN STEP 1"};
+        static const char *const L2[] = {"", "as you can", "as you normally do", "", "PLAY LOUDER IN STEP 1"};
         char s[40] = "";
         gl_redraw = 0; state = t.state; pct = level = 0xFF;
-        lcd_rect(0, 0, 240, 240, UI_BG);
-        ft_box(0, 4, 240, "LEVEL TRAINING", &FT_MD, BLK, UI_ACC, 1);
+        ui_page_header("LEVEL TRAINING");
         ft_box(0, 44, 240, state == PX_TRAIN_LOUD ? "STEP 1 OF 2" : state == PX_TRAIN_NORMAL ? "STEP 2 OF 2" : "", &FT_SM, UI_DIM, UI_BG, 1);
-        ft_box(0, 70, 240, L1[state], &FT_MD, state == PX_TRAIN_ALIKE ? RED : UI_TXT, UI_BG, 1);
+        ft_box(0, 70, 240, L1[state], &FT_MD, state == PX_TRAIN_ALIKE ? UI_BAD : UI_TXT, UI_BG, 1);
         if (state == PX_TRAIN_DONE) { b_str(s, "LOUD IS "); b_num(s, ((unsigned)t.np - t.lp + 1u) / 2u); b_str(s, " DB OVER NORMAL"); }
         else b_str(s, L2[state]);
         ft_box(0, 98, 240, s, state == PX_TRAIN_ALIKE || state == PX_TRAIN_DONE ? &FT_SM : &FT_MD, UI_TXT, UI_BG, 1);
@@ -74,12 +73,11 @@ static void global_train_draw(void)
             ft_box(20, 180, 200, "GUITAR", &FT_SM, UI_DIM, UI_BG, 0);
             ft_box(20, 132, 200, "PROGRESS", &FT_SM, UI_DIM, UI_BG, 0);
         }
-        lcd_rect(0, F_Y, 240, 240u - F_Y, UI_PANEL);
-        ft_box(0, F_Y + 3u, 240, playing ? "HOME: CANCEL" : state == PX_TRAIN_DONE ? "PUSH: OK" : "PUSH: TRY AGAIN   HOME: CANCEL", &FT_SM, UI_DIM, UI_PANEL, 1);
+        ui_hint(playing ? "HOME: CANCEL" : state == PX_TRAIN_DONE ? "PUSH: OK" : "PUSH: TRY AGAIN   HOME: CANCEL");
     }
     if (!playing) return;
-    if (t.pct != pct) { pct = t.pct; const uint32_t w = 2u * (pct > 100u ? 100u : pct); lcd_rect(20, 150, 200, 14, C_CARD); if (w) lcd_rect(20, 150, w, 14, UI_ACC); }
-    if (t.level != level) { level = t.level; const uint32_t w = 2u * (level > 100u ? 100u : level); if (w) lcd_rect(20, 198, w, 10, GRN); if (w < 200u) lcd_rect(20u + w, 198, 200u - w, 10, C_CARD); }
+    if (t.pct != pct) { pct = t.pct; const uint32_t w = 2u * (pct > 100u ? 100u : pct); lcd_rect(20, 150, 200, 14, C_BAR); if (w) lcd_rect(20, 150, w, 14, UI_ACC); }
+    if (t.level != level) { level = t.level; const uint32_t w = 2u * (level > 100u ? 100u : level); if (w) lcd_rect(20, 198, w, 10, UI_OK); if (w < 200u) lcd_rect(20u + w, 198, 200u - w, 10, C_BAR); }
 }
 static void global_train(uint8_t want) { lt_start(LT_PEDAL, want); gl_tr_page = gl_redraw = 1; gl_edit = 0; }
 static uint8_t global_untrained(void)                  /* what is set to TRAINED and has no baseline yet */
@@ -106,10 +104,8 @@ static void global_draw(void)
     const int sub = gl_eq_page || gl_pa_page;
     if (gl_redraw) {
         gl_redraw = 0;
-        lcd_rect(0, 0, 240, 240, UI_BG);
-        ft_box(0, 4, 240, gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", &FT_MD, BLK, UI_ACC, 1);
-        lcd_rect(0, F_Y, 240, 240u - F_Y, UI_PANEL);
-        ft_box(0, F_Y + 3u, 240, sub ? "PUSH: EDIT   HOME: BACK" : "PUSH: EDIT   HOME: SAVE/EXIT", &FT_SM, UI_DIM, UI_PANEL, 1);
+        ui_page_header(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL");
+        ui_hint(sub ? "PUSH: EDIT   HOME: BACK" : "PUSH: EDIT   HOME: SAVE/EXIT");
         for (unsigned i = 0; i < GL_ROWS; i++) gl_shown[i] = -1;
     }
     const unsigned count = gl_eq_page ? 5u : gl_pa_page ? (unsigned)GL_PA_ROWS : GL_ROWS;
@@ -120,13 +116,9 @@ static void global_draw(void)
         if (gl_shown[i] == state) continue;
         gl_shown[i] = state;
         uint32_t y = 33u + i * (sub ? 32u : 21u);
-        uint16_t bg = selected ? C_CARD : UI_BG;
         char s[24] = "";
         global_text(s, i, value);
-        lcd_rect(0, y, 240, sub ? 29u : 20u, bg);
-        if (selected) lcd_rect(0, y, 3, sub ? 29u : 20u, UI_ACC);
-        ft_box(8, y + (sub ? 4u : 3u), 133, gl_eq_page ? BANDS[i] : gl_pa_page ? PA[i] : ROWS[i], &FT_SM, selected ? UI_TXT : UI_DIM, bg, 0);
-        ft_box(141, y + (sub ? 4u : 3u), 90, s, &FT_SM, selected && gl_edit ? UI_ACC : UI_TXT, bg, 2);
+        ui_set_row(y, sub ? 29u : 20u, gl_eq_page ? BANDS[i] : gl_pa_page ? PA[i] : ROWS[i], s, &FT_SM, selected, selected && gl_edit, 1);
     }
 }
 
@@ -213,7 +205,7 @@ static int global_save(void (*then)(void))   /* 1: it failed, the message is up 
     lt_fix();
     if (!gl_dirty) return 0;
     if (!st_commit()) { gl_dirty = 0; return 0; }
-    ft_box(0, F_Y + 3u, 240, "GLOBAL SAVE FAILED", &FT_SM, WHT, RED, 1);
+    ft_box(0, F_Y + 3u, 240, "GLOBAL SAVE FAILED", &FT_SM, UI_TXT, C_ALERT, 1);
     ui_msg_hold(then);
     return 1;
 }

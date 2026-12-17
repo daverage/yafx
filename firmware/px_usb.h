@@ -119,7 +119,7 @@ static void ota_show(uint32_t step, int32_t code)
         while (p * 10u <= v) p *= 10u;
         for (; p; p /= 10u) b[k++] = (char)('0' + v / p % 10u);
         b[k++] = ')'; b[k] = 0;
-        ft_box(0, 124, 240, b, &FT_SM, RED, UI_BG, 1);
+        ft_box(0, 124, 240, b, &FT_SM, UI_BAD, UI_BG, 1);
         ft_box(0, 150, 240, "TRY AGAIN FROM THE INSTALLER", &FT_SM, UI_TXT, UI_BG, 1);
     }
     for (int i = 0; i < 15; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }

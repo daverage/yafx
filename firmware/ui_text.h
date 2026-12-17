@@ -2,10 +2,10 @@
  * OpenPocket — screen drawing over lcd_win / lcd_px / lcd_end / lcd_rect (firmware/openpocket.c on the pedal,
  * tests/uisim.c on the PC): anti-aliased text and rounded boxes. */
 #pragma once
-/* ================= ANTI-ALIASED text (Inter font, 4-bit alpha) =================
+/* ================= ANTI-ALIASED text (Barlow Condensed, 4-bit alpha) =================
  * ft_box(x, y, w, ...) draws a box of fixed width w and of the font's height: padding + text + padding,
  * in a single pixel stream (background included). Nothing is cleared first: no flicker. align 0 = left,
- * 1 = centre, 2 = right. Text that is too long is clipped. */
+ * 1 = centre, 2 = right. Text that is too long is clipped. Capitals are shown in sentence case (ft_pretty). */
 #include "fonts.h"
 static int ft_glyph(const op_font *f, char c)
 {
@@ -13,9 +13,54 @@ static int ft_glyph(const op_font *f, char c)
     for (int i = 0; i < f->n; i++) if (f->chars[i] == c) return i;
     return 0;                                          /* unknown -> 1st character (space) */
 }
+/* names, labels and messages are stored in capitals and shown in sentence case: "FUZZ FACE" is "Fuzz face", "100 HZ" "100 Hz".
+ * Text with a lower-case letter in it is left alone. The editor does the same (docs/edicons.js pretty). out: 41 bytes. */
+static int ft_word(const char *w, uint32_t n, const char *list)      /* is w[0..n) one of the list's space-separated words? */
+{
+    while (*list) {
+        uint32_t i = 0;
+        while (i < n && list[i] == w[i]) i++;
+        if (i == n && (list[i] == ' ' || !list[i])) return 1;
+        while (*list && *list != ' ') list++;
+        while (*list == ' ') list++;
+    }
+    return 0;
+}
+static const char *ft_pretty(const char *s, char *out)
+{
+    uint32_t n = 0;
+    for (; s[n] && n < 40u; n++) { if (s[n] >= 'a' && s[n] <= 'z') return s; out[n] = s[n]; }
+    out[n] = 0;
+    for (uint32_t i = 0; i < n;) {
+        uint32_t e = i, letter = 0, mark = 0;
+        while (e < n && ((s[e] >= 'A' && s[e] <= 'Z') || (s[e] >= '0' && s[e] <= '9') || s[e] == '#')) {
+            if (s[e] >= 'A') letter = 1; else mark = 1;
+            e++;
+        }
+        const uint32_t len = e - i;
+        if (!len) { i++; continue; }
+        if (!letter || len < 2u || (mark && s[i] >= 'A') ||
+            ft_word(s + i, len, "LFO EQ CE EP SQ HQ POG LA SR DSP MIDI USB PA IR SFX FX PC CC CPU YAFX")) { i = e; continue; }
+        if (ft_word(s + i, len, "HZ")) out[i + 1u] = 'z';
+        else if (ft_word(s + i, len, "KHZ")) { out[i] = 'k'; out[i + 2u] = 'z'; }
+        else if (ft_word(s + i, len, "DB")) out[i] = 'd';
+        else {                                         /* a capital: at the start ("Uni-Vibe": of both) and after a wide gap */
+            uint32_t w0 = i;                           /* the first character of what the hyphen joins */
+            while (w0 && s[w0 - 1u] != ' ') w0--;
+            const int first = i == 0u || (i > 1u && !w0 && s[i - 1u] == '-' && s[i - 2u] >= 'A' && s[i - 2u] <= 'Z') ||
+                              (i > 1u && s[i - 1u] == ' ' && s[i - 2u] == ' ');
+            const uint32_t from = ft_word(s + i, len, "MS") ? 0u : first ? 1u : 0u;
+            for (uint32_t k = from; k < len; k++) if (out[i + k] >= 'A' && out[i + k] <= 'Z') out[i + k] = (char)(out[i + k] + 32);
+        }
+        i = e;
+    }
+    return out;
+}
 static uint32_t ft_width(const op_font *f, const char *s)
 {
     uint32_t w = 0;
+    char t[41];
+    s = ft_pretty(s, t);
     while (*s) w += f->adv[ft_glyph(f, *s++)];
     return w;
 }
@@ -30,9 +75,11 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
                        uint16_t fg, uint16_t bg, int align)
 {
     uint8_t gi[40]; uint32_t n = 0, tw = 0;
+    char t[41];
     if (x >= 240u || w == 0u) return 0;
+    s = ft_pretty(s, t);
     if (x + w > 240u) w = 240u - x;
-    while (s[n] && n < 40u) {                          /* characters that fit in the box */
+    while (n < 40u && s[n]) {                          /* characters that fit in the box */
         int g = ft_glyph(f, s[n]);
         if (tw + f->adv[g] > w) break;
         gi[n] = (uint8_t)g; tw += f->adv[g]; n++;

@@ -220,9 +220,7 @@ static void lcd_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t rg
 }
 
 /* ================= OpenPocket UI (on-device sound editor) ================= */
-/* palette (RGB565) matching the simulator: dark background + orange accent */
-enum { UI_BG=0x0841, UI_PANEL=0x18E3, UI_SEL=0xFB00, UI_ACC=0xFD20,
-       UI_TXT=0xEF7D, UI_DIM=0x8410, UI_OK=0x4E6B, UI_OFF=0x2124 };
+#include "ui_palette.h"
 
 /* write window + pixel stream (CS stays low between pixels) */
 static void lcd_win(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
@@ -252,7 +250,7 @@ static inline void lcd_px(uint16_t c){ spi_byte((uint8_t)(c>>8)); spi_byte((uint
 static inline void lcd_end(void){ PB_OUT |= CS; }
 #endif
 
-#include "ui_text.h"                    /* anti-aliased text (Inter), rounded boxes */
+#include "ui_text.h"                    /* anti-aliased text, rounded boxes */
 
 /* one character (scale sx,sy), fg on bg */
 static void lcd_char(uint32_t x, uint32_t y, char ch, uint16_t fg, uint16_t bg, uint32_t s)
@@ -647,7 +645,7 @@ static int boot_report(void)
         char l[48], h[9];
         safe = 1;                    /* this boot: DSP bypassed, so the pedal stays usable */
         lcd_rect(0, 0, 240, 240, UI_BG);   /* v42: what happened and what to do first, the numbers for a bug report below */
-        ft_box(0, 6, 240, "LAST START FAILED", &FT_MD, RED, UI_BG, 1);
+        ft_box(0, 6, 240, "LAST START FAILED", &FT_MD, UI_BAD, UI_BG, 1);
         ft_box(0, 34, 240, "THE EFFECTS ARE OFF FOR THIS START", &FT_SM, UI_TXT, UI_BG, 1);
         ft_box(0, 52, 240, "SWITCH OFF AND ON TO TRY AGAIN", &FT_SM, UI_TXT, UI_BG, 1);
         l[0] = 0; b_str(l, "STOPPED AT: "); b_str(l, ST_NAME[st]);
@@ -743,17 +741,16 @@ static void app_main(void)
 #endif
     lcd_init();
     /* boot screen with the version: shows which image is running */
-    lcd_rect(0,0,240,240,UI_BG);
-    ft_box(0, 98, 240, "YAFX", &FT_MD, UI_ACC, UI_BG, 1);
-    ft_box(0, 126, 240, OP_VERSION, &FT_SM, UI_DIM, UI_BG, 1);
-    ft_box(0, 150, 240, "STARTING", &FT_SM, UI_TXT, UI_BG, 1);   /* v42: a plain word first, the numbers small below */
+    lcd_rect(0, 0, 240, 240, UI_ACC);
+    ft_box(12, 70, 228, "YAFX", &FT_HG, UI_BG, UI_ACC, 0);
+    ft_box(12, 128, 228, OP_VERSION, &FT_MD, UI_BG, UI_ACC, 0);
     {   /* the supplies as found (fm1_cstart) and why the chip last reset */
         char l[32]; l[0] = 0;
         b_str(l, "PWR "); b_num(l, op_pwr.vdc0); b_str(l, " "); b_num(l, op_pwr.sys0); b_str(l, " (BOOT LEVELS)");
-        ft_box(0, 196, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        ft_box(12, 196, 228, l, &FT_SM, UI_BG, UI_ACC, 0);
         char h[9]; l[0] = 0;
         b_str(l, "RST "); rst_names(l, op_pwr.rst); b_str(l, " PINR "); hex8(h, op_pwr.pinr); b_str(l, h + 6);
-        ft_box(0, 214, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
+        ft_box(12, 214, 228, l, &FT_SM, UI_BG, UI_ACC, 0);
     }
     for (int i = 0; i < 6; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
     /* --- report of the previous boot, if it did not finish (or crashed) --- */

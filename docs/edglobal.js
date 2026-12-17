@@ -2,7 +2,7 @@
 // OpenPocket editor: the global settings (v75, protocol 9): what is set once for the pedal and the room, outside the presets.
 // A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the PA output, the lights.
 // Changes go to the pedal at once (it plays them), and are written to its flash a moment after the last one (COMMIT: the presets are written with them).
-import { app, $, h, on, toast } from "./edcore.js";
+import { app, $, h, icon, on, toast } from "./edcore.js";
 
 const HPF = [0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140];
 const LIM = [0, -0.5, -1, -2, -3, -4, -6, -9, -12];
@@ -109,7 +109,7 @@ function render() {
   const tr = v.trained !== undefined;                    // (protocol 19)
   const refs = Array.from({ length: 52 }, (_, i) => 415 + i);
   pop.append(
-    h("h2", { text: "Global settings" }),
+    h("div", { class: "pset-head" }, h("h2", { text: "Global settings" }), h("button", { type: "button", class: "btn ghost icon", "aria-label": "Close", onclick: () => pop.hidePopover() }, icon("x"))),
     h("p", { class: "dim", text: "Applies across presets. Changes take effect live and save automatically." }),
     ...(app.ed?.hasValve ? [h("p", { class: "dim", text: "On the pedal, hold HOME for the tuner, release it, then hold HOME again for Global." })] : []),
     h("h3", { text: "Input" }),
@@ -123,7 +123,7 @@ function render() {
       tr ? "Trained: your normal playing passes, your loudest is held a few dB over it, in every sound. A dB value is a fixed ceiling on the output." : "A ceiling on the output: a loud signal stays under it."),
     ...(v.lvl === undefined ? [] : [sel("Leveller", LVL, v.lvl, (x) => (x < 0 ? "Off" : x ? `+${x} dB` : "0 dB (as the guitar)"),
       (x) => (tr && v.lvl < 0 && x >= 0 ? trained({ lvl: x, lvlTrained: true }, { lvl: true }) : change({ lvl: x, ...(tr && x < 0 ? { lvlTrained: false } : {}) })),
-      tr ? "Evens out the presets and scenes. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone." : "Evens out the presets and scenes: a few seconds after a change it measures what the effects do to the loudness and corrects it, then holds. LEVEL, VOLUME, a boost's GAIN, Valve Level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone."),
+      tr ? "Evens out the presets and scenes. Level, Volume, a boost's Gain, Valve level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone." : "Evens out the presets and scenes: a few seconds after a change it measures what the effects do to the loudness and corrects it, then holds. Level, Volume, a boost's Gain, Valve level and the patch volume stay yours. The setting is how loud everything lands over your guitar alone."),
       ...(tr && v.lvl >= 0 ? [sel("Leveller mode", [true, false], v.lvlTrained, (x) => (x ? "Trained" : "Auto"), (x) => (x ? trained({ lvlTrained: true }, { lvl: true }) : change({ lvlTrained: false })),
         "Trained: each sound is measured once, while you play normally, and remembered. Auto: measured again after every preset, scene and change.")] : [])]),
     ...(tr ? [h("div", { class: "gl-row" }, h("span", { class: "gl-l", text: "Training" }),

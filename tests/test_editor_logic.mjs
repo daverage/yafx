@@ -148,7 +148,7 @@ await check("the load of the other blocks: the reading, less the block, plus wha
   assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE 2"), "no shares from the pedal: the table");
   assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE 2"), "a block shed for the load comes back with its cost");
   assert.ok(costPct("SYN", "ENSEMBLE") > 0 && costPct("PIT", "POLY OCTAVE 2") > 0);
-  assert.equal(pct(0.4), "under 1 %"); assert.equal(pct(12.6), "13 %"); assert.equal(pct(0), "0 %");
+  assert.equal(pct(0.4), "under 1%"); assert.equal(pct(12.6), "13%"); assert.equal(pct(0), "0%");
 });
 const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };
 await check("undo: what differs between two sounds", () => {

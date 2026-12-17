@@ -3,7 +3,7 @@
 // The preset that plays, the blocks that are on (tap one to switch it), the two footswitches with what they do (tap one as on the pedal), the next and
 // previous preset, a tuner (the pedal's own: it hears the guitar, the editor draws the note), a screen lock and three looks. Everything here is the pedal's
 // own state, read through the editor protocol; nothing is kept in the page except the look.
-import { app, $, h, on } from "./edcore.js";
+import { app, $, h, icon, fxIcon, pretty, on } from "./edcore.js";
 import { setOn, setValveOn } from "./edsound.js";
 import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
@@ -15,9 +15,9 @@ let isOpen = false, locked = false, tuning = false, look = "color", fs = null, t
 try { const k = localStorage.getItem(KEY); if (LOOKS.includes(k)) look = k; } catch (_) { }
 
 const blockName = (b) => app.cat.blocks[b];
-const typeName = (b) => { const t = app.st.preset.type[b], B = blockName(b); return (B.types[t] && B.types[t].name) || ""; };
-const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "BYPASS", 16: "Tuner", 17: "Next preset", 18: "Previous preset", 19: "STOMP / PATCH" };
-const actName = (a) => (a === 15 || a === undefined ? "" : a < 10 ? `${blockName(a).label} on / off` : ACT[a] || "");
+const typeName = (b) => { const t = app.st.preset.type[b], B = blockName(b); return (B.types[t] && B.types[t].title) || ""; };
+const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "Bypass", 16: "Tuner", 17: "Next preset", 18: "Previous preset", 19: "Stomp / Patch" };
+const actName = (a) => (a === 15 || a === undefined ? "" : a < 10 ? `${blockName(a).title} on / off` : ACT[a] || "");
 
 async function readFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; return; }
@@ -37,16 +37,16 @@ function render() {
   const p = app.st.preset, num = String(app.st.slot + 1).padStart(2, "0");
   const tools = h("div", { class: "st-tools" },
     h("span", { class: "st-brand", text: "YAFX Stage" }),
-    h("button", { type: "button", class: "st-btn", text: "◀", "aria-label": "Previous preset", disabled: locked, onclick: () => stepPreset(-1) }),
-    h("button", { type: "button", class: "st-btn", text: "▶", "aria-label": "Next preset", disabled: locked, onclick: () => stepPreset(1) }),
+    h("button", { type: "button", class: "st-btn", "aria-label": "Previous preset", disabled: locked, onclick: () => stepPreset(-1) }, icon("left")),
+    h("button", { type: "button", class: "st-btn", "aria-label": "Next preset", disabled: locked, onclick: () => stepPreset(1) }, icon("right")),
     h("button", { type: "button", class: `st-btn${tuning ? " on" : ""}`, text: "Tuner", disabled: locked, onclick: () => (tuning ? stopTuner() : startTuner()) }),
     h("button", { type: "button", class: "st-btn", text: LOOK_NAME[look], disabled: locked, "aria-label": "Display look", onclick: nextLook }),
     h("button", { type: "button", class: "st-btn", text: locked ? "Unlock (hold)" : "Lock", "aria-label": locked ? "Hold to unlock" : "Lock the screen", onpointerdown: lockDown, onpointerup: lockUp, onpointercancel: lockUp }),
     h("button", { type: "button", class: "st-btn", text: "Close", "aria-label": "Close the stage view", disabled: locked, onclick: closeStage }));
-  const chain = h("div", { class: "st-chain", role: "group", "aria-label": "Blocks" }, p.order.map((b) => {
+  const chain = h("div", { class: "st-chain", role: "group", "aria-label": "Effects" }, p.order.map((b) => {
     const on_ = !!p.on[b], B = blockName(b);
     return h("button", { type: "button", class: `st-blk${on_ ? " on" : ""}`, style: `--c:${B.color}`, disabled: locked, "aria-pressed": on_ ? "true" : "false", onclick: () => setOn(b, !p.on[b]) },
-      h("b", { text: B.label }), h("span", { text: typeName(b) }), h("i", { text: on_ ? "ON" : "OFF" }));
+      fxIcon(b), h("b", { text: B.title }), h("span", { text: typeName(b) }), h("i", { class: "vh", text: on_ ? "On" : "Off" }));
   }));
   const side = (i, name) => {
     if (!fs) return "";
@@ -54,14 +54,14 @@ function render() {
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
     const momentary = t === WHAMMY_ACTION;
     const on_ = valve ? !!p.valveOn : b !== null && !!p.on[b];
-    const what = valve ? "Valve" : b !== null ? `${blockName(b).label} · ${blockName(b).name}` : t === 12 ? "BYPASS" : momentary ? "Whammy (momentary)" : "Nothing";
+    const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : momentary ? "Whammy (momentary)" : "Nothing";
     return h("button", { type: "button", class: `st-fs${on_ ? " on" : ""}${t === 12 && fs.bypass ? " on" : ""}`, disabled: locked || (!valve && b === null), style: b !== null ? `--c:${blockName(b).color}` : "", onclick: () => valve ? setValveOn(!on_) : setOn(b, !on_) },
       h("small", { text: name }), h("b", { text: what }),
-      h("span", { text: fs.stomp ? (valve || b !== null ? (on_ ? "ON" : "OFF") : t === 12 ? (fs.bypass ? "BYPASSED" : "") : "") : "PATCH: changes the preset" }),
+      h("span", { text: fs.stomp ? (valve || b !== null ? (on_ ? "On" : "Off") : t === 12 ? (fs.bypass ? "Bypassed" : "") : "") : "Changes the preset" }),
       h("em", { text: momentary && fs.stomp ? "" : [g[i * 2] !== undefined && actName(g[i * 2]) ? `Double: ${actName(g[i * 2])}` : "", g[i * 2 + 1] !== undefined && actName(g[i * 2 + 1]) ? `Hold: ${actName(g[i * 2 + 1])}` : ""].filter(Boolean).join("  ·  ") }));
   };
   const feet = h("div", { class: "st-feet" }, side(0, "Left footswitch"), side(1, "Right footswitch"));
-  const kids = [h("div", { class: "st-top" }, h("div", { class: "st-num", text: num }), h("div", { class: "st-name" }, h("span", { text: p.name || "" }), app.st.dirty ? h("small", { text: "EDITED" }) : ""), app.ping && app.ping.bypass ? h("div", { class: "st-warn", text: "BYPASS" }) : ""),
+  const kids = [h("div", { class: "st-top" }, h("div", { class: "st-num", text: num }), h("div", { class: "st-name" }, h("span", { text: pretty(p.name) }), app.st.dirty ? h("small", { text: "Edited" }) : ""), app.ping && app.ping.bypass ? h("div", { class: "st-warn", text: "Overload: bypassed" }) : ""),
     tools, chain, feet];
   if (tuning) kids.push(h("div", { class: "st-tuner", id: "sttuner", "aria-live": "off" },
     h("div", { class: "st-note", id: "stnote", text: "–" }), h("div", { class: "st-bar" }, h("i", { class: "st-mid" }), h("b", { class: "st-needle", id: "stneedle" })),

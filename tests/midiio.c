@@ -57,7 +57,7 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
 { (void)x; (void)y; (void)w; (void)f; (void)fg; (void)bg; (void)a; if (!strcmp(s, "NOT SAVED")) shown_fail++; return 0; }
 #define UI_ACC 0
 #define UI_BG 0
-#define RED 0
+#define UI_BAD 0
 static void fm1_wdt_feed(void) { }
 static void fm1_delay_ms(int ms) { (void)ms; }
 static uint32_t ms_now(void) { return 0; }

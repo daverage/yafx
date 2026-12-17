@@ -2,7 +2,7 @@
 // OpenPocket web editor: the current sound. Its name and what can be done with it, the signal chain (the order, what is
 // on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
 
-import { app, $, h, icon, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
+import { app, $, h, icon, fxIcon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
 import { costPct } from "./pxcost.js";
 import { LOAD_LIMIT, reading, othersLoad, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
@@ -18,7 +18,7 @@ const valveOption = (label) => app.ed?.hasValve ? [[VALVE_ACTION, label]] : [];
 const GEST = [["ldbl", "Left: double tap"], ["lhold", "Left: hold"], ["rdbl", "Right: double tap"], ["rhold", "Right: hold"]];
 function gestOptions(sel, v) {
   sel.textContent = "";
-  const opts = [[FS_NONE, "Nothing"], ...valveOption("Switch Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `Switch ${B.label} on / off`]), [FS_BYP, "BYPASS on / off"], [16, "The tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "STOMP / PATCH mode"]];
+  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"]];
   for (const [value, text] of opts) sel.append(h("option", { value, text }));
   sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
 }
@@ -32,7 +32,7 @@ async function refreshFs() {
 }
 function fsOptions(sel, v) {
   sel.textContent = "";
-  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, `${B.label} · ${B.name}`]), [FS_BYP, "BYPASS (the dry guitar)"], ...whammyOption(), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
+  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
   sel.value = v;
 }
 function renderFs() {
@@ -46,7 +46,6 @@ function renderFs() {
   $("scenemode").setAttribute("aria-pressed", String(!!scenes));
   $("fsassignments").hidden = !fs.stomp && !scenes || (!!scenes && !fs.gestures);   // v100: SCENE mode shows the gestures only
   for (const id of ["fsl", "fsr"]) $(id).closest("label").hidden = !!scenes;
-  $("fsmode").textContent = fs.bypass ? "Bypassed" : scenes ? "Scene" : fs.stomp ? "Stomp" : "Patch";
   if (document.activeElement !== $("fsl")) fsOptions($("fsl"), fsValid(fs.left));
   if (document.activeElement !== $("fsr")) fsOptions($("fsr"), fsValid(fs.right));
   document.querySelectorAll("#fsrow [data-gest]").forEach((el) => { el.hidden = !fs.gestures; });   // an older pedal has no gestures
@@ -56,13 +55,13 @@ function renderFs() {
     s.disabled = fs.stomp && (i < 2 ? fs.left : fs.right) === WHAMMY_ACTION;
   });
   const st = $("fsstate");
-  st.textContent = fs.bypass ? "BYPASSED: the dry guitar" : "";
+  st.textContent = fs.bypass ? "Bypassed" : "";
   st.className = `fsstate${fs.bypass ? " byp" : ""}`;
   const help = $("fshelp");
   help.textContent = scenes ? (app.st.scenes.count === 2 ? "Either footswitch toggles between A and B." : "Left selects the previous scene. Right selects the next scene.") : fs.stomp ? (app.st?.scenes?.start ? "Footswitches use their stomp assignments. Pick scenes above." : "Footswitches use their stomp assignments.")
     : "The footswitches change the preset. The assignments are kept for Stomp mode.";
   if (fs.stomp && [fs.left, fs.right].includes(WHAMMY_ACTION))
-    help.textContent = "Enable Whammy in PITCH. Hold its footswitch to glide to SHIFT, then release to return to unison.";
+    help.textContent = "Choose Whammy in Pitch. Hold its footswitch to glide to Shift, then release to return to unison.";
   row.inert = cmp;
 }
 function setFs(set) {
@@ -114,7 +113,7 @@ function typable(out, slider, options) {
 }
 const setText = (out, text) => { if (!out.querySelector("input")) out.textContent = text; };
 // a block's setting as the pedal shows it
-export const valueText = (b, t, k, v) => blk(b).types[t]?.params[k]?.texts?.[v] || String(v);
+export const valueText = (b, t, k, v) => pretty(blk(b).types[t]?.params[k]?.texts?.[v] || v);
 function paintRange(input) {
   const min = Number(input.min || 0), max = Number(input.max || 100);
   input.style.setProperty("--p", `${(Number(input.value) - min) * 100 / (max - min)}%`);
@@ -127,7 +126,7 @@ function renderPatch() {
   if (document.activeElement !== el) el.value = p.patchVolume;
   paintRange(el);
   const text = patchText(p.patchVolume);
-  $("patchsummary").textContent = text; setText($("patchdb"), text);
+  setText($("patchdb"), text);
   el.setAttribute("aria-valuetext", text);
   el.disabled = comparing();
 }
@@ -145,13 +144,13 @@ function renderValve() {
   setText($("valvedb"), db);
   input.setAttribute("aria-valuetext", db);
   const level = $("valvelevel"), hasLevel = app.ed.hasValveLevel;
-  $("valvelevelrow").hidden = !hasLevel;
+  $("valvedriverow").hidden = !p.valveOn;                 // (its settings show once it is on)
+  $("valvelevelrow").hidden = !hasLevel || !p.valveOn;
   if (hasLevel && document.activeElement !== level) level.value = (p.valveLevel - VALVE_LEVEL_UNITY) / 2;
   if (hasLevel) paintRange(level);
   const levelDb = formatDb(+level.value);
   setText($("valveleveldb"), levelDb);
   level.setAttribute("aria-valuetext", levelDb);
-  $("valvesummary").textContent = hasLevel ? `${on} · Drive ${db} · Level ${levelDb}` : `${on} · ${db}`;
   $("valvecontrols").inert = comparing();
 }
 export function setValveOn(on) {
@@ -214,17 +213,22 @@ function renderCosts(opening) {
   const cost = (t) => costPct(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
-    const text = `${B.types[t].name}${c ? ` · ${pct(c)}` : ""}${c && !running && others !== null && others + c >= LOAD_LIMIT ? " · may not fit" : ""}`;
-    if (o.textContent !== text) o.textContent = text;
+    const tight = c && !running && others !== null && others + c >= LOAD_LIMIT;
+    const text = `${B.types[t].title}${c ? ` · ${pct(c)}` : ""}${tight ? " · may not fit" : ""}`;
+    if (o.textContent === text) continue;
+    // (a plain list shows the text as it reads; the styled one, editor.css, a name, its cost and a bar)
+    o.replaceChildren(h("span", { class: "o-n", text: B.types[t].title }), ...(c ? [h("span", { class: "o-c" }, h("span", { class: "o-s", text: " · " }), pct(c))] : []),
+      ...(tight ? [h("span", { class: "o-w" }, h("span", { class: "o-s", text: " · " }), "may not fit")] : []));
+    o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }
   const line = $("typecost"), c = cost(now), shed = !!app.shed?.blocks.includes(b);
   const tight = !shed && others !== null && others + c >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
-  line.hidden = !c && !is;
+  line.hidden = c < 0.5 && !shed && !tight;
   line.classList.toggle("warn", shed || tight);
-  line.textContent = shed ? `Switched off by the pedal for the load. It needs about ${pct(c)} of the processor.`
-    : is ? `About ${pct(c)} of the processor. The sound uses ${app.ping ? `${app.ping.load} %` : "…"} in all; the limit is ${LOAD_LIMIT} %.`
-    : others === null ? `Takes about ${pct(c)} of the processor when it is on.`
-    : `Switched on it takes about ${pct(c)}, so ${pct(others + c)} in all${tight ? ": it may not fit" : ""}. The limit is ${LOAD_LIMIT} %.`;
+  line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
+    : is ? `About ${pct(c)} DSP${tight ? `. The sound uses ${app.ping.load}%: the limit is ${LOAD_LIMIT}%` : ""}`
+    : others === null ? `About ${pct(c)} DSP when on`
+    : `About ${pct(c)} DSP when on, ${pct(others + c)} in all${tight ? `: it may not fit (the limit is ${LOAD_LIMIT}%)` : ""}`;
 }
 // v75: a block switched on, or another type chosen: will it fit?
 function fitCheck(b, before, after) {
@@ -232,7 +236,7 @@ function fitCheck(b, before, after) {
   if (others === null || !B) return;
   const cost = (s) => (s.on ? costPct(B.label, B.types[s.type] && B.types[s.type].name) : 0);
   const was = cost(before), will = cost(after), pred = Math.round(others + will);
-  if (will > was && pred >= LOAD_LIMIT) toast(`${B.name} may not fit: the processor would reach about ${pred} % (the pedal's limit is 85 %). If it overloads, the pedal switches the heaviest block off.`, { kind: "info" });
+  if (will > was && pred >= LOAD_LIMIT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
 }
 export function setOn(b, v) {
   if (comparing()) return undefined;
@@ -264,7 +268,7 @@ function moveBlock(b, d) {
 function renderHeader() {
   const st = app.st, cmp = comparing();
   $("num").textContent = slotName(st.slot);
-  if (document.activeElement !== $("name")) $("name").value = st.preset.name;
+  if (document.activeElement !== $("name")) $("name").value = pretty(st.preset.name);
   $("name").disabled = cmp;
   const star = $("star");
   star.textContent = cmp ? "Hearing the saved preset" : st.dirty ? "Edited" : "";
@@ -274,28 +278,28 @@ function renderHeader() {
   $("compare").disabled = !st.dirty && !cmp;
   $("compare").setAttribute("aria-pressed", cmp ? "true" : "false");
   $("compare").textContent = cmp ? "Back to my changes" : "Compare";
-  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${st.preset.name} · YAFX Editor`;
+  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${pretty(st.preset.name)} · YAFX Editor`;
   $("view-sound").classList.toggle("comparing", cmp);
   for (const id of ["tiles", "block"]) $(id).inert = cmp;
-  $("hint").textContent = cmp ? "This is the preset as it is saved. Press “Back to my changes” to go on editing."
-    : matchMedia("(pointer: coarse)").matches ? "Hold a block, then drag it to move it. The arrows in the panel below move it too."
-    : "Drag a block to move it. Arrow keys choose a block, Space switches it, Alt + arrows move it.";
+  $("hint").hidden = !cmp;                                // (how to move a block: the keys, under the pedal's name at the top)
+  $("hint").textContent = cmp ? "This is the preset as it is saved. Press “Back to my changes” to go on editing." : "";
 }
 
 // ---- the chain ----
 function renderTiles() {
   const box = $("tiles"), p = app.st.preset, had = box.contains(document.activeElement);
   box.textContent = "";
+  box.style.setProperty("--n", p.order.length); box.style.setProperty("--half", Math.ceil(p.order.length / 2));
   p.order.forEach((b, i) => {
     const B = blk(b), is = !!p.on[b], sel = b === app.focus;
     const tsel = h("button", { type: "button", class: "tsel", tabIndex: sel ? 0 : -1, "aria-pressed": sel ? "true" : "false",
-      "aria-label": `${B.name}, ${typeOf(p, b).name}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
-      h("span", { class: "tl", text: B.label }), h("span", { class: "tt", text: typeOf(p, b).name }));
-    const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.name} ${is ? "on" : "off"}` },
-      h("i"), h("span", { text: is ? "ON" : "OFF" }));
+      "aria-label": `${B.title}, ${typeOf(p, b).title}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
+      h("span", { class: "node" }, fxIcon(b)), h("span", { class: "tl", text: B.title }));
+    const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
+      h("i"), h("span", { text: is ? "On" : "Off" }));
     const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)
     const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}`, "data-b": b, style: `--c:${B.color}` }, tsel, pw, h("i", { class: "share" }),
-      ...(mark ? [h("i", { class: "fsb", text: mark, title: `${mark === "L" ? "Left" : mark === "R" ? "Right" : "Both"} footswitch${fs.stomp ? "" : " (in STOMP mode)"}` })] : []));
+      ...(mark ? [h("i", { class: "fsb", text: mark, title: `${mark === "L" ? "Left" : mark === "R" ? "Right" : "Both"} footswitch${fs.stomp ? "" : " (in Stomp mode)"}` })] : []));
     pw.onclick = () => toggle(b);
     tsel.onpointerdown = (e) => startDrag(e, t, b);
     tsel.onkeydown = (e) => {
@@ -316,7 +320,7 @@ function renderDots() {
   if (!app.st || !app.cat) return;
   const p = app.st.preset, onOff = (x) => (x ? "on" : "off");
   const block = (b) => {
-    const params = typeOf(p, b).params.map((q, k) => [q.name, sceneDiff((s) => s.p[b][k], (v) => valueText(b, p.type[b], k, v))]);
+    const params = typeOf(p, b).params.map((q, k) => [q.title, sceneDiff((s) => s.p[b][k], (v) => valueText(b, p.type[b], k, v))]);
     return { on: sceneDiff((s) => s.on[b], onOff), params };
   };
   let any = false;
@@ -344,10 +348,10 @@ async function runMeter() {
   try {
     while (meterWanted()) {
       const m = await app.ed.level(), bar = $("gmeter");
-      if (bar) { bar.firstElementChild.style.width = `${m.on ? m.level : 0}%`; bar.classList.toggle("open", m.open); }
+      if (bar) { bar.style.setProperty("--lv", `${m.on ? m.level : 0}%`); bar.classList.toggle("open", m.open); }
       await sleep(80);
     }
-  } catch (_) { } finally { meterOn = false; const bar = $("gmeter"); if (bar) { bar.firstElementChild.style.width = "0"; bar.classList.remove("open"); } }
+  } catch (_) { } finally { meterOn = false; const bar = $("gmeter"); if (bar) { bar.style.setProperty("--lv", "0%"); bar.classList.remove("open"); } }
 }
 
 function renderShares() {
@@ -357,7 +361,8 @@ function renderShares() {
     t.querySelector(".share").style.width = `${Math.min(100, v * 2)}%`;
     const off = !!(app.shed && app.shed.blocks.includes(+t.dataset.b));                  // v75: switched off by the pedal for the load
     t.classList.toggle("shed", off);
-    t.title = off ? `${blk(+t.dataset.b).name}: switched off by the pedal for the load` : prof && v ? `${blk(+t.dataset.b).name}: ${v} % of the processor` : "";
+    const B = blk(+t.dataset.b), type = typeOf(app.st.preset, +t.dataset.b).title;
+    t.title = off ? `${B.title}: switched off by the pedal for the load` : `${type}${prof && v ? `: ${v}% DSP` : ""}`;
   }
 }
 function startDrag(e, el, b) {
@@ -407,23 +412,24 @@ function renderPage(fromPush) {
   const b = app.focus, B = blk(b), p = app.st.preset, T = typeOf(p, b), is = !!p.on[b];
   $("block").style.setProperty("--c", B.color);
   $("block").classList.toggle("off", !is);
-  $("bname").textContent = B.name;
+  $("bname").textContent = B.title;
+  $("bicon").replaceChildren(fxIcon(b));
   const pos = p.order.indexOf(b);
-  $("bpos").textContent = `${pos + 1} of ${p.order.length} in the chain`;
+  $("bpos").textContent = `${pos + 1} of ${p.order.length}`;
   const sw = $("onoff");
   sw.setAttribute("aria-checked", is ? "true" : "false");
-  sw.setAttribute("aria-label", `${B.name} ${is ? "on" : "off"}`);
+  sw.setAttribute("aria-label", `${B.title} ${is ? "on" : "off"}`);
   sw.querySelector("span").textContent = is ? "On" : "Off";
   $("mvl").disabled = pos <= 0; $("mvr").disabled = pos >= p.order.length - 1;
   const sel = $("type");
   if (sel.dataset.b !== String(b) || sel.options.length !== B.types.filter((t) => t.name).length) {         // (v75: the pedal sends no retired type: it turns one into a live type, off)
-    sel.textContent = "";
-    B.types.forEach((t, i) => { if (t.name) sel.append(h("option", { value: i, text: t.name })); });
+    for (const o of [...sel.options]) o.remove();           // (its button, editor.html, stays)
+    B.types.forEach((t, i) => { if (t.name) sel.append(h("option", { value: i, text: t.title })); });
     sel.dataset.b = b;
   }
   sel.value = p.type[b];
   renderCosts();
-  sel.setAttribute("aria-label", `${B.name} type`);
+  sel.setAttribute("aria-label", `${B.title} type`);
   const one = B.types.length < 2;
   sel.disabled = one; $("tprev").disabled = one; $("tnext").disabled = one;
 
@@ -436,24 +442,24 @@ function renderPage(fromPush) {
       const id = `p${k}`, opts = paramChoices(b, p.type[b], k, param);
       let ctl;
       if (opts && opts.length <= 4) {
-        ctl = h("div", { class: "seg", id, role: "radiogroup", "aria-label": param.name }, opts.map((o) =>
-          h("button", { type: "button", role: "radio", "data-v": o.value, text: o.label, onclick: () => { sendParam(b, k, o.value); showVal(k); } })));
+        ctl = h("div", { class: "seg", id, role: "radiogroup", "aria-label": param.title }, opts.map((o) =>
+          h("button", { type: "button", role: "radio", "data-v": o.value, text: pretty(o.label), onclick: () => { sendParam(b, k, o.value); showVal(k); } })));
       } else if (opts) {
         ctl = h("select", { id, class: "choice", onchange: () => { sendParam(b, k, +ctl.value); showVal(k); renderNote(); } });
-        ctl.append(...opts.map((o) => h("option", { value: o.value, text: o.label })));
+        ctl.append(...opts.map((o) => h("option", { value: o.value, text: pretty(o.label) })));
       } else {
         ctl = h("input", { type: "range", id, min: 0, max: 100, step: 1 });
         ctl.oninput = () => { showVal(k); sendParam(b, k, +ctl.value); };
         ctl.onpointerdown = () => { ctl.dataset.held = "1"; };
         ctl.onpointerup = ctl.onpointercancel = () => { delete ctl.dataset.held; };
       }
-      const step = (d) => h("button", { type: "button", class: "nudge", tabIndex: -1, "aria-label": `${param.name} ${d < 0 ? "down" : "up"} one step`,
+      const step = (d) => h("button", { type: "button", class: "nudge", tabIndex: -1, "aria-label": `${param.title} ${d < 0 ? "down" : "up"} one step`,
         onclick: () => { const v = Math.max(0, Math.min(100, +ctl.value + d)); ctl.value = v; showVal(k); sendParam(b, k, v); } }, icon(d < 0 ? "minus" : "plus"));
       const range = ctl.type === "range", out = range && h("output", { class: "val", for: id });
-      if (range) typable(out, ctl, () => ({ name: param.name, texts: param.texts, value: () => app.st.preset.p[b][k], show: () => showVal(k),
+      if (range) typable(out, ctl, () => ({ name: param.title, texts: param.texts, value: () => app.st.preset.p[b][k], show: () => showVal(k),
         set: (v) => { ctl.value = v; sendParam(b, k, v); } }));
       box.append(h("div", { class: `prm${range ? "" : " one"}` },
-        h("label", { id: `l${k}`, for: range || ctl.tagName === "SELECT" ? id : null, text: param.name }),
+        h("label", { id: `l${k}`, for: range || ctl.tagName === "SELECT" ? id : null, title: param.title, text: param.title }),
         range && step(-1), ctl, range && step(1), out,
         range && B.label === "GT" && param.name === "THRESH" && app.ed?.hasLevel && h("span", { class: "gmeter", id: "gmeter", "aria-hidden": "true" }, h("i"))));
     });
@@ -474,9 +480,9 @@ function showVal(k) {
   if (c.type === "range") {
     const v = +c.value, t = param.texts && param.texts[v];
     const out = c.parentElement.querySelector(".val");
-    setText(out, t || String(v));
+    setText(out, pretty(t || v));
     c.style.setProperty("--p", `${v}%`);
-    c.setAttribute("aria-valuetext", t || String(v));
+    c.setAttribute("aria-valuetext", pretty(t || v));
   } else if (c.classList.contains("seg")) {
     const cur = optionOf(choices(param), p.p[b][k]);
     for (const r of c.children) { const is = +r.dataset.v === cur.value; r.setAttribute("aria-checked", is ? "true" : "false"); r.tabIndex = is ? 0 : -1; }
@@ -486,7 +492,7 @@ function showVal(k) {
 function renderNote() {
   const note = $("blocknote"), gate = !!$("gmeter") && !!app.st.preset.on[app.focus];
   note.hidden = !gate;
-  if (gate && !note.firstChild) note.append(h("p", { class: "dim", text: "The bar under THRESH is your guitar's level, green while the gate is open. Stop the strings and set THRESH just above what is left." }));
+  if (gate && !note.firstChild) note.append(h("p", { class: "dim", text: "The line under Thresh is your guitar's level, green while the gate is open. Stop the strings and set Thresh just above what is left." }));
   renderDots();
   runMeter();
 }
@@ -533,9 +539,10 @@ export function initSound() {
   $("tnext").onclick = () => setType(app.focus, app.st.preset.type[app.focus] + 1);
   $("mvl").onclick = () => moveBlock(app.focus, -1);
   $("mvr").onclick = () => moveBlock(app.focus, 1);
-  $("name").onchange = () => act(async () => { app.st.preset.name = await app.ed.name($("name").value); $("name").value = app.st.preset.name; await sync(); });
+  $("name").onchange = () => { const typed = typedName(); if (typed !== null) act(async () => { const got = await app.ed.name(typed); app.st.preset.name = got; if (document.activeElement !== $("name")) $("name").value = pretty(got); await sync(); }); };
   $("name").oninput = () => { if (!app.st.dirty) $("save").disabled = typedName() === null; };   // a new name being typed can be saved
-  $("name").onkeydown = (e) => { if (e.key === "Enter") $("name").blur(); else if (e.key === "Escape") { $("name").value = app.st.preset.name; $("name").blur(); } };
+  $("name").onblur = () => { if (app.st && typedName() === null) renderHeader(); };       // (a new name stays as typed until the pedal has it)
+  $("name").onkeydown = (e) => { if (e.key === "Enter") $("name").blur(); else if (e.key === "Escape") { $("name").value = pretty(app.st.preset.name); $("name").blur(); } };
   $("save").onclick = () => save();
   $("saveas").onclick = () => saveAs();
   $("revert").onclick = () => revert();

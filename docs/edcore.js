@@ -53,6 +53,15 @@ export function icon(name) {
   s.append(u);
   return s;
 }
+// a block's own icon (edicons.js)
+export function fxIcon(b) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  s.setAttribute("class", "fx"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true");
+  p.setAttribute("d", blk(b).icon);
+  s.append(p);
+  return s;
+}
+export { pretty } from "./edicons.js";
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 // ---- the catalogue ----

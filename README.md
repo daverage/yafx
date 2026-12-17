@@ -63,7 +63,7 @@ Run `make sim` and open the local address it prints, normally `http://127.0.0.1:
 
 The simulator was introduced in [OpenPocket v37 by isod89](https://github.com/isod89/openpocket/commit/8e48d675e7c2f934e12d47c89e4c9ea7d84ab5e2), with subsequent controls, screens, tests and documentation contributions from [Vince Speelman (VinSpee)](https://github.com/isod89/openpocket/commit/1f6e8b89bc5ad56e876a493415c0ac8e4f1498b5). YAFX adapts this inherited work for its own signal chain and features.
 
-![Simulated BlackBox with active scene and playback controls](docs/screenshots/pedal-simulator.png)
+![Simulated BlackBox with its screen and playback controls](docs/screenshots/pedal-simulator.png)
 
 ## Research and validation
 
@@ -89,4 +89,4 @@ Research notes and prototypes removed in the v111 cleanup are preserved at `arch
 
 YAFX builds on [isod89's original OpenPocket](https://github.com/isod89/openpocket). The new identity preserves the project history, versioning, existing identifiers, copyright notices and credits.
 
-GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Inter is OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.
+GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Barlow is OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.

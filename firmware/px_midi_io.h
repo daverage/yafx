@@ -21,7 +21,7 @@ static void midi_persist(void)                  /* the page's HOME: save the set
     st_usb = (uint8_t)((st_usb & ~1u) | (px_ua_on & 1u));   /* v42: USB AUDIO (px_usb.h then presents the device anew) */
     ft_box(0, 186, 240, "SAVING...", &FT_MD, UI_ACC, UI_BG, 1);
     if (!st_ok || st_commit()) {                /* not written: say so (the settings stay in RAM until the next save) */
-        ft_box(0, 186, 240, "NOT SAVED", &FT_MD, RED, UI_BG, 1);
+        ft_box(0, 186, 240, "NOT SAVED", &FT_MD, UI_BAD, UI_BG, 1);
         for (int i = 0; i < 7; i++) { fm1_wdt_feed(); fm1_delay_ms(100); }
     }
 }

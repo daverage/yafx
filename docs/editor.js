@@ -4,6 +4,7 @@
 
 import { app, $, h, icon, on, emit, say, busy, toast, act } from "./edcore.js";
 import { Editor } from "./pxedit.js";
+import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
 import { initMidi } from "./edmidi.js";
@@ -20,7 +21,7 @@ function setConn(c) {
   document.body.dataset.conn = c;
   const up = c === "ready";
   $("conn").hidden = !(up || c === "lost");
-  $("load").hidden = !up;
+  $("load").hidden = $("keysbtn").hidden = !up;
   $("lostbar").hidden = c !== "lost";
   $("shell").inert = c === "lost";
   if (c === "lost") $("status").textContent = "Disconnected";
@@ -44,6 +45,7 @@ async function connect() {
     e.onLost = lost;
     if (was !== "lost") { progress = 0; setConn("loading"); }
     app.cat = await e.catalog((f) => { progress = f; const b = $("gatebar"); if (b) b.style.width = `${Math.round(f * 100)}%`; });
+    dress(app.cat);
     app.st = await e.state();
     app.focus = app.st.focus;
     app.slots = await e.list();
@@ -114,7 +116,7 @@ const GATE = {
     h("p", { class: "dim" }, "Use YAFX firmware for the intended effects and preset layout. ", h("a", { href: "install.html", text: "Install or update it" }), " if needed."),
     h("ul", { class: "what" },
       h("li", {}, h("b", { text: "Presets" }), "Browse, rename, reorder, copy and back up the 52 presets."),
-      h("li", {}, h("b", { text: "Sound" }), "The signal chain and every block's settings, live."),
+      h("li", {}, h("b", { text: "Sound" }), "The signal chain and every effect's settings, live."),
       h("li", {}, h("b", { text: "MIDI" }), "The pedal's control numbers, and your own controller.")),
   ],
   unsupported: () => [
@@ -148,7 +150,7 @@ const GATE = {
   },
   loading: () => [
     h("h1", { text: "Reading the pedal…" }),
-    h("p", { class: "dim", text: "Its blocks, types and settings are read once per firmware version, then remembered." }),
+    h("p", { class: "dim", text: "Its effects and their settings are read once per firmware version, then remembered." }),
     h("div", { class: "gate-bar" }, h("i", { id: "gatebar", style: `width:${Math.round(progress * 100)}%` })),
   ],
 };
@@ -181,7 +183,7 @@ async function readShed() {
   const fresh = s.blocks.filter((b) => !app.shed || !app.shed.blocks.includes(b));
   app.shed = s;
   if (fresh.length && app.st) {
-    const names = fresh.map((b) => app.cat.blocks[b].name).join(", ");
+    const names = fresh.map((b) => app.cat.blocks[b].title).join(", ");
     toast(`Overload: ${names} switched off to keep the sound going.`, { kind: "err", action: { label: "Bring back", run: restoreShed } });
   }
 }
@@ -192,36 +194,36 @@ function renderLoad() {
   if (!p) return;
   const lv = loadLevel(p), el = $("load");
   el.dataset.level = lv;
-  $("loadv").textContent = p.bypass ? "BYPASS" : p.shed ? "SHED" : `${p.load}%`;
+  $("loadv").textContent = p.bypass ? "Bypassed" : p.shed ? "Effect off" : `${p.load}%`;
   $("loadbar").style.width = `${Math.min(100, p.load)}%`;
   $("loadpeak").style.left = `${Math.min(100, p.peak ?? p.load)}%`;
   $("loadpeak").hidden = p.peak === undefined;
-  el.setAttribute("aria-label", p.bypass ? "DSP overload: the pedal bypasses the effects" : p.shed ? "DSP overload: a block is switched off" : `DSP load ${p.load} percent`);
+  el.setAttribute("aria-label", p.bypass ? "DSP overload: the pedal bypasses the effects" : p.shed ? "DSP overload: an effect is switched off" : `DSP load ${p.load} percent`);
   if ($("loadpop").matches(":popover-open")) renderLoadPop();
 }
 function renderLoadPop() {
   const p = app.ping, pop = $("loadpop"), lv = loadLevel(p);
-  const words = { ok: "Room to spare.", warm: "Getting full: another heavy block may not fit.", high: "Near the limit. One more block can push the pedal into its overload guard.",
-    over: "Overload guard: the pedal passes the guitar through without effects. Switch a block off, or choose a lighter type." };
-  if (p.shed && app.shed && app.st) words.high = `Overload: ${app.shed.blocks.map((b) => app.cat.blocks[b].name).join(", ")} ${app.shed.blocks.length > 1 ? "are" : "is"} switched off to keep the sound going. Choose a lighter type, switch another block off, or bring it back.`;
+  const words = { ok: "Room to spare.", warm: "Getting full: another heavy effect may not fit.", high: "Near the limit. One more effect can push the pedal into its overload guard.",
+    over: "Overload guard: the pedal passes the guitar through without effects. Switch an effect off, or choose a lighter type." };
+  if (p.shed && app.shed && app.st) words.high = `Overload: ${app.shed.blocks.map((b) => app.cat.blocks[b].title).join(", ")} ${app.shed.blocks.length > 1 ? "are" : "is"} switched off to keep the sound going. Choose a lighter type, switch another effect off, or bring it back.`;
   pop.textContent = "";
   pop.append(h("h2", { text: "DSP load" }), h("p", { class: lv === "ok" ? "dim" : "warn", text: words[lv] }),
     h("dl", { class: "facts" },
-      h("dt", { text: "Now" }), h("dd", { text: `${p.load} %${p.c1 ? "" : " (on the main core)"}` }),
-      p.peak !== undefined && [h("dt", { text: "Peak, this preset" }), h("dd", { text: `${p.peak} %` }), h("dt", { text: "Peak since power-on" }), h("dd", { text: `${p.peakAll} %` }),
+      h("dt", { text: "Now" }), h("dd", { text: `${p.load}%${p.c1 ? "" : " (on the main core)"}` }),
+      p.peak !== undefined && [h("dt", { text: "Peak, this preset" }), h("dd", { text: `${p.peak}%` }), h("dt", { text: "Peak since power-on" }), h("dd", { text: `${p.peakAll}%` }),
         h("dt", { text: "Late audio blocks" }), h("dd", { text: p.xrun ? `${p.xrun} since power-on (each one is a click)` : "none" }),
-        h("dt", { text: "Blocks at the clipper" }), h("dd", { text: p.clip ? `${p.clip} since power-on: lower the preset LEVEL` : "none" })]));
-  if (p.shed && app.shed) pop.append(h("button", { type: "button", class: "btn small", text: "Bring back the blocks", onclick: restoreShed }));
+        h("dt", { text: "Blocks at the clipper" }), h("dd", { text: p.clip ? `${p.clip} since power-on: lower the patch volume` : "none" })]));
+  if (p.shed && app.shed) pop.append(h("button", { type: "button", class: "btn small", text: "Bring back the effects", onclick: restoreShed }));
   if (p.prof && app.st) {
     const nb = app.cat.blocks.length;
-    const rows = app.st.preset.order.filter((b) => p.prof[b]).map((b) => ({ name: app.cat.blocks[b].label, v: p.prof[b], c: app.cat.blocks[b].color }));
-    if (p.profIn) rows.push({ name: "INPUT", v: p.profIn, c: "var(--dim)" });     // 0.11.0: set-up, DC, high-pass, hum, detectors
-    if (p.profOut) rows.push({ name: "OUTPUT", v: p.profOut, c: "var(--dim)" });   // leveller, PA cab and room, global EQ, limiter
-    if (p.profIo) rows.push({ name: "AUDIO I/O", v: p.profIo, c: "var(--dim)" });  // the firmware around the engine: output conversion, load
+    const rows = app.st.preset.order.filter((b) => p.prof[b]).map((b) => ({ name: app.cat.blocks[b].title, v: p.prof[b], c: app.cat.blocks[b].color }));
+    if (p.profIn) rows.push({ name: "Input", v: p.profIn, c: "var(--dim)" });     // 0.11.0: set-up, DC, high-pass, hum, detectors
+    if (p.profOut) rows.push({ name: "Output", v: p.profOut, c: "var(--dim)" });   // leveller, PA cab and room, global EQ, limiter
+    if (p.profIo) rows.push({ name: "Audio I/O", v: p.profIo, c: "var(--dim)" });  // the firmware around the engine: output conversion, load
     const rest = p.load - p.prof.reduce((a, v) => a + (v || 0), 0) - (p.profOut || 0) - (p.profIn || 0) - (p.profIo || 0);
-    if (!p.bypass && rest >= 0.5) rows.push({ name: "OTHER", v: Math.round(rest * 10) / 10, c: "var(--dim)" });   // input, audio driver, the second core's hand-over: what no block's clock covers
+    if (!p.bypass && rest >= 0.5) rows.push({ name: "Other", v: Math.round(rest * 10) / 10, c: "var(--dim)" });   // input, audio driver, the second core's hand-over: what no block's clock covers
     if (rows.length) pop.append(h("h3", { text: "Where it goes" }), h("div", { class: "prof" }, rows.map((r) =>
-      h("div", { class: "prof-r" }, h("span", { text: r.name }), h("span", { class: "prof-b" }, h("i", { style: `width:${Math.min(100, r.v)}%;background:${r.c}` })), h("span", { text: `${Number.isInteger(r.v) ? r.v : r.v.toFixed(1)} %` })))));
+      h("div", { class: "prof-r" }, h("span", { text: r.name }), h("span", { class: "prof-b" }, h("i", { style: `width:${Math.min(100, r.v)}%;background:${r.c}` })), h("span", { text: `${Number.isInteger(r.v) ? r.v : r.v.toFixed(1)}%` })))));
   }
 }
 function renderConnPop() {
@@ -231,10 +233,20 @@ function renderConnPop() {
   pop.append(h("h2", { text: i.identity.replace(/_9?\d+$/, "") }),
     h("dl", { class: "facts" }, h("dt", { text: "Firmware" }), h("dd", { text: `${i.version} (${i.identity})` }), h("dt", { text: "Port" }), h("dd", { text: i.port }),
       h("dt", { text: "Presets" }), h("dd", { text: `${i.nslot}, ${app.slots.filter((s) => s.saved).length} of yours` })),
-    h("h3", { text: "Keys" }),
-    h("dl", { class: "keys" }, h("dt", { text: "/" }), h("dd", { text: "search the presets" }), h("dt", { text: "[  ]" }), h("dd", { text: "previous, next preset" }),
-      h("dt", { text: "Ctrl or ⌘ + S" }), h("dd", { text: "save" }), h("dt", { text: "Ctrl or ⌘ + Z" }), h("dd", { text: "undo; with Shift, redo" }), h("dt", { text: "Enter" }), h("dd", { text: "on a slider: type its value" }), h("dt", { text: "F2" }), h("dd", { text: "rename the preset chosen in the list" })),
     h("a", { class: "btn small", href: "install.html", text: "Installer and updates" }));
+}
+
+function renderKeysPop() {
+  $("keyspop").replaceChildren(h("h2", { text: "Keys" }),
+    h("dl", { class: "keys" }, h("dt", { text: "Drag" }), h("dd", { text: "an effect to move it (with a finger: hold it first)" }), h("dt", { text: "←  →" }), h("dd", { text: "on an effect: choose the next one; with Alt, move it" }), h("dt", { text: "Space" }), h("dd", { text: "on an effect: switch it" }), h("dt", { text: "/" }), h("dd", { text: "search the presets" }), h("dt", { text: "[  ]" }), h("dd", { text: "previous, next preset" }),
+      h("dt", { text: "Ctrl or ⌘ + S" }), h("dd", { text: "save" }), h("dt", { text: "Ctrl or ⌘ + Z" }), h("dd", { text: "undo; with Shift, redo" }), h("dt", { text: "Enter" }), h("dd", { text: "on a slider: type its value" }), h("dt", { text: "F2" }), h("dd", { text: "rename the preset chosen in the list" })));
+}
+// beside what it is about: over the column on the right, so that the chain stays in view (a narrow window: under its button, as the others)
+function placeLoadPop() {
+  const pop = $("loadpop"), side = document.querySelector(".sound-settings")?.getBoundingClientRect();
+  const beside = app.view === "sound" && side?.width > 0 && side.left > innerWidth / 2;
+  pop.classList.toggle("beside", beside);
+  pop.style.top = beside ? `${Math.max(8, Math.min(side.top, innerHeight - 420))}px` : "";
 }
 
 // ---- start ----
@@ -303,9 +315,18 @@ $("scenename").onchange = (e) => changeScene(5, +e.target.dataset.scene,
 
 initPresets(); initScenes(); initSound(); initHistory(); initMidi(); initGlobal(); initStage();
 on("view-go", (v) => setView(v));
+// the preset list beside the sound: shown or hidden, as it was left
+function setSide(open) {
+  document.body.dataset.side = open ? "open" : "closed";
+  $("sidebtn").setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("yafx-side", open ? "1" : "0"); } catch (_) { }
+}
+{ let open = true; try { open = localStorage.getItem("yafx-side") !== "0"; } catch (_) { } setSide(open); }
+$("sidebtn").onclick = () => setSide(document.body.dataset.side === "closed");
 $("reconnect").onclick = connect;
 $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.go); };
-$("loadpop").addEventListener("beforetoggle", (e) => { if (e.newState === "open") renderLoadPop(); });
+$("loadpop").addEventListener("beforetoggle", (e) => { if (e.newState === "open") { renderLoadPop(); placeLoadPop(); } });
+$("keyspop").addEventListener("beforetoggle", (e) => { if (e.newState === "open") renderKeysPop(); });
 $("connpop").addEventListener("beforetoggle", (e) => { if (e.newState === "open") renderConnPop(); });
 addEventListener("hashchange", () => setView(location.hash.slice(1), false));
 addEventListener("pagehide", compareBeforeUnload);
@@ -320,7 +341,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === "/") { e.preventDefault(); if (matchMedia("(max-width: 899px)").matches) setView("presets"); $("psearch").focus(); }
+  if (e.key === "/") { e.preventDefault(); if (matchMedia("(max-width: 899px)").matches) setView("presets"); else setSide(true); $("psearch").focus(); }
   else if (e.key === "[") stepPreset(-1);
   else if (e.key === "]") stepPreset(1);
 });

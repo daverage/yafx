@@ -3,7 +3,7 @@
 // current preset; controls learned from another MIDI device (a foot controller on this computer), which this page
 // passes on to the pedal as editor commands while it is open; and a monitor of what arrives. docs/MIDI.md, docs/pxmidi.js.
 
-import { app, $, h, icon, on, emit, blk, typeOf, slotName, say, confirmDialog } from "./edcore.js";
+import { app, $, h, icon, fxIcon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
 import { selectPreset, stepPreset } from "./edpresets.js";
 import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR } from "./pxmidi.js";
@@ -26,20 +26,20 @@ function tgtName(t) {
   if (t.b === 11) return "Patch volume";
   if (t.kind === "preset") return t.step > 0 ? "Next preset" : "Previous preset";
   const B = blk(t.b);
-  if (t.kind === "on") return `${B.label} on / off`;
-  if (t.kind === "type") return `${B.label} type`;
+  if (t.kind === "on") return `${B.title} on / off`;
+  if (t.kind === "type") return `${B.title} type`;
   const p = app.st ? typeOf(app.st.preset, t.b).params[t.k] : null;
-  return `${B.label} · ${p ? p.name : `setting ${t.k + 1}`}`;
+  return `${B.title} · ${p ? p.title : `setting ${t.k + 1}`}`;
 }
 const srcName = (s) => `CC ${s.cc} · ch ${s.ch}`;
 // what a message means to the pedal itself (its fixed map), in this preset's words
 function pedalMeaning(m) {
-  if (m.type === "pc") return m.program < app.slots.length ? `preset ${slotName(m.program)} ${app.slots[m.program].name}` : "no such preset";
+  if (m.type === "pc") return m.program < app.slots.length ? `preset ${slotName(m.program)} ${pretty(app.slots[m.program].name)}` : "no such preset";
   if (m.type !== "cc") return "";
   const t = ccTarget(m.cc, app.cat?.blocks?.length || undefined);
   if (!t) return "not in the pedal's map";
-  if (t.kind === "master") return "MASTER volume";
-  if (t.kind === "toggle") return `${blk(t.b).label} flips (on value 0)`;
+  if (t.kind === "master") return "Master volume";
+  if (t.kind === "toggle") return `${blk(t.b).title} flips (on value 0)`;
   return tgtName(t);
 }
 
@@ -214,7 +214,7 @@ function renderConn() {
         uaLevelRow("Out", "reampOut", "The level of the effects sound (left channel) in the recording. The dry channel (right) is not changed; it is the reference."))),
     ua && h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." }),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
-      " for CHANNEL (OMNI or 1 to 16), SEND and CLOCK > DELAY. The editor cannot read or change them. ",
+      " for Channel (Omni or 1 to 16) and Send. The editor cannot read or change them. ",
       h("a", { href: "guide.html?doc=MIDI", target: "_blank", rel: "noopener" }, "The MIDI reference ", icon("ext"))));
 }
 
@@ -232,7 +232,7 @@ function renderMap() {
   const el = $("midimap");
   el.textContent = "";
   if (app.conn !== "ready" || !app.st) return;
-  const p = app.st.preset, cur = `${slotName(app.st.slot)} ${p.name}`;
+  const p = app.st.preset, cur = `${slotName(app.st.slot)} ${pretty(p.name)}`;
   const sc = h("select", { id: "midiscope", "aria-label": "Where a learned control works", onchange: () => { scope = sc.value; } },
     h("option", { value: "all", text: "in every preset" }), h("option", { value: "preset", text: `only in ${cur}` }));
   sc.value = scope;
@@ -245,13 +245,13 @@ function renderMap() {
   const rows = app.cat.blocks.map((B, b) => {
     const T = typeOf(p, b);
     return h("tr", { style: `--c:${B.color}` },
-      h("th", { scope: "row" }, h("i", { class: `led${p.on[b] ? " on" : ""}` }), h("span", { text: B.label }), h("small", { text: T.name })),
+      h("th", { scope: "row" }, h("i", { class: `led${p.on[b] ? " on" : ""}` }, fxIcon(b)), h("span", { text: B.title }), h("small", { text: T.title })),
       h("td", {}, cell({ kind: "on", b, mode: "toggle" }, "On / off", ccOn(b), `flip ${ccToggle(b)}`)),
       h("td", {}, cell({ kind: "type", b }, "Type", ccType(b))),
-      Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].name, ccParam(b, k))
-        : h("span", { class: "cc-cell none", title: `${T.name} has no setting ${k + 1}: the pedal stores CC ${ccParam(b, k)} and ignores it.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: `CC ${ccParam(b, k)}` })))));
+      Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].title, ccParam(b, k))
+        : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}: the pedal stores CC ${ccParam(b, k)} and ignores it.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: `CC ${ccParam(b, k)}` })))));
   });
-  rows.unshift(h("tr", {}, h("th", { scope: "row", text: "PATCH" }), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: 11, k: 0 }, "Patch volume", 3))));
+  rows.unshift(h("tr", {}, h("th", { scope: "row", text: "Patch" }), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: 11, k: 0 }, "Patch volume", 3))));
   const learned = cfg.mappings;
   el.append(
     h("div", { class: "card-head" }, h("h2", { id: "midimap-h", text: "Controls" })),
@@ -268,12 +268,12 @@ function renderMap() {
     h("div", { class: "cc-wrap" }, h("table", { class: "cc" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Block" }), h("th", { scope: "col", text: "Switch" }), h("th", { scope: "col", text: "Type" }), h("th", { scope: "col", colSpan: NPAR, text: `Settings in ${cur}` }))),
       h("tbody", {}, rows))),
-    h("p", { class: "dim small", text: "CC 7 is the MASTER volume. Values: a setting is 0 to 127 for 0 to 100; a switch is on from 64; a flip number acts on value 0, so a footswitch that sends 127 then 0 flips once." }),
+    h("p", { class: "dim small", text: "CC 7 is the master volume. Values: a setting is 0 to 127 for 0 to 100; a switch is on from 64; a flip number acts on value 0, so a footswitch that sends 127 then 0 flips once." }),
     h("h3", { text: "Learned controls" }),
     learned.length ? h("div", { class: "learned", id: "learned" }, learned.map((m) => {
       const where = h("select", { "aria-label": `Where ${srcName(m.src)} works`, onchange: () => { m.slot = where.value === "all" ? null : +where.value; saveCfg(); renderMap(); } },
         h("option", { value: "all", text: "Every preset" }),
-        m.slot !== null && m.slot !== app.st.slot && h("option", { value: m.slot, text: `Only ${slotName(m.slot)} ${app.slots[m.slot] ? app.slots[m.slot].name : ""}` }),
+        m.slot !== null && m.slot !== app.st.slot && h("option", { value: m.slot, text: `Only ${slotName(m.slot)} ${app.slots[m.slot] ? pretty(app.slots[m.slot].name) : ""}` }),
         h("option", { value: app.st.slot, text: `Only ${cur}` }));
       where.value = m.slot === null ? "all" : String(m.slot);
       const mode = m.tgt.kind === "on" && h("select", { "aria-label": "How the switch acts", onchange: () => { m.tgt.mode = mode.value; saveCfg(); } },
@@ -294,7 +294,7 @@ function renderMonitor() {
     log.length ? h("ol", { class: "mon", id: "monlist", reversed: true }, log.slice(0, 40).map((l) =>
       h("li", { class: l.kind }, h("span", { class: "mon-w", text: `${l.what}${l.ch ? ` · ch ${l.ch}` : ""}` }), h("span", { class: "mon-m", text: l.meaning }),
         h("span", { class: "mon-s" }, h("time", { text: l.t.toLocaleTimeString([], { hour12: false }) }), ` · ${l.from}`))))
-      : h("p", { class: "dim empty-note", text: "Nothing received yet. Messages from a controller show here, and the pedal's own when a setting is changed on it (with SEND on)." }));
+      : h("p", { class: "dim empty-note", text: "Nothing received yet. Messages from a controller show here, and the pedal's own when a setting is changed on it (with Send on)." }));
 }
 const renderAll = () => { renderConn(); renderMap(); renderMonitor(); };
 

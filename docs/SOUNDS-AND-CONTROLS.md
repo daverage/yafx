@@ -142,19 +142,18 @@ effects chain and can run with COMP.
 Current source builds add **Level**. Tap FX once more to select it, then turn PARA to adjust the valve output from −12
 to +12 dB in 0.5 dB steps. Level changes the gain after the valve stage. Set it to 0 dB for unity or raise it for a boost
 at low Drive. Press PARA from either setting to toggle Valve, or hold PARA to save the preset. Presets saved before
-Level was added load at 0 dB. In the browser editor, open **Sound → Valve**. The Level slider appears on supported firmware.
+Level was added load at 0 dB. In the browser editor, switch **Valve** on in the Sound section, beside the block's settings. The Level slider appears on supported firmware.
 
-**Screen (v36)**: PLAY shows the preset number and name large, the amp and cab, the chain in colour (on = filled,
-off = dark) and the selected block; EDIT shows the block on its colour, the model, and up to 5 settings with value and
-bar; the EDIT band also shows the preset number. `DSP xx%` (top right on PLAY, bottom right on EDIT) = DSP load (amber
-above 80 %; red with `!` = a block ran late; which cores ran is on the diagnostics page). **Overload guard**: the
-effects are bypassed until the next change, a red bar says `OVERLOAD: SOUND BYPASSED` (on EDIT the whole footer turns
-red) and the footer says `TURN A BLOCK OFF` (with `PEAK xxx%` on PLAY). While a NAM model loads, the MODEL row of the
-EDIT page reads `LOADING` in amber (on PLAY the corner does, and the amp name goes grey). Labels of blocks that are off
-are dimmer than those of blocks that are on. `EDITED`: the sound differs from its saved slot.
-Top centre of PLAY: the **battery** (v36), from the chip's own VBAT/4 channel (green, amber below 30 %, red below 15 %;
-`USB` when the 5 V supply is there); the diagnostics page shows the same reading in volts. On PLAY, the line under the
-tiles names a NAM amp's model and a user IR's name.
+**Screen**: each effect has one colour and one icon, the same on the pedal and in the web editor. PLAY is filled with the
+colour of the effect that makes the sound. It shows the preset number and name, the patch volume, the chain as ten icons
+(a coloured cell is on, a dark one is off, the outlined one is selected) and the name of the selected effect's type. EDIT
+shows one setting at a time, with its value in large type and a bar for each of the settings; the page takes the effect's
+colour while the type line is selected and the effect is on. Names are stored in capitals and shown in sentence case.
+`DSP xx%` (top of PLAY, bottom right of EDIT) is the DSP load; `Vol` is the MASTER volume. The diagnostics page shows
+which cores ran. **Overload guard**: the effects are bypassed until the next change, the page turns red and reads
+`Overload: switch an effect off`, with the peak load in place of the DSP load.
+Top right of PLAY: the **battery**, from the chip's own VBAT/4 channel (`USB` when the 5 V supply is there); the
+diagnostics page shows the same reading in volts.
 
 ## MIDI over USB-C (test build v37; [MIDI.md](MIDI.md))
 **Hold FX** for 0.8 s: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO, REAMP and its IN and OUT levels: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
@@ -177,7 +176,7 @@ On / off: 64 and up is on. Settings 0 to 127 are 0 to 100. Model: the whole 0 to
 CC 7 is the MASTER volume. Details and the limits: [MIDI.md](MIDI.md).
 
 ## Saving your sounds (v25)
-- `EDITED` at the top of the PLAY screen means the sound has been edited since the preset was loaded; the footer then reads `HOLD: SAVE`.
+- `Hold to save` on PLAY means the sound has been edited since the preset was loaded.
 - **Long press on PUSH**: SAVE page. The knob picks the slot (1 to 52; the current preset is offered first; the
   screen shows the name of the sound that will be replaced), PUSH saves, HOME cancels.
 - At the very end of the list: **RESTORE FACTORY** puts the current slot back to its factory preset (the footer reads
@@ -262,7 +261,7 @@ Actions include toggling one of the blocks or Valve, bypass, tuner, next or prev
 - **What a type costs.** The type list shows each type's share of the processor, and marks the ones that **may not fit** beside the other blocks of the sound. You can still choose them. The line under the list gives the total against the 85 % limit. The shares are estimates, measured on a BlackBox with default settings (`docs/pxcost.js`). What the blocks use now is in the DSP panel at the top.
 - **Type a value.** Click the number beside a slider, or press Enter on the slider, and type: `400 ms`, `0.4 s`, `1.5 kHz`, `-6`. The editor takes the nearest value the pedal has. Esc leaves it as it was.
 - **Undo and redo.** The two arrows beside Compare, or Ctrl / ⌘ + Z and Ctrl / ⌘ + Shift + Z. The last 100 changes to the current sound, including those made on the pedal or by MIDI. In a patch with scenes, undo goes to the scene where the change was made. Loading another preset, Revert, Import and switching scenes on or off start it anew.
-- **Gate level.** On the gate's page a bar under THRESH shows your guitar's level on the same scale, green while the gate is open. Stop the strings and set THRESH just above what is left. The bar needs firmware with editor protocol 20.
+- **Gate level.** On the gate's page a line under **Thresh** shows your guitar's level on the same scale, green while the gate is open. Stop the strings and set Thresh just above what is left. The line needs firmware with editor protocol 20.
 - **Scene dots.** In a patch with scenes, a dot marks every block and setting that is not the same in all of them. Point at the dot beside a setting for its value in each scene.
 
 ## Stage view (v75)

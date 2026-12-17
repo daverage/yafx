@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // the version the simulated pedal reports (tests/edsim.c: OP_VERSION)
+const ALERT = +/UI_ALERT = (0x[0-9A-F]{4})/.exec(readFileSync(new URL("../firmware/ui_palette.h", import.meta.url), "utf8"))[1];
 const VER = /#define OP_VERSION "v(\d+)"/.exec(readFileSync(new URL("edsim.c", import.meta.url), "utf8"))[1];
 import { createContext, runInContext } from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -221,7 +222,7 @@ await act("/api/press/home");
     for (let i = 0; i < 20; i++) {
       const b = await png("/api/screen.rgb565"), px = (x, y) => b.readUInt16LE((y * 240 + x) * 2), px2 = (x, y) => b.readUInt16BE((y * 240 + x) * 2);
       const pts = [[2, 2], [237, 2], [120, 10], [2, 237], [237, 237]];
-      const n = pts.filter(([x, y]) => px(x, y) === 0xB000 || px2(x, y) === 0xB000).length;
+      const n = pts.filter(([x, y]) => px(x, y) === ALERT || px2(x, y) === ALERT).length;
       if (n === pts.length || (i > 4 && n === 0)) return n === pts.length;
       await sleep(50);
     }
