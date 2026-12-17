@@ -281,21 +281,25 @@ static int overhaul(const char *d)
     ui_render(); shot(d, "global");
     tap(UB_PUSH); poison(); ui_render(); shot(d, "global_output_eq");
     tap(UB_PUSH); ui_turn(1, 0); CHECK(st_cfg.g.eq[0] == 25, "Global: adjust the selected output EQ band in half-dB steps");
+    tap(UB_HOME); CHECK(gl_eq_page && !gl_edit && st_cfg.g.eq[0] == 24, "Global: HOME while editing puts the value back and stays");
+    tap(UB_PUSH); ui_turn(1, 0); tap(UB_PUSH); CHECK(st_cfg.g.eq[0] == 25 && !gl_edit, "Global: PUSH keeps it");
     tap(UB_HOME); CHECK(ui_mode == M_GLOBAL && !gl_eq_page, "Global: HOME returns from EQ to the list");
+    { const uint8_t r = gl_row; gl_row = 0; ui_turn(-1, 0); CHECK(gl_row == GL_ROWS - 1, "Global: the rows go round"); gl_row = r; }
     {   /* the level training: TRAINED chosen with no baseline starts it; cancelled, the control is off; done, it is on, and RETRAIN is there */
         static px_engine te; px_preset_t tp; px_train_t t;
         px_preset_base(&tp); memset(tp.on, 0, sizeof tp.on); px_engine_init(&te, 44100.0f); px_engine_set(&te, &tp);
 #define TR_PLAY(amp, sec) do { for (unsigned at = 0; at < (unsigned)(44100 * (sec)); ) { float x[64], y[64]; \
             for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = (amp) * expf(-3.0f * s) * sinf(1231.5f * s); } \
             px_engine_process(&te, x, y, 64); } } while (0)
-        ui_turn(-99, 0); for (int i = 0; i < GL_LEVELLER; i++) ui_turn(1, 0);
+        gl_row = 0; for (int i = 0; i < GL_LEVELLER; i++) ui_turn(1, 0);
         tap(UB_PUSH); ui_turn(1, 0); CHECK(global_value(GL_LEVELLER) == (GL_TRN | 1u), "LEVELLER: the first setting is TRAINED at 0 dB");
         ui_render(); shot(d, "global_leveller_trained");
         tap(UB_PUSH); CHECK(gl_tr_page, "TRAINED with no baseline: confirming it opens the training");
         TR_PLAY(0.6f, 2); poison(); ui_render(); shot(d, "train_loud");
         tap(UB_HOME); CHECK(ui_mode == M_GLOBAL && !gl_tr_page && !st_cfg.g.lvl && !st_cfg.g.trn, "the training cancelled: the leveller is off, the list again");
         TR_PLAY(0.6f, 1); px_train_get(&t); CHECK(t.state == PX_TRAIN_OFF, "and the engine stops listening");
-        tap(UB_PUSH); ui_turn(1, 0); ui_turn(1, 0); tap(UB_HOME); CHECK(gl_tr_page, "HOME instead of PUSH: the training just the same");
+        tap(UB_PUSH); ui_turn(1, 0); ui_turn(1, 0); tap(UB_HOME); CHECK(!gl_tr_page && !st_cfg.g.lvl && !st_cfg.g.trn, "HOME instead of PUSH: no training, still off");
+        tap(UB_PUSH); ui_turn(1, 0); ui_turn(1, 0); tap(UB_PUSH); CHECK(gl_tr_page, "PUSH: the training");
         TR_PLAY(0.6f, 5); ui_render(); TR_PLAY(0.2f, 6); poison(); gl_redraw = 1; ui_render(); shot(d, "train_normal");
         TR_PLAY(0.2f, 5); ui_render(); shot(d, "train_done");
         CHECK(!gl_tr_page || (st_cfg.g.lvl == 4 && st_cfg.g.trn == PX_TRN_LVL && px_trained(&st_cfg.g)), "done: the leveller is on at +3 dB, trained");
@@ -308,9 +312,8 @@ static int overhaul(const char *d)
         CHECK(t.state == PX_TRAIN_ALIKE && st_cfg.g.np == np, "loud no louder than normal: it says so, the old baseline stays");
         tap(UB_PUSH); px_train_get(&t); CHECK(t.state == PX_TRAIN_LOUD, "PUSH: again"); tap(UB_HOME);
         CHECK(!gl_tr_page && st_cfg.g.np == np && st_cfg.g.lvl == 13, "a retraining cancelled changes nothing");
-        ui_turn(-99, 0);
     }
-    ui_turn(-99, 0); for (int i = 0; i < GL_DIAG; i++) ui_turn(1, 0);
+    gl_row = 0; for (int i = 0; i < GL_DIAG; i++) ui_turn(1, 0);
     tap(UB_PUSH);
     CHECK(ui_mode == M_DIAG && !a_tmute, "F12: diagnostics opens from the Global list");
     if (diagnostics(d)) return 1;
@@ -378,19 +381,21 @@ static int overhaul(const char *d)
     }
     tap(UB_FX); CHECK(ui_mode == M_VALVE, "F10: the Valve page follows the utility blocks");
     poison(); ui_invalidate(); ui_render(); shot(d, "valve_input_off");
-    tap(UB_PUSH); ui_turn(8, 0); ui_render(); shot(d, "valve_input_on");
-    CHECK(PRESET.valve_on && PRESET.valve_drive == PX_VALVE_DEFAULT + 8, "F10: PARA switches Valve and changes Drive");
-    tap(UB_FX); CHECK(ui_mode == M_VALVE && ui_item == 1u, "F10: FX selects Valve Level");
-    ui_turn(3, 0); ui_render(); shot(d, "valve_input_level");
+    tap(UB_PUSH); CHECK(PRESET.valve_on, "Valve: PUSH on its first row switches it, as on an effect's page");
+    ui_turn(1, 0); CHECK(ui_item == 1u && PRESET.valve_drive == PX_VALVE_DEFAULT, "Valve: the knob moves to a row and changes nothing");
+    tap(UB_PUSH); ui_turn(8, 0); tap(UB_HOME); CHECK(ui_mode == M_VALVE && PRESET.valve_drive == PX_VALVE_DEFAULT, "Valve: HOME puts an edit back");
+    tap(UB_PUSH); ui_turn(8, 0); ui_render(); shot(d, "valve_input_on"); tap(UB_PUSH);
+    CHECK(PRESET.valve_on && PRESET.valve_drive == PX_VALVE_DEFAULT + 8, "F10: Drive edited, kept by PUSH");
+    ui_turn(1, 0); tap(UB_PUSH); ui_turn(3, 0); ui_render(); shot(d, "valve_input_level");
     CHECK(PRESET.valve_level == PX_VALVE_LEVEL_UNITY + 3u && PRESET.valve_drive == PX_VALVE_DEFAULT + 8,
           "F10: PARA changes Level independently of Drive");
-    tap(UB_PUSH); CHECK(!PRESET.valve_on, "F10: PARA also switches Valve on the Level page");
-    tap(UB_FX); CHECK(ui_mode == M_PATCH, "F10: independent patch settings after Valve Level");
+    tap(UB_PUSH); ui_turn(1, 0); CHECK(ui_item == 0u, "Valve: the rows go round"); tap(UB_PUSH); CHECK(!PRESET.valve_on, "Valve: and off again");
+    tap(UB_FX); CHECK(ui_mode == M_PATCH, "F10: FX: Patch Settings after Valve");
     poison(); ui_invalidate(); ui_render(); shot(d, "patch_settings");
     uint8_t gateControls[PX_NPAR]; memcpy(gateControls, PRESET.p[PX_B_GATE], PX_NPAR);
-    ui_turn(4, 0); ui_render();
+    { const uint8_t v = PRESET.patch_volume; tap(UB_PUSH); ui_turn(4, 0); ui_render(); CHECK(PRESET.patch_volume == v + 4, "Patch: PUSH, then the knob changes the volume"); tap(UB_PUSH); }
     CHECK(!memcmp(gateControls, PRESET.p[PX_B_GATE], PX_NPAR), "patch volume does not alter gate controls");
-    tap(UB_FX); CHECK(ui_mode == M_FOOTSWITCH, "FX on Patch Settings opens Footswitches");
+    ui_turn(1, 0); ui_turn(1, 0); tap(UB_PUSH); CHECK(ui_mode == M_FOOTSWITCH, "PUSH on its row opens Footswitches");
     ui_render(); shot(d, "footswitches");
     CHECK(ui_ga_resolve(0, ui_gs[0]) == UI_GA_NEXT && ui_ga_resolve(2, ui_gs[2]) == UI_GA_NEXT,
           "unassigned left and right double taps use Next Patch");
@@ -401,14 +406,14 @@ static int overhaul(const char *d)
     CHECK(ui_gs[0] == UI_GA_NEXT && ui_dirty(), "PUSH applies a change to the live patch");
     ui_gs[0] = UI_GA_DEFAULT;
     tap(UB_HOME);
-    CHECK(ui_mode == M_PATCH, "Footswitches returns to Patch Settings");
+    CHECK(ui_mode == M_PATCH && ui_item == 2u, "Footswitches returns to its row of Patch Settings");
     ui_home(); list_open();
     tap(UB_FX); CHECK(ui_mode == M_PATCH, "patch list FX opens patch volume independently of effects");
     ui_render(); shot(d, "patch_volume_from_list");
     /* Configure an entire scene patch with the pedal controls. */
     const uint32_t scene_slot = cur_preset;
-    tap(UB_PUSH);
-    CHECK(ui_mode == M_SCENES && !ui_scene_start, "PUSH on Patch Settings opens Scenes");
+    ui_turn(1, 0); tap(UB_PUSH);
+    CHECK(ui_mode == M_SCENES && !ui_scene_start, "PUSH on its row opens Scenes");
     tap(UB_PUSH); tap(UB_HOME);
     CHECK(!ui_scene_start && !sc.editing, "HOME cancels enabling scenes");
     tap(UB_PUSH); tap(UB_PUSH);
@@ -434,7 +439,7 @@ static int overhaul(const char *d)
           "saved scenes recall the default sound and name");
     tap(UB_FSDN);
     CHECK(ui_scene == 1, "left footswitch recalls B after save");
-    tap(UB_HOME); tap(UB_FX); tap(UB_PUSH);
+    tap(UB_HOME); tap(UB_FX); ui_turn(1, 0); tap(UB_PUSH);
     ui_turn(-1, 0); tap(UB_PUSH); ui_turn(-1, 0); tap(UB_PUSH);
     CHECK(ui_scene_count == 2 && ui_scene_start == 1, "Scene Count 2 hides C and resets C as default");
     full(); shot(d, "scene_count_two");
@@ -558,6 +563,7 @@ static int gestures(void)
 #undef GCHECK
     return bad;
 }
+static void midi_at(uint32_t row) { if (mi_edit) midi_push(); while (mi_row != row) midi_knob(1); midi_push(); }   /* to a row, then PUSH */
 int main(int argc, char **argv)
 {
     const char *d = argc > 1 ? argv[1] : ".";
@@ -591,32 +597,35 @@ int main(int argc, char **argv)
     tuner_close(); poison(); ui_render(); status(); shot(d, "play_after_tuner");
     px_midi_cfg_unpack(&mid_cfg, 0);
     midi_open(); midi_draw(); shot(d, "midi_defaults");
-    midi_knob(1); midi_knob(1); midi_draw(); shot(d, "midi_channel_2");
-    midi_push(); midi_knob(1); mid_usb_up = 1; mid_last[0] = PXM_CC; mid_last[1] = 25; mid_last[2] = 127; midi_draw(); shot(d, "midi_send_off_host_cc");
+    midi_knob(1); if (mi_row != MI_SEND || mid_cfg.chan) { printf("midi: the knob must move to a row and change nothing\n"); return 1; }
+    midi_knob(-1); midi_knob(-1); if (mi_row != MI_ROWS - 1) { printf("midi: the rows must go round\n"); return 1; }
+    midi_at(MI_CHAN); midi_knob(5); midi_home(); if (mid_cfg.chan || mi_edit || ui_mode != M_MIDI) { printf("midi: HOME must put an edit back and stay\n"); return 1; }
+    midi_at(MI_CHAN); midi_knob(1); midi_knob(1); midi_draw(); shot(d, "midi_channel_2");
+    midi_at(MI_SEND); midi_knob(1); mid_usb_up = 1; midi_push(); mid_last[0] = PXM_CC; mid_last[1] = 25; mid_last[2] = 127; midi_draw(); shot(d, "midi_send_off_host_cc");
     mid_last[0] = PXM_PC; mid_last[1] = 11; midi_draw(); shot(d, "midi_last_pc");   /* (v99: the CLOCK > DELAY row removed) */
     mid_c1_off = 2; midi_draw(); shot(d, "midi_core2_off_late"); mid_c1_off = 0; midi_draw();   /* v41: the 2nd core retired */
     /* v42: the fourth row, USB AUDIO: the setting follows the row only when the page is left */
-    midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_usb_audio_on");
+    midi_at(MI_UAUDIO); midi_knob(1); midi_draw(); shot(d, "midi_usb_audio_on");
     if (px_ua_on) { printf("midi: USB AUDIO must not change while the page is open\n"); return 1; }
     /* v110: three more rows, REAMP, REAMP IN and REAMP OUT. REAMP is live and needs USB audio on (still off: the row cannot be switched) */
-    midi_push(); midi_knob(1);
-    if (ua_reamp) { printf("midi: REAMP must not switch on while USB AUDIO is off\n"); return 1; }
+    midi_at(MI_REAMP);
+    if (ua_reamp || mi_edit) { printf("midi: REAMP must not switch on while USB AUDIO is off\n"); return 1; }
     midi_draw(); shot(d, "midi_reamp_needs_usb");
-    midi_push(); midi_knob(1); midi_knob(1); midi_knob(1);
+    midi_at(MI_RIN); midi_knob(1); midi_knob(1); midi_knob(1);
     if (px_ra_in != PX_RA_ZERO + 3u) { printf("midi: REAMP IN +3 dB\n"); return 1; }
     midi_draw(); shot(d, "midi_reamp_in_plus3");
-    midi_push(); for (int i = 0; i < 30; i++) midi_knob(-1);
+    midi_at(MI_ROUT); for (int i = 0; i < 30; i++) midi_knob(-1);
     if (px_ra_out != 0u) { printf("midi: REAMP OUT stops at -24 dB\n"); return 1; }
     midi_draw(); shot(d, "midi_reamp_out_minus24");
     for (int i = 0; i < 40; i++) { midi_knob(1); } 
     if (px_ra_out != PX_RA_MAX) { printf("midi: REAMP OUT stops at +12 dB\n"); return 1; }
     for (int i = 0; i < 12; i++) midi_knob(-1);
-    midi_push(); poison(); uc.screen = -1; ui_invalidate(); ui_render(); status();
+    midi_push(); midi_home(); poison(); uc.screen = -1; ui_invalidate(); ui_render(); status();
     if (midi_saved != 1 || ui_mode != M_CHAIN) { printf("midi: leaving the page after a change must save once and return to the chain\n"); return 1; }
     if (!px_ua_on) { printf("midi: leaving the page must set USB AUDIO as the row showed\n"); return 1; }
     if (px_ra_in != PX_RA_ZERO + 3u || px_ra_out != PX_RA_ZERO) { printf("midi: the reamp levels set on the page\n"); return 1; }
     {   /* REAMP switches live with USB audio on, is never stored, and leaving with USB audio off clears it */
-        midi_open(); midi_push(); midi_push(); midi_push(); midi_knob(1);
+        midi_open(); midi_at(MI_REAMP); midi_knob(1);
         if (!ua_reamp) { printf("midi: REAMP must switch on with USB AUDIO on\n"); return 1; }
         midi_draw(); shot(d, "midi_reamp_on"); midi_close();
         if (!ua_reamp) { printf("midi: leaving the page keeps reamp on\n"); return 1; }
@@ -624,9 +633,9 @@ int main(int argc, char **argv)
     }
     midi_open(); midi_close();
     if (midi_saved != 1) { printf("midi: leaving without a change must not save\n"); return 1; }
-    midi_open(); midi_push(); midi_push(); midi_knob(-1); midi_close();
+    midi_open(); midi_at(MI_UAUDIO); midi_knob(-1); midi_close();
     if (midi_saved != 2 || px_ua_on) { printf("midi: USB AUDIO off again must save once more\n"); return 1; }
-    mid_cfg.chan = 16; midi_open(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
+    mid_cfg.chan = 16; midi_open(); midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
     if (mid_cfg.chan != 0) { printf("midi: channel 16 + 1 must wrap to omni\n"); return 1; }
     midi_knob(-1); if (mid_cfg.chan != 16) { printf("midi: omni - 1 must wrap to 16\n"); return 1; }
     return quick_wins(d) || overhaul(d) || more_pages(d) || gestures();

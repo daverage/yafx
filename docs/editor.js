@@ -51,7 +51,7 @@ async function connect() {
     app.slots = await e.list();
     e.onState = onPush;
     await e.watch(true);
-    $("status").textContent = `${info.identity.replace(/_9?\d+$/, "")} · Firmware ${info.version}`;
+    $("status").textContent = `${info.identity.replace(/_\d.*$/, "")} · Firmware ${info.version}`;
     setConn("ready");
     emit("slots"); emit("state", {});
     clearInterval(pingTimer);

@@ -53,7 +53,7 @@ TIGHT GATE tells a stopped string from a ringing one. It listens to the clean gu
 NOISE REDUCER (0.10.0 to 0.12.0) was removed: it made little audible difference for about 13 % of a core. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE and HUM, THRESH 40 and HUSH 0.
 
 **Patch settings → Patch volume** balances patches independently of any effect, from −15 to +15 dB in 0.3 dB steps (50 = 0 dB).
-On the pedal, FX visits Patch settings after Valve Level; turn PARA to adjust. FX from the patch list opens volume directly; the browser list has a Patch volume action. Patch lists show the level alongside each name.
+On the pedal, FX visits Patch settings after Valve, and FX from the patch list opens it directly. Press PARA on **Volume**, turn it to adjust and press again to keep it; the browser list has a Patch volume action. Patch lists show the level alongside each name.
 MASTER retains its existing behavior.
 
 Keep GATE before pitch processing.
@@ -113,7 +113,11 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | FX | Cycles through GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX and EQ in chain order, then **VALVE INPUT**. Hold for 0.8 s for MIDI and USB audio settings. |
 | MASTER | output volume |
 
-On the pedal, press **HOME**, **FX**, then **PUSH** from PLAY to open **Scenes** for the highlighted patch.
+**Every menu on the pedal works the same way** (Valve, Patch, Scenes, Footswitches, MIDI and Global): turn PARA to move to a row and press it to
+edit the row or open its page. While editing, turn to change the value, press to keep it, or press HOME to put the old value back.
+Otherwise HOME goes back. Valve's first row switches on or off at the press, like ON on an effect's page.
+
+To open **Scenes** from PLAY, press **HOME**, then **FX**, turn PARA to **Scenes** and press it.
 In the web editor, enable **Scenes** on the Sound page to copy the current sound to A, B and C.
 To play **momentary Whammy**, enable WHAMMY in PITCH and assign **WHM** to either footswitch in STOMP mode. In the editor, choose **Whammy (momentary)** under **Sound → Footswitches**. Set SHIFT to the interval you want underfoot, such as +12, and use GLIDE to set the speed in both directions. The press slides toward SHIFT, holding sustains that interval, and release glides back to unison. The assigned switch reserves its hold and double-tap actions for playing Whammy in STOMP mode. Saving keeps the SHIFT interval and assignment.
 
@@ -136,12 +140,11 @@ On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Limiter
 apply live across presets. Output EQ opens a page for all five bands. Press HOME to go back from EQ, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
 
-On **VALVE INPUT**, turn PARA to adjust Drive (0 to +24 dB), and press it to toggle Valve. The stage sits ahead of the
+On **VALVE**, press PARA on the first row to switch Valve on or off. **Drive** goes from 0 to +24 dB. The stage sits ahead of the
 effects chain and can run with COMP.
 
-Current source builds add **Level**. Tap FX once more to select it, then turn PARA to adjust the valve output from −12
-to +12 dB in 0.5 dB steps. Level changes the gain after the valve stage. Set it to 0 dB for unity or raise it for a boost
-at low Drive. Press PARA from either setting to toggle Valve, or hold PARA to save the preset. Presets saved before
+**Level** adjusts the valve output from −12 to +12 dB in 0.5 dB steps. Level changes the gain after the valve stage. Set it to 0 dB for unity or raise it for a boost
+at low Drive. Hold PARA to save the preset. Presets saved before
 Level was added load at 0 dB. In the browser editor, switch **Valve** on in the Sound section, beside the block's settings. The Level slider appears on supported firmware.
 
 **Screen**: each effect has one colour, the same on the pedal and in the web editor. PLAY shows the chain as ten tiles in
@@ -248,7 +251,7 @@ Nothing in the sound changes while it listens. Step 1 has to be at least 3 dB lo
 The trained **limiter** lets your normal playing through and holds the loudest playing 1 to 6 dB over it (a third of the distance between your normal and your loud). The ceiling follows the sound: a preset with more LEVEL, a higher patch volume or the leveller's target raises it by as much, so a lead boost stays a boost. Until a sound has been measured, the ceiling is the fixed -0.5 dB.
 
 ## Footswitch gestures
-On PLAY, tap **HOME → FX → FX** to open **Footswitches**. Turn PARA to select a switch and gesture.
+On PLAY, tap **HOME → FX**, turn PARA to **Footswitches** and press it. Turn PARA to select a switch and gesture.
 Press PUSH to edit, turn to choose an action and press again to apply. HOME cancels the current edit or goes back.
 Hold PUSH to save the assignments with the patch. The same settings are under **Sound → Footswitches** in the web editor.
 

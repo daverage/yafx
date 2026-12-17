@@ -7,7 +7,8 @@ typedef char sv_n_check[SV_FACTORY == ST_NSLOT ? 1 : -1];   /* SAVE's FACTORY en
 
 enum { GL_EQ, GL_PA, GL_HPF, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_DIAG, GL_ROWS };
 enum { GL_PA_IR, GL_PA_RV, GL_PA_MIX, GL_PA_DEC, GL_PA_TONE, GL_PA_ROWS };   /* the PA OUTPUT page (engine/px_pa.h) */
-static uint8_t gl_row, gl_eq_page, gl_pa_page, gl_tr_page, gl_edit, gl_dirty, gl_redraw;
+static uint8_t gl_row, gl_eq_page, gl_pa_page, gl_tr_page, gl_edit, gl_dirty, gl_redraw, gl_was_dirty, gl_was_lights;
+static px_global_t gl_was;                             /* the settings as an edit began (HOME puts them back) */
 #define GL_TRN 32u                                     /* LIMITER, LEVELLER: the value is the trained one */
 
 static unsigned global_value(unsigned row)
@@ -104,7 +105,7 @@ static void global_draw(void)
     for (unsigned i = 0; i < count; i++) k[3u + i] = global_value(i);
     if (!ui_page_due(SCR_GLOBAL, ui_sum(2166136261u, k, sizeof k))) return;
     ui_colors(UI_PAPER, C_INK);
-    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", sub ? "Push: edit" UI_DOT "Home: back" : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
+    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", gl_edit ? UI_EDIT_HINT : sub ? "Push: edit" UI_DOT "Home: back" : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
     const uint32_t top = ui_rows(count, gl_row);
     for (uint32_t i = 0; i < PG_ROWS && top + i < count; i++) {
         const unsigned row = top + i, value = global_value(row);
@@ -153,7 +154,7 @@ static void global_turn(int dd, int fast)
 {
     if (gl_tr_page) return;
     if (!gl_edit) {
-        gl_row = (uint8_t)global_clamp((int)gl_row + dd, (gl_eq_page ? 5 : gl_pa_page ? GL_PA_ROWS : GL_ROWS) - 1);
+        gl_row = (uint8_t)ui_row_step(gl_row, gl_eq_page ? 5u : gl_pa_page ? (uint32_t)GL_PA_ROWS : (uint32_t)GL_ROWS, dd);
         return;
     }
     static const uint8_t HPF[] = {0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140};
@@ -217,6 +218,7 @@ static void global_push(void)
     else if (!gl_eq_page && !gl_pa_page && gl_row == GL_DIAG) { if (!global_save(diag_open)) diag_open(); }
     else if (!gl_eq_page && !gl_pa_page && gl_row == GL_TRAIN) global_train(0);
     else {
+        if (!gl_edit) { gl_was = st_cfg.g; gl_was_lights = st_cfg.lights; gl_was_dirty = gl_dirty; }
         gl_edit ^= 1u;
         if (!gl_edit && global_untrained()) global_train(global_untrained());   /* TRAINED chosen, and no baseline yet: now */
     }
@@ -225,6 +227,11 @@ static void global_push(void)
 static void global_back(void)
 {
     if (gl_tr_page) { global_train_end(); return; }
+    if (gl_edit) {                     /* the value as it was */
+        st_cfg.g = gl_was; st_cfg.lights = gl_was_lights; gl_dirty = gl_was_dirty; gl_edit = 0;
+        audio_globals(&st_cfg.g);
+        return;
+    }
     if (global_untrained()) { global_train(global_untrained()); return; }
     if (gl_eq_page) { gl_eq_page = gl_edit = 0; gl_row = GL_EQ; gl_redraw = 1; return; }
     if (gl_pa_page) { gl_pa_page = gl_edit = 0; gl_row = GL_PA; gl_redraw = 1; return; }

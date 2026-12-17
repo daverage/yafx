@@ -141,6 +141,11 @@ await act("/api/press/push");   // Output EQ, select the first band
 await act("/api/press/push");
 await act("/api/knob/3");
 ok((await state()).global.eq[0] === 27, "Global EQ applies live before saving");
+await act("/api/press/home");   // the edit put back, still on the page
+s = await state();
+ok(s.mode === "global" && s.global.eq[0] === 24, "HOME while editing a Global value puts it back");
+await act("/api/press/push"); await act("/api/knob/3"); await act("/api/press/push");
+ok((await state()).global.eq[0] === 27, "PUSH keeps it");
 await act("/api/press/home");   // back to the list
 await act("/api/knob/1"); await act("/api/press/push");   // PA OUTPUT
 for (const [row, detents] of [[0, 1], [1, 1], [2, 2], [3, -1]]) {   // CAB IR on, ROOM REVERB on, MIX +10, DECAY -5
@@ -246,14 +251,13 @@ await act("/api/press/home");
   for (let i = 0; i < 6 && (await state()).mode !== "valve"; i++) await act("/api/press/fx");
   const before = (await state()).preset;
   ok((await state()).mode === "valve", "FX cycles to the Valve input page");
-  await act("/api/knob/2");
-  await act("/api/press/push");
+  await act("/api/press/push");          // the first row: on / off
+  await act("/api/knob/1"); await act("/api/press/push"); await act("/api/knob/2"); await act("/api/press/push");
   const after = (await state()).preset;
-  ok(after.valveDrive === Math.min(100, before.valveDrive + 2) && after.valveOn !== before.valveOn, "Valve page: turn PARA for Drive, press to toggle");
-  await act("/api/press/fx");
-  await act("/api/knob/2");
+  ok(after.valveDrive === Math.min(100, before.valveDrive + 2) && after.valveOn !== before.valveOn, "Valve page: PUSH switches Valve; Drive selected, then edited");
+  await act("/api/knob/1"); await act("/api/press/push"); await act("/api/knob/2"); await act("/api/press/push");
   const level = (await state()).preset;
-  ok(level.valveLevel === Math.min(48, after.valveLevel + 2) && level.valveDrive === after.valveDrive, "Valve page: FX selects Level for PARA");
+  ok(level.valveLevel === Math.min(48, after.valveLevel + 2) && level.valveDrive === after.valveDrive, "Valve page: Level selected, then edited");
   await act("/api/press/home");
 }
 const k0 = (await state()).knob;

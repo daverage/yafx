@@ -11,8 +11,8 @@ byte for byte, with MIDI alone.
 
 **Switch it on**, either way:
 
-- On the pedal: hold **FX** for 0.8 s to open the MIDI page, press PUSH three times to reach **USB AUDIO**, turn the
-  knob to **ON**, press HOME.
+- On the pedal: hold **FX** for 0.8 s to open the MIDI page, turn the knob to **USB AUDIO** and press PUSH, turn it
+  to **ON**, press PUSH, then HOME.
 - In the web editor: **USB audio**, **Turn on**.
 
 The pedal saves the setting (the sound stops for about 0.3 s, as for SAVE), leaves USB for one second and comes back

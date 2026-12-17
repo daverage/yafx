@@ -104,7 +104,8 @@ CHANNEL and SEND stay on the pedal's MIDI page: the editor protocol has no comma
 | REAMP IN (v110) | -24 to +12 dB in 1 dB steps | 0 dB |
 | REAMP OUT (v110) | -24 to +12 dB in 1 dB steps | 0 dB |
 
-The knob changes the row, PUSH goes to the next one (after the last it leaves), HOME leaves. The page also shows whether a
+Turn the knob to a row and press PUSH to edit it, turn to change the value and press PUSH to keep it. HOME puts a value being edited back;
+otherwise it leaves the page. The page also shows whether a
 host is connected and the last Program or Control Change received ("LAST: CC 25 = 127"), which is what to look at first when
 nothing happens. Leaving saves the settings only if you changed something (one flash write, about 0.3 s of silence, like SAVE).
 

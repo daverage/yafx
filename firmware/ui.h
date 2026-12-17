@@ -734,36 +734,62 @@ static void ui_page_header(const char *title)   /* the diagnostics: cleared, its
 }
 static void ui_hint(const char *s) { ft_box(0, F_Y, 240, s, &FT_SM, UI_DIM, UI_BG, 1); }   /* what the controls do, at its bottom */
 /* ---- render: sends only what changed to the screen ---- */
+/* Every list page works alike (VALVE, PATCH, SCENES, FOOTSWITCHES, MIDI, GLOBAL): the knob moves to a row, round the ends; PUSH opens it,
+ * or edits it: the knob then changes it, PUSH keeps it and HOME puts it back. An effect's ON row switches at the PUSH, as on its page. */
+#define UI_EDIT_HINT "Push: apply" UI_DOT "Home: cancel"
+static uint32_t ui_row_step(uint32_t at, uint32_t n, int dd) { return (at + (dd > 0 ? 1u : n - 1u)) % n; }
+static struct { uint8_t on, was, scene; uint32_t slot; } ve;   /* VALVE and PATCH: the row (ui_item) is being edited; what it was, and whose */
+static uint8_t *ui_ve_val(void)        /* the selected row's value; 0: a row without one */
+{
+    if (ui_mode == M_PATCH) return ui_item ? 0 : &PRESET.patch_volume;
+    return ui_item == 1u ? &PRESET.valve_drive : ui_item == 2u ? &PRESET.valve_level : 0;
+}
+static int ui_ve_on(void) { return ve.on && ui_ve_val(); }
+static void ui_ve_open(uint32_t mode, uint32_t row) { ui_mode = mode; ui_item = row; ve.on = 0; }
+static int ui_ve_st(uint32_t row) { return row != ui_item ? RW_PLAIN : ui_ve_on() ? RW_EDIT : RW_SEL; }
+static void ui_ve_turn(int dd, int fast)
+{
+    if (!ui_ve_on()) { ui_item = ui_row_step(ui_item, 3u, dd); return; }
+    const int max = ui_mode == M_VALVE && ui_item == 2u ? (int)PX_VALVE_LEVEL_MAX : 100, v = (int)*ui_ve_val() + dd * (fast ? 5 : 1);
+    *ui_ve_val() = (uint8_t)(v < 0 ? 0 : v > max ? max : v);
+}
+static int ui_ve_cancel(void)          /* HOME: 1: an edit was ended (put back, unless another preset or scene came meanwhile) */
+{
+    if (!ui_ve_on()) return 0;
+    if (ve.slot == cur_preset && ve.scene == (uint8_t)ui_scene) *ui_ve_val() = ve.was;
+    ve.on = 0;
+    return 1;
+}
 static void ui_valve_draw(void)
 {
-    const uint32_t k[4] = {PRESET.valve_on, PRESET.valve_drive, PRESET.valve_level, ui_item};
+    const uint32_t k[5] = {PRESET.valve_on, PRESET.valve_drive, PRESET.valve_level, ui_item, (uint32_t)ui_ve_on()};
     if (!ui_page_due(SCR_VALVE, ui_sum(2166136261u, k, sizeof k))) return;
     char drive[16] = "", level[16] = "";
     b_num(drive, (unsigned)px_valve_drive_db(PRESET.valve_drive));
     b_str(drive, " DB");
     global_db(level, (int)PRESET.valve_level - (int)PX_VALVE_LEVEL_UNITY);
     ui_colors(UI_PAPER, C_INK);
-    ui_head("VALVE", "Push: on / off" UI_DOT "FX: next", 0, PRESET.valve_on ? HD_DOT : HD_NONE);
+    ui_head("VALVE", ui_ve_on() ? UI_EDIT_HINT : ui_item ? "Push: edit" UI_DOT "FX: next" : "Push: on / off" UI_DOT "FX: next", 0, PRESET.valve_on ? HD_DOT : HD_NONE);
     ui_rows(3, 0);
-    ui_row(0, "VALVE", PRESET.valve_on ? "ON" : "OFF", -1, RW_PLAIN, 0);   /* (PUSH switches it: never selected) */
-    ui_row(1, "DRIVE", drive, PRESET.valve_drive, ui_item == 1u ? RW_PLAIN : RW_EDIT, 0);
-    ui_row(2, "LEVEL", level, (int)PRESET.valve_level * 100 / (int)PX_VALVE_LEVEL_MAX, ui_item == 1u ? RW_EDIT : RW_PLAIN, 0);
+    ui_row(0, "VALVE", PRESET.valve_on ? "ON" : "OFF", -1, ui_ve_st(0), 0);
+    ui_row(1, "DRIVE", drive, PRESET.valve_drive, ui_ve_st(1), 0);
+    ui_row(2, "LEVEL", level, (int)PRESET.valve_level * 100 / (int)PX_VALVE_LEVEL_MAX, ui_ve_st(2), 0);
     ui_rows_end(3);
 }
 static void ui_patch_draw(void)
 {
-    const uint32_t k[3] = {PRESET.patch_volume, cur_preset, ui_scene_start};
+    const uint32_t k[4] = {PRESET.patch_volume, cur_preset, ui_item, (uint32_t)ui_ve_on()};
     if (!ui_page_due(SCR_PATCH, ui_sum_str(ui_sum(2166136261u, k, sizeof k), PRESET.name))) return;
     char value[16] = "", s[32], q[41];
     ui_db_tenths(value, ((int)PRESET.patch_volume - 50) * 3);
     b_str(value, " DB");
     num2(s, cur_preset + 1u); b_str(s, "  "); b_str(s, ft_pretty(PRESET.name, q));
     ui_colors(UI_PAPER, C_INK);
-    ui_head("PATCH", s, 0, HD_NONE);
+    ui_head("PATCH", ui_ve_on() ? UI_EDIT_HINT : s, 0, HD_NONE);
     ui_rows(3, 0);
-    ui_row(0, "VOLUME", value, PRESET.patch_volume, RW_EDIT, 0);
-    ui_row(1, "SCENES", "PUSH", -1, RW_PLAIN, 0);        /* (the control that opens it) */
-    ui_row(2, "FOOTSWITCHES", "FX", -1, RW_PLAIN, 0);
+    ui_row(0, "VOLUME", value, PRESET.patch_volume, ui_ve_st(0), 0);
+    ui_row(1, "SCENES", ">", -1, ui_ve_st(1), 0);
+    ui_row(2, "FOOTSWITCHES", ">", -1, ui_ve_st(2), 0);
     ui_rows_end(3);
 }
 enum { SC_ENABLE, SC_ACTIVE, SC_NAME, SC_COPY, SC_DEFAULT, SC_SWITCHES, SC_COUNT, SC_ROWS };
@@ -785,7 +811,7 @@ static void ui_scenes_draw(void)
     static const char *const labels[SC_ROWS] = {"SCENES", "ACTIVE", "NAME", "COPY TO", "DEFAULT", "FOOTSWITCHES", "SCENE COUNT"};
     ui_colors(UI_PAPER, C_INK);
     ui_head("SCENES", !sc.editing ? "Push: edit" UI_DOT "Hold: save" : sc.row == SC_NAME ? "Push: next" UI_DOT "FX: done"
-                                  : "Push: apply" UI_DOT "Home: cancel", 0, ui_scene_start ? HD_DOT : HD_NONE);
+                                  : UI_EDIT_HINT, 0, ui_scene_start ? HD_DOT : HD_NONE);
     const uint32_t n = ui_scene_start ? SC_ROWS : 1u, top = ui_rows(n, sc.row);
     for (uint32_t i = 0; i < PG_ROWS && top + i < n; i++) {
         const uint32_t row = top + i;
@@ -915,7 +941,7 @@ static void ui_foot_draw(void)
     if (!ui_page_due(SCR_FOOT, ui_sum(2166136261u, k, sizeof k))) return;
     static const char *const labels[] = {"LEFT DOUBLE", "LEFT HOLD", "RIGHT DOUBLE", "RIGHT HOLD"};
     ui_colors(UI_PAPER, C_INK);
-    ui_head("FOOTSWITCHES", uf.editing ? "Push: apply" UI_DOT "Home: cancel" : "Push: edit" UI_DOT "Hold: save", 0, HD_NONE);
+    ui_head("FOOTSWITCHES", uf.editing ? UI_EDIT_HINT : "Push: edit" UI_DOT "Hold: save", 0, HD_NONE);
     ui_rows(4, uf.row);
     for (unsigned row = 0; row < 4; row++) {
         const int editing = row == uf.row && uf.editing;
@@ -1027,8 +1053,14 @@ static void ui_knob(int dd, int fast)
 }
 static void ui_push(void)
 {
-    if (ui_mode == M_PATCH) { ui_scenes_open(); return; }
-    if (ui_mode == M_VALVE) { PRESET.valve_on ^= 1u; return; }
+    if (ui_mode == M_PATCH || ui_mode == M_VALVE) {
+        if (ui_ve_on()) ve.on = 0;
+        else if (ui_ve_val()) { ve.on = 1; ve.was = *ui_ve_val(); ve.slot = cur_preset; ve.scene = (uint8_t)ui_scene; }
+        else if (ui_mode == M_VALVE) PRESET.valve_on ^= 1u;
+        else if (ui_item == 1u) ui_scenes_open();
+        else ui_foot_open();
+        return;
+    }
     if (ui_mode == M_MOVE) { ui_move_drop(); return; }
     if (ui_mode == M_CHAIN) { ui_mode = M_BLOCK; ui_item = 0; }
     else if (ui_mode == M_BLOCK) {
@@ -1095,11 +1127,12 @@ enum { MI_CHAN, MI_SEND, MI_UAUDIO, MI_REAMP, MI_RIN, MI_ROUT, MI_ROWS };   /* (
 enum { MI_CHAN, MI_SEND, MI_ROWS };
 #endif
 static uint32_t mi_row;
-static uint8_t mi_orig, mi_ua, mi_ra_in, mi_ra_out;
+static uint8_t mi_orig, mi_ua, mi_ra_in, mi_ra_out, mi_edit;
+static struct { uint8_t cfg, ua, reamp, in, out; } mi_was;   /* as the edit began (HOME puts it back) */
 static void midi_persist(void);                 /* openpocket.c: writes the settings to the store */
 static void midi_open(void)
 {
-    ui_mode = M_MIDI; mi_row = 0; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
+    ui_mode = M_MIDI; mi_row = mi_edit = 0; mi_orig = px_midi_cfg_pack(&mid_cfg); mi_ua = px_ua_on;
 #if OP_UAUDIO
     mi_ra_in = px_ra_in; mi_ra_out = px_ra_out;
 #endif
@@ -1107,7 +1140,7 @@ static void midi_open(void)
 }
 static void midi_draw(void)
 {
-    uint32_t h = mi_row | (uint32_t)px_midi_cfg_pack(&mid_cfg) << 4 | (uint32_t)mid_usb_up << 12 |
+    uint32_t h = mi_row | (uint32_t)mi_edit << 3 | (uint32_t)px_midi_cfg_pack(&mid_cfg) << 4 | (uint32_t)mid_usb_up << 12 |
                  (uint32_t)mid_last[0] << 13 | (uint32_t)mid_last[1] << 16 | (uint32_t)mid_last[2] << 23 | (uint32_t)mi_ua << 31;
     h ^= (uint32_t)mid_c1_off * 0x27D4EB2Fu;
 #if OP_UAUDIO
@@ -1148,10 +1181,10 @@ static void midi_draw(void)
     else if (mid_last[0] == PXM_CC) { b_str(l, "LAST: CC "); b_num(l, mid_last[1]); b_str(l, " = "); b_num(l, mid_last[2]); }
     else b_str(l, mid_usb_up ? "USB: HOST CONNECTED" : "USB: NO HOST");
     ui_colors(UI_PAPER, C_INK);
-    ui_head("MIDI", l, 0, HD_NONE);
+    ui_head("MIDI", mi_edit ? UI_EDIT_HINT : l, 0, HD_NONE);
     const uint32_t top = ui_rows(MI_ROWS, mi_row);
-    for (uint32_t i = 0; i < PG_ROWS && top + i < MI_ROWS; i++)   /* (the knob changes the selected one at once) */
-        ui_row(i, NAME[top + i], v[top + i], -1, top + i == mi_row ? RW_EDIT : RW_PLAIN, 0);
+    for (uint32_t i = 0; i < PG_ROWS && top + i < MI_ROWS; i++)
+        ui_row(i, NAME[top + i], v[top + i], -1, top + i != mi_row ? RW_PLAIN : mi_edit ? RW_EDIT : RW_SEL, 0);
     ui_rows_end(MI_ROWS);
 }
 static void midi_close(void)
@@ -1169,6 +1202,7 @@ static void midi_close(void)
 }
 static void midi_knob(int dd)
 {
+    if (!mi_edit) { mi_row = ui_row_step(mi_row, MI_ROWS, dd); return; }
     if (mi_row == MI_CHAN) mid_cfg.chan = (uint8_t)((mid_cfg.chan + 17u + (uint32_t)(dd > 0 ? 1 : 16)) % 17u);
     else if (mi_row == MI_SEND) mid_cfg.send ^= 1u;
 #if OP_UAUDIO
@@ -1180,7 +1214,25 @@ static void midi_knob(int dd)
 #endif
     else mi_ua ^= 1u;
 }
-static void midi_push(void) { if (++mi_row >= MI_ROWS) midi_close(); }
+static void midi_push(void)
+{
+    if (mi_edit) { mi_edit = 0; return; }
+    mi_was.cfg = px_midi_cfg_pack(&mid_cfg); mi_was.ua = mi_ua;
+#if OP_UAUDIO
+    if (mi_row == MI_REAMP && !px_ua_on) return;      /* ("NO USB": nothing to switch) */
+    mi_was.reamp = ua_reamp; mi_was.in = px_ra_in; mi_was.out = px_ra_out;
+#endif
+    mi_edit = 1;
+}
+static void midi_home(void)
+{
+    if (!mi_edit) { midi_close(); return; }
+    mi_edit = 0;
+    px_midi_cfg_unpack(&mid_cfg, mi_was.cfg); mi_ua = mi_was.ua;
+#if OP_UAUDIO
+    ua_reamp = mi_was.reamp; px_ra_in = mi_was.in; px_ra_out = mi_was.out;
+#endif
+}
 
 /* v42: one unsaved edit survives a preset change by foot or from the list: stepping away keeps it, coming back to its slot
  * gives it back (still EDITED). An edit elsewhere takes its place; it is dropped if its slot was saved over meanwhile. */
@@ -1239,17 +1291,16 @@ static const uint8_t UI_FXB[UI_NFX] = {PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_SFX,
 static int ui_is_fx(uint32_t b) { for (int i = 0; i < UI_NFX; i++) if (UI_FXB[i] == b) return 1; return 0; }
 static void ui_fx_cycle(void)          /* FX: the next of its blocks along the preset's chain, as the tiles read (v42), else the first */
 {
-    if (ui_mode == M_VALVE && ui_item == 1u) { ui_mode = M_PATCH; ui_item = 0; return; }
+    if (ui_mode == M_VALVE) { ui_ve_open(M_PATCH, 0); return; }
     int restart = ui_mode == M_PATCH;  /* from PATCH SETTINGS: the first FX block again */
     if (restart) ui_mode = M_CHAIN;
-    if (ui_mode == M_VALVE && ui_item == 0u) { ui_item = 1; return; }
     ui_order_fix();
-    int from = !restart && ui_mode != M_VALVE && ui_is_fx(ui_blk) ? ui_pos_of(ui_blk) + 1 : 0;
+    int from = !restart && ui_is_fx(ui_blk) ? ui_pos_of(ui_blk) + 1 : 0;
     for (int i = from; i < PX_NBLK; i++) {
         uint32_t b = PRESET.order[i];
         if (ui_is_fx(b)) { ui_blk = b; ui_mode = M_BLOCK; ui_item = 0; return; }
     }
-    ui_mode = M_VALVE; ui_item = 0;
+    ui_ve_open(M_VALVE, 0);
 }
 
 
@@ -1631,13 +1682,13 @@ static void ui_action(int a)
 {
     switch (ui_mode) {
     case M_SAVE: if (a == UB_PUSH) save_confirm(); else if (a == UB_HOME) save_close(); return;
-    case M_MIDI: if (a == UB_PUSH) midi_push(); else if (a == UB_HOME) midi_close(); return;
+    case M_MIDI: if (a == UB_PUSH) midi_push(); else if (a == UB_HOME) midi_home(); return;
     case M_TUNER: if (a == UA_TUNER) global_open(); else tuner_close(); return;
     case M_SCENES:
         if (a == UB_PUSH) ui_scenes_push();
         else if (a == UB_HOME) {
             if (sc.editing) sc.editing = 0;
-            else { ui_mode = M_PATCH; ui_item = 0; }
+            else ui_ve_open(M_PATCH, 1);       /* (its row) */
         } else if (a == UB_FX && sc.editing && sc.row == SC_NAME) ui_scenes_name_done();
         else if (a == UA_SAVE && !sc.editing) save_open();
         return;
@@ -1651,7 +1702,7 @@ static void ui_action(int a)
             uf.editing ^= 1u;
         } else if (a == UB_HOME) {
             if (uf.editing) uf.editing = 0;
-            else ui_mode = M_PATCH;
+            else ui_ve_open(M_PATCH, 2);
         } else if (a == UB_FX && !uf.editing) {
             ui_mode = M_PATCH;
             ui_fx_cycle();
@@ -1669,10 +1720,10 @@ static void ui_action(int a)
     case UB_FSDN: if (ui_scene_mode) ui_scene_select((ui_scene + ui_scene_count - 1u) % ui_scene_count); else if (ui_stomp) ui_fs_toggle(0); else ui_preset_step(-1); break;
     case UA_STOMP: ui_stomp_toggle(); break;
     case UB_PUSH: if (ui_mode == M_LIST) list_load(); else ui_push(); break;
-    case UB_HOME: if (ui_mode == M_CHAIN) list_open(); else if (ui_mode == M_LIST) list_close(); else ui_home(); break;
+    case UB_HOME: if (ui_mode == M_CHAIN) list_open(); else if (ui_mode == M_LIST) list_close();
+                  else if ((ui_mode == M_VALVE || ui_mode == M_PATCH) && ui_ve_cancel()) break; else ui_home(); break;
     case UB_FX:
-        if (ui_mode == M_LIST) { list_load(); ui_mode = M_PATCH; ui_item = 0; }
-        else if (ui_mode == M_PATCH) ui_foot_open();
+        if (ui_mode == M_LIST) { list_load(); ui_ve_open(M_PATCH, 0); }
         else ui_fx_cycle();
         break;
     case UA_SAVE: save_open(); break;
@@ -1706,16 +1757,7 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
     else if (ui_mode == M_GLOBAL) global_turn(dd, fast);
     else if (ui_mode == M_SCENES) ui_scenes_turn(dd, fast);
     else if (ui_mode == M_FOOTSWITCH) ui_foot_turn(dd);
-    else if (ui_mode == M_PATCH) {
-        int v = (int)PRESET.patch_volume + dd * (fast ? 5 : 1);
-        PRESET.patch_volume = (uint8_t)(v < 0 ? 0 : v > 100 ? 100 : v);
-    }
-    else if (ui_mode == M_VALVE) {
-        uint8_t *knob = ui_item ? &PRESET.valve_level : &PRESET.valve_drive;
-        const int max = ui_item ? (int)PX_VALVE_LEVEL_MAX : 100;
-        const int value = (int)*knob + dd * (fast ? 5 : 1);
-        *knob = (uint8_t)(value < 0 ? 0 : value > max ? max : value);
-    }
+    else if (ui_mode == M_PATCH || ui_mode == M_VALVE) ui_ve_turn(dd, fast);
     else ui_knob(dd, fast);
 }
 static void ui_press(int b, uint32_t now)   /* a button's plain press: at its press, PUSH HOME FX at a short release */
