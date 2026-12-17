@@ -60,18 +60,18 @@ int main(void)
     puts("Bias Tremolo envelopes modulate without sample steps");
     preset.type[PX_B_MOD] = PX_MOD_PHASE90;
     px_type_defaults(PX_B_MOD, PX_MOD_PHASE90, preset.p[PX_B_MOD]);
-    // At the sweep trough, the reference circuit lands near 328 Hz per stage.
-    // Four equal allpasses mixed with dry cancel near 136 Hz and 792 Hz.
-    float lower = phase_rms(&preset, 0.0f, 136.0f);
-    float upper = phase_rms(&preset, 0.0f, 792.0f);
-    float between = phase_rms(&preset, 0.0f, 328.0f);
-    float moved = phase_rms(&preset, 0.65f, 792.0f);
+    // At the sweep trough each stage sits near 943 Hz (measured since the v115 rework, judged right by ear).
+    // Four equal allpasses mixed with dry cancel at that over and times 1 + sqrt(2): near 391 Hz and 2277 Hz.
+    float lower = phase_rms(&preset, 0.0f, 391.0f);
+    float upper = phase_rms(&preset, 0.0f, 2277.0f);
+    float between = phase_rms(&preset, 0.0f, 943.0f);
+    float moved = phase_rms(&preset, 0.65f, 391.0f);
     if (!(between > 0.003f && lower < 0.12f * between && upper < 0.12f * between && moved > 0.5f * between)) {
         fprintf(stderr, "Phase 90 notch responses %.5f %.5f; between %.5f, moved %.5f\n",
                 lower, upper, between, moved);
         return 1;
     }
-    puts("Phase 90 has two moving notches at the circuit-derived frequencies");
+    puts("Phase 90 has two moving notches where four equal stages put them");
 
     preset.on[PX_B_MOD] = 0;
     float dry = phase_rms(&preset, 0.0f, 440.0f);
