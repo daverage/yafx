@@ -4,6 +4,23 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.15.0
+
+A new look on the pedal and the web pages, and menus that all work the same way. **Presets are kept, and the sound is unchanged.**
+
+- **New pedal screens.** PLAY shows the chain as ten coloured tiles joined by a line: filled is on, dark is off, outlined is selected. An effect's page fills with its colour while it is on. Text and values are larger. Overload and BYPASS turn the whole screen red.
+- **Every menu works the same way.** On MIDI, VALVE, PATCH, SCENES, FOOTSWITCHES and GLOBAL, turn the knob to a row and press it to edit the row or open its page. Turn to change the value, press to keep it, or press HOME to put the old value back. Lists go round from the last row to the first.
+- **MIDI, VALVE and PATCH have changed the most.** The knob no longer changes a value before you press it. On VALVE, all three rows can be selected, and pressing the first switches Valve on or off.
+- **Scenes and Footswitches are now rows of PATCH.** From PLAY, press HOME, then FX, turn to the row and press it. FX no longer opens Footswitches.
+- **GLOBAL: HOME during an edit now cancels it** and stays on the page. Before, it kept the change and left.
+- **The web editor, installer, website and simulator use the same colours and fonts as the pedal.**
+- **Editor:** the header shows the pedal's name without repeating the firmware version.
+
+| Pedal | Firmware file |
+|---|---|
+| Donner Pocket X | `PocketX_0.15.0.fwsc` |
+| M-VAVE BlackBox | `BlackBox_0.15.0.fwsc` |
+
 ## YAFX 0.14.0
 
 New chord synths, far fewer pitch-shift dropouts in heavy presets, less processor load for many effects, and a more capable editor. **Presets are kept**, but one that used a retired synth loads the closest new voice and will sound different. PITCH SHIFT, WHAMMY and FUZZ FACE sound slightly different; every other effect is meant to sound the same.

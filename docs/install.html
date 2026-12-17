@@ -60,14 +60,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.14.0">
-    <h2>What’s new in 0.14.0</h2>
+  <section class="card" id="whatsnew" data-version="0.15.0">
+    <h2>What’s new in 0.15.0</h2>
     <ul>
-      <li>New chord synths: ENSEMBLE (strings, brass, pipe organ, mixture, bagpipes), CHOIR with real vowels, and a new HAMMOND. They replace seven older types.</li>
-      <li>Presets are kept. One that used an older synth loads the closest new voice and will sound different.</li>
-      <li>PITCH SHIFT and WHAMMY drop out far less in heavy presets.</li>
-      <li>Boosts, modulation, filters and special effects use less processor load.</li>
-      <li>Editor: each effect’s processor cost, typed values, undo and redo, and a level bar for the gate.</li>
+      <li>A new look on the pedal: the chain as ten coloured tiles, filled when an effect is on, and larger text.</li>
+      <li>Every menu on the pedal now works the same way: turn to a row, press to edit or open it, press again to keep the value, HOME to cancel.</li>
+      <li>The web editor, installer and website match the pedal’s colours.</li>
+      <li>Presets are kept, and nothing about the sound has changed.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -193,7 +192,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.14.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.15.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
