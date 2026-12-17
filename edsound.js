@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// OpenPocket web editor: the current sound. Its name and what can be done with it, the signal chain (the order, what is
+// on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
+
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
+import { costPct } from "./pxcost.js";
+import { LOAD_LIMIT, reading, othersLoad, pct } from "./edcost.js";
+import { sceneDiff, mark } from "./edscenes.js";
+import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
+import { aboutFor } from "./edabout.js";
+import { HELP, helpFor, helpButton, hideHelp } from "./edhelp.js";
+import { save, saveAs, typedName, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
+
+let dragging = null;
+// v75: the footswitches in STOMP mode (protocol 5): the pedal's own state, read after every change that reaches us (its state frames carry a hash of it)
+let fs = null;
+const FS_NONE = 15, FS_BYP = 12;
+const valveOption = (label) => app.ed?.hasValve ? [[VALVE_ACTION, label]] : [];
+// v75: the gestures (protocol 9): a double tap (in STOMP mode; v100: and SCENE mode) and a hold of each footswitch, each an action
+const GEST = [["ldbl", "Left: double tap"], ["lhold", "Left: hold"], ["rdbl", "Right: double tap"], ["rhold", "Right: hold"]];
+function gestOptions(sel, v) {
+  sel.textContent = "";
+  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"]];
+  for (const [value, text] of opts) sel.append(h("option", { value, text }));
+  sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
+}
+const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, "Whammy (momentary)"]] : [];
+const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
+  || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) ? v : FS_NONE);
+async function refreshFs() {
+  if (!app.ed || !app.ed.hasFootswitch) { fs = null; renderFs(); return; }
+  try { fs = await app.ed.footswitch(); } catch (_) { return; }
+  renderFs(); renderTiles();
+}
+function fsOptions(sel, v) {
+  sel.textContent = "";
+  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
+  sel.value = v;
+}
+function renderFs() {
+  const row = $("fsrow");
+  row.hidden = !fs;
+  if (!fs || !app.cat) return;
+  const cmp = comparing(), scenes = app.st?.scenes?.mode;
+  $("patchmode").setAttribute("aria-pressed", String(!scenes && !fs.stomp));
+  $("stomp").setAttribute("aria-pressed", String(!scenes && fs.stomp));
+  $("scenemode").hidden = !app.st?.scenes?.start;
+  $("scenemode").setAttribute("aria-pressed", String(!!scenes));
+  $("fsassignments").hidden = !fs.stomp && !scenes || (!!scenes && !fs.gestures);   // v100: SCENE mode shows the gestures only
+  for (const id of ["fsl", "fsr"]) $(id).closest("label").hidden = !!scenes;
+  if (document.activeElement !== $("fsl")) fsOptions($("fsl"), fsValid(fs.left));
+  if (document.activeElement !== $("fsr")) fsOptions($("fsr"), fsValid(fs.right));
+  document.querySelectorAll("#fsrow [data-gest]").forEach((el) => { el.hidden = !fs.gestures; });   // an older pedal has no gestures
+  if (fs.gestures) GEST.forEach(([id], i) => {
+    const s = $(id);
+    if (document.activeElement !== s) gestOptions(s, fs.gestures[i]);
+    s.disabled = fs.stomp && (i < 2 ? fs.left : fs.right) === WHAMMY_ACTION;
+  });
+  const st = $("fsstate");
+  st.textContent = fs.bypass ? "Bypassed" : "";
+  st.className = `fsstate${fs.bypass ? " byp" : ""}`;
+  const help = $("fshelp");
+  help.textContent = scenes ? (app.st.scenes.count === 2 ? "Either footswitch toggles between A and B." : "Left selects the previous scene. Right selects the next scene.") : fs.stomp ? (app.st?.scenes?.start ? "Footswitches use their stomp assignments. Pick scenes above." : "Footswitches use their stomp assignments.")
+    : "The footswitches change the preset. The assignments are kept for Stomp mode.";
+  if (fs.stomp && [fs.left, fs.right].includes(WHAMMY_ACTION))
+    help.textContent = "Choose Whammy in Pitch. Hold its footswitch to glide to Shift, then release to return to unison.";
+  row.inert = cmp;
+}
+function setFs(set) {
+  if (comparing()) return;
+  act(async () => { fs = await app.ed.footswitch(set); await sync(); renderFs(); renderTiles(); });
+}
+
+const formatDb = (db) => `${db > 0 ? "+" : ""}${db} dB`;
+const patchText = (v) => formatDb(Math.round((v - 50) * 3) / 10);
+const driveText = (v) => formatDb(Math.round(24 * (v / 100) ** 2));
+const levelText = (v) => formatDb((v - VALVE_LEVEL_UNITY) / 2);
+const texts = (fn, max = 100) => Array.from({ length: max + 1 }, (_, v) => fn(v));
+
+// ---- a value typed by hand: the number beside a slider becomes a field (a click on it, or Enter on the slider) ----
+// o: name; texts (what each number reads as, or null); value() and set(v): the setting; show(): draws the value again
+function typeValue(out, o, back) {
+  if (out.querySelector("input") || comparing()) return;
+  const was = out.textContent;
+  const input = h("input", { class: "valin", value: was, autocomplete: "off", spellcheck: false, enterKeyHint: "done", "aria-label": `${o.name}: type a value` });
+  let open = true;
+  const close = (apply) => {
+    if (!open) return;
+    open = false;
+    const typed = input.value.trim(), here = out.isConnected;        // (gone: another block or type is shown now)
+    out.textContent = was;
+    if (apply && here && typed && typed !== was) {
+      const v = parseValue(o.texts, typed, o.value());
+      if (v === null) say(`${o.name} has no value "${typed}".`, "err");
+      else if (v !== o.value()) o.set(v);
+    }
+    if (here) o.show();
+  };
+  input.onblur = () => close(true);
+  input.onkeydown = (e) => {
+    const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s";
+    if (e.key === "Enter" || e.key === "Escape" || save) close(e.key !== "Escape"); else return;
+    if (!save) { e.preventDefault(); e.stopPropagation(); }        // (Ctrl + S goes on to save, with this value)
+    back?.focus();
+  };
+  out.textContent = "";
+  out.append(input);
+  input.focus(); input.select();
+}
+function typable(out, slider, options) {
+  out.title = "Click to type a value";
+  out.classList.add("typable");
+  out.onclick = (e) => { e.preventDefault(); typeValue(out, options()); };       // (inside a label: not a click on its slider)
+  slider.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); typeValue(out, options(), slider); } });
+}
+const setText = (out, text) => { if (!out.querySelector("input")) out.textContent = text; };
+// a block's setting as the pedal shows it
+export const valueText = (b, t, k, v) => pretty(blk(b).types[t]?.params[k]?.texts?.[v] || v);
+function paintRange(input) {
+  const min = Number(input.min || 0), max = Number(input.max || 100);
+  input.style.setProperty("--p", `${(Number(input.value) - min) * 100 / (max - min)}%`);
+}
+function renderPatch() {
+  const p = app.st?.preset;
+  $("patchrow").hidden = p?.patchVolume === undefined;
+  if (p?.patchVolume === undefined) return;
+  const el = $("patchvolume");
+  if (document.activeElement !== el) el.value = p.patchVolume;
+  paintRange(el);
+  const text = patchText(p.patchVolume);
+  setText($("patchdb"), text);
+  el.setAttribute("aria-valuetext", text);
+  el.disabled = comparing();
+}
+function renderValve() {
+  renderPatch();
+  const row = $("valverow"), p = app.st?.preset;
+  row.hidden = !app.ed?.hasValve || !p;
+  if (row.hidden) return;
+  const sw = $("valveon"), input = $("valvedrive"), on = p.valveOn ? "On" : "Off";
+  sw.setAttribute("aria-checked", String(!!p.valveOn));
+  sw.querySelector("span").textContent = on;
+  if (document.activeElement !== input) input.value = p.valveDrive;
+  paintRange(input);
+  const db = driveText(+input.value);
+  setText($("valvedb"), db);
+  input.setAttribute("aria-valuetext", db);
+  const level = $("valvelevel"), hasLevel = app.ed.hasValveLevel;
+  $("valvedriverow").hidden = !p.valveOn;                 // (its settings show once it is on)
+  $("valvelevelrow").hidden = !hasLevel || !p.valveOn;
+  if (hasLevel && document.activeElement !== level) level.value = (p.valveLevel - VALVE_LEVEL_UNITY) / 2;
+  if (hasLevel) paintRange(level);
+  const levelDb = formatDb(+level.value);
+  setText($("valveleveldb"), levelDb);
+  level.setAttribute("aria-valuetext", levelDb);
+  $("valvecontrols").inert = comparing();
+}
+export function setValveOn(on) {
+  if (!app.ed?.hasValve || comparing()) return;
+  return act(async () => {
+    await app.ed.setOn(VALVE_ACTION, on);
+    await sync();
+  });
+}
+
+// ---- live editing (also what a learned MIDI control calls) ----
+const pendingParams = new Map();
+let sendingParam = false;
+export function sendParam(b, k, v) {
+  if (!app.ed || comparing()) return;
+  if (b === PATCH_ACTION) app.st.preset.patchVolume = v;
+  else if (b === VALVE_ACTION) app.st.preset[k === 0 ? "valveDrive" : "valveLevel"] = v;
+  else app.st.preset.p[b][k] = v;
+  pendingParams.set(`${b}/${k}`, { b, k, v });
+  if (!sendingParam) flushParam();
+}
+// the edits of a slider have all reached the pedal, and its state is back
+export async function flushed() { while (sendingParam || pendingParams.size) await sleep(10); }
+async function flushParam() {
+  sendingParam = true;
+  try {
+    for (;;) {
+      while (pendingParams.size) {
+        const [key, q] = pendingParams.entries().next().value;
+        pendingParams.delete(key);
+        await app.ed.setParam(q.b, q.k, q.v);
+      }
+      await sync();
+      if (!pendingParams.size) break;               // a value that came in meanwhile goes out too
+    }
+  } catch (_) { pendingParams.clear(); } finally { sendingParam = false; }
+}
+// the pedal's word on the sound after a change of ours (its "edited" flag): the other sections hear of it
+async function sync() { app.st = await app.ed.state(); renderHeader(); emit("state", { own: true }); }
+
+export function setFocus(b, tell = true) {
+  app.focus = b; renderTiles(); renderPage();
+  if (tell) act(() => app.ed.focus(b));
+}
+// ---- what the types cost (docs/edcost.js: an estimate) ----
+let judged = null, soundSig = "", editedAt = 0;        // judged: the reading the estimates start from, taken with the sound at rest
+const PROF_LAG = 1800;                                 // ms until PING's shares (an average over a second) have caught up with an edit
+const loadOfOthers = (b) => (judged && app.ping && !app.ping.bypass ? othersLoad(judged, app.cat.blocks, app.st.preset, b) : null);
+function noteSound() {
+  const p = app.st.preset, sig = `${app.st.slot}|${p.on.join()}|${p.type.join()}`;
+  if (sig !== soundSig) { soundSig = sig; editedAt = Date.now(); }
+}
+function notePing() {
+  if (!app.ping || !app.st || comparing()) return;
+  if (!app.ping.bypass && (!judged || Date.now() - editedAt > PROF_LAG)) judged = reading(app.ping, app.st.preset, app.shed?.blocks);
+}
+// the type list's marks and the line under it. The list is left alone while it has the focus (it may be open), unless it is about to open
+function renderCosts(opening) {
+  const b = app.focus, B = blk(b), p = app.st.preset, others = loadOfOthers(b), sel = $("type");
+  const cost = (t) => costPct(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
+  if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
+    const t = +o.value, c = cost(t), running = is && t === now;
+    const tight = c && !running && others !== null && others + c >= LOAD_LIMIT;
+    const text = `${B.types[t].title}${c ? ` · ${pct(c)}` : ""}${tight ? " · may not fit" : ""}`;
+    if (o.textContent === text) continue;
+    // (a plain list shows the text as it reads; the styled one, editor.css, a name, its cost and a bar)
+    o.replaceChildren(h("span", { class: "o-n", text: B.types[t].title }), ...(c ? [h("span", { class: "o-c" }, h("span", { class: "o-s", text: " · " }), pct(c))] : []),
+      ...(tight ? [h("span", { class: "o-w" }, h("span", { class: "o-s", text: " · " }), "may not fit")] : []));
+    o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
+  }
+  const line = $("typecost"), c = cost(now), shed = !!app.shed?.blocks.includes(b);
+  const tight = !shed && others !== null && others + c >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
+  line.hidden = c < 0.5 && !shed && !tight;
+  line.classList.toggle("warn", shed || tight);
+  line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
+    : is ? `About ${pct(c)} DSP${tight ? `. The sound uses ${app.ping.load}%: the limit is ${LOAD_LIMIT}%` : ""}`
+    : others === null ? `About ${pct(c)} DSP when on`
+    : `About ${pct(c)} DSP when on, ${pct(others + c)} in all${tight ? `: it may not fit (the limit is ${LOAD_LIMIT}%)` : ""}`;
+}
+// v75: a block switched on, or another type chosen: will it fit?
+function fitCheck(b, before, after) {
+  const B = blk(b), others = loadOfOthers(b);
+  if (others === null || !B) return;
+  const cost = (s) => (s.on ? costPct(B.label, B.types[s.type] && B.types[s.type].name) : 0);
+  const was = cost(before), will = cost(after), pred = Math.round(others + will);
+  if (will > was && pred >= LOAD_LIMIT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
+}
+export function setOn(b, v) {
+  if (comparing()) return undefined;
+  const type = app.st.preset.type[b], was = !!app.st.preset.on[b];
+  return act(async () => { app.st.preset.on[b] = await app.ed.setOn(b, v); fitCheck(b, { on: was, type }, { on: app.st.preset.on[b], type }); await sync(); renderTiles(); renderPage(); });
+}
+export const toggle = (b) => setOn(b, !app.st.preset.on[b]);
+export function setType(b, t) {
+  if (comparing()) return undefined;
+  const types = blk(b).types, n = types.length;
+  const direction = t < app.st.preset.type[b] ? -1 : 1;
+  t = ((t % n) + n) % n;
+  while (!types[t].name) t = (t + direction + n) % n;
+  const was = { on: !!app.st.preset.on[b], type: app.st.preset.type[b] };
+  return act(async () => { app.st.preset.type[b] = await app.ed.setType(b, t); fitCheck(b, was, { on: was.on, type: app.st.preset.type[b] }); await sync(); renderTiles(); renderPage(); });
+}
+async function sendOrder(order) {
+  await act(async () => { if (await app.ed.order(order) === 0) app.st.preset.order = order; await sync(); renderTiles(); renderPage(); });
+}
+function moveBlock(b, d) {
+  if (comparing()) return;
+  const o = [...app.st.preset.order], i = o.indexOf(b), j = i + d;
+  if (j < 0 || j >= o.length) return;
+  [o[i], o[j]] = [o[j], o[i]];
+  sendOrder(o).then(() => document.querySelector(`.tile[data-b="${b}"] .tsel`)?.focus());
+}
+
+// ---- the header ----
+function renderHeader() {
+  const st = app.st, cmp = comparing();
+  $("num").textContent = slotName(st.slot);
+  if (document.activeElement !== $("name")) $("name").value = pretty(st.preset.name);
+  $("name").disabled = cmp;
+  const star = $("star");
+  star.textContent = cmp ? "Hearing the saved preset" : st.dirty ? "Edited" : "";
+  star.className = `state${cmp ? " cmp" : st.dirty ? " dirty" : ""}`;
+  $("save").disabled = !st.dirty && !cmp;
+  $("revert").disabled = !st.dirty && !cmp;
+  $("compare").disabled = !st.dirty && !cmp;
+  $("compare").setAttribute("aria-pressed", cmp ? "true" : "false");
+  $("compare").textContent = cmp ? "Back to my changes" : "Compare";
+  document.title = `${st.dirty ? "• " : ""}${slotName(st.slot)} ${pretty(st.preset.name)} · YAFX Editor`;
+  $("view-sound").classList.toggle("comparing", cmp);
+  for (const id of ["tiles", "block"]) $(id).inert = cmp;
+  $("hint").hidden = !cmp;                                // (how to move a block: the keys, under the pedal's name at the top)
+  $("hint").textContent = cmp ? "This is the preset as it is saved. Press “Back to my changes” to go on editing." : "";
+}
+
+// ---- the chain ----
+function renderTiles() {
+  const box = $("tiles"), p = app.st.preset, had = box.contains(document.activeElement);
+  box.textContent = "";
+  box.style.setProperty("--n", p.order.length); box.style.setProperty("--half", Math.ceil(p.order.length / 2));
+  p.order.forEach((b, i) => {
+    const B = blk(b), is = !!p.on[b], sel = b === app.focus;
+    const tsel = h("button", { type: "button", class: "tsel", tabIndex: sel ? 0 : -1, "aria-pressed": sel ? "true" : "false",
+      "aria-label": `${B.title}, ${typeOf(p, b).title}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
+      h("span", { class: "tl", text: B.label }), h("span", { class: "tn", text: typeOf(p, b).title }));
+    const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
+      h("i"), h("span", { text: is ? "On" : "Off" }));
+    const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)
+    const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}`, "data-b": b, style: `--c:${B.color}` }, tsel, pw, h("i", { class: "share" }),
+      ...(mark ? [h("i", { class: "fsb", text: mark, title: `${mark === "L" ? "Left" : mark === "R" ? "Right" : "Both"} footswitch${fs.stomp ? "" : " (in Stomp mode)"}` })] : []));
+    pw.onclick = () => toggle(b);
+    tsel.onpointerdown = (e) => startDrag(e, t, b);
+    tsel.onkeydown = (e) => {
+      const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+      if (d && e.altKey) { e.preventDefault(); moveBlock(b, d); }
+      else if (d) { e.preventDefault(); const n = p.order[i + d]; if (n !== undefined) { setFocus(n); document.querySelector(`.tile[data-b="${n}"] .tsel`)?.focus(); } }
+      else if (e.key === " ") { e.preventDefault(); toggle(b); }
+      else if (e.key === "Enter") { e.preventDefault(); $("type").focus(); }
+    };
+    tsel.onclick = (e) => { if (e.detail === 0) setFocus(b); };      // (a pointer's click is the end of startDrag)
+    box.append(t);
+  });
+  if (had) box.querySelector(".tile.sel .tsel")?.focus();
+  renderShares();
+}
+// ---- the dots: what differs between the scenes ----
+function renderDots() {
+  if (!app.st || !app.cat) return;
+  const p = app.st.preset, onOff = (x) => (x ? "on" : "off");
+  const block = (b) => {
+    const params = typeOf(p, b).params.map((q, k) => [q.title, sceneDiff((s) => s.p[b][k], (v) => valueText(b, p.type[b], k, v))]);
+    return { on: sceneDiff((s) => s.on[b], onOff), params };
+  };
+  let any = false;
+  for (const t of $("tiles").children) {
+    const d = block(+t.dataset.b), names = [d.on && "on / off", ...d.params.map(([n, x]) => x && n)].filter(Boolean);
+    mark(t, names.join(", ")); any ||= names.length > 0;
+  }
+  const d = block(app.focus);
+  mark($("bname"), d.on);
+  d.params.forEach(([, x], k) => { const l = $(`l${k}`); if (l) mark(l, x); });
+  const patch = sceneDiff((s) => s.patchVolume, patchText), drive = sceneDiff((s) => s.valveDrive, driveText), level = sceneDiff((s) => s.valveLevel, levelText), von = sceneDiff((s) => s.valveOn, onOff);
+  mark($("patchname"), patch); mark($("patchtitle"), patch);
+  mark($("drivename"), drive); mark($("levelname"), level);
+  mark($("valvetitle"), [von, drive && `Drive ${drive}`, level && `Level ${level}`].filter(Boolean).join("; "));
+  $("scenediff").hidden = !(any || patch || drive || level || von);
+}
+
+// ---- what the gate hears (protocol 20): a bar under THRESH, on its scale ----
+let meterOn = false;
+const meterWanted = () => app.conn === "ready" && app.ed?.hasLevel && app.st && blk(app.focus).label === "GT" && !!app.st.preset.on[app.focus] && !comparing()
+  && !document.hidden && $("view-sound").offsetParent !== null && !document.body.classList.contains("staged") && !document.body.dataset.busy;
+async function runMeter() {
+  if (meterOn || !meterWanted()) return;
+  meterOn = true;
+  try {
+    while (meterWanted()) {
+      const m = await app.ed.level(), bar = $("gmeter");
+      if (bar) { bar.style.setProperty("--lv", `${m.on ? m.level : 0}%`); bar.classList.toggle("open", m.open); }
+      await sleep(80);
+    }
+  } catch (_) { } finally { meterOn = false; const bar = $("gmeter"); if (bar) { bar.style.setProperty("--lv", "0%"); bar.classList.remove("open"); } }
+}
+
+function renderShares() {
+  const prof = app.ping && app.ping.prof;
+  for (const t of $("tiles").children) {
+    const v = prof ? prof[+t.dataset.b] || 0 : 0;
+    t.querySelector(".share").style.width = `${Math.min(100, v * 2)}%`;
+    const off = !!(app.shed && app.shed.blocks.includes(+t.dataset.b));                  // v75: switched off by the pedal for the load
+    t.classList.toggle("shed", off);
+    const B = blk(+t.dataset.b), type = typeOf(app.st.preset, +t.dataset.b).title;
+    t.title = off ? `${B.title}: switched off by the pedal for the load` : `${type}${prof && v ? `: ${v}% DSP` : ""}`;
+  }
+}
+function startDrag(e, el, b) {
+  if (e.button !== 0) return;
+  const x0 = e.clientX, y0 = e.clientY, touch = e.pointerType === "touch";
+  let ghost = null, order = null, armed = !touch;
+  const lift = (ev) => {
+    dragging = { b }; order = [...app.st.preset.order];
+    ghost = el.cloneNode(true); ghost.classList.add("ghost"); ghost.style.width = `${el.getBoundingClientRect().width}px`;
+    document.body.append(ghost); renderTiles(); place(ev);
+  };
+  const place = (ev) => { ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`; };
+  // a finger holds still first, so that a swipe over the chain still scrolls the page
+  const hold = touch ? setTimeout(() => { armed = true; lift(e); }, 280) : 0;
+  const move = (ev) => {
+    const far = Math.hypot(ev.clientX - x0, ev.clientY - y0) >= 6;
+    if (!ghost) {
+      if (!armed) { if (far) end(); return; }
+      if (!far) return;
+      lift(ev);
+    }
+    place(ev);
+    // the tile under the pointer: the dragged block takes its place
+    let best = -1, bd = 1e9;
+    [...$("tiles").children].forEach((t, i) => { const r = t.getBoundingClientRect(); const d = Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)); if (d < bd) { bd = d; best = i; } });
+    const cur = order.indexOf(b);
+    if (best >= 0 && best !== cur) { order.splice(cur, 1); order.splice(best, 0, b); app.st.preset.order = [...order]; renderTiles(); }
+  };
+  const end = () => {
+    clearTimeout(hold);
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+  };
+  const up = () => {
+    end();
+    if (ghost) { ghost.remove(); dragging = null; renderTiles(); sendOrder(order); }
+    else { setFocus(b); document.querySelector(`.tile[data-b="${b}"] .tsel`)?.focus({ preventScroll: true }); }
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+
+// ---- the block editor ----
+// the options of a setting that is a choice
+const paramChoices = (b, t, k, param) => choices(param);
+const optionOf = (opts, v) => opts.find((o) => v >= o.lo && v <= o.hi) || opts[0];
+
+function renderPage(fromPush) {
+  const b = app.focus, B = blk(b), p = app.st.preset, T = typeOf(p, b), is = !!p.on[b];
+  $("block").style.setProperty("--c", B.color);
+  $("block").classList.toggle("off", !is);
+  $("bname").textContent = B.title;
+  const pos = p.order.indexOf(b);
+  $("bpos").textContent = `${pos + 1} of ${p.order.length}`;
+  const sw = $("onoff");
+  sw.setAttribute("aria-checked", is ? "true" : "false");
+  sw.setAttribute("aria-label", `${B.title} ${is ? "on" : "off"}`);
+  sw.querySelector("span").textContent = is ? "On" : "Off";
+  $("mvl").disabled = pos <= 0; $("mvr").disabled = pos >= p.order.length - 1;
+  const sel = $("type");
+  if (sel.dataset.b !== String(b) || sel.options.length !== B.types.filter((t) => t.name).length) {         // (v75: the pedal sends no retired type: it turns one into a live type, off)
+    for (const o of [...sel.children].slice(1)) o.remove();           // (its button, editor.html, stays)
+    sel.append(h("div", { class: "o-h" }, h("b", { text: B.title }), "Choose the type · share of the DSP"));   // (the styled list's head)
+    B.types.forEach((t, i) => { if (t.name) sel.append(h("option", { value: i, text: t.title })); });
+    sel.dataset.b = b;
+  }
+  sel.value = p.type[b];
+  renderCosts();
+  sel.setAttribute("aria-label", `${B.title} type`);
+  const one = B.types.length < 2;
+  sel.disabled = one; $("tprev").disabled = one; $("tnext").disabled = one;
+
+  const about = $("about");
+  about.textContent = aboutFor(B.label, T.name);
+  about.hidden = !about.textContent;
+
+  const box = $("params");
+  const names = (T.params[0] && T.params[0].texts ? T.params[0].texts.join("|") : "");     // (the slots' names change)
+  const sig = `${b}:${p.type[b]}:${names}`;
+  if (box.dataset.sig !== sig) {
+    hideHelp();
+    box.textContent = "";
+    T.params.forEach((param, k) => {
+      const id = `p${k}`, opts = paramChoices(b, p.type[b], k, param);
+      let ctl;
+      if (opts && opts.length <= 4) {
+        ctl = h("div", { class: "seg", id, role: "radiogroup", "aria-label": param.title }, opts.map((o) =>
+          h("button", { type: "button", role: "radio", "data-v": o.value, text: pretty(o.label), onclick: () => { sendParam(b, k, o.value); showVal(k); } })));
+      } else if (opts) {
+        ctl = h("select", { id, class: "choice", onchange: () => { sendParam(b, k, +ctl.value); showVal(k); renderNote(); } });
+        ctl.append(...opts.map((o) => h("option", { value: o.value, text: pretty(o.label) })));
+      } else {
+        ctl = h("input", { type: "range", id, min: 0, max: 100, step: 1 });
+        ctl.oninput = () => { showVal(k); sendParam(b, k, +ctl.value); };
+        ctl.onpointerdown = () => { ctl.dataset.held = "1"; };
+        ctl.onpointerup = ctl.onpointercancel = () => { delete ctl.dataset.held; };
+      }
+      const step = (d) => h("button", { type: "button", class: "nudge", tabIndex: -1, "aria-label": `${param.title} ${d < 0 ? "down" : "up"} one step`,
+        onclick: () => { const v = Math.max(0, Math.min(100, +ctl.value + d)); ctl.value = v; showVal(k); sendParam(b, k, v); } }, icon(d < 0 ? "minus" : "plus"));
+      const range = ctl.type === "range", out = range && h("output", { class: "val", for: id });
+      if (range) typable(out, ctl, () => ({ name: param.title, texts: param.texts, value: () => app.st.preset.p[b][k], show: () => showVal(k),
+        set: (v) => { ctl.value = v; sendParam(b, k, v); } }));
+      const help = helpFor(B.label, T.name, param.name);
+      box.append(h("div", { class: `prm${range ? "" : " one"}` },
+        h("label", { id: `l${k}`, for: range || ctl.tagName === "SELECT" ? id : null, title: param.title, text: param.title }),
+        help && helpButton(param.title, help),
+        range && step(-1), ctl, range && step(1), out,
+        range && B.label === "GT" && param.name === "THRESH" && app.ed?.hasLevel && h("span", { class: "gmeter", id: "gmeter", "aria-hidden": "true" }, h("i"))));
+    });
+    if (!T.params.length) box.append(h("p", { class: "dim", text: "This type has no settings." }));
+    box.dataset.sig = sig;
+  }
+  T.params.forEach((_, k) => {
+    const c = $(`p${k}`), v = p.p[b][k];
+    if (c.type === "range") { if (!(fromPush && (c.dataset.held || (document.activeElement === c && pendingParams.size)))) c.value = v; }
+    else if (c.tagName === "SELECT") { const o = optionOf(paramChoices(b, p.type[b], k, T.params[k]), v); c.value = o.value; }
+    showVal(k);
+  });
+  renderNote();
+}
+function showVal(k) {
+  const c = $(`p${k}`), b = app.focus, p = app.st.preset, param = typeOf(p, b).params[k];
+  if (!c || !param) return;
+  if (c.type === "range") {
+    const v = +c.value, t = param.texts && param.texts[v];
+    const out = c.parentElement.querySelector(".val");
+    setText(out, pretty(t || v));
+    c.style.setProperty("--p", `${v}%`);
+    c.setAttribute("aria-valuetext", pretty(t || v));
+  } else if (c.classList.contains("seg")) {
+    const cur = optionOf(choices(param), p.p[b][k]);
+    for (const r of c.children) { const is = +r.dataset.v === cur.value; r.setAttribute("aria-checked", is ? "true" : "false"); r.tabIndex = is ? 0 : -1; }
+  }
+}
+// the note under the settings: how to read the gate's bar
+function renderNote() {
+  const note = $("blocknote"), gate = !!$("gmeter") && !!app.st.preset.on[app.focus];
+  note.hidden = !gate;
+  if (gate && !note.firstChild) note.append(h("p", { class: "dim", text: "The thin bar under Thresh is your guitar's level, solid while the gate is open. Stop the strings and set Thresh just above what is left." }));
+  renderDots();
+  runMeter();
+}
+
+export function initSound() {
+  for (const [id, title, text] of [["patchname", "Patch volume", HELP.PATCH.VOLUME], ["drivename", "Valve Drive", HELP.VALVE.DRIVE], ["levelname", "Valve Level", HELP.VALVE.LEVEL]]) $(id).after(helpButton(title, text));
+  $("patchvolume").oninput = (e) => { sendParam(PATCH_ACTION, 0, +e.target.value); renderPatch(); };
+  $("patchvolume").onblur = renderPatch;
+  typable($("patchdb"), $("patchvolume"), () => ({ name: "Patch volume", texts: texts(patchText), value: () => app.st.preset.patchVolume, show: renderPatch,
+    set: (v) => { $("patchvolume").value = v; sendParam(PATCH_ACTION, 0, v); } }));
+  typable($("valvedb"), $("valvedrive"), () => ({ name: "Valve Drive", texts: texts(driveText), value: () => app.st.preset.valveDrive, show: renderValve,
+    set: (v) => { $("valvedrive").value = v; sendParam(VALVE_ACTION, 0, v); } }));
+  typable($("valveleveldb"), $("valvelevel"), () => ({ name: "Valve Level", texts: texts(levelText, VALVE_LEVEL_MAX), value: () => app.st.preset.valveLevel, show: renderValve,
+    set: (v) => { $("valvelevel").value = (v - VALVE_LEVEL_UNITY) / 2; sendParam(VALVE_ACTION, 1, v); } }));
+  on("conn", () => { judged = null; soundSig = ""; runMeter(); });
+  on("view", runMeter);
+  on("scenes", renderDots);
+  document.addEventListener("visibilitychange", runMeter);
+  for (const ev of ["pointerdown", "keydown"]) $("type").addEventListener(ev, () => renderCosts(true));
+  $("type").addEventListener("blur", renderCosts);
+  on("state", (o) => { if (!app.st) return; noteSound(); renderHeader(); renderValve(); if (!o.own) { renderTiles(); renderPage(o.push); } if (!o.own) refreshFs(); });
+  on("compare", () => { renderHeader(); renderTiles(); renderPage(); renderFs(); renderValve(); });
+  $("valveon").onclick = () => setValveOn(!app.st.preset.valveOn);
+  $("valvedrive").oninput = (e) => { sendParam(VALVE_ACTION, 0, +e.target.value); renderValve(); };
+  $("valvedrive").onblur = renderValve;
+  $("valvelevel").oninput = (e) => { sendParam(VALVE_ACTION, 1, +e.target.value * 2 + VALVE_LEVEL_UNITY); renderValve(); };
+  $("valvelevel").onblur = renderValve;
+  $("patchmode").onclick = () => setFs({ stomp: false });
+  $("stomp").onclick = () => setFs({ stomp: true });
+  $("scenemode").onclick = () => {
+    if (comparing()) return;
+    act(async () => {
+      if (await app.ed.scene(6, 1)) throw new Error("scene mode refused");
+      await sync();
+      await refreshFs();
+    });
+  };
+  $("fsl").onchange = () => setFs({ left: +$("fsl").value });
+  $("fsr").onchange = () => setFs({ right: +$("fsr").value });
+  GEST.forEach(([id], i) => { $(id).onchange = () => setFs({ gestures: GEST.map((_, j) => (j === i ? +$(id).value : undefined)) }); });   // (v75: only the one that changed)
+  on("ping", () => { notePing(); renderShares(); renderCosts(); runMeter(); });
+  $("onoff").onclick = () => toggle(app.focus);
+  $("type").onchange = () => setType(app.focus, +$("type").value);
+  $("tprev").onclick = () => setType(app.focus, app.st.preset.type[app.focus] - 1);
+  $("tnext").onclick = () => setType(app.focus, app.st.preset.type[app.focus] + 1);
+  $("mvl").onclick = () => moveBlock(app.focus, -1);
+  $("mvr").onclick = () => moveBlock(app.focus, 1);
+  $("name").onchange = () => { const typed = typedName(); if (typed !== null) act(async () => { const got = await app.ed.name(typed); app.st.preset.name = got; if (document.activeElement !== $("name")) $("name").value = pretty(got); await sync(); }); };
+  $("name").oninput = () => { if (!app.st.dirty) $("save").disabled = typedName() === null; };   // a new name being typed can be saved
+  $("name").onblur = () => { if (app.st && typedName() === null) renderHeader(); };       // (a new name stays as typed until the pedal has it)
+  $("name").onkeydown = (e) => { if (e.key === "Enter") $("name").blur(); else if (e.key === "Escape") { $("name").value = pretty(app.st.preset.name); $("name").blur(); } };
+  $("save").onclick = () => save();
+  $("saveas").onclick = () => saveAs();
+  $("revert").onclick = () => revert();
+  $("compare").onclick = () => setCompare(!comparing());
+  $("pmore").onclick = (e) => {
+    const s = app.st.slot, narrow = matchMedia("(max-width: 899px)").matches, cmp = comparing();
+    menu(e.currentTarget, [
+      narrow && { label: cmp ? "Back to my changes" : "Compare with the saved preset", run: () => setCompare(!cmp), disabled: !app.st.dirty && !cmp, why: "Nothing was changed." },
+      narrow && { label: "Revert", run: () => revert(), disabled: !app.st.dirty && !cmp, why: "Nothing was changed." },
+      narrow && "-",
+      { label: "Copy to…", run: () => duplicate(s) },
+      { label: "Move to…", run: () => moveTo(s) },
+      { label: "Export", run: () => exportOne(s) },
+      "-",
+      { label: "Back to factory", run: () => restoreFactory(s), danger: true, disabled: !app.slots[s].saved, why: "This is already the factory preset." },
+    ]);
+  };
+  // a block lifted with a finger: the page stays still under it
+  $("tiles").addEventListener("touchmove", (e) => { if (dragging) e.preventDefault(); }, { passive: false });
+  // arrows on a segmented choice
+  $("params").addEventListener("keydown", (e) => {
+    const seg = e.target.closest(".seg");
+    if (!seg || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const r = [...seg.children], i = r.indexOf(e.target), n = r[(i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + r.length) % r.length];
+    n.click(); n.focus();
+  });
+}
