@@ -4,6 +4,16 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.17.1
+
+- **Smart Harmony** adds a second voice to a lead line. Choose the key, scale and interval, then adjust the blend and glide. Play one note at a time for best results.
+- **Harmonizer** adds three seventh intervals. Existing presets retain their original intervals.
+- **Bass Sim** reduces hiss after the pick above Tone 50. The filter follows brightness without pitch tracking or extra buffering.
+- **Mono Synth** has revised voices and tracking. Try Tone 55 and Sub 20 for the Classic sounds. Lower Sub to thin out Square or Pulse. The Mono Lead factory preset has been levelled to match the dry guitar.
+- **Tuner** shares its pitch detector with Mono Synth and Smart Harmony, using a longer listening window.
+- **Editor** groups USB audio levels and reamp controls in a separate panel and shows CPU estimates for small effects.
+- [Hear the demos](https://daverage.github.io/yafx/sounds.html#smart-harmony-demo).
+
 ## YAFX 0.17.0
 
 - **Bluetooth MIDI input (alpha).** The standard firmware can receive Program Change and Control Change over BLE. Turn on **BLUETOOTH** in the pedal's MIDI menu, save and power-cycle. The radio starts off by default.

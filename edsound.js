@@ -216,10 +216,11 @@ function renderCosts(opening) {
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
     const tight = c && !running && others !== null && others + c >= LOAD_LIMIT;
-    const text = `${B.types[t].title}${c ? ` · ${pct(c)}` : ""}${tight ? " · may not fit" : ""}`;
+    const fig = c < 1 ? "<1%" : pct(c);                // (every type shows a figure: one without took the bar out of line)
+    const text = `${B.types[t].title} · ${fig}${tight ? " · may not fit" : ""}`;
     if (o.textContent === text) continue;
     // (a plain list shows the text as it reads; the styled one, editor.css, a name, its cost and a bar)
-    o.replaceChildren(h("span", { class: "o-n", text: B.types[t].title }), ...(c ? [h("span", { class: "o-c" }, h("span", { class: "o-s", text: " · " }), pct(c))] : []),
+    o.replaceChildren(h("span", { class: "o-n", text: B.types[t].title }), h("span", { class: "o-c" }, h("span", { class: "o-s", text: " · " }), fig),
       ...(tight ? [h("span", { class: "o-w" }, h("span", { class: "o-s", text: " · " }), "may not fit")] : []));
     o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }

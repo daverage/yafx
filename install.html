@@ -61,12 +61,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.17.0">
-    <h2>What’s new in 0.17.0</h2>
+  <section class="card" id="whatsnew" data-version="0.17.1">
+    <h2>What’s new in 0.17.1</h2>
     <ul>
-      <li>Bluetooth MIDI input is in alpha. Enable Bluetooth in the pedal’s MIDI menu, save, then power-cycle.</li>
-      <li>Incoming Program Change and Control Change use the same map as USB MIDI.</li>
-      <li>Bluetooth web editing and audio are outside this alpha. Direct Bluetooth controller compatibility is still being tested.</li>
+      <li>Smart Harmony adds a voice in your chosen key and scale. Try it on a single-note lead.</li>
+      <li>Harmonizer gains seventh intervals. Bass Sim reduces high-frequency hiss after the pick.</li>
+      <li>Updated Mono Synth and tuner tracking. USB audio and reamp have their own panel in the editor.</li>
+      <li><a href="sounds.html#smart-harmony-demo">Listen to the new sounds</a></li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -192,7 +193,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.17.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.17.1") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
