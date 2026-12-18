@@ -38,6 +38,12 @@ static float read_now(void)
 }
 int main(void)
 {
+    for (int i = 0; i < N; i++) {
+        const double phase = 6.283185307 * 110 * i / 44100;
+        buf[i] = 0.2f * (0.1 * sin(phase) + sin(2 * phase));
+    }
+    const float weak_hz = read_now();
+    CHECK(fabsf(weak_hz - 110) < 0.1f, "dominant second harmonic: %.2f Hz", weak_hz);
     const struct { const char *n; float hz; } NOTE[] = {{"B0", 30.87f}, {"E1", 41.20f}, {"A1", 55.0f}, {"B1", 61.74f}, {"E2", 82.41f}, {"A2", 110.0f}, {"D3", 146.83f}, {"G3", 196.0f},
         {"B3", 246.94f}, {"E4", 329.63f}, {"A4", 440.0f}, {"E5", 659.26f}, {"A5", 880.0f}, {"E6", 1318.5f}, {"G6", 1568.0f}};
     for (unsigned i = 0; i < sizeof NOTE / sizeof NOTE[0]; i++)

@@ -127,6 +127,11 @@ for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/bsim_test.c firmware/px_math.c -lm -o build/bsim_test_$runs
   run_summary 1 build/bsim_test_$runs
 done
+# SMART HARMONY (PITCH): the in-key interval over each note, 3rds, 7ths, down a 3rd; bounds and silence (both pitch paths)
+for runs in 1 0; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/sharm_test.c firmware/px_math.c -lm -o build/sharm_test_$runs
+  run_summary 1 build/sharm_test_$runs
+done
 # MONO SYNTH (SYNTH): the pitch tracker, the voices; TALK BOX (FILTER): the mouth follows the playing, the vowels (both paths)
 for runs in 1 0; do
   for t in mono_test talkbox_test; do

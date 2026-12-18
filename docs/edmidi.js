@@ -173,8 +173,10 @@ const raDb = (v) => { const d = v - 24; return d === 0 ? "0 dB" : `${d > 0 ? "+"
 let raTimer = 0;
 function uaLevelRow(label, key, hint) {
   const out = h("output", { class: "dim", text: raDb(ua[key]) });
+  const fill = () => input.style.setProperty("--p", `${Number(input.value) * 100 / 36}%`);   // (the track's filled part: editor.css)
   const input = h("input", { type: "range", min: 0, max: 36, step: 1, value: ua[key], "aria-label": label, title: hint,
     oninput: () => {
+      fill();
       ua = { ...ua, [key]: Number(input.value) };
       out.textContent = raDb(ua[key]);
       clearTimeout(raTimer);
@@ -186,13 +188,16 @@ function uaLevelRow(label, key, hint) {
         } catch (e) { say(`Reamp level not changed: ${e.message}`, "err"); }
       }, 250);
     } });
+  fill();
   return h("div", { class: "reamp-level" }, h("label", { text: label }), input, out);
 }
 
 // ---- the connection ----
+// The MIDI facts only; USB audio and reamp have a card of their own (renderAudio): they are about sound, not MIDI.
 function renderConn() {
   const el = $("midiconn");
   el.textContent = "";
+  renderAudio();
   if (app.conn !== "ready") return;
   const info = app.info, others = [...heard.values()];
   el.append(
@@ -201,21 +206,40 @@ function renderConn() {
       h("dt", { text: "Pedal" }), h("dd", { text: `${info.identity.replace(/_\d.*$/, "")} · Firmware ${info.version}` }),
       h("dt", { text: "USB MIDI port" }), h("dd", { text: info.port }),
       h("dt", { text: "Editor protocol" }), h("dd", { text: `version ${info.proto}` }),
-      h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." })),
-      ua && h("dt", { text: "USB audio" }),
-      ua && h("dd", { id: "uarow" }, h("span", { id: "uastate", text: uaText(ua) }), " ",
-        h("button", { type: "button", class: "btn small", id: "uabtn", text: ua.on ? "Turn off" : "Turn on", onclick: uaToggle })),
-      ua && ua.on && h("dt", { text: "Reamp" }),
-      ua && ua.on && h("dd", { id: "reamprow" }, h("span", { id: "reampstate", text: ua.reamp ? "On: the computer's playback is the pedal's input" : "Off" }), " ",
-        h("button", { type: "button", class: "btn small", id: "reampbtn", text: ua.reamp ? "Turn off" : "Turn on", onclick: uaReampToggle })),
-      ua && ua.on && app.info.proto >= 18 && h("dt", { text: "Reamp levels" }),
-      ua && ua.on && app.info.proto >= 18 && h("dd", { id: "reamplevels" },
-        uaLevelRow("In", "reampIn", "How loud the computer's playback reaches the pedal's input. 0 dB: a full-scale file is the input's full scale."),
-        uaLevelRow("Out", "reampOut", "The level of the effects sound (left channel) in the recording. The dry channel (right) is not changed; it is the reference."))),
-    ua && h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." }),
+      h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." }))),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
       " for Channel (Omni or 1 to 16) and Send. The editor cannot read or change them. ",
       h("a", { href: "guide.html?doc=MIDI", target: "_blank", rel: "noopener" }, "The MIDI reference ", icon("ext"))));
+}
+// USB audio, and reamp inside it as a separate test tool
+function renderAudio() {
+  const el = $("midiaudio");
+  if (!el) return;
+  el.textContent = "";
+  el.hidden = app.conn !== "ready" || !ua;
+  if (el.hidden) return;
+  const levels = ua.on && app.info.proto >= 18;
+  el.append(
+    h("div", { class: "card-head" }, h("h2", { id: "midiaudio-h", text: "USB audio" })),
+    h("div", { class: "audio-grid" },
+      h("div", { class: "audio-main" },
+        h("div", { class: "audio-row", id: "uarow" },
+          h("span", { class: `state-dot${ua.on ? " on" : ""}`, "aria-hidden": "true" }),
+          h("span", { id: "uastate", text: uaText(ua) }),
+          h("button", { type: "button", class: "btn small", id: "uabtn", text: ua.on ? "Turn off" : "Turn on", onclick: uaToggle })),
+        h("p", { class: "dim", id: "uanote", text: "With USB audio on, the pedal is also a USB sound card, with no driver to install (stereo, 16 bit, 44.1 kHz). The computer records the pedal's sound, and what the computer plays comes out of the pedal's output." })),
+      h("div", { class: `reamp-panel${ua.on ? "" : " off"}${ua.reamp ? " live" : ""}` },
+        h("div", { class: "reamp-head" }, h("b", { text: "Reamp" }), h("span", { class: "tag", text: "Test tool" })),
+        h("p", { class: "dim", text: "Plays a recording through the pedal instead of the guitar, and records the effects (left) and the dry input (right). Not saved: a power cycle ends it." }),
+        ua.on
+          ? h("div", { class: "audio-row", id: "reamprow" },
+              h("span", { class: `state-dot${ua.reamp ? " on" : ""}`, "aria-hidden": "true" }),
+              h("span", { id: "reampstate", text: ua.reamp ? "On: the computer's playback is the pedal's input" : "Off" }),
+              h("button", { type: "button", class: "btn small", id: "reampbtn", text: ua.reamp ? "Turn off" : "Turn on", onclick: uaReampToggle }))
+          : h("p", { class: "dim", text: "Turn USB audio on to use it." }),
+        levels && h("div", { id: "reamplevels", class: "reamp-levels" },
+          uaLevelRow("In", "reampIn", "How loud the computer's playback reaches the pedal's input. 0 dB: a full-scale file is the input's full scale."),
+          uaLevelRow("Out", "reampOut", "The level of the effects sound (left channel) in the recording. The dry channel (right) is not changed; it is the reference.")))));
 }
 
 // ---- the map ----

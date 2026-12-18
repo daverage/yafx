@@ -77,9 +77,15 @@ export const HELP = {
     SHIFT: "Moves everything you play, chords too, by up to an octave down or up, in semitones.",
     FINE: "Fine tuning of the shift, up to half a semitone either way.",
     MIX: "Blends the shifted sound with your guitar. 100 is shifted only." },
+  "PIT:SMART HARMONY": {
+    KEY: "The key of the song, C to B.",
+    SCALE: "The scale in that key: Major, Minor, Dorian, Mixolydian or Harmonic minor. The added note stays in it.",
+    INTERVAL: "How many scale steps away the added note is, from an octave down to an octave up, 7ths included. A 3rd is major or minor as the key needs.",
+    MIX: "Level of the added note. Your guitar stays at full level.",
+    GLIDE: "How slowly the added note slides to its next interval. 0 jumps at once." },
   "PIT:BASS SIM": {
     MODEL: "The kind of bass. Jazz is bright, Vintage is mellow, Flats is dark and thumpy.",
-    TONE: "The bass's tone knob. 100 is fully open, lower is darker.",
+    TONE: "Lower settings sound darker. Above 50, a filter reduces hiss after the pick while letting brighter notes keep more treble.",
     ATTACK: "How the notes are struck, from soft fingers at 0 to a hard pick at 100. 50 is as you play.",
     SUSTAIN: "Holds long notes up as they die away.",
     LEVEL },
@@ -111,8 +117,8 @@ export const HELP = {
     LEVEL: "Output level of the organ." },
   "SYN:MONO SYNTH": {
     VOICE: "The sound: Lead, Square, Pulse, Bass (an octave down) or Flute. Play one note at a time.",
-    TONE: "How far the filter opens. Higher is brighter.",
-    SUB: "Adds a square tone an octave below.",
+    TONE: "How far the filter opens. Higher is brighter. 55 gives the Classic tone.",
+    SUB: "At 20, Square and Pulse have a quiet lower octave. Above 20, all voices gain more lower octave.",
     GLIDE: "How slowly the pitch slides from note to note. 0 changes at once.",
     LEVEL: "Output level of the synth." },
 

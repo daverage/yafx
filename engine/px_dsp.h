@@ -62,6 +62,8 @@ enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLY
        PX_PIT_DROPTUNE,                                 /* retired v106: WP10 DOWN TUNE (px_block_canonical makes it PITCH SHIFT) */
        PX_PIT_PROPITCH,                                 /* v106 PITCH SHIFT: the whole signal -12..+12 semitones (FINE cents) on the low-latency time-domain engine (engine/wp10/px_tdshift.h) */
        PX_PIT_BASS,                                     /* BASS SIM: a guitar as an electric bass, PITCH SHIFT's engine an octave down and a bass's response (engine/px_bsim.h) */
+       PX_PIT_SMARTHARM,                                /* 0.17.1 SMART HARMONY: a harmonizer that tracks the note and keeps the interval in KEY and SCALE (engine/px_sharm.h) */
+       PX_PIT_HARMONY2,                                 /* 0.17.1 HARMONIZER with 7ths (13 intervals); the 10-interval id PX_PIT_HARMONY is retired (px_block_canonical moves it here, same interval) */
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
@@ -174,6 +176,8 @@ typedef struct {
     float gl, gh, dl, dh;                              /* the lows' and the top's gain, and their steps */
     float kef, klt, ktu, ktd, ksu, ksd, khd, kl, pd;
     float eh, nf, ho, knf, kho, khc;                   /* over 2 kHz before the EQ: its level, the noise's (log2), how far the top is closed */
+    float shelf_z, shelf_k, shelf_min, shelf_max;       /* one-pole shelf state and frequency range */
+    float cut_max, cut, dcut;                          /* fraction of highs removed and its per-sample step */
     int cr, left, glide;
 } px_bg;
 /* v101: ACOUSTIC SIM (SFX, engine/px_acsim.h): pickup compensation, conditioning, four bands (attack and acoustic decay), a modal
@@ -255,14 +259,30 @@ typedef struct {                                      /* the waveform-following 
 } px_bsyn;
 #define PX_MO_RING 512
 typedef struct {                                      /* MONO SYNTH (engine/px_mono.h) */
-    uint8_t voice, half;
+    uint8_t voice, half, attack_pending, hy_pick;
+    float hy_T, hy_a, hy_b;                            /* candidate period and smoothed third/fourth harmonic group energies */
     float cut, sub, glk, lvl, lvl_t, krel;
     px_bq hp, dl[2];
-    float fast, peak, pk, slow, hit, env, inc, inct, p1, p2, lfo, pwm, lo, lo2, bp2, bp, nlp, nhp; uint32_t noise;
+    float fast, peak, pk, slow, hit, env, inc, inct, p1, p2, lfo, pwm; uint32_t noise;
     int since, arm, rest, ok, played, dec;
     float T, cand; int cnt, w, lag, credit, looked;    /* the tracker: the period, the next one, looks that agree; the correlation in progress */
     float ring[PX_MO_RING], s[368], e[369], nc[186];
 } px_mono;
+
+/* Only the synth needs these voice states. Smart Harmony just uses the tracker. */
+#define PX_MO_CHORUS 640                              /* 12.8 ms at up to 48 kHz */
+typedef struct {
+    float z[4], contour, rise, age, slow, hiss, air, amp, timbre, dc;
+    float decay, attack_k;
+    int prev, active, write, valid;
+    float chorus[PX_MO_CHORUS];
+} px_classic;
+typedef struct {                                      /* PITCH SMART HARMONY (engine/px_sharm.h) */
+    px_mono m;                                         /* MONO SYNTH's tracker (only its tracker and pick fields are used) */
+    float sr, mix, glk, g, rt, T0;                     /* MIX, glide coefficient, the added note's gain, its ratio target, the period at the pick */
+    int note, pend, wait, init;                        /* the played note (MIDI, -1 none), waiting for a new pitch after a pick */
+    uint8_t key, scale; int8_t steps;
+} px_sharm;
 typedef struct {                                      /* TALK BOX (engine/px_talkbox.h) */
     uint8_t word, say, last;
     float sens, ka, kb, km, kl, kd, kp, buzz, bz, lvl, lvl_t, w;
@@ -399,7 +419,8 @@ typedef struct px_engine_s {
     float oct_env, oct_ff, oct_ff2, oct_prev, oct_dry, oct_s1, oct_s2, oct_up;
     /* special fx (v99: FILTER's wahs and SYNTH's SQUARE SYNTH have their own copy) */
     px_fxs sfx, flt;
-    px_mono mono; px_tb tb;
+    px_mono mono; px_classic classic; px_tb tb;
+    px_sharm sh;                                       /* PITCH SMART HARMONY */
     int   crush_n, crush_k; float crush_v, crush_q;
     uint8_t ord[PX_NBLK];
     /* SYNTH block: POLY OCT FUZZ (the only type that runs; Synth2 types are added here) */

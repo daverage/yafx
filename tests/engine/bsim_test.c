@@ -62,6 +62,41 @@ int main(void)
     { double best = 0, bh = 0; for (double hz = 106; hz < 114; hz += 0.05) { const double pw = dft_power(out + 66150, 16384, hz); if (pw > best) { best = pw; bh = hz; } }
       printf("sine: %+.1f cents, the old pitch %.0f dB down\n", 1200 * log2(bh / 110), 10 * log10(best / dft_power(out + 66150, 16384, 220)));
       CHECK(fabs(1200 * log2(bh / 110)) < 10, "220 Hz lands on %.2f Hz", bh); CHECK(best > 1000 * dft_power(out + 66150, 16384, 220), "the guitar's own pitch is gone"); }
+    {   /* Isolate the shelf after the shifter. Same detuned fundamental, different harmonic content. */
+        float pole[2];
+        for (int bright = 0; bright < 2; bright++) {
+            px_bg b = {0}; bg_set(&b, 44100, d);
+            px_bg ref = b; ref.cut_max = 0;
+            unsigned seed = 1;
+            for (int i = 0; i < 44100; i++) {
+                seed = seed * 1664525u + 1013904223u;
+                const float phase = 6.2831853f * 34.7f * i / 44100;
+                in[i] = 0.06f * sinf(phase) + (bright ? 0.022f : 0.0f) * sinf(73 * phase)
+                      + 0.0005f * ((float)(seed >> 9) / 4194304.0f - 1.0f);
+            }
+            memcpy(out, in, 44100 * sizeof(float));
+            bg_run(&b, out, 128, 1);
+            CHECK(b.cut < 0.05f, "pick stays open");
+            bg_run(&b, out + 128, 44100 - 128, 1);
+            bg_run(&ref, in, 44100, 1);
+            pole[bright] = b.shelf_k;
+            if (!bright) {
+                double power[2] = {0};
+                for (int j = 0; j < 2; j++) {
+                    px_bq hp = {0}; bq_highpass(&hp, 44100, 2500, 0.7071f);
+                    for (int i = 0; i < 44100; i++) {
+                        const double y = bq_run(&hp, j ? out[i] : in[i]);
+                        if (i >= 22050) power[j] += y * y;
+                    }
+                }
+                const double change = 10 * log10(power[1] / power[0]);
+                printf("held note, hiss above 2.5 kHz: %+.2f dB\n", change);
+                CHECK(change < -6 && b.ho < 0.1f, "shelf reduces hiss with gate open");
+                CHECK(fabs(10 * log10(dft_power(out+22050, 22050, 34.7) / dft_power(in+22050, 22050, 34.7))) < 0.1, "fundamental preserved");
+            }
+        }
+        CHECK(pole[1] > 1.6f * pole[0], "shelf follows brightness at fixed pitch");
+    }
     {   /* the attack */
         pluck(110, 6, 0); render(d);
         int io = -1, oo = -1; for (int i = 3900; i < N; i++) { if (io < 0 && fabsf(in[i]) > 0.02f) io = i; if (oo < 0 && fabsf(out[i]) > 0.02f) oo = i; }

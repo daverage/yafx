@@ -286,7 +286,8 @@ ok(await page.locator("#p0 button", { hasText: "Fast" }).getAttribute("aria-chec
 await page.click('#tiles .tile[data-b="2"] .tsel');
 await pickOpt("#type", /^Harmonizer/);
 await sleep(250);
-ok(await page.locator("#p0").evaluate((e) => e.tagName) === "SELECT" && await page.locator("#p0 option").count() === 10, "a setting with named values (HARMONIZER's INTERVAL: -OCT, -5TH ... +OCT) is a list of them");
+const intervals = await page.locator("select#p0 option").allTextContents();
+ok(intervals.length === 13 && ["-m7", "+m7", "+M7"].every(v => intervals.includes(v)), "HARMONIZER lists all 13 intervals including the three sevenths (" + intervals.join(", ") + ")");
 
 // ---- name, save, undo, compare ----
 await page.fill("#name", "MY BIG TONE");

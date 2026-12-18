@@ -2,7 +2,7 @@
  *  - the defaults, the VOICE names, the four retired types that load as it
  *  - the tracker: a plucked note from B1 to E6 is found within 45 ms, within 8 cents, and never leaves for another (a weak fundamental and stretched partials too)
  *  - the next note, a semitone away and an octave away, is there within 60 ms; GLIDE 100 takes longer; a high note over a low rumble keeps its pitch
- *  - the sound: every voice at the note (BASS an octave down), no louder than another by 1.5 dB; TONE opens it, SUB adds the octave below; hiss and silence stay silent
+ *  - the sound: every voice at the note (BASS an octave down), within 5 dB of each other; TONE opens it, SUB adds the octave below; hiss and silence stay silent
  *  - the same output in any block size; finite and bounded at every control's 0 / 50 / 100 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +69,66 @@ int main(void)
         CHECK(picks == 1, "MIDI %d: one pick (%d)", m, picks);
     }
     printf("plucks B1 .. E6: found within %.0f ms, at most %.1f cents off\n", late / 44.1, off); CHECK(off < 8, "in tune");
+    /* A sustained A2 loses most of its fundamental and recovers without a pick. */
+    for (int i = 0; i < N; i++) {
+        const double phase = 2 * M_PI * 110 * i / 44100;
+        const double fund = 0.55 + 0.45 * cos(2 * M_PI * i / 44100);
+        in[i] = 0.2 * (fund * sin(phase) + sin(2 * phase));
+    }
+    start(q);
+    int jumps = 0;
+    for (int at = 0; at + 32 <= N; at += 32) {
+        px_engine_process(&e, in + at, out + at, 32);
+        if (at > 4410 && (!e.mono.ok || fabs(cents(110)) > 35)) jumps++;
+    }
+    CHECK(!jumps, "A2 with changing second harmonic: %d bad blocks", jumps);
+    /* A quiet A2 still has a lock when a louder C4 is picked. The old
+     * oscillator must not swell with the new pick before C4 is identified. */
+    start(d);
+    float before = 0, burst = 0;
+    int acquired = -1;
+    for (int at = 0; at < 16384; at += 32) {
+        for (int i = at; i < at + 32; i++)
+            in[i] = i < 8192 ? 0.012 * sin(2 * M_PI * 110 * i / 44100)
+                              : 0.14 * sin(2 * M_PI * 264 * (i - 8192) / 44100);
+        px_engine_process(&e, in + at, out + at, 32);
+        if (at == 8160) before = e.mono.env;
+        if (at < 8192) continue;
+        if (fabs(e.mono.inc * 44100 - 264) < 8 && e.mono.env > 0.02f && acquired < 0) acquired = at + 32 - 8192;
+        if (acquired < 0 && e.mono.env > burst) burst = e.mono.env;
+    }
+    CHECK(before > 0 && burst < 1.5f * before, "old note attack %.3f from %.3f", burst, before);
+    CHECK(acquired > 0 && acquired < 1323, "picked C4 in %.1f ms", acquired / 44.1);
+    /* Correlation peaks from overlapping strings. The 330 and 394 Hz
+     * notes share a strong 66 Hz period. A change from 264 to 297 Hz
+     * also has a stronger peak at twice the new period. */
+    {
+        float peaks[MO_LMAX + 1] = {0};
+        peaks[28] = 0.74f; peaks[167] = 0.97f;
+        CHECK(fabsf(px_period(peaks, 8, MO_LMAX, 33.4f) - 28) < 1, "overlap fell to 66 Hz");
+        memset(peaks, 0, sizeof peaks);
+        peaks[37] = 0.89f; peaks[74] = 0.99f;
+        CHECK(fabsf(px_period(peaks, 8, MO_LMAX, 41.8f) - 37) < 1, "297 Hz fell an octave");
+    }
+    {   /* Upper-string bend over a ringing lower note, then a true octave drop. */
+        px_mono m = {0};
+        m.ok = 1; m.since = 5000; m.T = 13;
+        for (int i = 0; i < MO_WIN; i++) {
+            const double w = 2 * M_PI * i / 26;
+            m.s[i] = sin(w) + sin(2*w) + 0.4*sin(6*w);
+        }
+        CHECK(mo_hybrid(&m, 26) == 13, "high bend stays in its octave");
+        for (int i = 0; i < MO_WIN; i++) m.s[i] = sin(2 * M_PI * i / 26);
+        CHECK(mo_hybrid(&m, 26) == 26, "true octave drop preserved");
+    }
+    for (int upper = 0; upper <= 1; upper++) {
+        for (int i = 0; i < N; i++) {
+            const double w = 2 * M_PI * 98 * i / 44100;
+            in[i] = (upper ? 0.06 : 0.1) * sin(4*w) + (upper ? 0.1 : 0.06) * sin(5*w);
+        }
+        render(d, 32);
+        CHECK(e.mono.ok && fabs(cents(upper ? 490 : 392)) < 30, "major third follows stronger string %d", upper);
+    }
     double slow[2];
     for (int g = 0; g < 2; g++) for (int k = 0; k < 4; k++) {                      /* A2 then another note, picked */
         static const int ST[4] = {1, -2, 12, -12}; const double f1 = 220, f2 = 220 * pow(2, ST[k] / 12.0); int at2 = -1; uint8_t p[5]; memcpy(p, q, 5); p[3] = (uint8_t)(g * 100);
@@ -90,6 +150,17 @@ int main(void)
         memcpy(ref, out, sizeof ref);
         static const int BS[3] = {48, 17, 1};
         for (int b = 0; b < 3; b++) { render(p, BS[b]); CHECK(!memcmp(ref, out, sizeof ref), "voice %d: block size %d gives the same sound", v, BS[b]); }
+    }
+    {   /* Classic Pulse must not replay delay samples after switching voices. */
+        uint8_t p[5] = {50, 55, 20, 15, 50};
+        render(p, 64);
+        CHECK(e.classic.valid == PX_MO_CHORUS, "Pulse fills the chorus");
+        const float inc = e.mono.inc;
+        p[0] = 30; mo_set(&e.mono, &e.classic, 44100, p);
+        CHECK(!e.classic.valid && e.mono.inc == inc, "Square resets chorus and keeps pitch");
+        CHECK(fabsf(e.mono.sub - 0.15f) < 1e-6f, "Classic Square divider");
+        p[0] = 50; mo_set(&e.mono, &e.classic, 44100, p);
+        CHECK(!e.classic.valid && fabsf(e.mono.sub - 0.085f) < 1e-6f, "Classic Pulse starts fresh");
     }
     printf("the voices: %.1f %.1f %.1f %.1f %.1f dB\n", lv[0], lv[1], lv[2], lv[3], lv[4]); CHECK(hi - lo < 5, "the voices are about as loud");
     { uint8_t p[5]; memcpy(p, q, 5); p[2] = 0; p[1] = 0; render(p, 64); const double a = band(2640) - band(220); p[1] = 100; render(p, 64); const double b = band(2640) - band(220);

@@ -19,6 +19,7 @@ export const COST = {
   "PIT:POG OCTAVE HQ": 40.0,
   "PIT:PITCH SHIFT": 22.5,
   "PIT:BASS SIM": 18.8,
+  "PIT:SMART HARMONY": 31.0,
   "SYN:ARCADE": 27.0,
   "SYN:ENSEMBLE": 28.0,
   "SYN:CHOIR": 29.0,

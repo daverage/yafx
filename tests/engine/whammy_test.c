@@ -139,6 +139,6 @@ int main(void)
 
     puts("Whammy unison is dry and live glides settle in both directions");
     const int whammy = dry_mix(&p, PX_PIT_WHAMMY);
-    const int harmony = dry_mix(&p, PX_PIT_HARMONY);
+    const int harmony = dry_mix(&p, PX_PIT_HARMONY2);
     return whammy || harmony;
 }

@@ -275,9 +275,10 @@ static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TU
 static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 static const char *const PN_BASS[] = {"MODEL", "TONE", "ATTACK", "SUSTAIN", "LEVEL"};   /* BASS SIM */
 static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARACTER"};   /* v98 POG OCTAVE HQ */
+static const char *const PN_SHARM[] = {"KEY", "SCALE", "INTERVAL", "MIX", "GLIDE"};   /* 0.17.1 SMART HARMONY */
 static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
-    {"WHAMMY", 3, PN_WHAM}, {"HARMONIZER", 2, PN_HARM},
+    {"WHAMMY", 3, PN_WHAM}, {"", 0, 0},   /* 0.17.1: the 10-interval HARMONIZER, retired (px_block_canonical moves a saved one to HARMONIZER with 7ths, same interval) */
     {"DETUNE", 2, PN_DET}, {"POLY OCTAVE", 5, PN_POLY_HQ},   /* v105: type 4 now runs the POLY OCTAVE voicing (POG's +1/-1, RANGE taper, OCT -2); the v73..v104 POLY OCTAVE HQ is gone */
     {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
     {"", 0, 0},                            /* POLY SHIFTER: retired in v106 (a saved one becomes PITCH SHIFT, same SHIFT, FINE, MIX: px_block_canonical) */
@@ -287,6 +288,8 @@ static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"", 0, 0},                            /* WP10 DOWN TUNE: retired in v106 (a saved one becomes PITCH SHIFT: px_block_canonical) */
     {"PITCH SHIFT", 3, PN_PROP},           /* v106: the whole signal -12..+12 st on the time-domain engine (WP10 PITCH SHIFT) */
     {"BASS SIM", 5, PN_BASS},              /* a guitar as an electric bass (engine/px_bsim.h) */
+    {"SMART HARMONY", 5, PN_SHARM},        /* 0.17.1: the harmony in key (engine/px_sharm.h) */
+    {"HARMONIZER", 2, PN_HARM},            /* 0.17.1: INTERVAL with 7ths (13 intervals) */
 };
 
 static const char *const PN_AWAH[] = {"SENS", "RESO", "RANGE", "DECAY"};
@@ -428,6 +431,7 @@ int px_type_canonical(int b, int t)
 {
     if (b == PX_B_PITCH && t == PX_PIT_POLY2_HQ) return PX_PIT_POLYOCT_HQ;
     if (b == PX_B_PITCH && (t == PX_PIT_POLYSHIFT || t == PX_PIT_DROPTUNE)) return PX_PIT_PROPITCH;   /* v106 */
+    if (b == PX_B_PITCH && t == PX_PIT_HARMONY) return PX_PIT_HARMONY2;   /* 0.17.1 */
     if (b == PX_B_BST && t == PX_BST_RANGEMASTER_LEGACY) return PX_BST_RANGEMASTER;
     if (b == PX_B_GATE && (t == PX_GATE_X_NR || t == PX_GATE_X_SUPPRESSOR)) return PX_GATE_SUPPRESSOR;
     if (b == PX_B_DRIVE && t == PX_DRV_X_CONTINUUM2) return PX_DRV_CONTINUUM;
@@ -468,6 +472,13 @@ void px_block_canonical(int b, uint8_t *type, uint8_t *p)
     if (b == PX_B_BST && *type == PX_BST_RANGEMASTER_LEGACY) p[3] = 50;
     if (b == PX_B_PITCH && (*type == PX_PIT_POLYSHIFT || *type == PX_PIT_DROPTUNE)) {   /* v106: POLY SHIFTER and DOWN TUNE become PITCH SHIFT (the same SHIFT, FINE, MIX) */
         *type = PX_PIT_PROPITCH; p[3] = p[4] = 0;
+    }
+    if (b == PX_B_PITCH && *type == PX_PIT_HARMONY) {  /* 0.17.1: the 10-interval HARMONIZER on the 13-interval one, the same interval */
+        static const uint8_t TO[10] = {0, 2, 3, 4, 5, 6, 7, 8, 9, 12};
+        int i = (p[0] > 100 ? 100 : p[0]) * 10 / 101; if (i > 9) i = 9;
+        const int j = TO[i];
+        p[0] = (uint8_t)((j * 101 + 12) / 13);   /* the lowest value of its slot (13 intervals: HARM_N) */
+        *type = PX_PIT_HARMONY2;
     }
     if (b == PX_B_GATE && *type == PX_GATE_X_NR) {     /* NOISE REDUCER becomes NOISE SUPPRESSOR: its RELEASE, THRESH 40, HUSH 0 */
         p[0] = 40; p[1] = p[2]; p[2] = p[3] = p[4] = 0;
@@ -550,9 +561,12 @@ const char *px_param_name(int b, int t, int k)
 }
 
 /* value text for knobs where a number 0..100 says little (intervals, ms, bits...) */
-static const int8_t HARM_ST[10] = {-12, -7, -5, -4, -3, 3, 4, 5, 7, 12};
-static const char *const HARM_TXT[10] = {"-OCT", "-5TH", "-4TH", "-3RD", "-m3", "+m3", "+3RD", "+4TH", "+5TH", "+OCT"};
-static int harm_idx(int v) { int i = v * 10 / 101; return i < 0 ? 0 : (i > 9 ? 9 : i); }
+#define HARM_N 13                                      /* 0.17.1: the 7ths added (-m7, +m7, +M7); the 10 intervals before are on the retired id */
+static const int8_t HARM_ST[HARM_N] = {-12, -10, -7, -5, -4, -3, 3, 4, 5, 7, 10, 11, 12};
+static const char *const HARM_TXT[HARM_N] = {"-OCT", "-m7", "-5TH", "-4TH", "-3RD", "-m3", "+m3", "+3RD", "+4TH", "+5TH", "+m7", "+M7", "+OCT"};
+static const char *const SH_SCALE_TXT_[5] = {"MAJOR", "MINOR", "DORIAN", "MIXO", "HARM MIN"};   /* SMART HARMONY (engine/px_sharm.h's order) */
+static const char *const SH_IVL_TXT_[12] = {"-OCT", "-7TH", "-6TH", "-5TH", "-4TH", "-3RD", "+3RD", "+4TH", "+5TH", "+6TH", "+7TH", "+OCT"};
+static int harm_idx(int v) { int i = v * HARM_N / 101; return i < 0 ? 0 : (i > HARM_N - 1 ? HARM_N - 1 : i); }
 static void put_int(char *b, int v, int plus)
 {
     char t[8]; int n = 0, neg = v < 0;
@@ -627,7 +641,10 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_PIT_PROPITCH && k == 1) { put_int(buf, (int)((x - 0.5f) * 100.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }
         if (t == PX_PIT_BASS && k == 0) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "JAZZ" : v2 < 67 ? "VINTAGE" : "FLATS"); return 1; }   /* MODEL */
         if (t == PX_PIT_BASS && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
-        if (t == PX_PIT_HARMONY && k == 0) { put_str(buf, HARM_TXT[harm_idx(v)]); return 1; }
+        if (t == PX_PIT_HARMONY2 && k == 0) { put_str(buf, HARM_TXT[harm_idx(v)]); return 1; }
+        if (t == PX_PIT_SMARTHARM && k == 0) { put_str(buf, NOTE_TXT[(v > 100 ? 100 : v) * 12 / 101]); return 1; }    /* KEY */
+        if (t == PX_PIT_SMARTHARM && k == 1) { put_str(buf, SH_SCALE_TXT_[(v > 100 ? 100 : v) * 5 / 101]); return 1; }   /* SCALE */
+        if (t == PX_PIT_SMARTHARM && k == 2) { put_str(buf, SH_IVL_TXT_[(v > 100 ? 100 : v) * 12 / 101]); return 1; }   /* INTERVAL */
         if (t == PX_PIT_WHAMMY && k == 0) {
             float st = (x - 0.5f) * 24.0f;                  /* WP10: SHIFT -12..+12 st (the time-domain voice is good to +-12: beyond +14 it wobbles, a second stage made late blocks) */
             put_int(buf, (int)(st + (st >= 0 ? 0.5f : -0.5f)), 1); return 1; }
@@ -751,7 +768,7 @@ static const fact_spec FACT[] = {
     {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
     {"-1 STEP",       50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE); 0.9.0: named -1 STEP (was DROP D) */
     /* 21..24 synths */
-    {"MONO LEAD",     50, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
+    {"MONO LEAD",     52, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
     {"JAZZ ORGAN",    64, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 40, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
     {"STRING PAD",    46, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
     {"SYNTH BASS",    50, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
@@ -870,6 +887,7 @@ static void rc_dyn(px_engine *e)
 #endif
 #include "px_banksyn.h"                                 /* the waveform-following synths */
 #include "px_mono.h"                                    /* MONO SYNTH */
+#include "px_sharm.h"                                   /* 0.17.1 PITCH SMART HARMONY (its tracker is MONO SYNTH's) */
 #include "px_talkbox.h"                                 /* FILTER TALK BOX */
 
 #ifndef PX_UP_STAB_POLY
@@ -1020,6 +1038,17 @@ static void rc_pitch(px_engine *e)
             else { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
         }
     } break;
+    case PX_PIT_SMARTHARM: {                           /* 0.17.1: PITCH SHIFT's voice, its ratio set per note (engine/px_sharm.h) */
+        e->ps_nv = 0; e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[3]) * 1.1f;
+        sh_set(&e->sh, sr, q);
+        if (!e->dt_on || e->dt_type != t) {
+            td_opt_t o; td_defaults(&o);               /* PITCH SHIFT's configuration */
+            o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
+            o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;
+            o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uleadmax = 600; o.uL = 384;
+            td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = t; e->dt_rm = 1.0f; e->ps_r = e->sh.rt;
+        }
+    } break;
     case PX_PIT_WHAMMY: {
         float st = (f01(q[0]) - 0.5f) * 24.0f, m = f01(q[1]);
         e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = m; e->psh.mix = m;   /* WP10: WHAMMY runs on PITCH SHIFT's time-domain voice (SHIFT -12..+12 st, MIX, GLIDE) */
@@ -1035,7 +1064,7 @@ static void rc_pitch(px_engine *e)
         }
         break;
     }
-    case PX_PIT_HARMONY: {
+    case PX_PIT_HARMONY2: {
         float r = expf((float)HARM_ST[harm_idx(q[0])] * 0.05776227f);
         e->ps_nv = 1; e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[1]) * 1.1f;
         e->ps_W[0] = r < 1.0f ? 1400.0f : 1100.0f; e->ps_inc[0] = (1.0f - r) / e->ps_W[0];
@@ -1074,7 +1103,8 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_BST_SIGNATURE: d[0] = 60; d[1] = 55; d[2] = 25; d[3] = 30; break;  /* BODY, FOCUS, RICHNESS, PUNCH, LEVEL 0 dB */
     }
     if (blk == PX_B_PITCH && type == PX_PIT_PROPITCH) { d[0] = 100; d[1] = 50; d[2] = 100; }  /* +12 semitones (octave up), no fine, fully wet */
-    if (blk == PX_B_PITCH && type == PX_PIT_BASS) { d[0] = 0; d[1] = 100; }    /* JAZZ, the tone control open, as recorded */
+    if (blk == PX_B_PITCH && type == PX_PIT_BASS) { d[0] = 0; d[1] = 100; }
+    if (blk == PX_B_PITCH && type == PX_PIT_SMARTHARM) { d[0] = 0; d[1] = 0; d[2] = 55; d[3] = 70; d[4] = 0; }   /* C MAJOR, +3RD, MIX 70, no glide */
     if (blk == PX_B_SFX && type == PX_SFX_LOFI) d[2] = 25;                    /* keep the pick present at the stock mix */
     if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
     if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
@@ -1622,7 +1652,7 @@ static void rc_syn(px_engine *e)
         }
         return;
     }
-    if (t == PX_SYN_MONO) mo_set(&e->mono, sr, q);
+    if (t == PX_SYN_MONO) mo_set(&e->mono, &e->classic, sr, q);
 }
 
 /* HAMMOND over a block: the bank's drawbars (the percussion restarts the 2 2/3' on a pick), then the organ's hold: the
@@ -2008,11 +2038,12 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
                 memset(&e->erb_pitch, 0, sizeof e->erb_pitch);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_LOWEST_HQ) lowest_pitch_reset(e);
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_BASS) { memset(&e->bg, 0, sizeof e->bg); bg_set(&e->bg, e->sr, p->p[b]); }   /* from silence */
+            if (b == PX_B_PITCH && p->type[b] == PX_PIT_SMARTHARM) { memset(&e->sh, 0, sizeof e->sh); sh_set(&e->sh, e->sr, p->p[b]); }   /* from silence */
             if (b == PX_B_SYN && p->type[b] == PX_SYN_HAMMOND2) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
             if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
             if (b == PX_B_DRIVE && px_type_canonical(b, p->type[b]) == PX_DRV_CONTINUUM) { cn_reset(&e->cn); cn_set(&e->cn, e->sr, p->p[b]); }   /* from silence */
             if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
-            if (b == PX_B_SYN && p->type[b] == PX_SYN_MONO) { memset(&e->mono, 0, sizeof e->mono); mo_set(&e->mono, e->sr, p->p[b]); }
+            if (b == PX_B_SYN && p->type[b] == PX_SYN_MONO) { memset(&e->mono, 0, sizeof e->mono); mo_set(&e->mono, &e->classic, e->sr, p->p[b]); }
             if (b == PX_B_FILTER && p->type[b] == PX_FLT_TALKBOX) { memset(&e->tb, 0, sizeof e->tb); tb_set(&e->tb, e->sr, p->p[b]); }
             if (b == PX_B_SYN && px_syn_bs(p->type[b])) {
                 bs_reset(e);
@@ -2408,6 +2439,7 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
     if (e->dt_type == PX_PIT_WHAMMY) { td_whammy_run(e, xb, n0, strim); return; }
     if (e->dt_type == PX_PIT_BASS) { td_bass_run(e, xb, n0, strim); return; }
+    if (e->dt_type == PX_PIT_SMARTHARM) { sh_run(e, xb, n0, strim); return; }
     td_aa_track(e, r, rt);                               /* v115 */
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
@@ -2418,7 +2450,7 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
 }
 static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *xb, int n0, float strim)
 {
-    if ((1u << type) & ((1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
+    if ((1u << type) & ((1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS) | (1u << PX_PIT_SMARTHARM)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
         { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
     if (type == PX_PIT_LOWEST_HQ) {
         for (int k = 0; k < n0; ++k) xb[k] = lowest_pitch_run(e, xb[k]) * strim;
@@ -2673,7 +2705,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             tr[ns] = 1.0f + 2.0f * e->cmp_mix * (tr[ns] - 1.0f);
         if (b == PX_B_PITCH && pit_t == PX_PIT_WHAMMY && e->ps_lvl[0] < 0.5f)
             tr[ns] = 1.0f + 2.0f * e->ps_lvl[0] * (tr[ns] - 1.0f);
-        if (b == PX_B_PITCH && pit_t == PX_PIT_HARMONY && e->ps_lvl[0] < 0.55f)
+        if (b == PX_B_PITCH && (pit_t == PX_PIT_HARMONY2 || pit_t == PX_PIT_SMARTHARM) && e->ps_lvl[0] < 0.55f)
             tr[ns] = 1.0f + (e->ps_lvl[0] / 0.55f) * (tr[ns] - 1.0f);
         if (b == PX_B_PITCH && pit_t == PX_PIT_DETUNE && e->ps_lvl[0] < 0.30f)
             tr[ns] = 1.0f + (e->ps_lvl[0] / 0.30f) * (tr[ns] - 1.0f);
@@ -2766,7 +2798,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         case PX_B_SFX: sfx_run(e, sfx_t, xb, n, strim); goto faded;
         case PX_B_FILTER: flt_run(e, flt_t, xb, n, strim); goto faded;   /* v99 */
         case PX_B_DRIVE: ad_run(&e->ad, xb, n, strim); goto faded;   /* v99 ACOUSTIC DRIVE (the other types: above) */
-        case PX_B_SYN: mo_run(&e->mono, sr, xb, n, strim); goto faded;   /* MONO SYNTH (the other types: above) */
+        case PX_B_SYN: mo_run(&e->mono, &e->classic, sr, xb, n, strim); goto faded;   /* MONO SYNTH (the other types: above) */
         case PX_B_BST: bst_run(e, bst_t, xb, n, strim); goto faded;
         case PX_B_MOD: mod_run(e, mod_t, xb, n, strim); goto faded;
         case PX_B_PITCH: if (pit_t == PX_PIT_OCTAVER) { octaver_run(e, xb, n, strim); goto faded; } break;
@@ -2820,6 +2852,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     break;
                 }
                 if (pit_t == PX_PIT_BASS) { td_set_ratio(&e->dt, e->ps_rt); xb[k] = td_sample(&e->dt, x); bg_run(&e->bg, xb + k, 1, strim); continue; }
+                if (pit_t == PX_PIT_SMARTHARM) { xb[k] = x; sh_run(e, xb + k, 1, strim); continue; }
                 if (pit_t == PX_PIT_PROPITCH || pit_t == PX_PIT_WHAMMY) {   /* WP10 (the Bluetooth image's sample path; the runs: pitch_run) */
                     e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide; td_set_ratio(&e->dt, e->ps_r);
                     if (pit_t == PX_PIT_WHAMMY) {

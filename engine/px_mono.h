@@ -5,29 +5,40 @@
  * SQUARE SYNTH, whose wave was the string's own flips). Included by px_dsp.c.
  *   TRACKER   the guitar low-passed and kept at a quarter of the rate; every ~5 ms the normalised correlation (McLeod) of the last 11 ms or a period with the
  *             history at every lag of 7 .. 184 samples (1.5 kHz .. 60 Hz); the first peak near the highest is the period, read again at its multiples for a finer
- *             value. The work is spread evenly: a fixed number of products a sample. A new pitch is taken when two looks agree, an octave jump without a pick
- *             only after four; what does not look like one note (a chord, a scrape) leaves the pitch where it was. From a rest the voice waits for its pitch
- *   VOICE     LEAD two detuned saws, SQUARE two detuned squares, PULSE one whose width moves, BASS a saw and a square an octave down, FLUTE sines, a breath
+ *             value. The work is spread evenly: a fixed number of products a sample. A new pitch is taken when two looks agree, large jumps without a pick
+ *             need longer confirmation; what does not look like one note (a chord, a scrape) leaves the pitch where it was. From a rest the voice waits for its pitch
+ *   VOICE     LEAD two detuned saws, SQUARE a square and divider, PULSE a moving width and chorus, BASS a saw and a square an octave down, FLUTE sines, a breath
  *             and a vibrato that comes in late; then SUB (an octave below) and a resonant four-pole low-pass that follows the note and that the pick plucks open
  */
 #define MO_LMIN 7
 #define MO_LMAX 184
 #define MO_WIN 120
 #define MO_MACS 460                                    /* products for each sample kept (four of the engine's) */
-typedef struct { float det, cut, damp, pluck, touch, vib, gain; } mo_voice;
+/* Decay, attack, level trim and octave mix at the listening-room defaults. */
+typedef struct { float decay, attack, gain, sub; } mo_voice;
 static const mo_voice MO_V[5] = {
-    {1.0052f, 1.0f, 0.75f, 5.0f, 2.5f, 0.0025f, 0.50f},   /* LEAD */
-    {1.0035f, 1.0f, 0.85f, 5.0f, 3.0f, 0.0020f, 0.43f},   /* SQUARE */
-    {1.0000f, 1.0f, 0.75f, 4.0f, 3.0f, 0.0020f, 0.35f},   /* PULSE */
-    {0.5000f, 0.6f, 0.60f, 9.0f, 3.0f, 0.0f,    0.41f},   /* BASS */
-    {1.0000f, 2.0f, 1.40f, 0.0f, 3.0f, 0.0050f, 0.37f},   /* FLUTE */
+    {0.210f, 0.0090f, 0.795f, 0.000f},  /* LEAD */
+    {0.115f, 0.0025f, 0.727f, 0.150f},  /* SQUARE */
+    {0.280f, 0.0150f, 0.613f, 0.085f},  /* PULSE */
+    {0.100f, 0.0025f, 0.547f, 0.000f},  /* BASS */
+    {0.085f, 0.0025f, 0.435f, 0.000f},  /* FLUTE */
 };
-static void mo_set(px_mono *m, float sr, const uint8_t *q)   /* VOICE, TONE, SUB, GLIDE, LEVEL */
+static void mo_set(px_mono *m, px_classic *c, float sr, const uint8_t *q)   /* VOICE, TONE, SUB, GLIDE, LEVEL */
 {
     const float k1 = f01(q[1]), k3 = f01(q[3]), k4 = f01(q[4]);
+    const int prior = m->voice;
     m->voice = (uint8_t)((q[0] > 100 ? 100 : q[0]) * 5 / 101);
-    m->cut = 60.0f * powf(130.0f, k1);
-    m->sub = f01(q[2]);
+    const mo_voice *v = &MO_V[m->voice];
+    if (!m->since || prior != m->voice) {
+        /* Invalidate the delay without clearing a whole buffer on a live edit. */
+        memset(c, 0, offsetof(px_classic, chorus));
+        c->decay = expf(-1.0f / sr / v->decay);
+        c->attack_k = 1.0f - expf(-1.0f / sr / v->attack);
+    }
+    m->cut = powf(130.0f, k1 - 0.55f);
+    /* SUB 20 preserves each patch. Above it, fade in the lower octave. */
+    m->sub = q[2] <= 20 ? v->sub * (float)q[2] * 0.05f
+                        : v->sub + (0.65f - v->sub) * (f01(q[2]) - 0.2f) * 1.25f;
     m->glk = onepole_k(sr, 0.0025f + 0.14f * k3 * k3);
     m->lvl_t = k4 < 0.5f ? 4.0f * k4 * k4 : db2lin(12.0f * (k4 - 0.5f));
     if (m->since == 0) {                               /* from silence */
@@ -36,56 +47,128 @@ static void mo_set(px_mono *m, float sr, const uint8_t *q)   /* VOICE, TONE, SUB
         m->krel = onepole_k(sr, 0.12f);
     }
 }
-/* the period from the finished correlation, in kept samples; 0: not one note */
-static float mo_period(px_mono *m, float was)
+#include "px_period.h"
+/* Goertzel bin power from the existing correlation snapshot. */
+#define MO_MAJOR_THIRD 5   /* hy_pick flag to recheck the shared 4:5 period */
+static float mo_energy(const float *x, int n, float w)
 {
-    const float *c = m->nc;
-    float top = 0.0f;
-    for (int l = MO_LMIN + 1; l < MO_LMAX; l++) if (c[l] > top) top = c[l];
-    if (top < 0.80f) return 0.0f;
-    int at = 0;
-    for (int l = MO_LMIN + 1; l < MO_LMAX; l++) {
-        if (!(c[l] >= c[l - 1] && c[l] > c[l + 1])) continue;
-        const float d = (float)l - was;                /* the note that sounds keeps its place a little more easily than another takes it */
-        if (c[l] >= (d * d < 0.0016f * was * was + 1.0f ? 0.86f : 0.93f) * top) { at = l; break; }
+    const float k = 2.0f * cosf(w);
+    float a = 0, b = 0;
+    for (int i = 0; i < n; i++) {
+        const float y = x[i] + k * a - b;
+        b = a; a = y;
     }
-    if (!at) return 0.0f;
-    float T = 0.0f;
-    for (int k = 1; k <= 16; k++) {                    /* the same peak k periods back: k times finer */
-        const float want = k == 1 ? (float)at : T * (float)k;
-        int l = (int)(want + 0.5f);
-        if (l >= MO_LMAX - 1) break;
-        if (k > 1) { if (c[l + 1] > c[l]) l++; else if (c[l - 1] > c[l]) l--; }
-        const float y0 = c[l - 1], y1 = c[l], y2 = c[l + 1], den = y0 - 2.0f * y1 + y2;
-        if (y1 < 0.9f * c[at] || y1 < y0 || y1 < y2 || den > -1e-9f) break;
-        T = ((float)l + 0.5f * (y0 - y2) / den) / (float)k;
-    }
-    return T > 0.0f ? T : (float)at;
+    return a * a + b * b - k * a * b;
 }
-static void mo_judge(px_mono *m)
+
+static __attribute__((noinline)) float mo_hybrid(px_mono *m, float T)
 {
-    const float T = mo_period(m, m->T);
+    /* On a sustained high bend, a ringing string can double the period.
+     * Require the upper note and its third harmonic before correcting it. */
+    if (m->ok && m->T < 20 && T > 1.82f * m->T && T < 2.18f * m->T && m->since > 2000) {
+        const float w = 2 * PI_F / T;
+        const float low = mo_energy(m->s, MO_WIN, w), high = mo_energy(m->s, MO_WIN, 2 * w);
+        if (low < 2 * high && mo_energy(m->s, MO_WIN, 6 * w) > 0.003f * high) return T * 0.5f;
+    }
+    /* A major third on the upper strings can look like a bass note.
+     * Require both strings and little energy in the three lower bins. */
+    if (T > 90 && T < 120 && (!m->ok || T > 2.55f * m->T)) {
+        const int n = (int)(2 * T + 0.5f);
+        const float w = 2 * PI_F / T;
+        const float a = mo_energy(m->s, n, 4 * w), b = mo_energy(m->s, n, 5 * w);
+        if (a > 0.08f * b && b > 0.08f * a &&
+            mo_energy(m->s, n, w) + mo_energy(m->s, n, 2 * w) + mo_energy(m->s, n, 3 * w) < 0.07f * (a + b)) {
+            /* Favour the current string, then refine its frequency with adjacent bins. */
+            const float ratio = m->ok ? T / m->T : 0;
+            const float left = ratio > 3.7f && ratio < 4.3f ? 2 * a : a;
+            const float right = ratio > 4.6f && ratio < 5.4f ? 2 * b : b;
+            const float h = left > right ? 4 : 5, mid = left > right ? a : b;
+            const float l = mo_energy(m->s, n, (h - 0.25f) * w), r = mo_energy(m->s, n, (h + 0.25f) * w);
+            m->hy_pick = MO_MAJOR_THIRD;
+            return T / (h + 0.25f * (r - l) / (r + l + mid));
+        }
+    }
+    if (T < 48 || !m->ok || T < 2.55f * m->T) {
+        if (T > 0 || !m->ok) m->hy_T = 0;
+        return T;
+    }
+    const int n = (int)(2 * T + 0.5f);
+    const float w = 2 * PI_F / T;
+    float p[9];
+    for (int h = 1; h <= 8; h++)
+        if (h != 5 && h != 7) p[h] = mo_energy(m->s, n, w * h);
+
+    /* Keep real bass notes, including those with a strong second harmonic.
+     * Require evidence for both upper notes before overriding the period. */
+    const float lower = p[1] + p[2], top = p[3] > p[4] ? p[3] : p[4];
+    float a = p[3] + p[6], b = p[4] + p[8];
+    if (top < 1e-8f || lower > 0.09f * top || a + b < 1.1f * top || a < 0.04f * b || b < 0.04f * a) {
+        m->hy_T = 0;
+        return T;
+    }
+    /* Prefer a newly rising string, then hold it as both strings decay. */
+    const float ratio = T / m->T;
+    if (m->hy_T > 0 && px_abs(T / m->hy_T - 1) < 0.035f) {
+        if (a > 1.6f * m->hy_a && a > 0.40f * b) m->hy_pick = 3;
+        if (b > 1.6f * m->hy_b && b > 0.40f * a) m->hy_pick = 4;
+        m->hy_a += 0.2f * (a - m->hy_a);
+        m->hy_b += 0.2f * (b - m->hy_b);
+    } else {
+        m->hy_a = a; m->hy_b = b; m->hy_pick = 0;
+        if (ratio > 2.8f && ratio < 3.2f && b > 0.6f * a) m->hy_pick = 4;
+        if (ratio > 3.75f && ratio < 4.25f && a > 0.6f * b) m->hy_pick = 3;
+    }
+    m->hy_T = T;
+    if (m->hy_pick == 3 && a > 0.35f * b) return T / 3;
+    if (m->hy_pick == 4 && b > 0.35f * a) return T / 4;
+    m->hy_pick = 0;
+    if (ratio > 2.8f && ratio < 3.2f) a *= 1.35f;
+    if (ratio > 3.75f && ratio < 4.25f) b *= 1.35f;
+    return T / (a > b ? 3.0f : 4.0f);
+}
+
+static void mo_judge(px_mono *m, int hybrid)
+{
+    /* The correlation in flight at the pick still describes the previous note.
+     * Allow a fresh window before accepting a new synth attack. */
+    if (m->attack_pending && m->since < 620) return;
+    /* Recheck the common period without bias towards one of its partials. */
+    const int pair = hybrid && m->hy_pick == MO_MAJOR_THIRD;
+    if (pair) m->hy_pick = 0;
+    float T = px_period(m->nc, MO_LMIN + 1, MO_LMAX, m->ok && m->since > 1544 && !pair ? m->T : 0.0f);
+    if (hybrid) T = mo_hybrid(m, T);
     if (T <= 0.0f) { m->cnt = 0; return; }
     const float r = m->T > 0.0f ? T / m->T : 0.0f;
     if (m->ok && r > 0.965f && r < 1.036f) { m->T += (T - m->T) * 0.6f; m->cnt = 0; }
     else {
         const float d = m->cand > 0.0f ? T / m->cand : 0.0f;
         m->cnt = d > 0.97f && d < 1.03f ? m->cnt + 1 : 1; m->cand = T;
-        const int oct = (r > 1.9f && r < 2.1f) || (r > 0.48f && r < 0.52f) || (r > 2.9f && r < 3.1f) || (r > 0.32f && r < 0.35f);
-        if (m->cnt < (m->ok && oct && m->since > 3528 ? 4 : 2)) return;
+        /* Brief bursts of fret noise or a ringing open string can cross
+         * several octaves without a pick. Keep picked changes responsive. */
+        int need = 2;
+        if (m->ok && m->since > 3528) {
+            if (r > 3.5f || r < 0.286f) need = 16;
+            else if (r > 1.85f || r < 0.54f) need = 5;
+        }
+        if (m->cnt < need) return;
         m->T = T; m->cnt = 0;
     }
     m->inct = 0.25f / m->T;                            /* cycles a sample of the engine's */
+    if (m->attack_pending) {
+        m->attack_pending = 0;
+        m->hit = 1.0f;
+        if (m->glk > 0.003f) m->inc = m->inct;
+    }
     if (!m->ok) { m->ok = 1; if (m->rest > 6615 || !m->played) m->inc = m->inct; m->played = 1; m->rest = 0; }
 }
 /* one kept sample: the correlation goes on by MO_MACS products */
-static __attribute__((noinline)) void mo_track(px_mono *m, float x)
+static __attribute__((noinline)) void mo_track(px_mono *m, float x, int hybrid)
 {
     m->ring[m->w] = x; m->w = (m->w + 1) & (PX_MO_RING - 1);
     m->credit += MO_MACS;
     while (m->credit > 0) {
         if (m->lag > MO_LMAX) {                        /* a new look: the history, newest first, and its running energy */
-            if (m->lag == MO_LMAX + 1 && m->e[1] >= 0.0f && m->looked) mo_judge(m);
+            if (m->lag == MO_LMAX + 1 && m->e[1] >= 0.0f && m->looked) mo_judge(m, hybrid);
             float p = 0.0f; m->e[0] = 0.0f;
             for (int i = 0; i < 2 * MO_LMAX; i++) { const float v = m->ring[(m->w - 1 - i) & (PX_MO_RING - 1)]; m->s[i] = v; p += v * v; m->e[i + 1] = p; }
             m->lag = MO_LMIN; m->looked = 1; m->credit -= 2 * MO_LMAX;
@@ -96,7 +179,7 @@ static __attribute__((noinline)) void mo_track(px_mono *m, float x)
         for (; i + 4 <= win; i += 4) c += a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3];
         for (; i < win; i++) c += a[i] * b[i];
         const float en = m->e[win] + m->e[l + win] - m->e[l];
-        m->nc[l] = en > 1e-7f ? 2.0f * c / en : 0.0f;
+        m->nc[l] = px_nsdf(c, en);
         m->credit -= win;
     }
 }
@@ -112,60 +195,140 @@ static inline float mo_sq(float p, float inc, float width)   /* the difference o
     float q = p + width; if (q >= 1.0f) q -= 1.0f;
     return mo_saw(p, inc) - mo_saw(q, inc);
 }
-static __attribute__((noinline)) void mo_run(px_mono *m, float sr, float *restrict xb, int n, float strim)
+/* Trapezoidal four-pole low-pass, solving the resonance loop at this sample.
+ * Continued fraction for tan(x) on the bounded cutoff range. */
+static inline float mo_filter(float *z, float input, float fc, float res, float isr)
+{
+    const float x = PI_F * (fc < 9500.0f ? fc : 9500.0f) * isr, xx = x * x;
+    const float g = x / (1 - xx / (3 - xx / (5 - xx / (7 - xx / 9))));
+    const float G = g / (1 + g);
+    const float state = (1-G) * (z[3] + G * (z[2] + G * (z[1] + G * z[0])));
+    float y = (input - res * state) / (1 + res * G * G * G * G);
+    for (int j = 0; j < 4; j++) {
+        const float u = (y - z[j]) * G;
+        y = z[j] + u;
+        z[j] = y + u;
+    }
+    return y;
+}
+
+/* Mixer saturation for |x| <= 2.2 (rational approximation of tanh). */
+static inline float mo_soft(float x)
+{
+    const float t = x*x;
+    return x * (135135 + t*(17325 + t*(378 + t))) / (135135 + t*(62370 + t*(3150 + 28*t)));
+}
+
+static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
 {
     const mo_voice *const v = &MO_V[m->voice];
     const float isr = 1.0f / sr;
     for (int k = 0; k < n; k++) {
         const float x = xb[k], a = px_abs(x);
         const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
-        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d); }
+        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, 1); }
         /* the guitar's envelopes and the pick (px_banksyn.h's) */
         m->fast += (a - m->fast) * 0.0224f;
         m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;
         m->pk = a > m->pk ? a : m->pk * 0.9995f;
         m->slow += (m->pk - m->slow) * 0.0011f;
         if (m->pk < 1.3f * m->slow || m->pk < 1e-3f) m->arm = 1;
-        if (m->arm && m->pk > 1.8f * m->slow && m->pk > 2e-3f && m->since > 2646) { m->since = 1; m->hit = 1.0f; m->arm = 0; }
+        if (m->arm && m->pk > 1.8f * m->slow && m->pk > 2e-3f && m->since > 2646) {
+            m->since = 1; m->attack_pending = 1; m->cnt = 0; m->arm = 0;
+        }
         if (m->since < (1 << 20)) m->since++;
         const int open = m->fast > 1.5e-3f && m->fast > 0.08f * m->peak;
         if (!open) { if (m->rest < (1 << 20)) m->rest++; if (m->rest > 882 && m->ok) { m->ok = 0; m->cnt = 0; m->cand = 0.0f; } }
         else if (m->ok) m->rest = 0;
+        /* Fade the old oscillator during acquisition. Bound the hold on a noisy pick. */
+        if (m->attack_pending && m->since > 1764) m->attack_pending = 0;
         float lv = 6.0f * m->pk * 0.6f; lv = open && m->ok ? lv / (1.0f + lv) : 0.0f;
-        m->env += (lv - m->env) * (lv > m->env ? 0.012f : lv > 0.0f ? 0.0025f : m->krel * 4.0f);
+        if (m->attack_pending) m->env *= 0.998f;
+        else m->env += (lv - m->env) * (lv > m->env ? 0.012f : lv > 0.0f ? 0.0025f : m->krel * 4.0f);
         m->hit *= 0.9997f;
         m->inc += (m->inct - m->inc) * m->glk;
         m->lfo += 5.3f * isr; if (m->lfo >= 1.0f) m->lfo -= 1.0f;
         m->pwm += 0.7f * isr; if (m->pwm >= 1.0f) m->pwm -= 1.0f;
-        const float late = m->since > 15000 ? (m->since > 37000 ? 1.0f : (float)(m->since - 15000) * (1.0f / 22000.0f)) : 0.0f;
-        float inc = m->inc * (1.0f + v->vib * late * lfo_sin(m->lfo));
-        if (m->voice == 3) inc *= 0.5f;                /* BASS: an octave down */
-        const float inc2 = m->voice == 3 ? inc : inc * v->det;
-        m->p1 += inc; if (m->p1 >= 1.0f) { m->p1 -= 1.0f; m->half ^= 1; }
-        m->p2 += inc2; if (m->p2 >= 1.0f) m->p2 -= 1.0f;
-        const float ph = 0.5f * (m->p1 + (float)m->half), hi = 0.5f * inc;   /* the octave below, locked to the first oscillator */
-        float o, sub;
-        if (m->voice == 4) {
-            const float q2 = 2.0f * m->p1 - (float)(int)(2.0f * m->p1), q3 = 3.0f * m->p1 - (float)(int)(3.0f * m->p1);
-            m->noise = m->noise * 1664525u + 1013904223u;
-            m->nlp += ((float)(int32_t)m->noise * (1.0f / 2147483648.0f) - m->nlp) * 0.5f; m->nhp += (m->nlp - m->nhp) * 0.2f;
-            o = 0.75f * lfo_sin(m->p1) + 0.30f * lfo_sin(q2) + 0.10f * lfo_sin(q3) + (m->nlp - m->nhp) * (0.015f + 0.10f * m->hit);
-            sub = lfo_sin(ph);
-        } else {
-            o = m->voice == 0 ? 0.5f * (mo_saw(m->p1, inc) + mo_saw(m->p2, inc2))
-              : m->voice == 1 ? 0.35f * (mo_sq(m->p1, inc, 0.5f) + mo_sq(m->p2, inc2, 0.5f))
-              : m->voice == 2 ? 0.7f * mo_sq(m->p1, inc, 0.28f + 0.20f * lfo_sin(m->pwm))
-              : 0.6f * mo_saw(m->p1, inc) + 0.25f * mo_sq(m->p1, inc, 0.5f);
-            sub = m->sub > 0.0f ? 0.55f * mo_sq(ph, hi, 0.5f) : 0.0f;
+        if ((m->hit > 0.985f && !c->prev) || (!c->active && m->env > 0.002f)) {
+            c->rise = 1; c->age = 0; c->active = 1;
         }
-        o += m->sub * sub;
-        /* the filter: TONE, with the note, plucked open and opened by the level */
-        float c = (m->cut * v->cut + 0.6f * m->inc * sr) * (1.0f + v->pluck * m->hit + v->touch * m->env);
-        if (c > 11000.0f) c = 11000.0f;
-        const float w = PI_F * c * 0.5f * isr, f = 2.0f * w * (1.0f - w * w * (1.0f / 6.0f));
-        for (int r = 0; r < 2; r++) { const float hp = o - m->lo - v->damp * m->bp; m->bp += f * hp; m->lo += f * m->bp;
-                                      const float h2 = m->lo - m->lo2 - 1.3f * m->bp2; m->bp2 += f * h2; m->lo2 += f * m->bp2; }
-        m->lvl += (m->lvl_t - m->lvl) * 0.003f;
-        xb[k] = m->lo2 * m->env * m->lvl * v->gain * strim;
+        if (m->env < 0.0003f) c->active = 0;
+        c->prev = m->hit > 0.985f;
+        if (c->age < 1.0f) c->age += isr;
+        c->rise *= c->decay;
+        c->contour += (c->rise - c->contour) * c->attack_k;
+        c->slow += 0.38f * isr;
+        if (c->slow >= 1) c->slow -= 1;
+        const float vel = 7*m->env < 1 ? 7*m->env : 1;
+        const float hz = m->inc * sr, turn = 2 * PI_F;
+        const float late = c->age < 0.14f ? 0 : c->age > 0.39f ? 1 : (c->age - 0.14f) * 4;
+        const int voice = m->voice;
+        const float vibr = voice == 2 || voice == 3 ? 0 : sinf(turn * m->lfo) * late;
+        float pitch = m->inc;
+        if (voice == 4) {
+            pitch *= 1 + 0.0048f*vibr + 0.0015f*sinf(turn*c->slow)
+                     + 0.00065f*sinf(turn*(c->slow*15 + m->lfo)) - 0.008f*expf(-c->age/0.022f);
+        } else if (voice < 2) pitch *= 1 + 0.0021f*vibr;
+        else if (voice == 3) pitch *= 0.5f;
+        m->p1 += pitch;
+        if (m->p1 >= 1) { m->p1 -= 1; m->half ^= 1; }
+        const float p = m->p1, sub = (p + m->half) * 0.5f;
+        const float ln2 = 0.69314718f;
+        float o, fc, res;
+        if (voice == 0) {                             /* LEAD: second saw five cents sharp */
+            const float inc2 = pitch * 1.0028923f;
+            m->p2 += inc2;
+            if (m->p2 >= 1) m->p2 -= 1;
+            o = mo_soft(1.4f * (0.79f*mo_saw(p, pitch) + 0.52f*mo_saw(m->p2, inc2)));
+            fc = (560 + 2.4f*hz) * expf(ln2*(0.35f*vel + 1.65f*c->contour));
+            res = 1.13f;
+        } else if (voice == 1) {                     /* SQUARE: one oscillator and a quiet divider */
+            o = 0.72f * mo_sq(p, pitch, 0.5f);
+            fc = (410 + 1.9f*hz) * expf(ln2*(0.4f*vel + 2.15f*c->contour));
+            res = 1.55f;
+        } else if (voice == 2) {                     /* PULSE: triangular width sweep */
+            const float width = 0.155f + 0.295f*(1 - px_abs(2*m->pwm - 1));
+            o = 0.80f * mo_sq(p, pitch, width);
+            fc = (850 + 2.7f*hz) * expf(ln2*(0.27f*vel + 1.1f*c->contour));
+            res = 0.76f;
+        } else if (voice == 3) {                     /* BASS: locked saw and square */
+            o = mo_soft(1.85f * (0.72f*mo_saw(p, pitch) + 0.46f*mo_sq(p, pitch, 0.5f)));
+            fc = (95 + 0.93f*hz) * expf(ln2*(0.24f*vel + 2.85f*c->contour));
+            res = 0.96f;
+        } else {                                     /* FLUTE: partials, filtered breath and tape motion */
+            const float theta = turn*p;
+            m->noise = m->noise*1664525u + 1013904223u;
+            const float noise = (int32_t)m->noise / 2147483648.0f;
+            c->hiss += 0.53f*(noise - c->hiss);
+            c->air += 0.12f*(c->hiss - c->air);
+            c->timbre += (vel - c->timbre)*0.001f;
+            o = 0.83f*sinf(theta) + (0.12f + 0.14f*c->timbre)*sinf(2*theta + 0.28f)
+              + (0.085f + 0.08f*c->rise)*sinf(3*theta - 0.44f) + 0.052f*sinf(4*theta + 0.3f)
+              + 0.023f*sinf(5*theta) + (0.095f + 0.37f*c->rise)*(c->hiss - c->air);
+            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
+            fc = 2450 + 2*hz + 1050*c->rise;
+            res = 0.18f;
+        }
+        if (m->sub > 0) o += m->sub * mo_sq(sub, pitch*0.5f, 0.5f);
+        float y = mo_filter(c->z, o, fc*m->cut, res, isr);
+        if (voice == 2) {
+            const float dry = y;
+            const float lag = sr*(0.011f + 0.0018f*sinf(turn*c->slow));
+            const int dly = (int)lag;
+            if (c->valid > dly) {
+                int tap = c->write - dly;
+                if (tap < 0) tap += PX_MO_CHORUS;
+                const int prev = tap ? tap-1 : PX_MO_CHORUS-1;
+                const float wet = c->chorus[tap] + (lag-dly)*(c->chorus[prev]-c->chorus[tap]);
+                y = 0.84f*y + 0.16f*wet;
+            } else y *= 0.84f;
+            c->chorus[c->write] = dry;
+            if (++c->write == PX_MO_CHORUS) c->write = 0;
+            if (c->valid < PX_MO_CHORUS) c->valid++;
+        }
+        c->dc += 0.001f*(y - c->dc);
+        c->amp += (m->env - c->amp) * (voice == 4 ? (c->amp < m->env ? 0.003f : 0.0016f) : 0.09f);
+        m->lvl += (m->lvl_t - m->lvl)*0.003f;
+        xb[k] = (y - c->dc)*c->amp*v->gain*m->lvl*strim;
     }
 }

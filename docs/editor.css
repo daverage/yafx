@@ -493,7 +493,22 @@ input[type="range"]:focus-visible { outline: none; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 0.875rem; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; }
-.reamp-level { display: grid; grid-template-columns: 2.5rem minmax(120px, 220px) 4.5rem; align-items: center; gap: 8px; font-weight: 400; }
+/* USB audio card: the sound card on the left, reamp (a test tool) boxed on its own on the right */
+.audio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 32px; align-items: start; }
+.audio-main p, .reamp-panel p { margin: 10px 0 0; font-size: 0.875rem; }
+.audio-row { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; font-weight: 600; min-block-size: 32px; }
+.audio-row .btn { margin-inline-start: 8px; }
+.reamp-panel .audio-row .btn { margin-inline-start: auto; }
+.state-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--faint); }
+.state-dot.on { background: var(--ok, #3ecf8e); }
+.reamp-panel { padding: 14px 16px 16px; border: 1px dashed var(--line-soft); border-radius: var(--r); }
+.reamp-panel.live { border-style: solid; border-color: var(--warn, #f5a524); }
+.reamp-panel .audio-row { margin-block-start: 12px; }
+.reamp-head { display: flex; align-items: center; gap: 10px; }
+.reamp-head b { font: 700 1.25rem/1 var(--head); text-transform: uppercase; }
+.reamp-head .tag { padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 999px; font-size: 0.75rem; color: var(--dim); }
+.reamp-levels { display: grid; gap: 4px; margin-block-start: 12px; }
+.reamp-level { display: grid; grid-template-columns: 2.5rem minmax(120px, 1fr) 4.5rem; align-items: center; gap: 8px; font-weight: 400; font-size: 0.875rem; }
 .reamp-level label { color: var(--dim); }
 .reamp-level output { font-variant-numeric: tabular-nums; text-align: right; }
 

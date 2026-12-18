@@ -2,19 +2,20 @@
  * OpenPocket — the tuner's measurement (v75), host-testable (tests/tunersim.c).
  *
  *   tn_capture   (the audio interrupt) the input low-passed and decimated by 4 (11 025 Hz), into a ring
- *   tuner_estimate  (the main loop) the pitch: YIN (A. de Cheveigne and H. Kawahara, 2002), 25 Hz .. 1.5 kHz
+ *   tuner_estimate  (the main loop) the pitch: shared McLeod estimator, 25 Hz .. 1.5 kHz
  *   tn_smooth    the readings steadied: a median of the last five, a log-domain average, a hold across a few missed readings
  *   tn_note      the note and the cents for a frequency against a reference A
  *
  * v75 against v42..v74: the range reaches down to 25 Hz (a 5-string bass's low B is 31 Hz; it was 61 Hz), up to 1.5 kHz (1.1 kHz);
  * the decimation is a 24-tap windowed-sinc low-pass (it was the mean of four samples, which lets the highs fold back); the DC is taken out; the search
- * stops at the first dip, so a note costs about its own period. The caller defines TN_MEM (a section for the buffers, or nothing) and TN_READY. */
+ * checks up to twice the first strong peak. The caller defines TN_MEM (a section for the buffers, or nothing) and TN_READY. */
 #pragma once
+#include "../engine/px_period.h"
 #include <stdint.h>
 #include <math.h>
 
 #define TN_N    2048u                                   /* the ring at 11 025 Hz (186 ms) */
-#define TN_W    840u                                    /* YIN's window (76 ms) */
+#define TN_W    840u                                    /* analysis window (76 ms) */
 #define TN_TMIN 7u                                      /* 1 575 Hz */
 #define TN_TMAX 420u                                    /* 26 Hz */
 #define TN_FIR  24u
@@ -62,11 +63,11 @@ static void tn_capture(const float *x, uint32_t n)      /* (the audio interrupt)
     }
     tn_hp = hp; tn_ph = ph; tn_w = w;
 }
-/* the fundamental's own frequency near f (Hz), from how far its phase turns between two windows of the newest samples: YIN finds the period all the
+/* the fundamental's own frequency near f (Hz), from how far its phase turns between two windows of the newest samples: NSDF finds the period all the
  * partials share, and a string's partials are stretched (inharmonicity: the 8th is up to 5 cents high in a plain string, more in a wound one), which
  * pulls that period 2 cents off the fundamental. Two Hann-windowed sums of the signal against e^{-j w0 n} (w0 at f), a window apart in time S, give the
  * component's phase advance w S; the turn beyond w0 S, over S, is the frequency's error. The window is five periods (the partials are four bins apart
- * or more: they do not lean on it), at least 76 ms. Right to within +-(fs / 2S) = 10 .. 21 Hz of f, which YIN's own error is far inside. */
+ * or more: they do not lean on it), at least 76 ms. Right to within +-(fs / 2S) = 10 .. 21 Hz of f, which the period estimate error is far inside. */
 static float tn_atan2(float y, float x)                 /* |error| < 1e-5 rad (the pedal's libm has no atan2f) */
 {
     const float ax = x < 0.0f ? -x : x, ay = y < 0.0f ? -y : y, mx = ax > ay ? ax : ay, mn = ax > ay ? ay : ax;
@@ -103,7 +104,7 @@ static float tn_refine(float f)
     while (d > 3.1415927f) d -= 6.2831853f;
     while (d < -3.1415927f) d += 6.2831853f;
     const float fr = f + d / (float)S * fs / 6.2831853f;
-    return (fr > f * 0.98f && fr < f * 1.02f) ? fr : f;                         /* (within 35 cents: else keep YIN's) */
+    return (fr > f * 0.98f && fr < f * 1.02f) ? fr : f;                         /* (within 35 cents: else keep the period estimate) */
 }
 /* the pitch in Hz, or 0 (silence, noise, nothing clear) */
 static float tuner_estimate(void)
@@ -116,30 +117,23 @@ static float tuner_estimate(void)
     for (uint32_t i = 0; i < L; i++) { tn_lin[i] -= mean; e += tn_lin[i] * tn_lin[i]; }
     if (e < (float)L * 1.0e-6f) return 0.0f;           /* under -60 dBFS: nothing to tune */
     const float *x = tn_lin;
-    float run = 0.0f, best_v = 1.0f;
-    uint32_t best = 0, gmin = 0, found = 0, last = 0;
-    tn_d[0] = 1.0f;
-    for (uint32_t t = 1; t <= TMAX; t++) {
-        float d = 0.0f;
-        for (uint32_t i = 0; i < W; i++) { const float v = x[i] - x[i + t]; d += v * v; }
-        run += d;
-        const float c = run > 0.0f ? d * (float)t / run : 1.0f;
-        tn_d[t] = c; last = t;
-        if (t < TMIN) continue;
-        if (!found) {
-            if (c < 0.15f) { found = 1; best = t; best_v = c; }     /* the first dip under the threshold ... */
-            else if (!gmin || c < tn_d[gmin]) gmin = t;
-        } else if (c < best_v) { best = t; best_v = c; }             /* ... followed down to its bottom, then stop */
-        else break;
+    /* Same NSDF as the synth, with a longer fixed window. Stop after
+     * checking twice the first strong peak, including its neighbours. */
+    float base = 0.0f;
+    for (uint32_t i = 0; i < W; i++) base += x[i] * x[i];
+    float shifted = base;
+    uint32_t limit = TMAX;
+    for (uint32_t t = 1; t <= limit; t++) {
+        shifted += x[W + t - 1] * x[W + t - 1] - x[t - 1] * x[t - 1];
+        if (t < TMIN - 1) continue;
+        float dot = 0.0f;
+        for (uint32_t i = 0; i < W; i++) dot += x[i] * x[i + t];
+        tn_d[t] = px_nsdf(dot, base + shifted);
+        if (t > TMIN && tn_d[t - 1] > 0.93f && tn_d[t - 1] >= tn_d[t - 2] &&
+            tn_d[t - 1] > tn_d[t] && 2 * t + 1 < limit) limit = 2 * t + 1;
     }
-    if (!found) {                                       /* no clear dip: the lowest point, if it is low enough */
-        if (!gmin || tn_d[gmin] > 0.35f) return 0.0f;
-        best = gmin;
-    }
-    if (best + 1u > last || best < 2u) return 0.0f;    /* (a neighbour each side for the interpolation) */
-    const float a = tn_d[best - 1u], b = tn_d[best], c3 = tn_d[best + 1u], den = a - 2.0f * b + c3;
-    const float tf = (float)best + ((den > 1e-9f || den < -1e-9f) ? 0.5f * (a - c3) / den : 0.0f);
-    return tn_refine(TN_FS / tf);
+    const float tf = px_period(tn_d, TMIN, limit, 0.0f);
+    return tf > 0.0f ? tn_refine(TN_FS / tf) : 0.0f;
 }
 
 /* ---- steadying the readings ---- */
