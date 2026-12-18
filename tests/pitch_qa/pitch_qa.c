@@ -378,8 +378,15 @@ int main(int argc, char **argv)
     FILE *jf = perf_only ? fopen("/dev/null", "w") : outf ? fopen(outf, "w") : stdout; FILE *pf = perff ? fopen(perff, "w") : 0;
     if (!jf) { fprintf(stderr, "cannot write %s\n", outf); return 1; }
     fprintf(jf, "{\n \"harness\": \"pitch_qa\", \"version\": 1,\n \"build\": {\"px_runs\": %d, \"sr\": %d, \"block\": %d, \"max_block\": %d, \"compiler\": \"%s\"},\n", PX_RUNS, SR, BLK, PX_MAX_BLOCK, __VERSION__);
+    /* The second pitch ring is Detune's WP10 history from 0.18.0.
+     * Keep the harness buildable against earlier revisions for A/B runs. */
+#ifdef PX_PS_N
+    const size_t ring_bytes = (size_t)PX_PS_N * sizeof(float);
+#else
+    const size_t ring_bytes = sizeof(((px_engine *)0)->detune_down.buf);
+#endif
     fprintf(jf, " \"ram\": {\"engine_bytes\": %zu, \"erb_state_bytes\": %zu, \"erb_tables_bytes\": %zu, \"ps_ring_bytes\": %zu},\n",
-            sizeof(px_engine), sizeof(px_erb_octave), sizeof(erb_band) + sizeof(erb_oband) + sizeof(erb_pband), (size_t)PX_PS_N * sizeof(float));
+            sizeof(px_engine), sizeof(px_erb_octave), sizeof(erb_band) + sizeof(erb_oband) + sizeof(erb_pband), ring_bytes);
     fprintf(jf, " \"meter_t50_ms\": {\"fc12\": %.3f, \"fc8\": %.3f},\n \"configs\": [\n", meter_t50_12, meter_t50_8);
     if (pf) fprintf(pf, "{\n \"note\": \"host wall-clock ns per %d-frame block, per-block minimum of %d passes over the chords and riff loops; a proxy, not pedal cycles\",\n \"block_budget_ns\": %.0f,\n \"configs\": {\n", BLK, PERF_PASSES, 1e9 * BLK / SR);
     int first = 1, pfirst = 1;

@@ -18,7 +18,7 @@ export const ABOUT = {
   // ---- pitch ----
   "PIT:OCTAVER": "An analog-style octave pedal with one and two octaves down and a buzzy octave up. For single notes.",
   "PIT:WHAMMY": "Bends everything you play up or down by as much as an octave. Put it on a footswitch for dives.",
-  "PIT:HARMONIZER": "Adds a second note at a set distance from the one you play.",
+  "PIT:HARMONIZER": "Adds a copy of your notes or chords at a fixed interval using the Pitch Shift engine.",
   "PIT:SMART HARMONY": "A harmonizer that knows the key: it follows your note and keeps the added 3rd, 6th or 7th in the scale. Single notes.",
   "PIT:DETUNE": "Adds two slightly out-of-tune copies for a wide, thick sound without a chorus's sweep.",
   "PIT:POLY OCTAVE": "Clean octaves above and below that work on chords. You can keep the low octave to your low notes.",

@@ -313,7 +313,7 @@ typedef struct {
     unsigned idle;                                     /* v49: samples with every voice at zero (the bank rests) */
 } px_erb_octave;
 
-#define PX_PS_N 2048                   /* pitch shifter buffer (46 ms) */
+
 #define PX_GL_MAX 64                   /* v38: the most settings that glide (px_dsp.c: GL_F) */
 
 /* v75: the global settings (outside the presets; docs/SOUNDS-AND-CONTROLS.md, "Global settings"): what the player sets once for the pedal and the room.
@@ -390,9 +390,9 @@ typedef struct px_engine_s {
     int hum_mode, hum_pending, hum_current;
     /* comp */
     float cmp_env, cmp_slow, cmp_att, cmp_rel, cmp_k, cmp_make, cmp_mix, cmp_sw, cmp_thr, cmp_rise, cmp_slowk;
-    /* pitch: delay-line shifters (2 voices) + analog octaver */
-    float ps_buf[PX_PS_N]; int ps_w, ps_nv;
-    float ps_ph[2], ps_inc[2], ps_W[2], ps_lvl[2], ps_off[2][2], ps_dry, ps_r, ps_rt, ps_glide, ps_whammy_blend;
+    /* WP10 pitch voices and analogue octaver */
+    td_t detune_down;
+    float detune_down_ratio, ps_lvl[2], ps_dry, ps_r, ps_rt, ps_glide, ps_whammy_blend;
     px_erb_octave erb_pitch, erb_syn;
     struct {                                           /* v98 POG OCTAVE HQ (rc_pitch from CHARACTER; docs/research/POG-OCTAVE.md) */
         uint8_t on;                                    /* POG OCTAVE HQ or POLY OCTAVE: the 36/46-band voicing path */

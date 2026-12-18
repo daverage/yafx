@@ -50,8 +50,8 @@ $CC -Os -c -x ir "$HERE/sdk/iis.bc" -o "$O/iis.o"
 # v40: the audio path runs from RAM, as the stock firmware's does (no flash fetches through the cache, which the two cores
 # share): its functions' sections are renamed .ram_text.dsp.* (tools/ramcode.py; the code itself is unchanged), and the
 # linker puts them in the RAM code window (firmware/app.ld). --plain: px_dsp.o's hand-written routines (NAM, filters).
-RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_block rv_front ps_align
-  bq_block bq_block2 drive_buffer ps_voice_run pitch_run erb_bank pxt_run pxt_layer_run
+RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_block rv_front
+  bq_block bq_block2 drive_buffer pitch_run erb_bank pxt_run pxt_layer_run
   gate_run comp_run bq_chain lowest_pitch_run pxl_run pxr_advance lf_run lf_pick
   bs_run bs_bank bs_band bs_mix bs_tick bs_chain organ_run organ_pick hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down

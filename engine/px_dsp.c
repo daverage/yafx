@@ -976,7 +976,7 @@ static void rc_pitch(px_engine *e)
         memset(&e->erb_pitch, 0, sizeof e->erb_pitch);
     }
     e->erb_pitch_active = hq;
-    e->ps_nv = 0; e->ps_glide = 1.0f;
+    e->ps_glide = 1.0f;
     switch (t) {
     case PX_PIT_OCTAVER:                               /* analog: flip-flop divider (-1, -2) + rectifier (+1) */
         bq_lowpass(&e->oct_lp, sr, 500.0f, 0.7f);
@@ -989,9 +989,9 @@ static void rc_pitch(px_engine *e)
         break;
     case PX_PIT_POLYOCT_HQ:
     case PX_PIT_LOWEST_HQ:
-        e->ps_nv = hq ? 0 : 2; e->ps_dry = f01(q[0]);
-        e->ps_W[0] = 1400.0f; e->ps_inc[0] = 0.5f / 1400.0f; e->ps_lvl[0] = octave_down_level(f01(q[1]), hq);
-        e->ps_W[1] = 1000.0f; e->ps_inc[1] = -1.0f / 1000.0f; e->ps_lvl[1] = octave_up_level(f01(q[2]), hq);
+        e->ps_dry = f01(q[0]);
+        e->ps_lvl[0] = octave_down_level(f01(q[1]), hq);
+        e->ps_lvl[1] = octave_up_level(f01(q[2]), hq);
         e->up_stab = pog ? PX_UP_STAB : PX_UP_STAB_POLY;   /* v98: the +1 steadied (erb_bank); the -1 as it was. A/B build: POLY OCTAVE HQ without */
         e->erb_pitch.down2 = t == PX_PIT_POLYOCT_HQ && raw == t ? octave_down_level(f01(q[4]), 1) * PX_SUB2_LEVEL : 0.0f;
         /* RANGE sets a note cutoff for the octave-down voice. LOWEST OCTAVE HQ also favours the lowest sounding bands. */
@@ -1013,22 +1013,39 @@ static void rc_pitch(px_engine *e)
             e->ps_lvl[0] *= powf(100.0f / (float)q[3], PX_POLY_RANGE_MAKEUP) * powf(10.0f, PX_POLY_RANGE_LIFT * 0.05f * (fade > 1.0f ? 1.0f : fade));
         }
         break;
+    case PX_PIT_DETUNE:
+    case PX_PIT_HARMONY2:
     case PX_PIT_BASS:                                  /* PITCH SHIFT's voice an octave down, fully wet, then bg_run */
     case PX_PIT_PROPITCH: {                            /* WP10: SHIFT -12..+12 st, FINE +-50 cents; the same time-domain voice as DOWN TUNE (no latency), MIX scales it */
-        const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
-        const float semis = t == PX_PIT_BASS ? -12.0f : (float)st + (f01(q[1]) - 0.5f);
-        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;
-        e->ps_rt = expf(semis * 0.05776227f);
-        if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
+        const int fresh = !e->dt_on || e->dt_type != t;
         e->ps_glide = 0.002f;
-        e->psh.mix = t == PX_PIT_BASS ? 1.0f : f01(q[2]);
-        if (!e->dt_on || e->dt_type != t) {
+        if (t == PX_PIT_DETUNE) {
+            const float cents = 3.0f + 27.0f * f01(q[0]), mix = f01(q[1]);
+            e->ps_rt = expf(cents * 0.000577623f);
+            e->detune_down_ratio = expf(-cents * 0.000577623f);
+            e->ps_dry = 1.0f - 0.5f * mix;
+            e->ps_lvl[0] = e->ps_lvl[1] = 0.6f * mix;
+        } else if (t == PX_PIT_HARMONY2) {
+            e->ps_rt = expf((float)HARM_ST[harm_idx(q[0])] * 0.05776227f);
+            e->ps_dry = 1.0f;
+            e->ps_lvl[0] = f01(q[1]) * 1.1f;
+        } else {
+            const int st = (int)(f01(q[0]) * 24.0f + 0.5f) - 12;
+            const float semis = t == PX_PIT_BASS ? -12.0f : (float)st + (f01(q[1]) - 0.5f);
+            e->ps_dry = 0.0f; e->ps_lvl[0] = 1.0f;
+            e->ps_rt = expf(semis * 0.05776227f);
+            e->psh.mix = t == PX_PIT_BASS ? 1.0f : f01(q[2]);
+        }
+        if (fresh || e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
+        if (fresh) {
             if (t == PX_PIT_BASS) { memset(&e->bg, 0, sizeof e->bg); e->ps_r = e->ps_rt; }   /* from silence, at the octave at once */
             td_opt_t o; td_defaults(&o);               /* the Drop Tune configuration, plus the up-shift guard */
             o.W = 2048; o.L = 768; o.cl = 512; o.js = 4; o.omax = 1200; o.herm = 1; o.refine = 1; o.onset = 1; o.onth = 20.0f; o.mode = 2; o.aa = 1;
             o.dsoft = 700; o.lmin = 250; o.cthr = 0.85f; o.rehold = 128;   /* down-shifts splice early on a good match (mean delay 14 ms instead of 27); v106: from 700 samples (500 could not reach a low E's period: -16 cents at -2, -143 at -12) */
             o.ucl = 512; o.ujs = 4; o.ucs = 8; o.uomax = 1200; o.ulead = 256; o.uleadmax = 600; o.uL = 384;   /* the up-shift's search is spread over 256 samples (a synchronous full search made late blocks on the pedal, a light one made the upper registers wobble) and its crossfade is 384 */
             td_init(&e->dt, 0.0, &o); e->dt_on = 1; e->dt_type = t;
+            /* Only the upper voice has an anti-alias filter, so their histories differ. */
+            if (t == PX_PIT_DETUNE) td_init(&e->detune_down, 0.0, &o);
         }
         if (t == PX_PIT_BASS) bg_set(&e->bg, sr, q);
         {   /* nothing may fold back over fs/2 after an up-shift; v115: tuned for the higher of the current and target ratio, as WHAMMY does,
@@ -1039,7 +1056,7 @@ static void rc_pitch(px_engine *e)
         }
     } break;
     case PX_PIT_SMARTHARM: {                           /* 0.17.1: PITCH SHIFT's voice, its ratio set per note (engine/px_sharm.h) */
-        e->ps_nv = 0; e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[3]) * 1.1f;
+        e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[3]) * 1.1f;
         sh_set(&e->sh, sr, q);
         if (!e->dt_on || e->dt_type != t) {
             td_opt_t o; td_defaults(&o);               /* PITCH SHIFT's configuration */
@@ -1051,7 +1068,7 @@ static void rc_pitch(px_engine *e)
     } break;
     case PX_PIT_WHAMMY: {
         float st = (f01(q[0]) - 0.5f) * 24.0f, m = f01(q[1]);
-        e->ps_nv = 0; e->ps_dry = 0.0f; e->ps_lvl[0] = m; e->psh.mix = m;   /* WP10: WHAMMY runs on PITCH SHIFT's time-domain voice (SHIFT -12..+12 st, MIX, GLIDE) */
+        e->ps_dry = 0.0f; e->ps_lvl[0] = m; e->psh.mix = m;   /* WP10: WHAMMY runs on PITCH SHIFT's time-domain voice (SHIFT -12..+12 st, MIX, GLIDE) */
         e->ps_rt = expf(st * 0.05776227f);
         if (e->ps_r <= 0.0f) e->ps_r = e->ps_rt;
         e->ps_glide = onepole_k(sr, 0.003f + f01(q[2]) * f01(q[2]) * 0.6f);
@@ -1064,20 +1081,8 @@ static void rc_pitch(px_engine *e)
         }
         break;
     }
-    case PX_PIT_HARMONY2: {
-        float r = expf((float)HARM_ST[harm_idx(q[0])] * 0.05776227f);
-        e->ps_nv = 1; e->ps_dry = 1.0f; e->ps_lvl[0] = f01(q[1]) * 1.1f;
-        e->ps_W[0] = r < 1.0f ? 1400.0f : 1100.0f; e->ps_inc[0] = (1.0f - r) / e->ps_W[0];
-    } break;
-    default: {                                         /* doubler: +c and -c cents */
-        float c = 3.0f + f01(q[0]) * 27.0f, m = f01(q[1]);
-        float r0 = expf(c * 0.000577623f), r1 = expf(-c * 0.000577623f);
-        e->ps_nv = 2; e->ps_dry = 1.0f - 0.5f * m;
-        e->ps_W[0] = 1200.0f; e->ps_inc[0] = (1.0f - r0) / 1200.0f; e->ps_lvl[0] = 0.6f * m;
-        e->ps_W[1] = 1100.0f; e->ps_inc[1] = (1.0f - r1) / 1100.0f; e->ps_lvl[1] = 0.6f * m;
-    } break;
+    default: break;
     }
-    if (e->ps_ph[1] == 0.0f && e->ps_ph[0] == 0.0f) e->ps_ph[1] = 0.37f;
     pog_setup(e, pog, poggy ? f01(p->p[PX_B_PITCH][4]) : 0.0f, poggy ? f01(p->p[PX_B_PITCH][3]) : 0.0f);   /* (POLY OCTAVE: CHARACTER 0, no OCT +2) */
     if (pog) {   /* v98 round 3: several voices up add up past full scale (DRY 50 and all octaves at 100 peaked 1.18 on a chord):
                     a fixed trim from the knobs, (sum of their squares)^-POG_MIX_EXP over 1, no level follower (dynamics kept) */
@@ -2108,12 +2113,6 @@ static void px_tick(px_engine *e)
 /* ========================================================== processing ===== */
 #include "px_drive_os.h"                          /* v98: the clippers, the x2/x4 half-band oversampling and the 12AX7 triode stage */
 #include "px_continuum.h"                         /* DRIVE CONTINUUM: one preamp from chime to high gain */
-static inline float rd_fracf(const float *buf, int mask, float pos)   /* pos in [0, mask+1) (the pitch shifters: float, their
-                                                                         splice search is sensitive to the last bits) */
-{
-    int i = (int)pos; float fr = pos - (float)i;
-    return buf[i] + (buf[(i + 1) & mask] - buf[i]) * fr;
-}
 static inline float hermite(float y0, float y1, float y2, float y3, float f)   /* 4-point cubic between y1 and y2 */
 {
     float c1 = 0.5f * (y2 - y0), c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2), c2 = y0 - y1 + c1 - c3;
@@ -2131,79 +2130,6 @@ static inline float mod_tap(const px_engine *e, float d)
     if (pos < 0.0f) pos += 2048.0f;
     return rd_herm(e->mod_buf, 2047, pos);
 }
-#define PS_OFFMAX 512                                  /* one period of low E */
-#if !PX_RUNS
-PX_HOT static float ps_align(const float *buf, int w, float d_ref, float d_new)
-{                                                      /* SOLA: offset that puts the fading-in tap in phase */
-    int r0 = w - (int)d_ref, best = 0;
-    float bc = -1e30f;
-    for (int pass = 0; pass < 2; pass++) {             /* coarse (every 8 offsets, every 4th sample), then fine */
-        int lo = pass ? best - 7 : 0, hi = pass ? best + 7 : PS_OFFMAX, st = pass ? 1 : 8, b2 = best, js = pass ? 2 : 4;
-        if (lo < 0) lo = 0;
-        for (int o = lo; o <= hi; o += st) {
-            int c0 = w - (int)(d_new + (float)o);
-            float acc = 0.0f, en = 1e-9f;
-            for (int j = 0; j < 64; j += js) {
-                float x = buf[(r0 - j) & (PX_PS_N - 1)], y = buf[(c0 - j) & (PX_PS_N - 1)];
-                acc += x * y; en += y * y;
-            }
-            acc = acc / sqrtf(en);                     /* normalised: loudness does not bias the choice */
-            if (acc > bc) { bc = acc; b2 = o; }
-        }
-        best = b2;
-    }
-    return (float)best;
-}
-#else
-/* v40.4: the same search, the same sums in the same order, with less work a term (a search took 41,000 CPU cycles, 4 %
- * of an audio block, and the church organ starts one every 100 samples): the reference's 16 (then 32) samples are
- * read once for all the offsets, the candidate's are read straight on where its window does not wrap, and the terms are
- * written out four at a time. The square root is px_math.c's, operation for operation. */
-PX_AINL static inline float ps_sqrt(float x)            /* firmware/px_math.c sqrtf */
-{
-    if (x <= 0.0f) return 0.0f;
-    union { float f; uint32_t i; } b;
-    b.f = x;
-    b.i = 0x1FBD1DF5u + (b.i >> 1);
-    float y = b.f;
-    y = 0.5f * (y + x / y);
-    y = 0.5f * (y + x / y);
-    y = 0.5f * (y + x / y);
-    return y;
-}
-#define PS_T(i) { const float y_ = q[-(i) * js]; acc += xs[i] * y_; en += y_ * y_; }
-#define PS_TM(i) { const float y_ = buf[(c0 - (i) * js) & (PX_PS_N - 1)]; acc += xs[i] * y_; en += y_ * y_; }
-PX_HOT static float ps_align(const float *buf, int w, float d_ref, float d_new, float *xs)   /* xs: 32 floats of scratch */
-{                                                      /* SOLA: offset that puts the fading-in tap in phase */
-    const int r0 = w - (int)d_ref;
-    int best = 0;
-    float bc = -1e30f;
-    for (int pass = 0; pass < 2; pass++) {             /* coarse (every 8 offsets, every 4th sample), then fine */
-        int lo = pass ? best - 7 : 0, hi = pass ? best + 7 : PS_OFFMAX, st = pass ? 1 : 8, b2 = best;
-        const int js = pass ? 2 : 4, nt = 64 / js;
-        if (lo < 0) lo = 0;
-        for (int i = 0; i < nt; i++) xs[i] = buf[(r0 - i * js) & (PX_PS_N - 1)];
-        for (int o = lo; o <= hi; o += st) {
-            const int c0 = (w - (int)(d_new + (float)o)) & (PX_PS_N - 1);
-            float acc = 0.0f, en = 1e-9f;
-            if (c0 >= 63) {                            /* (the window in one piece) */
-                const float *q = buf + c0;
-                for (int i = 0; i < nt; i += 4) { PS_T(i) PS_T(i + 1) PS_T(i + 2) PS_T(i + 3) }
-            } else
-                for (int i = 0; i < nt; i += 4) { PS_TM(i) PS_TM(i + 1) PS_TM(i + 2) PS_TM(i + 3) }
-            acc = acc / ps_sqrt(en);                   /* normalised: loudness does not bias the choice */
-            if (acc > bc) { bc = acc; b2 = o; }
-        }
-        best = b2;
-    }
-    return (float)best;
-}
-#undef PS_T
-#undef PS_TM
-#endif
-/* v40.4: the runs' work buffers are not on the stack (the second core's is 2.8 KB, and px_engine_part alone takes 1.9 KB
- * of it): one set a block, in the low RAM. A block's run is never on both cores at once (it is before the amp or after
- * it), and nothing is kept in them from one call to the next */
 /* Feather the delayed voice near unison. Slew the blend so even a fast
  * sweep across zero cannot abruptly switch between unrelated waveforms. */
 static inline float whammy_blend(float blend, float ratio)
@@ -2220,30 +2146,6 @@ static inline float whammy_mix(float input, float shifted, float blend)
 {
     return blend == 1.0f ? shifted : input + (shifted - input) * blend;
 }
-#if !PX_RUNS                                           /* (the Bluetooth test image's pitch shifters, sample by sample; PX_RUNS=1: ps_step / pitch_run) */
-PX_INL static inline float ps_voice_al(const float *buf, int w, float *ph, float *off, float inc, float W)
-{
-    float a0 = *ph, a = wrap1(a0 + inc);
-    *ph = a;
-    float b = a + 0.5f; if (b >= 1.0f) b -= 1.0f;
-    int wa = inc > 0.0f ? (a < a0) : (a > a0);                                  /* tap A restarts (silent) */
-    int wb = inc > 0.0f ? (a0 < 0.5f && a >= 0.5f) : (a0 >= 0.5f && a < 0.5f);   /* tap B restarts (silent) */
-    float da = 3.0f + a * W, db = 3.0f + b * W;
-    if (wa) off[0] = ps_align(buf, w, db + off[1], da);
-    if (wb) off[1] = ps_align(buf, w, da + off[0], db);
-    float pa = (float)w - (da + off[0]); if (pa < 0.0f) pa += (float)PX_PS_N;
-    float pb = (float)w - (db + off[1]); if (pb < 0.0f) pb += (float)PX_PS_N;
-    float s = lfo_sin(a * 0.5f), g = s * s;
-    return rd_fracf(buf, PX_PS_N - 1, pa) * g + rd_fracf(buf, PX_PS_N - 1, pb) * (1.0f - g);
-}
-#endif
-#if PX_RUNS
-static float px_ps_xs[2][32] PX_LO(px_ps_xs);          /* ps_align's reference samples: [0] PITCH, [1] SYN */
-static float px_run_y[2][32] PX_LO(px_run_y);          /* a run's output so far: [0] PITCH, [1] SYN */
-#endif
-
-
-
 /* Clean-input control path. Peak release bridges low fundamentals; the sustain
  * follower and hold prevent rectifier ripple from modulating the audio gain.
  * Upward noise learning is capped below threshold and frozen throughout notes. */
@@ -2377,36 +2279,19 @@ static inline float swell_gain(float sw, int *closing, int attack, float rise)
     return sw + (1.0f - sw) * rise;
 }
 
-#if PX_RUNS
-#define PS_RUN 32                                      /* a run: the shifters read up to 1,985 samples back in a 2,048-sample
-                                                          ring, so no more than 63 new samples may be written ahead of them */
-/* a shifter voice over n samples from ring position w: y[k] += its sample x lvl (ps_voice_al, with *ph and off in locals) */
-PX_AINL static inline float ps_step(const float *buf, int w, float *pa0, float *po0, float *po1, float inc, float W, float *xs)
+/* Standard Harmonizer and Detune keep an independent dry level. */
+static inline float fixed_pitch_sample(px_engine *e, float x)
 {
-    const float a0 = *pa0, a = wrap1(a0 + inc);
-    *pa0 = a;
-    float b = a + 0.5f; if (b >= 1.0f) b -= 1.0f;
-    const int wa = inc > 0.0f ? (a < a0) : (a > a0);
-    const int wb = inc > 0.0f ? (a0 < 0.5f && a >= 0.5f) : (a0 >= 0.5f && a < 0.5f);
-    const float da = 3.0f + a * W, db = 3.0f + b * W;
-    if (wa) *po0 = ps_align(buf, w, db + *po1, da, xs);
-    if (wb) *po1 = ps_align(buf, w, da + *po0, db, xs);
-    float pa = (float)w - (da + *po0); if (pa < 0.0f) pa += (float)PX_PS_N;
-    float pb = (float)w - (db + *po1); if (pb < 0.0f) pb += (float)PX_PS_N;
-    const float s = lfo_sin(a * 0.5f), g = s * s;
-    return rd_fracf(buf, PX_PS_N - 1, pa) * g + rd_fracf(buf, PX_PS_N - 1, pb) * (1.0f - g);
-}
-static __attribute__((noinline)) void ps_voice_run(const float *buf, int w, float *ph, float *off, float inc, float W,
-                                                   float lvl, float *y, int n, float *xs)
-{
-    float a0 = *ph, o0 = off[0], o1 = off[1];
-    for (int k = 0; k < n; k++) {
-        y[k] = y[k] + ps_step(buf, w, &a0, &o0, &o1, inc, W, xs) * lvl;
-        if (++w >= PX_PS_N) w = 0;
+    e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide;
+    td_set_ratio(&e->dt, e->ps_r);
+    float y = x * e->ps_dry + td_sample(&e->dt, x) * e->ps_lvl[0];
+    if (e->dt_type == PX_PIT_DETUNE) {
+        td_set_ratio(&e->detune_down, e->detune_down_ratio);
+        y += td_sample(&e->detune_down, x) * e->ps_lvl[1];
     }
-    *ph = a0; off[0] = o0; off[1] = o1;
+    return y;
 }
-/* PITCH's shifters: POLY OCT, WHAMMY, HARMONY, DETUNE */
+#if PX_RUNS
 /* WHAMMY on the time-domain voice: feathered to the dry near unison, the anti-alias filter follows the larger of the ratio and its target (its own function: td_run's frame stays small) */
 static void td_aa_track(px_engine *e, float r, float rt)   /* the shifter's anti-alias low-pass, for the higher of the current and target ratio */
 {
@@ -2441,6 +2326,11 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
     if (e->dt_type == PX_PIT_BASS) { td_bass_run(e, xb, n0, strim); return; }
     if (e->dt_type == PX_PIT_SMARTHARM) { sh_run(e, xb, n0, strim); return; }
     td_aa_track(e, r, rt);                               /* v115 */
+    if (e->dt_type == PX_PIT_HARMONY2 || e->dt_type == PX_PIT_DETUNE) {
+        for (int k = 0; k < n0; ++k) xb[k] = fixed_pitch_sample(e, xb[k]) * strim;
+        e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+        return;
+    }
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
         const float x = xb[k], wet = td_sample(&e->dt, x);
@@ -2450,7 +2340,7 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
 }
 static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *xb, int n0, float strim)
 {
-    if ((1u << type) & ((1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS) | (1u << PX_PIT_SMARTHARM)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
+    if ((1u << type) & ((1u << PX_PIT_HARMONY2) | (1u << PX_PIT_DETUNE) | (1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS) | (1u << PX_PIT_SMARTHARM)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
         { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
     if (type == PX_PIT_LOWEST_HQ) {
         for (int k = 0; k < n0; ++k) xb[k] = lowest_pitch_run(e, xb[k]) * strim;
@@ -2510,26 +2400,6 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
         e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
         return;
     }
-    for (int at = 0; at < n0; at += PS_RUN, xb += PS_RUN) {
-        const int n = n0 - at < PS_RUN ? n0 - at : PS_RUN, w0 = e->ps_w;
-        float *const y = px_run_y[0], *const xs = px_ps_xs[0];
-        {
-            const float dry = e->ps_dry;
-            float *buf = e->ps_buf;
-            int w = w0;
-            for (int k = 0; k < n; k++) {
-                const float x = xb[k];
-                buf[w] = x;
-                if (++w >= PX_PS_N) w = 0;
-                y[k] = x * dry;
-            }
-            e->ps_w = w;
-        }
-        for (int v = 0; v < e->ps_nv; v++)
-            ps_voice_run(e->ps_buf, w0, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v], e->ps_lvl[v], y, n, xs);
-        for (int k = 0; k < n; k++) xb[k] = y[k] * strim;
-    }
-    e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
 }
 /* GATE, COMP */
 static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, int n, float strim, const float *sg, const float *hf)
@@ -2863,12 +2733,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     x = (x + (td_sample(&e->dt, x) - x) * e->psh.mix) * strim;
                     xb[k] = x; continue;
                 }
-                e->ps_buf[e->ps_w] = x;
-                float y = x * e->ps_dry;
-                for (int v = 0; v < e->ps_nv; v++)
-                    y += ps_voice_al(e->ps_buf, e->ps_w, &e->ps_ph[v], e->ps_off[v], e->ps_inc[v], e->ps_W[v]) * e->ps_lvl[v];
-                if (++e->ps_w >= PX_PS_N) e->ps_w = 0;
-                x = y;
+                if (pit_t == PX_PIT_HARMONY2 || pit_t == PX_PIT_DETUNE)
+                    x = fixed_pitch_sample(e, x);
             }
         break;
         case PX_B_EQ:

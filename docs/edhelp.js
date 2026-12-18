@@ -51,10 +51,10 @@ export const HELP = {
     MIX: "Blends the shifted sound with your guitar. 100 is shifted only.",
     GLIDE: "How slowly the pitch slides when Shift changes. 0 jumps almost at once." },
   "PIT:HARMONIZER": {
-    INTERVAL: "The distance of the added note from the one you play.",
+    INTERVAL: "The fixed interval above or below every note in your playing.",
     MIX: "Level of the added note. Your guitar stays at full level." },
   "PIT:DETUNE": {
-    CENTS: "How far the two copies are out of tune, one up and one down. Higher is a wider, more wavering sound.",
+    CENTS: "How far to shift each copy, from 3 to 30 cents in opposite directions. Higher is a wider, more wavering sound.",
     MIX: "Level of the detuned copies against your guitar." },
   "PIT:POLY OCTAVE": {
     DRY: "Level of your own guitar.",

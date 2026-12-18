@@ -16,7 +16,7 @@ YAFX is an independent fork and evolution of [isod89's OpenPocket](https://githu
 
 | Capability | What YAFX offers |
 | --- | --- |
-| Pitch & octaves | Poly Octave, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, Bass Sim, momentary Whammy, Smart Harmony, 13-interval Harmonizer and detune |
+| Pitch & octaves | Poly Octave, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, Bass Sim, momentary Whammy, Smart Harmony, 13-interval Harmonizer and dual-voice Detune using the Pitch Shift engine |
 | Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; Mono Synth for single notes |
 | Tone & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face and Poly Oct Fuzz |
 | Creative effects | Acoustic simulation, Talk Box, modulation, filters, compression, EQ and noise suppression |
@@ -36,7 +36,7 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Known limits:** development builds for 0.17.1 have been tested on a real BlackBox. Pocket X hardware remains unverified; [reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI input is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. Use USB for web editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
+**Known limits:** 0.18.0 has been tested in the host engine. On-device performance of dual-voice Detune is unverified. Earlier 0.17.1 development builds were tested on a BlackBox. Pocket X hardware remains unverified. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI input is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. Use USB for web editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 
 1. Back up your presets and retain a copy of the official firmware.
 2. Open the [USB browser installer](https://daverage.github.io/yafx/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.
