@@ -12,8 +12,10 @@ export const COST = {
   "DYN:SLOW SWELL": 1.0,
   "PIT:OCTAVER": 3.0,
   "PIT:WHAMMY": 9.0,
-  "PIT:HARMONIZER": 3.0,
-  "PIT:DETUNE": 5.0,
+  // Provisional for 0.18.0 until the next hardware sweep. Budget one
+  // PITCH SHIFT voice for Harmonizer and two for Detune.
+  "PIT:HARMONIZER": 22.5,
+  "PIT:DETUNE": 45.0,
   "PIT:POLY OCTAVE": 45.0,
   "PIT:LOWEST OCTAVE HQ": 28.0,
   "PIT:POG OCTAVE HQ": 40.0,

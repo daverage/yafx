@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.18.0
+
+- **Harmonizer** now uses the same pitch shifter as Pitch Shift. Try a fifth above a chord or a minor seventh above a riff. All 13 fixed intervals and the original Mix control are available.
+- **Detune** runs two Pitch Shift voices, one sharp and one flat. Cents ranges from ±3 to ±30. Start at Cents 25 and Mix 50 for subtle doubling.
+- Existing presets keep their settings. These effects can sound different and Detune can use more processing time. Check the CPU meter when using a busy preset.
+- Smart Harmony keeps its key and scale controls for single-note lines. Mono Synth and the polyphonic octave effects are unchanged.
+- [Hear Harmonizer and Detune](https://daverage.github.io/yafx/sounds.html#harmonizer-demo).
+
 ## YAFX 0.17.1
 
 - **Smart Harmony** adds a second voice to a lead line. Choose the key, scale and interval, then adjust the blend and glide. Play one note at a time for best results.
