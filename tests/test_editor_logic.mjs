@@ -10,6 +10,9 @@ import { sceneSounds, soundOf, clonePreset } from "../docs/pxedit.js";
 import { reading, othersLoad, pct } from "../docs/edcost.js";
 import { costPct } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
+import { createGlobalSync } from "../docs/edglobalsync.js";
+import { createTunerPoll } from "../docs/edtunerpoll.js";
+import { applySlotChanges } from "../docs/edslotwrite.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const check = async (what, fn) => { await fn(); console.log(`${what.padEnd(76)} ok`); };
@@ -187,6 +190,141 @@ await check("undo: a step in words", () => {
   assert.equal(say((q) => { q.on[3] = 1; }), "SYNTH on"); assert.equal(say((q) => { q.order.reverse(); }), "block order");
   assert.equal(say((q) => { q.p[4][1] = 99; }), "B4 1 21 → 99"); assert.equal(say((q) => { q.valveOn = true; }), "Valve on");
   assert.equal(say((q) => { q.p[4][1] = 99; q.on[4] = 1; }), "2 settings"); assert.equal(say((q) => { q.name = "B"; }), "name A → B");
+});
+
+
+// ---- the global settings' transport (RANKED-UPDATES 13, 14) ----
+function fakeClock() {
+  let now = 0, id = 0; const q = new Map();
+  return { setT: (f, ms) => { q.set(++id, { f, at: now + ms }); return id; }, clearT: (i) => q.delete(i),
+    async advance(ms) { const end = now + ms; for (;;) { const n = [...q].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]; if (!n) break; q.delete(n[0]); now = n[1].at; n[1].f(); for (let k = 0; k < 8; k++) await Promise.resolve(); } now = end; } };
+}
+const gate = () => { let r; const p = new Promise((x) => { r = x; }); return { p, r }; };
+function rig(over = {}) {
+  const clk = fakeClock(), sent = [], commits = [], ed = { hasGlobal: true, ...over };
+  const sync = createGlobalSync({ getEd: () => ed, onError: (w) => sync.errs.push(w), setT: clk.setT, clearT: clk.clearT });
+  sync.errs = [];
+  return { clk, sent, commits, ed, sync };
+}
+await check("global: an old reply does not undo a newer edit (HPF 20, then 80)", async () => {
+  const { clk, sent, ed, sync } = rig(); const g1 = gate();
+  ed.global = async (x) => { if (!x) return { hpf: 0 }; sent.push(x.hpf); if (sent.length === 1) await g1.p; return { ...x }; };
+  ed.commit = async () => 0;
+  await sync.load();
+  sync.change({ hpf: 20 }); await clk.advance(120);           // 20 is on its way, the reply is pending
+  sync.change({ hpf: 80 });                                    // edited meanwhile
+  g1.r(); await clk.advance(0);                                // the reply to 20 arrives before the next debounce
+  assert.equal(sync.v.hpf, 80);
+  await clk.advance(120); assert.deepEqual(sent, [20, 80]);
+  await clk.advance(1500); assert.equal(sync.v.hpf, 80); assert.ok(sync.saved);
+});
+await check("global: saved only after the pedal confirms the commit; status 2 stays unsaved and retries", async () => {
+  const { clk, ed, sync } = rig(); let st = 2, n = 0;
+  ed.global = async (x) => ({ ...(x || { hpf: 0 }) }); ed.commit = async () => { n++; return st; };
+  await sync.load(); sync.change({ hpf: 40 });
+  await clk.advance(120); assert.ok(!sync.saved);
+  await clk.advance(1500); assert.equal(n, 1); assert.ok(!sync.saved && sync.failed); assert.deepEqual(sync.errs, ["save"]);
+  st = 0; await sync.retry(); assert.ok(sync.saved && !sync.failed);
+});
+await check("global: a commit that times out, and a send that fails, are shown and can be retried", async () => {
+  const { clk, ed, sync } = rig(); let boom = true;
+  ed.global = async (x) => { if (x && boom) throw new Error("timeout"); return { ...(x || { hpf: 0 }) }; };
+  ed.commit = async () => { if (boom) throw new Error("timeout"); return 0; };
+  await sync.load(); sync.change({ hpf: 40 }); await clk.advance(120);
+  assert.deepEqual(sync.errs, ["send"]); assert.ok(!sync.saved);
+  boom = false; sync.change({ hpf: 55 }); await clk.advance(120 + 1500); assert.ok(sync.saved);
+  boom = true; sync.change({ hpf: 70 }); boom = false; await clk.advance(120); boom = true; await clk.advance(1500);
+  assert.deepEqual(sync.errs, ["send", "save"]); assert.ok(!sync.saved); boom = false; await sync.retry(); assert.ok(sync.saved);
+});
+await check("global: a commit of an older revision does not show a newer edit as saved", async () => {
+  const { clk, ed, sync } = rig(); const g = gate(); let n = 0;
+  ed.global = async (x) => ({ ...(x || { hpf: 0 }) }); ed.commit = async () => { if (++n === 1) await g.p; return 0; };
+  await sync.load(); sync.change({ hpf: 40 }); await clk.advance(120 + 1500);   // commit #1 in flight
+  sync.change({ hpf: 80 }); g.r(); await clk.advance(0);
+  assert.ok(!sync.saved);
+  await clk.advance(120 + 1500); assert.ok(sync.saved); assert.equal(n, 2);
+});
+await check("global: a disconnect cancels waiting sends and saves, and late replies do nothing", async () => {
+  const { clk, ed, sync } = rig(); const g = gate(); let globals = 0, commits = 0;
+  ed.global = async (x) => { if (x) { globals++; await g.p; } return { ...(x || { hpf: 0 }) }; }; ed.commit = async () => { commits++; return 0; };
+  await sync.load(); sync.change({ hpf: 40 });
+  sync.reset(); await clk.advance(5000); assert.equal(globals, 0); assert.equal(commits, 0);
+  sync.set({ hpf: 0 }); sync.change({ hpf: 20 }); await clk.advance(120);        // a send in flight when the device goes
+  sync.reset(); g.r(); await clk.advance(5000); assert.equal(commits, 0); assert.equal(sync.v, null);
+});
+
+// ---- the Stage tuner's polling (RANKED-UPDATES 31) ----
+function tunerRig(over = {}) {
+  const ints = new Map(); let id = 0; const reads = [], calls = [], gates = [];
+  const ed = { async tuner(open) { calls.push(open); if (open !== undefined) return { open: !!open }; const g = gate(); gates.push(g); reads.push(1); await g.p; return { hz: 110, ref: 440, open: true }; }, ...over };
+  const got = [];
+  const t = createTunerPoll({ getEd: () => ed, onReading: (x) => got.push(x), setI: (f) => { ints.set(++id, f); return id; }, clearI: (i) => ints.delete(i) });
+  return { t, ints, reads, calls, gates, got, fire: async () => { for (const f of [...ints.values()]) await f(); } };
+}
+await check("stage tuner: one read in flight; slow replies do not queue old reads", async () => {
+  const r = tunerRig(); await r.t.start(); assert.equal(r.ints.size, 1);
+  r.fire(); r.fire(); r.fire(); await Promise.resolve();
+  assert.equal(r.reads.length, 1, "three ticks while the first read is pending start no more");
+  r.gates[0].r(); for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(r.got.length, 1); r.fire(); await Promise.resolve(); assert.equal(r.reads.length, 2);
+});
+await check("stage tuner: a reply after close is dropped and does not reopen anything", async () => {
+  const r = tunerRig(); await r.t.start(); r.fire(); await Promise.resolve();
+  const closing = r.t.stop(); r.gates[0].r(); await closing; for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(r.got.length, 0); assert.equal(r.ints.size, 0); assert.deepEqual(r.calls.filter((c) => c !== undefined), [true, false]); assert.ok(!r.t.inFlight);
+  await r.fire(); assert.equal(r.reads.length, 1, "no polling after close");
+});
+await check("stage tuner: closed while still opening, repeated open/close, disconnect", async () => {
+  const gO = gate(); let n = 0;
+  const r = tunerRig({ async tuner(open) { if (open === true && ++n === 1) await gO.p; return { open: !!open, hz: 0, ref: 440 }; } });
+  const opening = r.t.start(); await r.t.stop(); gO.r(); await opening;
+  assert.ok(!r.t.tuning && r.ints.size === 0, "an open that was closed meanwhile starts no timer");
+  await r.t.start(); await r.t.stop(); await r.t.start(); assert.equal(r.ints.size, 1);
+  r.t.drop(); assert.ok(!r.t.tuning && r.ints.size === 0);
+});
+
+// ---- writing slots: a reply that never came back after the pedal applied it ----
+function pedal(opt = {}) {
+  const p = { ram: ["a", "b", "c"].map((n) => ({ saved: true, preset: n })), flash: null, puts: 0, commits: 0 };
+  p.flash = JSON.parse(JSON.stringify(p.ram));
+  p.ed = {
+    async slotPut(slot, q) { const k = ++p.puts; if (opt.refuse === k) return 2;
+      p.ram[slot] = q === null ? { saved: false, preset: "factory" } : { saved: true, preset: q };
+      if (opt.lose === k) throw new Error("timeout"); return 0; },
+    async commit() { const k = ++p.commits;
+      if (opt.failCommit === k) return 2;
+      p.flash = JSON.parse(JSON.stringify(p.ram));
+      if (opt.loseCommit === k) throw new Error("timeout"); return 0; },
+  };
+  return p;
+}
+const before3 = [0, 1, 2].map((s) => ({ slot: s, saved: true, preset: ["a", "b", "c"][s] }));
+const ch3 = [0, 1, 2].map((s) => ({ slot: s, preset: "new" + s }));
+const same3 = (p) => JSON.stringify(p.ram) === JSON.stringify(p.flash) && p.ram.every((r, i) => r.preset === ["a", "b", "c"][i]);
+await check("slot write: a good write commits once", async () => {
+  const p = pedal(); await applySlotChanges(p.ed, ch3, before3); assert.equal(p.commits, 1); assert.deepEqual(p.flash.map((r) => r.preset), ["new0", "new1", "new2"]);
+});
+await check("slot write: a dropped reply to a slot that the pedal applied is rolled back with it", async () => {
+  const p = pedal({ lose: 2 });
+  await assert.rejects(applySlotChanges(p.ed, ch3, before3), (e) => e.uncertain && e.restored);
+  assert.ok(same3(p), "RAM and flash hold the old bank: " + JSON.stringify(p.ram));
+});
+await check("slot write: a refused slot restores the earlier ones and not the refused one twice", async () => {
+  const p = pedal({ refuse: 2 });
+  await assert.rejects(applySlotChanges(p.ed, ch3, before3), (e) => e.refusedSlot === 1 && e.restored);
+  assert.ok(same3(p));
+});
+await check("slot write: the commit's reply lost after the flash was written: the old bank is written back", async () => {
+  const p = pedal({ loseCommit: 1 });
+  await assert.rejects(applySlotChanges(p.ed, ch3, before3), (e) => e.uncertain && e.restored);
+  assert.ok(same3(p), "flash was " + JSON.stringify(p.flash)); assert.equal(p.commits, 2);
+});
+await check("slot write: a commit that fails is restored, and an unconfirmed restore is said", async () => {
+  const p = pedal({ failCommit: 1 });
+  await assert.rejects(applySlotChanges(p.ed, ch3, before3), (e) => e.commitFailed && e.restored);
+  assert.ok(same3(p));
+  const q = pedal({ failCommit: 1 }); const fail = q.ed.commit; let n = 0; q.ed.commit = async () => { if (++n > 0) throw new Error("gone"); return fail(); };
+  await assert.rejects(applySlotChanges(q.ed, ch3, before3), (e) => e.restored === false && /could not be confirmed/.test(e.message));
 });
 
 console.log("editor logic test passed");

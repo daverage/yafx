@@ -109,6 +109,18 @@ static void cn_set(px_cn *c, float sr, const uint8_t *q)
     if (c->fresh) {
         c->g = c->gt; c->tb = c->tbt; c->tm = c->tmt; c->tt = c->ttt;
         cn_setup(c, sr, c->g, c->tb, c->tm, c->tt);
+        /* the stages start at their rest on silence: the grid-current bias shift (the 100 ms env) already charged and the coupling and
+         * roll-off filters holding the resulting DC, so selecting the type does not start a slow thump that decays over about half a
+         * second (it peaked at -24 dBFS at full settings; the later transients are the tone filters' only) */
+        { const float r = c->w4 > 0.0f ? 0.45f : 0.35f;
+          float d = 0.0f;
+          for (int i = 0; i < (c->w4 > 0.0f ? 4 : 3); ++i) {
+              const float sb = c->sb[i], env = sb > 0.0f ? sb * r / (1.0f + r) : 0.0f;
+              c->hp[i].x1 = d; c->hp[i].y1 = 0.0f; c->env[i] = env;
+              const float v = cn_triode(sb - env) - c->so[i];
+              c->lp[i].x1 = c->lp[i].y1 = v;
+              d = i == 3 ? d + c->w4 * (v - d) : v;
+          } }
         c->fresh = 0;
     }
 }

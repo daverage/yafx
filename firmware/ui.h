@@ -1139,6 +1139,7 @@ static struct { uint8_t cfg, ua, reamp, in, out;
 static uint8_t mi_bt;                           /* the BLUETOOTH row (px_bt_on follows on leaving) */
 static void px_ble_status(char *l, uint8_t want);   /* px_ble.h: the radio's state for the MIDI page */
 static uint8_t bt_conn;                         /* (px_ble.h's, a tentative definition here: a central is connected) */
+static volatile uint32_t bt_drop;               /* (px_ble_q.h's: messages lost to a full queue) */
 #endif
 static void midi_persist(void);                 /* openpocket.c: writes the settings to the store */
 static void midi_open(void)
@@ -1162,6 +1163,7 @@ static void midi_draw(void)
 #endif
 #if OP_BLE
     h ^= ((uint32_t)mi_bt | (uint32_t)bt_conn << 1) * 0x85EBCA6Bu;
+    h ^= (bt_drop > 999u ? 999u : bt_drop) * 0xC2B2AE35u;
 #endif
     if (!ui_page_due(SCR_MIDI, h)) return;
 #if OP_UAUDIO && OP_BLE

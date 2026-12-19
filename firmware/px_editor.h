@@ -41,7 +41,7 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
 
 static uint8_t ed_out[1024];
 static uint32_t ed_n;
-static struct { uint8_t on; uint32_t last_ms, hash, push_ms; } ed_w;
+static struct { uint8_t on; uint32_t last_ms, hash, push_ms, chk_ms; } ed_w;   /* chk_ms (RANKED-UPDATES 08): when the state was last hashed for a push */
 
 static void ed_begin(uint32_t cmd)
 {
@@ -223,18 +223,22 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
 static void ed_usb_audio(const uint8_t *a, uint32_t n)
 {
 #if OP_UAUDIO
+    static uint8_t unsaved;                        /* RANKED-UPDATES 09, 18: a setting was applied and its write to flash failed: the next request that sets something writes again, even when it sets the same values */
     int rc = 0;
     uint32_t i = n >= 1u && (a[0] & 0x1Fu) ? 1u : 0u, k;
     if (n >= 1u) ua_reamp = (uint8_t)(i && (a[0] & 0x20u));   /* v102 prototype: reamp (bit 5), only with USB audio on */
     if (n >= 1u && i != px_ua_on) {
         px_ua_on = (uint8_t)i;                     /* (px_usb.h presents the USB device anew, after this reply) */
         st_usb = (uint8_t)((st_usb & ~1u) | px_ua_on);
-        rc = st_commit() ? 2 : 0;
+        unsaved = 1;
     }
     if (n >= 3u && a[1] <= PX_RA_MAX && a[2] <= PX_RA_MAX && (a[1] != px_ra_in || a[2] != px_ra_out)) {   /* v110: the reamp levels (stored) */
         px_ra_in = (uint8_t)a[1]; px_ra_out = (uint8_t)a[2];
         st_cfg.ra_in = px_ra_in; st_cfg.ra_out = px_ra_out;
-        if (st_commit()) rc = 2;
+        unsaved = 1;
+    }
+    if (n >= 1u && unsaved) {                      /* one write for everything this request changed (it was two, each holding the audio) */
+        if (st_commit()) rc = 2; else unsaved = 0;
     }
     ed_b(px_ua_on); ed_b((uint32_t)rc); ed_b(ed_ua_stat(0));
     ed_b(ED_UA_STATS);
@@ -323,6 +327,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     uint32_t cmd = a[-1], i, k;
     int rc;
     px_preset_t q;
+    const uint32_t h0 = ed_state_hash();               /* (RANKED-UPDATES 19: what the pedal's state was before this command) */
     ed_begin(cmd);
     switch (cmd) {
     case ED_INFO:
@@ -480,6 +485,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         break;
 #elif OP_HWFFT
     case ED_DIAG:
+#ifdef OP_HWFFT_RESEARCH                       /* 0.18.x: the active experiments only in an idle diagnostic build: the release's DIAG is read-only (FFT-only audio shares the unit) */
         if (n >= 17u && a[0] == 1u) {                 /* research: one vector job on a known pattern (px_hwfft.h hwv_try) */
             const uint32_t con = hwf_u7(a + 1), c0 = hwf_u7(a + 6), c1 = hwf_u7(a + 11), zi = a[16];
             const uint32_t sx = n >= 18u ? a[17] & 31u : 0u, sy = n >= 19u ? a[18] & 31u : 0u;
@@ -490,7 +496,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
             const uint32_t off = (uint32_t)a[1] | (uint32_t)a[2] << 7, cnt = a[3] > 20u ? 20u : a[3];
             ed_b(0); for (i = 0; i < cnt && off + i < HWC_W; i++) hwf_putw((uint32_t)hwc_y[off + i]);
             break;
-        }                                      /* the FFT unit's state (px_hwfft.h): state, check error x 1e9, jobs, longest (ticks), quiet block's error x 1e9, vector check's difference, whole cab block on the unit */
+        }
+#endif
+        /* the FFT unit's state (px_hwfft.h): state, check error x 1e9, jobs, longest (ticks), quiet block's error x 1e9, vector check's difference, whole cab block on the unit */
         { const uint32_t v[7] = { hwf_state, (uint32_t)(hwf_err * 1e9f), hwf_jobs, hwf_maxt, (uint32_t)(hwf_err_q * 1e9f), (uint32_t)hwc_diff, (uint32_t)(px_hw_cab128 != 0) | (uint32_t)hwc_trunc << 1 };
           for (i = 0; i < 7u; i++) { ed_b(v[i]); ed_b(v[i] >> 7); ed_b(v[i] >> 14); ed_b(v[i] >> 21); ed_b(v[i] >> 28); } }
         break;
@@ -533,11 +541,16 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     default:
         return;
     }
-    if (cmd != ED_LEVEL && cmd != ED_PING)             /* (these two are asked all the time and change nothing: a knob turned just before one must still be pushed) */
-        ed_w.hash = ed_state_hash();                   /* the editor's own change: no push back */
+    {   /* the editor's own change: no push back. Only when this command changed the state: a read (the tuner, the catalogue, the level,
+         * a ping, ...) leaves the hash alone, so a knob turned on the pedal just before it is still pushed (before: only LEVEL and PING
+         * were spared, and a TUNER read inside 40 ms swallowed the push). */
+        const uint32_t h1 = ed_state_hash();
+        if (h1 != h0) ed_w.hash = h1;
+    }
     ed_send();
 }
 
+#define ED_CHECK_MS 5u                                 /* the longest a change on the pedal waits before it is noticed for a push (it then waits for the 40 ms since the last push, as before) */
 /* main loop, before ota_service: editor frames; anything else stays for ota_service */
 static void ed_service(uint32_t now)
 {
@@ -545,7 +558,8 @@ static void ed_service(uint32_t now)
     uint32_t n;
     if (ed_w.on && now - ed_w.last_ms > 5000u) ed_w.on = 0;    /* the editor went away */
     if (lt_by == LT_EDITOR && now - ed_w.last_ms > 5000u) lt_stop();
-    if (ed_w.on && now - ed_w.push_ms >= 40u) {
+    if (ed_w.on && now - ed_w.push_ms >= 40u && now - ed_w.chk_ms >= ED_CHECK_MS) {   /* (hashing the whole state every pass of the main loop, 100s of times a ms, bought nothing) */
+        ed_w.chk_ms = now;
         uint32_t h = ed_state_hash();
         if (h != ed_w.hash) { ed_w.hash = h; ed_w.push_ms = now; ed_state_frame(); ed_send(); }
     }

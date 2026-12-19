@@ -4,6 +4,7 @@
 
 import { app, $, h, icon, fxChip, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
   fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
+import { applySlotChanges } from "./edslotwrite.js";
 import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, cleanName } from "./pxedit.js";
 
 // ---- reading the pedal ----
@@ -104,12 +105,11 @@ export async function writeSlots(changes, sound = "follow") {
   for (const c of changes) before.push({ slot: c.slot, ...(await entry(c.slot)) });
   changes = changes.map((c) => (c.preset && factory[c.slot] && same(c.preset, factory[c.slot]) ? { slot: c.slot, preset: null } : c));
   const dirty = app.st.dirty;
-  let n = 0;
   try {
-    for (const c of changes) { if (await app.ed.slotPut(c.slot, c.preset, false)) throw new Error(`the pedal refused preset ${slotName(c.slot)}`); n++; }
-    if (await app.ed.commit()) throw new Error("the pedal could not write its memory");
+    await applySlotChanges(app.ed, changes, before);
   } catch (e) {
-    for (const b of before.slice(0, n)) await app.ed.slotPut(b.slot, b.saved ? b.preset : null, false).catch(() => { });
+    if (e.refusedSlot !== undefined) e.message = `the pedal refused preset ${slotName(e.refusedSlot)}`;
+    try { await refreshSlots(); await refreshBank(changes.map((c) => c.slot)); } catch (_) { }   // what the pedal holds now, not what was meant
     throw e;
   }
   await refreshSlots();

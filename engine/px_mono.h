@@ -259,6 +259,16 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
         c->contour += (c->rise - c->contour) * c->attack_k;
         c->slow += 0.38f * isr;
         if (c->slow >= 1) c->slow -= 1;
+        /* RANKED-UPDATES 03: at rest (the envelope and the output level both under 1e-7, no note ringing) the voice is not synthesised: the trackers,
+         * the envelopes and the pick detector above keep running, the phase keeps moving at the tracked pitch, the output level follows its envelope as
+         * before, and the output is the 1e-7 (-140 dB) it was, as zero. A note starts exactly when it did: the envelope is what wakes this. */
+        if (m->env < 1e-7f && c->amp < 1e-7f && !c->active) {
+            m->p1 += m->inc; if (m->p1 >= 1) { m->p1 -= 1; m->half ^= 1; }
+            c->amp += (m->env - c->amp) * (m->voice == 4 ? (c->amp < m->env ? 0.003f : 0.0016f) : 0.09f);
+            m->lvl += (m->lvl_t - m->lvl)*0.003f;
+            xb[k] = 0.0f;
+            continue;
+        }
         const float vel = 7*m->env < 1 ? 7*m->env : 1;
         const float hz = m->inc * sr, turn = 2 * PI_F;
         const float late = c->age < 0.14f ? 0 : c->age > 0.39f ? 1 : (c->age - 0.14f) * 4;
@@ -302,10 +312,15 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
             c->hiss += 0.53f*(noise - c->hiss);
             c->air += 0.12f*(c->hiss - c->air);
             c->timbre += (vel - c->timbre)*0.001f;
-            o = 0.83f*sinf(theta) + (0.12f + 0.14f*c->timbre)*sinf(2*theta + 0.28f)
-              + (0.085f + 0.08f*c->rise)*sinf(3*theta - 0.44f) + 0.052f*sinf(4*theta + 0.3f)
-              + 0.023f*sinf(5*theta) + (0.095f + 0.37f*c->rise)*(c->hiss - c->air);
-            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
+            /* one sine and one cosine of the fundamental; the harmonics (and their phase offsets +0.28, -0.44, +0.30 rad on 2, 3, 4) by angle addition */
+            const float s1 = sinf(theta), c1 = cosf(theta);
+            const float s2 = 2*s1*c1, c2 = c1*c1 - s1*s1;
+            const float s3 = s2*c1 + c2*s1, c3 = c2*c1 - s2*s1;
+            const float s4 = 2*s2*c2, c4 = c2*c2 - s2*s2;
+            const float s5 = s4*c1 + c4*s1;
+            o = 0.83f*s1 + (0.12f + 0.14f*c->timbre)*(s2*0.961055438f + c2*0.276355649f)
+              + (0.085f + 0.08f*c->rise)*(s3*0.904751663f + c3*-0.425939465f) + 0.052f*(s4*0.955336489f + c4*0.295520207f)
+              + 0.023f*s5 + (0.095f + 0.37f*c->rise)*(c->hiss - c->air);            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
             fc = 2450 + 2*hz + 1050*c->rise;
             res = 0.18f;
         }

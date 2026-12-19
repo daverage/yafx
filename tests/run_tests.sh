@@ -65,6 +65,8 @@ for runs in 1 0; do
   run_summary 1 build/swell_test
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/dry_endpoint_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/dry_endpoint_test
   run_summary 1 build/dry_endpoint_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/pitch_park_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/pitch_park_test
+  run_summary 3 build/pitch_park_test
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/bitcrusher_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/bitcrusher_test
   run_summary 2 build/bitcrusher_test
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/lofi_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/lofi_test
@@ -73,6 +75,8 @@ for runs in 1 0; do
   run_summary 1 build/envwah_test
   $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/eq_edit_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/eq_edit_test
   run_summary 3 build/eq_edit_test
+  $CC -O2 -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/eq_skip_test.c firmware/px_math.c -lm -o build/eq_skip_test
+  run_summary 1 build/eq_skip_test
 done
 # Synth2: the SYNTH block's ids (tombstones bypassed, POLY OCT FUZZ running)
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/syn_ids_test.c firmware/px_math.c -lm -o build/syn_ids && build/syn_ids
@@ -133,6 +137,8 @@ for runs in 1 0; do
   run_summary 1 build/sharm_test_$runs
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/fixed_pitch_test.c firmware/px_math.c -lm -o build/fixed_pitch_test_$runs
   run_summary 1 build/fixed_pitch_test_$runs
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/detune_centre_test.c firmware/px_math.c -lm -o build/detune_centre_test_$runs
+  run_summary 1 build/detune_centre_test_$runs
 done
 # MONO SYNTH (SYNTH): the pitch tracker, the voices; TALK BOX (FILTER): the mouth follows the playing, the vowels (both paths)
 for runs in 1 0; do
@@ -254,6 +260,10 @@ for t in "ble_prim_test.c:" "ble_stack_test.c:" "ble_stack_test.c:-DBLE_LL_ENC=1
   (cd third_party/optimist_ble && $CC -w $fl -o ../../build/ble_t tests/$src) || { echo "FAIL build $src $fl"; status=1; continue; }
   run_summary 1 build/ble_t
 done
+$CC -O1 -Wall -o build/timing_test tests/timing_test.c
+run_summary 1 build/timing_test
+$CC -O1 -Wall -o build/ble_q_test tests/ble_q_test.c
+run_summary 1 build/ble_q_test
 (cd third_party/optimist_ble && $CC -w '-DBLE_MANUFACTURER_NAME="Yet Another FX"' -o ../../build/ble_t tests/ble_stack_test.c)
 run_summary 1 build/ble_t
 echo "== installer"
@@ -270,6 +280,8 @@ echo "== hosted simulator (tools/sim.mjs)"
 node tests/test_sim.mjs
 echo "== pedal skin input"
 node tests/test_pedal_input.mjs
+echo "== level tools (tools/levels: the trim table against the engine's catalogue, read only)"
+python3 tools/levels/level_trim.py --report > build/level_report.txt || { cat build/level_report.txt; status=1; }
 echo "== simulated sound"
 node tests/test_audio.mjs
 echo "== editor"

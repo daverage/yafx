@@ -13,23 +13,9 @@ a{color:#ffd02e}
 </style>
 </head>
 <body>
-<p id="m">Back to the OpenPocket editor…</p>
-<script>
-// TONE3000's Select flow comes back here (redirect_uri): the answer goes to the editor that opened this window
-// (same origin only), which checks the state and finishes the sign-in. Nothing is kept here.
-(function () {
-  var q = new URLSearchParams(location.search), d = { t3k: 1 };
-  ["code", "state", "tone_id", "canceled", "error", "error_description"].forEach(function (k) { if (q.get(k)) d[k] = q.get(k); });
-  if (window.opener && !window.opener.closed) {
-    window.opener.postMessage(d, location.origin);
-    setTimeout(function () { window.close(); }, 300);
-    document.getElementById("m").textContent = "Done: you can close this window.";
-  } else {
-    document.getElementById("m").innerHTML = "This page only passes TONE3000's answer back to the editor. Open the " +
-      '<a href="editor.html#models">OpenPocket editor</a> and choose “Browse TONE3000” there.';
-  }
-  history.replaceState(null, "", location.pathname);
-})();
-</script>
+<p id="m">TONE3000 model browsing has been retired from YAFX. Neural amp models are no longer part of the firmware or the editor, so there is nothing for this page to hand back.
+  Go to the <a href="editor.html">YAFX editor</a>.</p>
+<!-- Kept as a page, not removed: the address may still be registered as a redirect URI in TONE3000's settings, and a notice is better than a 404.
+     (RANKED-UPDATES 24: it used to pass the sign-in answer to an editor model browser that no longer exists, and told people to open it.) -->
 </body>
 </html>

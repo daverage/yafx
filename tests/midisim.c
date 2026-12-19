@@ -20,7 +20,7 @@ static uint32_t pc_pkt(uint32_t ch, uint32_t n) { return pk(0xC, 0xC0 | ch, n, 0
 
 int main(void)
 {
-    px_midi_cfg_t omni = {0, 1, 0}, ch3 = {3, 1, 0};
+    px_midi_cfg_t omni = {0, 1}, ch3 = {3, 1};
     px_midi_msg_t m;
 
     /* ---- decoder: good messages, the channel filter, and anything malformed or not ours ---- */
@@ -148,7 +148,7 @@ int main(void)
     {
         px_preset_t cur;
         px_midi_tx_t tx;
-        px_midi_cfg_t cfg = {0, 1, 0}, off = {0, 0, 0}, c5 = {5, 1, 0};
+        px_midi_cfg_t cfg = {0, 1}, off = {0, 0}, c5 = {5, 1};
         uint32_t pkt, n;
         px_preset_factory(&cur, 3);
         memset(&tx, 0, sizeof tx);
@@ -193,7 +193,7 @@ int main(void)
     {
         px_preset_t a, b;
         px_midi_tx_t tx;
-        px_midi_cfg_t cfg = {0, 1, 0};
+        px_midi_cfg_t cfg = {0, 1};
         uint32_t master = 0, bad = 0, i, sent = 0, want = 0, pkt;
         int mset = 0;
         px_preset_factory(&a, 20); px_preset_factory(&b, 20);

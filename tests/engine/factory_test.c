@@ -16,7 +16,7 @@ int main(void)
     float *in[5], *out; int len[5];
     for (int l = 0; l < 5; l++) {
         char path[128]; snprintf(path, sizeof path, "assets/loops/%s.wav", LOOPS[l]);
-        in[l] = load(path, &len[l]); if (!in[l]) { printf("no %s\n", path); return 1; }
+        in[l] = load(path, &len[l], 0); if (!in[l]) { printf("no %s\n", path); return 1; }
         for (int i = 0; i < len[l]; i++) in[l][i] *= 0.15f;
     }
     int mx = 0; for (int l = 0; l < 5; l++) if (len[l] > mx) mx = len[l];

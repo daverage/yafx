@@ -75,6 +75,8 @@ python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1O
 python3 - "$TC" "$O" "$APP" <<'PY'
 import re,subprocess,sys
 tc,out,dest=sys.argv[1:]
+report=[]
+def say(s): print(s); report.append(s)   # (also kept in ram-report.txt: CI shows the per-region figures of every build)
 syms=subprocess.run([f"{tc}/common/bin/objdump","-t",f"{out}/openpocket.elf"],capture_output=True,text=True,check=True).stdout
 def sym(n):
     m=re.search(rf"^([0-9a-f]+) .*\s{n}$",syms,re.M); return int(m.group(1),16) if m else None
@@ -83,12 +85,13 @@ be,cl,ch=sym("_bss_end"),sym("_cram_lo"),sym("_cram_hi")
 rs,re_,hs,he=sym("_rt_start"),sym("_rt_end"),sym("_bss_hi_start"),sym("_bss_hi_end")
 hi_limit=sym("_guard0")
 ls_,le=sym("_bss_lo_start"),sym("_bss_lo_end")
-if ls_ is not None and le and le > ls_: print(f"low RAM   : {le-ls_} of 24576 bytes (below the RAM)")
+if ls_ is not None and le and le > ls_: say(f"low RAM   : {le-ls_} of 24576 bytes (below the RAM)")
 ps_,pe=sym("_pool_tail_start"),sym("_pool_tail_end")
-if ps_ and pe: print(f"pool tail : {pe-ps_} bytes, {rs-pe} left before the RAM code")
-if re_ and he: print(f"hi RAM    : RAM code {re_-rs}, data {he-hs}, free {hi_limit-he} of {hi_limit-rs} bytes (the RAM code window)")
-if be: print(f"RAM       : {be-0x01C08000} of 98304 bytes ({98304-(be-0x01C08000)} free)")
-if cl is not None and ch is not None: print(f"cache RAM : {ch-cl} of 28672 bytes ({28672-(ch-cl)} free)")
+if ps_ and pe: say(f"pool tail : {pe-ps_} bytes, {rs-pe} left before the RAM code")
+if re_ and he: say(f"hi RAM    : RAM code {re_-rs}, data {he-hs}, free {hi_limit-he} of {hi_limit-rs} bytes (the RAM code window)")
+if be: say(f"RAM       : {be-0x01C08000} of 98304 bytes ({98304-(be-0x01C08000)} free)")
+if cl is not None and ch is not None: say(f"cache RAM : {ch-cl} of 28672 bytes ({28672-(ch-cl)} free)")
+open(f"{out}/ram-report.txt","w").write("\n".join(report)+"\n")
 assert start==0x02000120,hex(start or 0)
 img=bytearray(open(f"{out}/text.bin","rb").read())
 for at,part in sorted([(rt_load,open(f"{out}/rt.bin","rb").read()),(load,open(f"{out}/data.bin","rb").read())]):

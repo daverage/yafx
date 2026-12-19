@@ -82,9 +82,12 @@ static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c)   /* as ota.
 static int writes_ok = 1;
 static int flash_dirty;
 static int ota_fread(uint32_t off, void *p, uint32_t n) { if (off + n > sizeof nor) return -1; memcpy(p, nor + off, n); return 0; }
+static int fl_fail_n, fl_erases;                        /* "#failflash N": the next N erases fail; "#erases": how many there were */
 static int fl_erase4k(uint32_t off, uint32_t *took)
 {
     *took = 0;
+    fl_erases++;
+    if (fl_fail_n > 0) { fl_fail_n--; return -1; }
     if (!ED_FL_OK(off, 0x1000u) || (off & 0xFFFu)) { writes_ok = 0; return -1; }
     memset(nor + off, 0xFF, 0x1000u);
     flash_dirty = 1;
@@ -398,6 +401,8 @@ static void command(const char *l)
         fflush(stdout);
     } else if (!strcmp(l, "#status")) status();
     else if (!strcmp(l, "#screen")) screen();
+    else if (!strncmp(l, "#failflash ", 11)) { fl_fail_n = atoi(l + 11); printf("#failflash ok\n"); fflush(stdout); }
+    else if (!strcmp(l, "#erases")) { printf("#erases %d\n", fl_erases); fflush(stdout); }
     else if (!strncmp(l, "#flash ", 7)) {
         printf(write_flash(l + 7) ? "#flash err\n" : "#flash ok\n");
         fflush(stdout);

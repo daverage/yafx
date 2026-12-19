@@ -7,11 +7,12 @@ import { app, $, h, icon, pretty, on } from "./edcore.js";
 import { setOn, setValveOn } from "./edsound.js";
 import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
+import { createTunerPoll } from "./edtunerpoll.js";
 
 const KEY = "op-stage-look";
 const LOOKS = ["color", "amoled", "mono"], LOOK_NAME = { color: "Color", amoled: "AMOLED", mono: "Mono" };
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-let isOpen = false, locked = false, tuning = false, look = "color", fs = null, tick = 0, wake = null, inTune = false;
+let isOpen = false, locked = false, tuning = false, look = "color", fs = null, wake = null, inTune = false;
 try { const k = localStorage.getItem(KEY); if (LOOKS.includes(k)) look = k; } catch (_) { }
 
 const blockName = (b) => app.cat.blocks[b];
@@ -74,10 +75,9 @@ let lockTimer = 0;
 function lockDown() { if (!locked) { locked = true; render(); lockTimer = 0; } else lockTimer = setTimeout(() => { locked = false; render(); }, 1000); }   // a tap locks; holding the padlock for a second unlocks
 function lockUp() { clearTimeout(lockTimer); }
 
-async function pollTuner() {
-  if (!tuning || !app.ed) return;
-  try {
-    const t = await app.ed.tuner();
+const tuner = createTunerPoll({ getEd: () => app.ed, onReading: paintTuner, onChange: () => { tuning = tuner.tuning; render(); } });
+function paintTuner(t) {
+  {
     const n = noteOf(t.hz, t.ref), el = $("stnote");
     if (!el) return;
     if (!n) { el.textContent = "–"; $("stcents").textContent = ""; $("stneedle").style.left = "50%"; $("stneedle").hidden = true; inTune = false; }
@@ -89,10 +89,10 @@ async function pollTuner() {
       $("stneedle").hidden = false; $("stneedle").style.left = `${50 + Math.max(-50, Math.min(50, n.cents)) * 0.9}%`; $("stneedle").classList.toggle("ok", inTune);
     }
     $("stref").textContent = `A = ${t.ref} Hz${t.open ? " · the pedal's output is muted" : ""}`;
-  } catch (_) { }
+  }
 }
-async function startTuner() { tuning = true; try { await app.ed.tuner(true); } catch (_) { } render(); clearInterval(tick); tick = setInterval(pollTuner, 160); }
-async function stopTuner() { tuning = false; clearInterval(tick); try { await app.ed.tuner(false); } catch (_) { } render(); }
+async function startTuner() { tuning = true; render(); await tuner.start(); }
+async function stopTuner() { tuning = false; await tuner.stop(); }
 
 async function openStage() {
   if (!app.st) return;
@@ -114,7 +114,7 @@ export function initStage() {
   const btn = $("stagebtn");
   if (!btn) return;
   btn.onclick = openStage;
-  on("conn", () => { btn.hidden = app.conn !== "ready"; if (isOpen && app.conn !== "ready") { tuning = false; clearInterval(tick); closeStage(); } });
+  on("conn", () => { btn.hidden = app.conn !== "ready"; if (isOpen && app.conn !== "ready") { tuning = false; tuner.drop(); closeStage(); } });
   on("state", async () => { if (isOpen) { await readFs(); render(); } });
   on("ping", () => { if (isOpen && app.ping) render(); });
   addEventListener("keydown", (e) => { if (isOpen && e.key === "Escape" && !locked) closeStage(); });

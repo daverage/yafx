@@ -1,9 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Loudness, peak and host cost of every live type of every block, on the bundled guitar loops (assets/loops, at the pedal's level x0.15).
- *   cc -O2 -Iengine tools/research/level_audit.c engine/px_dsp.c firmware/px_math.c -lm -o build/level_audit && build/level_audit [PARAM=50] > audit.csv
- * One block on at a time (the gate off, preset LEVEL 0 dB), all five settings at PARAM. Loudness = ITU-R BS.1770 (K-weighted, gated), as
- * tools/calib_levels.py. Columns: block, type id, name, mean dB over the five loops against the same loop with the block off, worst loop, best loop,
- * peak dBFS (worst loop), host ms to render one second of audio (a relative cost only: not the pedal's). */
+ *   cc -O2 -w -Iengine tools/levels/level_audit.c engine/px_dsp.c firmware/px_math.c -lm -o build/level_audit
+ *   build/level_audit [PARAM=50] [--defaults] [--dry] [--catalog] > audit.csv
+ * One block on at a time (the gate off, preset LEVEL 0 dB), all five settings at PARAM, or with --defaults at the settings a type starts with
+ * when it is picked (px_type_defaults). Loudness = ITU-R BS.1770 (K-weighted, gated), as tools/calib_levels.py. Columns: block, type id, name,
+ * mean dB over the sources against the same source with the block off, worst source, best source, peak dBFS (worst source), host ms to render
+ * one second of audio (a relative cost only: not the pedal's).
+ * --dry adds the owner's three dry recordings (assets/My Sounds/Dry.wav, Dry 2.wav, untitled.wav, not in the repository: skipped with a note
+ * when absent; any sample rate, resampled to 44.1 kHz) to the five loops. --catalog prints block,type,name,retired for every type id and the
+ * block's type count, for tools/levels/level_trim.py. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,17 +16,17 @@
 #include <time.h>
 #include "px_dsp.h"
 #define SR 44100.0
-static float *load(const char *path, int *n)
+static float *load(const char *path, int *n, int *srate)
 {
     FILE *f = fopen(path, "rb"); if (!f) return 0;
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
     if (sz < 44) { fclose(f); fprintf(stderr, "%s: too short for a WAV\n", path); return 0; }
     unsigned char *b = malloc((size_t)sz); if (!b || fread(b, 1, (size_t)sz, f) != (size_t)sz) { fclose(f); free(b); return 0; } fclose(f);
     if (memcmp(b, "RIFF", 4) || memcmp(b + 8, "WAVE", 4)) { free(b); fprintf(stderr, "%s: not a RIFF WAVE file\n", path); return 0; }
-    int ch = 1, bits = 16, fmt = 1; long p = 12, data = -1, dlen = 0;
+    int ch = 1, bits = 16, fmt = 1, rate = 44100; long p = 12, data = -1, dlen = 0;
     while (p + 8 <= sz) {
         long l = b[p + 4] | b[p + 5] << 8 | b[p + 6] << 16 | (long)b[p + 7] << 24;
-        if (!memcmp(b + p, "fmt ", 4)) { fmt = b[p + 8] | b[p + 9] << 8; ch = b[p + 10] | b[p + 11] << 8; bits = b[p + 22] | b[p + 23] << 8; }
+        if (!memcmp(b + p, "fmt ", 4)) { fmt = b[p + 8] | b[p + 9] << 8; ch = b[p + 10] | b[p + 11] << 8; rate = b[p + 12] | b[p + 13] << 8 | b[p + 14] << 16; bits = b[p + 22] | b[p + 23] << 8; }
         if (!memcmp(b + p, "data", 4)) { data = p + 8; dlen = l; break; }
         p += 8 + l + (l & 1);
     }
@@ -35,7 +40,25 @@ static float *load(const char *path, int *n)
         else if (bits == 24) o[i] = (int)((s[0] << 8 | s[1] << 16 | (unsigned)s[2] << 24)) / 2147483648.0f;
         else o[i] = (int)(s[0] | s[1] << 8 | s[2] << 16 | (unsigned)s[3] << 24) / 2147483648.0f;
     }
-    free(b); *n = fr; return o;
+    free(b); *n = fr; if (srate) *srate = rate; return o;
+}
+/* a recording at another rate to 44.1 kHz: windowed sinc (Lanczos 3) with the band limited to the lower of the two rates */
+static float *resample(float *x, int *n, int rate)
+{
+    if (rate == (int)SR) return x;
+    const double ratio = SR / rate, cut = ratio < 1.0 ? ratio : 1.0, a = 3.0;
+    const int m = (int)(*n * ratio); float *y = malloc(sizeof(float) * (size_t)m);
+    for (int j = 0; j < m; j++) {
+        const double pos = j / ratio; const int c = (int)pos; double acc = 0, wsum = 0;
+        for (int i = (int)floor(pos - a / cut) + 1; i <= (int)floor(pos + a / cut); i++) {
+            const double d = (pos - i) * cut;
+            const double w = d == 0 ? 1.0 : (fabs(d) < a ? a * sin(M_PI * d) * sin(M_PI * d / a) / (M_PI * M_PI * d * d) : 0.0);
+            if (i >= 0 && i < *n) acc += w * x[i];
+            wsum += w; (void)c;
+        }
+        y[j] = (float)(wsum > 0 ? acc / wsum : 0.0);
+    }
+    free(x); *n = m; return y;
 }
 static void biquad(const double *b, const double *a, const float *x, double *y, int n)
 {
@@ -85,28 +108,44 @@ static int setting(int b, int t, int k, int param)
 int main(int argc, char **argv)
 {
     static const char *LOOPS[5] = {"arpeggio", "chords", "chug", "lead", "riff"};
-    const int param = argc > 1 ? atoi(argv[1]) : 50;
-    float *in[5], *off[5], *out; int len[5];
+    static const char *DRY[3] = {"assets/My Sounds/Dry.wav", "assets/My Sounds/Dry 2.wav", "assets/My Sounds/untitled.wav"};
+    int param = 50, defaults = 0, dry = 0, catalog = 0;
+    for (int a = 1; a < argc; a++) {
+        if (!strcmp(argv[a], "--defaults")) defaults = 1; else if (!strcmp(argv[a], "--dry")) dry = 1; else if (!strcmp(argv[a], "--catalog")) catalog = 1;
+        else if (argv[a][0] >= '0' && argv[a][0] <= '9') param = atoi(argv[a]);
+        else { fprintf(stderr, "level_audit: unknown argument %s\n", argv[a]); return 2; }
+    }
+    if (catalog) {
+        printf("block,type,name,retired,ntypes\n");
+        for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) printf("%s,%d,%s,%d,%d\n", px_block_label(b), t, px_type_name(b, t), px_type_retired(b, t) ? 1 : 0, px_ntypes(b));
+        return 0;
+    }
+    float *in[8], *off[8], *out; int len[8], ns = 0;
     for (int l = 0; l < 5; l++) {
         char path[128]; snprintf(path, sizeof path, "assets/loops/%s.wav", LOOPS[l]);
-        in[l] = load(path, &len[l]); if (!in[l]) { fprintf(stderr, "no %s\n", path); return 1; }
-        for (int i = 0; i < len[l]; i++) in[l][i] *= 0.15f;
-        off[l] = malloc(sizeof(float) * (size_t)len[l]);
+        in[ns] = load(path, &len[ns], 0); if (!in[ns]) { fprintf(stderr, "no %s\n", path); return 1; } ns++;
     }
-    { int mx = 0; for (int l = 0; l < 5; l++) if (len[l] > mx) mx = len[l]; out = malloc(sizeof(float) * (size_t)mx); if (!out) { fprintf(stderr, "out of memory\n"); return 1; } }   /* one render buffer, as long as the longest loop */
-    double dummy = 0, lo[5]; px_preset_t p;
+    if (dry) for (int d = 0; d < 3; d++) {
+        int rate = 44100; float *x = load(DRY[d], &len[ns], &rate);
+        if (!x) { fprintf(stderr, "level_audit: %s not found, skipped\n", DRY[d]); continue; }
+        in[ns] = resample(x, &len[ns], rate); ns++;
+    }
+    for (int l = 0; l < ns; l++) { for (int i = 0; i < len[l]; i++) in[l][i] *= 0.15f; off[l] = malloc(sizeof(float) * (size_t)len[l]); }
+    { int mx = 0; for (int l = 0; l < ns; l++) if (len[l] > mx) mx = len[l]; out = malloc(sizeof(float) * (size_t)mx); if (!out) { fprintf(stderr, "out of memory\n"); return 1; } }   /* one render buffer, as long as the longest source */
+    double dummy = 0, lo[8]; px_preset_t p;
     memset(&p, 0, sizeof p); px_order_default(p.order); p.patch_volume = 50;
-    for (int l = 0; l < 5; l++) { render(&p, in[l], off[l], len[l], &dummy); lo[l] = lufs(off[l], len[l]); }
+    for (int l = 0; l < ns; l++) { render(&p, in[l], off[l], len[l], &dummy); lo[l] = lufs(off[l], len[l]); }
     printf("block,type,name,mean_db,worst_db,best_db,peak_dbfs,ms_per_s\n");
     for (int b = 1; b < PX_NBLK; b++) {
         for (int t = 0; t < px_ntypes(b); t++) {
             if (px_type_retired(b, t) || !px_type_name(b, t)[0]) continue;
             memset(&p, 0, sizeof p); px_order_default(p.order); p.patch_volume = 50;
-            p.on[b] = 1; p.type[b] = (uint8_t)t; for (int k = 0; k < PX_NPAR; k++) p.p[b][k] = (uint8_t)setting(b, t, k, param);
+            p.on[b] = 1; p.type[b] = (uint8_t)t;
+            if (defaults) px_type_defaults(b, t, p.p[b]); else for (int k = 0; k < PX_NPAR; k++) p.p[b][k] = (uint8_t)setting(b, t, k, param);
             double sec = 0, tot = 0, mean = 0, worst = 99, best = -99, peak = -99;
-            for (int l = 0; l < 5; l++) {
+            for (int l = 0; l < ns; l++) {
                 render(&p, in[l], out, len[l], &sec); tot += (double)len[l] / SR;
-                const double d = lufs(out, len[l]) - lo[l]; mean += d / 5; if (d < worst) worst = d; if (d > best) best = d;
+                const double d = lufs(out, len[l]) - lo[l]; mean += d / ns; if (d < worst) worst = d; if (d > best) best = d;
                 float pk = 0; for (int i = 0; i < len[l]; i++) if (fabsf(out[i]) > pk) pk = fabsf(out[i]);
                 if (20 * log10(pk + 1e-9) > peak) peak = 20 * log10(pk + 1e-9);
             }

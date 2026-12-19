@@ -453,7 +453,7 @@ typedef struct px_engine_s {
     float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
     float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
     /* eq */
-    px_bq eq[5], eq_target[5]; int eq_n, eq_left, eq_wait;
+    px_bq eq[5], eq_target[5]; int eq_n, eq_left, eq_wait; int32_t eq_hold[5];   /* (px_dsp.c: eq_hold_set: a band at 0 dB is left out) */
     float hum_s1[6], hum_s2[6], hum_c[6]; int hum_n, hum_hz, hum_vote;   /* v75 HUM FILTER: the mains detector (six resonators: the 1st..3rd harmonics of 50 and of 60 Hz, half-second windows), the mains it chose, its pending vote */
     /* modulation */
     int16_t mod_buf[2048]; int mod_w;                  /* v98: 16-bit (PX_RG_Q a unit): 4 KB, was 8 */
@@ -480,6 +480,7 @@ typedef struct px_engine_s {
     /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter */
     px_global_t glob;
     px_bq g_hp, g_eq[5];
+    int32_t g_eq_hold[5];                              /* (px_dsp.c: eq_hold_set: a band at 0 dB is left out) */
     int g_hp_on, g_eq_n;
     float g_lim_c, g_lim_g;                            /* the ceiling (linear) and the limiter's gain now */
     /* v107: the leveller (glob.lvl): K-weighted energy in and out over the samples played since the last change, the correction it sets */

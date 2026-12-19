@@ -675,7 +675,17 @@ typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u
 #include "ui_global.h"
 static uint32_t ed_load(void) { return a_bypass ? a_peak : a_load; }   /* PING: the DSP load, as at the bottom right */
 static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) | (a_shed ? 4u : 0u); }   /* v75: bit 2: a block is switched off for the load */
-static float ed_tuner_hz(void) { static tn_sm_t sm; return tn_smooth(&sm, tuner_estimate()); }   /* v75 TUNER: what the stage view shows */
+/* RANKED-UPDATES 11: one raw estimate serves the pedal's tuner page and the editor's stage view when both ask within TN_SHARE_MS: each keeps its own
+ * smoothing (tn_smooth), reference A and open state; only the expensive pitch estimate is shared. Older than that, or never made: a new one. */
+#define TN_SHARE_MS 60u
+static float tuner_estimate_shared(void)
+{
+    static float raw; static uint32_t at; static uint8_t have;
+    const uint32_t t = ms_now();
+    if (!have || t - at >= TN_SHARE_MS) { raw = tuner_estimate(); at = t; have = 1; }
+    return raw;
+}
+static float ed_tuner_hz(void) { static tn_sm_t sm; return tn_smooth(&sm, tuner_estimate_shared()); }   /* v75 TUNER: what the stage view shows */
 static uint32_t ed_shed_mask(void) { return a_shed; }
 static uint32_t ed_shed_count(void) { return a_sh.total; }
 static int ed_gate(uint32_t *level, uint32_t *open)    /* LEVEL: what the gate hears (px_gate_meter.h); 0: no gate runs */
@@ -921,7 +931,7 @@ static void app_main(void)
             if (ui_mode == M_TUNER) {
                 static tn_sm_t tn_sm;
                 if (ui_tn_fresh) { memset(&tn_sm, 0, sizeof tn_sm); ui_tn_fresh = 0; }
-                tuner_draw(tn_smooth(&tn_sm, tuner_estimate()));
+                tuner_draw(tn_smooth(&tn_sm, tuner_estimate_shared()));
             } else diag_draw();
         }
 #if OP_HWFFT

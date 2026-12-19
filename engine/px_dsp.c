@@ -151,6 +151,37 @@ static void bq_chain(px_bq *f, int nf, float *b, int n)
     for (; c + 1 < nf; c += 2) bq_block2(&f[c], &f[c + 1], b, n);
     if (c < nf) bq_block(&f[c], b, n);
 }
+/* the same over filters picked from a list (RANKED-UPDATES 02: the flat bands of an EQ are left out) */
+static void bq_chainp(px_bq *const *f, int nf, float *b, int n)
+{
+    int c = 0;
+    for (; c + 1 < nf; c += 2) bq_block2(f[c], f[c + 1], b, n);
+    if (c < nf) bq_block(f[c], b, n);
+}
+/* RANKED-UPDATES 02: an EQ band at 0 dB is the identity, and a series of filters does not depend on their order, so it is simply left
+ * out. hold[i]: -1 the band is in use; 0 it is out (flat, and quiet: nothing in its memory); >0 flat now, kept running for that many
+ * samples so that what it held (the glide to flat, the ring of a boost that was just taken off) decays with it: no step when it goes. */
+#define PX_EQ_HOLD 16384
+static int eq_skip = 1;                                   /* 0: run every band as before (tests compare the two) */
+static void eq_hold_set(int32_t *hold, int n, unsigned flat)
+{
+    for (int i = 0; i < n; i++) {
+        if (!eq_skip || !((flat >> i) & 1u)) hold[i] = -1;
+        else if (hold[i] < 0) hold[i] = PX_EQ_HOLD;
+    }
+}
+/* the bands in use for a chunk of n samples (n: its length); after it the countdowns move and a band that has run out is put to rest */
+static int eq_active(px_bq *f, int32_t *hold, int nb, px_bq **act)
+{
+    int na = 0;
+    for (int i = 0; i < nb; i++) if (hold[i]) act[na++] = &f[i];
+    return na;
+}
+static void eq_hold_tick(px_bq *f, int32_t *hold, int nb, int n)
+{
+    for (int i = 0; i < nb; i++)
+        if (hold[i] > 0 && (hold[i] -= n) <= 0) { hold[i] = 0; f[i].z1 = f[i].z2 = 0.0f; }
+}
 static void bq_set(px_bq *b, float b0, float b1, float b2, float a0, float a1, float a2)
 {
     float z1 = b->z1, z2 = b->z2;                      /* keep state: no click on change */
@@ -270,8 +301,6 @@ static const char *const PN_POLY_HQ[] = {"DRY", "OCT -1", "OCT +1", "RANGE", "OC
 static const char *const PN_WHAM[] = {"SHIFT", "MIX", "GLIDE"};
 static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
 static const char *const PN_DET[] = {"CENTS", "MIX"};
-static const char *const PN_PSH[] = {"SHIFT", "FINE", "MIX", "WINDOW"};   /* v75 POLY SHIFTER (v104: WINDOW replaces ATTACK) */
-static const char *const PN_DROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 DOWN TUNE: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 static const char *const PN_PROP[] = {"SHIFT", "FINE", "MIX"};   /* WP10 PITCH SHIFT: SHIFT -12..+12 semitones, FINE -50..+50 cents, MIX (100 = fully wet) */
 static const char *const PN_BASS[] = {"MODEL", "TONE", "ATTACK", "SUSTAIN", "LEVEL"};   /* BASS SIM */
 static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARACTER"};   /* v98 POG OCTAVE HQ */
@@ -1022,7 +1051,7 @@ static void rc_pitch(px_engine *e)
         if (t == PX_PIT_DETUNE) {
             const float cents = 3.0f + 27.0f * f01(q[0]), mix = f01(q[1]);
             e->ps_rt = expf(cents * 0.000577623f);
-            e->detune_down_ratio = expf(-cents * 0.000577623f);
+            if (fresh || e->ps_r <= 0.0f) e->detune_down_ratio = expf(-cents * 0.000577623f);   /* else it follows the upper voice's glide (fixed_pitch_sample) */
             e->ps_dry = 1.0f - 0.5f * mix;
             e->ps_lvl[0] = e->ps_lvl[1] = 0.6f * mix;
         } else if (t == PX_PIT_HARMONY2) {
@@ -1467,15 +1496,35 @@ static int eq_setup(const px_engine *e, px_bq *filters)
 #undef EQDB
 }
 
+/* which bands of the block EQ sit at 0 dB (bit i: band i of e->eq) */
+static unsigned eq_flat_mask(const px_engine *e)
+{
+    const uint8_t *q = e->cur.p[PX_B_EQ];
+    unsigned m = 0;
+#define EQFLAT(k) ((f01(q[k]) - 0.5f) * 24.0f == 0.0f)   /* (the expression eq_setup turns into dB) */
+    if (e->cur.type[PX_B_EQ] % PX_EQ_COUNT == PX_EQ_PARAM) { m = (EQFLAT(0) ? 1u : 0u) | (EQFLAT(2) ? 2u : 0u) | (EQFLAT(4) ? 4u : 0u); }
+    else for (int k = 0; k < 5; k++) if (EQFLAT(k)) m |= 1u << k;
+#undef EQFLAT
+    return m;
+}
+static void eq_run(px_engine *e, float *b, int n)
+{
+    px_bq *act[5];
+    const int na = eq_active(e->eq, e->eq_hold, e->eq_n, act);
+    bq_chainp(act, na, b, n);
+    eq_hold_tick(e->eq, e->eq_hold, e->eq_n, n);
+}
 static void rc_eq(px_engine *e)
 {
     e->eq_n = eq_setup(e, e->eq);
+    eq_hold_set(e->eq_hold, e->eq_n, eq_flat_mask(e));
     e->eq_left = e->eq_wait = 0;
 }
 
 static void eq_edit(px_engine *e)
 {
     eq_setup(e, e->eq_target);
+    eq_hold_set(e->eq_hold, e->eq_n, eq_flat_mask(e));
     e->eq_left = (int)(0.012f * e->sr / PX_EQ_GLIDE_STRIDE + 0.5f);
     e->eq_wait = 0;
 }
@@ -1860,8 +1909,14 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
         bq_highshelf(&e->g_eq[4], sr, F[4], db4);
     }
     e->g_eq_n = any ? 5 : 0;
-    e->g_lim_c = q.lim ? powf(10.0f, -0.5f * (float)q.lim * 0.05f) : 0.0f;
-    e->g_lim_g = 1.0f;
+    { unsigned flat = 0; for (int i = 0; i < 5; i++) if (q.eq[i] == 24u) flat |= 1u << i; eq_hold_set(e->g_eq_hold, 5, flat); }
+    {   /* the limiter's gain is its memory of a loud passage: an edit elsewhere (room mix, EQ, the lights) must not drop it to
+         * unity, which let a held loud note jump by the amount it was being limited (RANKED-UPDATES 15). A ceiling move while it
+         * is limiting just lets the gain follow (it falls at once, comes back slowly); enabling and disabling start from unity. */
+        const float lim_was = e->g_lim_c;
+        e->g_lim_c = q.lim ? powf(10.0f, -0.5f * (float)q.lim * 0.05f) : 0.0f;
+        if (lim_was <= 0.0f || e->g_lim_c <= 0.0f) e->g_lim_g = 1.0f;
+    }
     if (q.lvl > 13u) q.lvl = 13u;
     e->glob.lvl = q.lvl;
     const int was = e->lv_ms, ok = px_trained(&q);
@@ -2284,10 +2339,12 @@ static inline float fixed_pitch_sample(px_engine *e, float x)
 {
     e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide;
     td_set_ratio(&e->dt, e->ps_r);
-    float y = x * e->ps_dry + td_sample(&e->dt, x) * e->ps_lvl[0];
+    float y = x * e->ps_dry;
+    if (e->ps_lvl[0] != 0.0f) y += td_sample(&e->dt, x) * e->ps_lvl[0]; else td_park(&e->dt, x);   /* v0.18: no search for a voice that is not heard */
     if (e->dt_type == PX_PIT_DETUNE) {
+        if (e->ps_r != e->ps_rt) e->detune_down_ratio *= 2.0f - e->ps_r * e->detune_down_ratio;   /* 1 / ps_r by Newton: the pair stays centred while the depth glides (a settled pair is untouched) */
         td_set_ratio(&e->detune_down, e->detune_down_ratio);
-        y += td_sample(&e->detune_down, x) * e->ps_lvl[1];
+        if (e->ps_lvl[1] != 0.0f) y += td_sample(&e->detune_down, x) * e->ps_lvl[1]; else td_park(&e->detune_down, x);
     }
     return y;
 }
@@ -2333,7 +2390,9 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
     }
     for (int k = 0; k < n0; ++k) {
         r += (rt - r) * gl; td_set_ratio(&e->dt, r);
-        const float x = xb[k], wet = td_sample(&e->dt, x);
+        const float x = xb[k];
+        if (mm == 0.0f) { td_park(&e->dt, x); xb[k] = x * strim; continue; }   /* v0.18: MIX 0 is the dry; the search waits */
+        const float wet = td_sample(&e->dt, x);
         xb[k] = (x + (wet - x) * mm) * strim;
     }
     e->ps_r = r; e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2654,11 +2713,11 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             while (at < n && e->eq_left > 0) {
                 if (!e->eq_wait) eq_advance(e);
                 const int count = e->eq_wait < n - at ? e->eq_wait : n - at;
-                bq_chain(e->eq, e->eq_n, xb + at, count);
+                eq_run(e, xb + at, count);
                 at += count;
                 e->eq_wait -= count;
             }
-            if (at < n) bq_chain(e->eq, e->eq_n, xb + at, n - at);
+            if (at < n) eq_run(e, xb + at, n - at);
             for (int k = 0; k < n; k++) xb[k] *= strim;
             goto faded;
         }
@@ -2730,7 +2789,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                         x = whammy_mix(x, ((1.0f - e->psh.mix) * x + e->psh.mix * wet) * strim, blend);
                         xb[k] = x; continue;           /* (strim is applied: not again after the switch) */
                     }
-                    x = (x + (td_sample(&e->dt, x) - x) * e->psh.mix) * strim;
+                    if (e->psh.mix == 0.0f) td_park(&e->dt, x); else x = (x + (td_sample(&e->dt, x) - x) * e->psh.mix) * strim;
+                    if (e->psh.mix == 0.0f) x *= strim;
                     xb[k] = x; continue;
                 }
                 if (pit_t == PX_PIT_HARMONY2 || pit_t == PX_PIT_DETUNE)
@@ -2744,7 +2804,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                     if (!e->eq_wait) eq_advance(e);
                     e->eq_wait--;
                 }
-                for (int c = 0; c < e->eq_n; c++) x = bq_run(&e->eq[c], x);
+                for (int c = 0; c < e->eq_n; c++) if (e->eq_hold[c]) { x = bq_run(&e->eq[c], x); eq_hold_tick(&e->eq[c], &e->eq_hold[c], 1, 1); }
             }
         break;
         default: break;
@@ -2767,7 +2827,12 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (lm_on) for (int k = 0; k < n; k++) lm_a += xb[k] * xb[k];
     if (e->glob.ir) pa_ir_run(&e->pa_ir, xb, n);       /* the PA output: the cabinet IR, then the room (engine/px_pa.h) */
     if (e->glob.rv) pa_rv_run(&e->pa_rv, xb, n);
-    if (e->g_eq_n) bq_chain(e->g_eq, e->g_eq_n, xb, n);   /* v75: the global output EQ */
+    if (e->g_eq_n) {                                   /* v75: the global output EQ (the bands at 0 dB left out, RANKED-UPDATES 02) */
+        px_bq *act[5];
+        const int na = eq_active(e->g_eq, e->g_eq_hold, 5, act);
+        bq_chainp(act, na, xb, n);
+        eq_hold_tick(e->g_eq, e->g_eq_hold, 5, n);
+    }
     if (lm_on && lm_a > LV_FLOOR * (float)n) {         /* the trained limiter: what the cab, the room and the EQ do to the level, over the first seconds of playing */
         e->lm_ea += lm_a; e->lm_n += (uint32_t)n;
         for (int k = 0; k < n; k++) e->lm_eb += xb[k] * xb[k];
@@ -2783,7 +2848,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         { float y = x - e->odc_x1 + 0.9990f * e->odc_y1; e->odc_x1 = x; e->odc_y1 = y; x = y; }
         x *= pg;
         if (e->lv_on) { e->lv_g += (e->lv_gt - e->lv_g) * e->lv_k; x *= e->lv_g; }   /* v107: the leveller's correction */
-        if (lim_c > 0.0f) {                             /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back over ~2 ms */
+        if (lim_c > 0.0f) {                             /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back with a time constant of ~57 ms at 44.1 kHz (0.0004 a sample; the old text said 2 ms) */
             const float a = px_abs(x), tg = a > lim_c ? lim_c / a : 1.0f;
             e->g_lim_g += (tg - e->g_lim_g) * (tg < e->g_lim_g ? 0.35f : 0.0004f);
             x *= e->g_lim_g;

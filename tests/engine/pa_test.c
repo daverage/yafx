@@ -31,6 +31,9 @@ static float tail_db(int dec)                          /* the room's tail 0.5 ..
     for (int i = 0; i < N; i++) y[i] -= z[i];            /* the room alone */
     return 10.0f * (float)log10(energy(y, 4410 + 22050, 4410 + 44100) / 5.0 / (energy(y, 4410, 4410 + 4410) + 1e-30) + 1e-30);
 }
+int mock_ok;
+static int mock_load(const float *hr, const float *hi, int k) { (void)hr; (void)hi; (void)k; return 0; }
+static int mock_cab(const float *in, float *out) { (void)in; if (mock_ok <= 0) return 1; mock_ok--; memset(out, 0, PA_B * sizeof(float)); return 0; }
 int main(void)
 {
     px_global_t g;
@@ -73,6 +76,42 @@ int main(void)
       CHECK(fin && pk <= 1.2f, "IR + ROOM at their extremes, a loud square: finite, peak %.3f", pk); }
     g.rv_mix = 200; g.rv_dec = 101; g.rv_tone = 255; g.ir = 7; g.rv = 9; px_engine_globals(&e1, &g);
     CHECK(e1.glob.rv_mix == 100 && e1.glob.rv_dec == 100 && e1.glob.rv_tone == 100 && e1.glob.ir == 1 && e1.glob.rv == 1, "out of range: clamped");
+
+    /* 0.18.x: a fallback from the chip's block to the engine's FFT must not replay the audio the software spectra held before */
+    { static pa_ir_t ir; static float blk[PA_B]; extern int mock_ok;
+      pa_ir_init(&ir); px_hw_cab_load = mock_load; px_hw_cab128 = mock_cab; mock_ok = 1000;
+      memset(blk, 0, sizeof blk); blk[0] = 0.5f;
+      mock_ok = 0; px_hw_cab128 = 0;                    /* software only: the impulse enters the spectra */
+      pa_ir_run(&ir, blk, PA_B); memset(blk, 0, sizeof blk);
+      for (int b = 0; b < 3; b++) pa_ir_run(&ir, blk, PA_B);
+      px_hw_cab128 = mock_cab; px_hw_cab_load = mock_load; mock_ok = 16; ir.hw = 0;
+      for (int b = 0; b < 16; b++) pa_ir_run(&ir, blk, PA_B);                 /* silence on the unit */
+      CHECK(ir.hw == 1, "fallback test: the unit ran");
+      float pk = 0; for (int b = 0; b < 4; b++) { pa_ir_run(&ir, blk, PA_B); for (int i = 0; i < PA_B; i++) if (fabsf(blk[i]) > pk) pk = fabsf(blk[i]); memset(blk, 0, sizeof blk); }
+      CHECK(ir.hw == 2 && pk < 1e-6f, "fallback after the unit: no expired impulse (peak %.5f)", pk);
+      px_hw_cab128 = 0; px_hw_cab_load = 0; }
+    /* v0.18: at MIX 0 the room is emptied after 4 s of silence and not run; what reopens is a room that had decayed, and a short gap keeps its tail */
+    { static px_engine ea, eb, fa, fb; static float in[64], oa[64], ob[64], pa_[64], pb_[64]; px_preset_t p; flat(&p);
+      int same_long = 1, differs_short = 0;
+      for (int gap = 0; gap < 2; gap++) {
+          px_global_t gl; px_global_default(&gl); gl.rv = 1; gl.rv_mix = 0; gl.rv_dec = 100;
+          px_engine_init(&ea, FS); px_engine_set(&ea, &p); px_engine_globals(&ea, &gl);
+          px_engine_init(&eb, FS); px_engine_set(&eb, &p); px_engine_globals(&eb, &gl);
+          { px_global_t g0; px_global_default(&g0); px_engine_init(&fa, FS); px_engine_set(&fa, &p); px_engine_globals(&fa, &g0); px_engine_init(&fb, FS); px_engine_set(&fb, &p); px_engine_globals(&fb, &g0); }   /* the chain without the room: subtracted, so only the room is compared */
+          const int gap_blocks = (gap ? 1 : 7) * 44100 / 64, burst = 44100 / 64;
+          unsigned r = 11u;
+          for (int b = 0; b < burst + gap_blocks + 700; b++) {
+              for (int k = 0; k < 64; k++) { r = r * 1664525u + 1013904223u; in[k] = b < burst ? 0.3f * ((float)(r >> 9) / 8388608.0f - 1.0f) : (b == burst + gap_blocks + 3 && k == 0 ? 0.3f : 0.0f); }
+              if (b == burst + gap_blocks) { gl.rv_mix = 100; px_engine_globals(&ea, &gl); px_engine_globals(&eb, &gl); }
+              px_engine_process(&ea, in, oa, 64); px_engine_process(&fa, in, pa_, 64);
+              if (b < burst) memset(in, 0, sizeof in);            /* the reference never heard the burst */
+              px_engine_process(&eb, in, ob, 64); px_engine_process(&fb, in, pb_, 64);
+              for (int k = 0; k < 64; k++) { oa[k] -= pa_[k]; ob[k] -= pb_[k]; }
+              if (b >= burst + gap_blocks) for (int k = 0; k < 64; k++) { if (oa[k] != ob[k]) { if (gap) differs_short = 1; else same_long = 0; } }
+          }
+      }
+      CHECK(same_long, "ROOM MIX 0, 7 s of silence: reopening gives the room of one that was never fed");
+      CHECK(differs_short, "ROOM MIX 0, 1 s of silence: the tail is kept"); }
     printf("%s pa_test (%d failures)\n", bad ? "FAIL" : "OK", bad);
     return bad != 0;
 }

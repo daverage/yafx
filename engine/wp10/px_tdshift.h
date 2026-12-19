@@ -47,6 +47,7 @@ typedef struct {
     float ef, es, hold, xprev;                 /* onset detector */
     float aab[5], aaz[2];                /* low-pass biquad: b0 b1 b2 a1 a2 and state */
     int ev_resets, ev_spawns, ev_skips;
+    int parked;                          /* v0.18: the history is fed but no voice runs (wet level zero); the first td_sample after it restarts one at d0 */
 } td_t;
 /* the raised cosine 0.5 - 0.5 cos(pi x), x in [0, 1], as a polynomial (Hastings, error below 1e-7): it runs for every sample of a crossfade */
 static inline float td_f(float x)
@@ -256,9 +257,25 @@ static int td_ujob_run(td_t *t, int budget)
     u->credit = budget; return u->fin;
 }
 /* not inlined: its locals would grow pitch_run's frame, and the second core's stack (2816 B) has no room for it on the POLY OCTAVE path (WP10 firmware finding: erb_octaves2 faulted on the stack guard) */
+/* A voice whose output is multiplied by zero: only the anti-alias filter and the history advance (what a later voice reads), no voice, search or detector runs.
+ * td_sample restarts one at the head of the history, as td_init does, when the output is wanted again. */
+static __attribute__((noinline)) void td_park(td_t *t, float xin)
+{
+    if (t->aaz[0] != 0.0f || t->aab[0] != 0.0f) {
+        const float y = t->aab[0] * xin + t->aaz[0]; t->aaz[0] = t->aab[1] * xin - t->aab[3] * y + t->aaz[1]; t->aaz[1] = t->aab[2] * xin - t->aab[4] * y; xin = y;
+    }
+    t->buf[t->w & (TD_N - 1)] = xin; t->w++; td_rebase(t);
+    if (!t->parked) {
+        t->parked = 1;
+        memset(t->v, 0, sizeof t->v); memset(&t->job, 0, sizeof t->job); memset(&t->uj, 0, sizeof t->uj);
+        t->we.js = 0; t->hold = 0.0f; t->hold2 = 0; t->ef = t->es = 0.0f;
+    }
+    t->xprev = xin;
+}
 static __attribute__((noinline)) float td_sample(td_t *t, float xin)
 {
     const td_opt_t *o = &t->o; const int m = TD_N - 1;
+    if (t->parked) { t->parked = 0; t->v[0].on = 1; t->v[0].D = (float)o->d0; t->v[0].g0 = t->v[0].g1 = 1.0f; t->v[0].x = 1.0f; }
     if (t->aaz[0] != 0.0f || t->aab[0] != 0.0f) {         /* transposed direct form II */
         const float y = t->aab[0] * xin + t->aaz[0]; t->aaz[0] = t->aab[1] * xin - t->aab[3] * y + t->aaz[1]; t->aaz[1] = t->aab[2] * xin - t->aab[4] * y; xin = y;
     }

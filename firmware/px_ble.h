@@ -27,9 +27,7 @@
 #endif
 enum { BT_OFF, BT_ON, BT_NO_CAL, BT_SKIPPED };     /* bt_state: what this boot did */
 static uint8_t bt_state, bt_conn;
-#define BTQ 32u
-static uint32_t bt_in_q[BTQ];
-static volatile uint32_t bt_w, bt_r;               /* one producer (the BLE interrupts), one consumer (the main loop) */
+#include "px_ble_q.h"                             /* the input queue: one producer (the BLE interrupts), one consumer (the main loop); drops are counted */
 
 BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) { (void)pkt; (void)t_ms; return 0; }
 BLE_API void ble_app_midi_pop(void) {}
@@ -39,19 +37,7 @@ BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
     (void)ts; (void)last_ts;
     const uint32_t cin = pkt & 15u;
     if (cin != 0xBu && cin != 0xCu) return;       /* Control Change, Program Change: what the pedal answers */
-    if (bt_w - bt_r >= BTQ) return;
-    bt_in_q[bt_w % BTQ] = pkt;
-    RING_PUBLISH();
-    bt_w++;
-}
-static int px_ble_pop(uint32_t *pkt)               /* main loop */
-{
-    if (bt_r == bt_w) return 0;
-    RING_PUBLISH();
-    *pkt = bt_in_q[bt_r % BTQ];
-    RING_PUBLISH();
-    bt_r++;
-    return 1;
+    px_ble_push(pkt);
 }
 
 static int bt_vm_rd(void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
@@ -118,6 +104,9 @@ static void px_ble_status(char *l, uint8_t want)   /* the MIDI page's line under
     if (want && bt_state == BT_NO_CAL) b_str(l, "BT: NO RADIO CALIBRATION");
     else if (want && bt_state == BT_SKIPPED) b_str(l, "BT: OFF AFTER A FAILED START");
     else if ((int)want != on) b_str(l, "BT: SWITCH OFF AND ON TO APPLY");
+    else if (on && bt_drop) {                      /* messages lost to a full queue: shown so a burst is not silent */
+        b_str(l, bt_conn ? "BT: CONNECTED, LOST " : "BT: WAITING, LOST "); b_num(l, bt_drop > 999u ? 999u : bt_drop);
+    }
     else if (on) b_str(l, bt_conn ? "BT: CONNECTED" : "BT: WAITING (YAFX-XXXX)");
 }
 static const char *px_ble_text(void)               /* the boot screen */

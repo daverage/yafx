@@ -51,6 +51,25 @@ int main(void)
           CHECK(at > 4.5f && at < 6.5f, "EQ band %d +6 dB: %.2f dB at %.0f Hz", i, at, F[i]);
           for (int j = 0; j < 5; j++) if (abs(i - j) >= 2) { const float far = gain_db(&g, F[j]); CHECK(fabsf(far) < 1.2f, "EQ band %d +6 dB: %.2f dB at %.0f Hz, two bands away", i, far, F[j]); }
           g.eq[i] = 0; const float cut = gain_db(&g, F[i]); CHECK(cut < -10.0f && cut > -13.0f, "EQ band %d -12 dB: %.2f dB", i, cut); } }
+    /* RANKED-UPDATES 15: a write that leaves the limiter alone does not reset its gain (limiter -12 dB, a loud held tone, then the disabled room's MIX changes) */
+    { enum { M = 48000 + 4096 };
+      static float in[M], ra[M], rb[M];
+      for (int i = 0; i < M; i++) in[i] = 0.9f * cosf(6.2831853f * 918.75f * (float)i / FS);
+      px_global_t gl; px_global_default(&gl); gl.lim = 24;
+      px_preset_t p; flat(&p);
+      px_engine_init(&e0, FS); px_engine_set(&e0, &p); px_engine_globals(&e0, &gl);      /* uninterrupted */
+      px_engine_init(&e1, FS); px_engine_set(&e1, &p); px_engine_globals(&e1, &gl);      /* the same, with an unrelated write */
+      int at = 0;
+      for (; at + 64 <= 48000; at += 64) { px_engine_process(&e0, in + at, ra + at, 64); px_engine_process(&e1, in + at, rb + at, 64); }
+      px_global_t g2 = gl; g2.rv_mix = 42; px_engine_globals(&e1, &g2);
+      for (; at + 64 <= M; at += 64) { px_engine_process(&e0, in + at, ra + at, 64); px_engine_process(&e1, in + at, rb + at, 64); }
+      float worst = 0; for (int i = 48000; i < at; i++) { const float dd = fabsf(ra[i] - rb[i]); if (dd > worst) worst = dd; }
+      CHECK(worst < 1e-4f, "limiter: an unrelated write (room MIX) leaves the output as it was (largest difference %.5f)", worst);
+      /* a ceiling move while limiting follows without a jump to unity; disabling and enabling start from unity */
+      px_global_t g3 = gl; g3.lim = 20; px_engine_globals(&e1, &g3);
+      CHECK(e1.g_lim_g < 0.9f, "limiter: moving the ceiling keeps the gain (%.3f)", e1.g_lim_g);
+      g3.lim = 0; px_engine_globals(&e1, &g3); CHECK(e1.g_lim_g == 1.0f, "limiter: off resets the gain");
+      g3.lim = 24; px_engine_globals(&e1, &g3); CHECK(e1.g_lim_g == 1.0f, "limiter: switching on starts from unity"); }
     /* the limiter: ceiling -4 dB (lim 8) = 0.631 */
     px_global_default(&g); g.lim = 8;
     { sine(1000.0f, 0.9f); run(&e1, &g, x, y);

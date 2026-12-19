@@ -3,6 +3,7 @@
 // A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the PA output, the lights.
 // Changes go to the pedal at once (it plays them), and are written to its flash a moment after the last one (COMMIT: the presets are written with them).
 import { app, $, h, icon, on, popHead, toast } from "./edcore.js";
+import { createGlobalSync } from "./edglobalsync.js";
 
 const HPF = [0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140];
 const LIM = [0, -0.5, -1, -2, -3, -4, -6, -9, -12];
@@ -13,26 +14,12 @@ const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tun
 const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
 const TLIGHTS = [0, 1, 2], TL_NAME = ["Blink", "Needle", "Strobe"];
 let train = null, trainTimer = 0;   // the level training while it runs: { state, pct, level, want, then }
-let v = null, sendTimer = 0, saveTimer = 0, saved = true, busy = false;
-
-async function load() {
-  if (!app.ed || !app.ed.hasGlobal) { v = null; return; }
-  try { v = await app.ed.global(); } catch (_) { v = null; }
-}
-async function send() {
-  if (!v || !app.ed) return;
-  try { v = await app.ed.global(v); } catch (_) { return; }
-  saved = false; render();
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {                       // a moment after the last change: written with the store
-    try { await app.ed.commit(); saved = true; render(); } catch (_) { toast("The pedal could not write the settings.", { kind: "err" }); }
-  }, 1500);
-}
-function change(patch) {
-  v = { ...v, ...patch };
-  clearTimeout(sendTimer);
-  sendTimer = setTimeout(send, 120);
-}
+let v = null;   // the settings on screen: sync.v (kept in step in sync()); a sent edit and its commit are the sync's (edglobalsync.js)
+const sync = createGlobalSync({ getEd: () => app.ed, onState: () => { v = sync.v; render(); },
+  onError: (what) => toast(what === "save" ? "The pedal could not write the settings. They are not saved." : "The pedal did not take the setting.", { kind: "err" }) });
+const load = async () => { await sync.load(); v = sync.v; };
+const send = () => sync.send();
+const change = (patch) => { sync.change(patch); v = sync.v; };
 // ---- the level training (protocol 19): the pedal listens, this page says what to play ----
 const STEP = {
   loud: ["Step 1 of 2", "Play as loud as you can", "Dig in the way you do at your loudest. It counts while you play."],
@@ -41,7 +28,7 @@ const STEP = {
   done: ["", "Trained", "The pedal knows how you play. Retrain after changing guitar or pickups."],
   off: ["", "The training stopped", "The pedal is no longer listening."] };
 async function trainStart(want, then) {                 // then: the settings to send when it is done (nothing is changed before)
-  clearTimeout(sendTimer);
+  sync.cancelSend();
   train = { state: "loud", pct: 0, level: 0, want, then };
   render();
   try { Object.assign(train, await app.ed.train(want)); } catch (_) { train = null; toast("The pedal did not answer.", { kind: "err" }); render(); return; }
@@ -57,7 +44,8 @@ async function trainPoll() {
   if (train.state === "done") {
     const then = train.then;
     await load();
-    if (v && then) v = { ...v, ...then };
+    if (v && then) sync.set({ ...v, ...then });
+    v = sync.v;
     train = null;
     toast("Trained to how you play.");
     await send();
@@ -144,12 +132,13 @@ function render() {
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), h("input", { type: "checkbox", checked: v.lightsOff, onchange: (e) => change({ lightsOff: e.target.checked }) }),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }) }; render(); clearTimeout(sendTimer); send(); } }),
-      h("span", { class: "dim", text: saved ? "Saved on the pedal" : "Writing…" })));
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }) }; sync.replace(v); render(); } }),
+      sync.failed ? h("span", { class: "dim" }, "Not saved on the pedal. ", h("button", { type: "button", class: "btn small", text: "Retry", onclick: () => sync.retry() }))
+        : h("span", { class: "dim", text: sync.saved ? "Saved on the pedal" : "Writing…" })));
 }
 export function initGlobal() {
   const pop = $("globpop");
   if (!pop) return;
   pop.addEventListener("beforetoggle", async (e) => { if (e.newState === "open") { await load(); render(); } else if (train) trainStop(); });
-  on("conn", () => { v = null; train = null; clearTimeout(trainTimer); $("glob").hidden = !(app.conn === "ready" && app.ed && app.ed.hasGlobal); });
+  on("conn", () => { sync.reset(); v = null; train = null; clearTimeout(trainTimer); $("glob").hidden = !(app.conn === "ready" && app.ed && app.ed.hasGlobal); });
 }

@@ -20,7 +20,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const IMAGE = "openpocket-build";
 const native = Boolean(process.env.NATIVE || process.env.OP_IN_CONTAINER);
 const python = process.platform === "win32" ? ["py", "-3"] : ["python3"];
-const OUTS = "firmware/openpocket.bin docs/firmware/*.fwsc docs/firmware/manifest.json";
+// RANKED-UPDATES 23: the checksums and the CI upload cover the files of THIS build (the manifest names the two packages), never a
+// wildcard that would also take the older packages kept in docs/firmware/. The set is also copied to build/release/ for CI.
+const PACKAGE_SCRIPT = String.raw`sh firmware/build.sh && mkdir -p build && F=$(sed -n 's|^ *"file": "\(.*\)",\{0,1\}$|docs/firmware/\1|p' docs/firmware/manifest.json) && test -n "$F" && rm -rf build/release && mkdir -p build/release && sha256sum firmware/openpocket.bin docs/firmware/manifest.json $F > build/SHA256SUMS && cp firmware/openpocket.bin docs/firmware/manifest.json $F build/release/ && cat build/SHA256SUMS`;
 
 function fail(message) {
   console.error(`\nERROR: ${message}`);
@@ -85,7 +87,7 @@ const commands = {
   image,
   build: () => inContainer(["sh", "firmware/build.sh"]),
   test: () => inContainer(["sh", "tests/run_tests.sh"]),
-  package: () => inContainer(["sh", "-c", `sh firmware/build.sh && mkdir -p build && sha256sum ${OUTS} > build/SHA256SUMS && cat build/SHA256SUMS`]),
+  package: () => inContainer(["sh", "-c", PACKAGE_SCRIPT]),
   clean() {
     for (const p of ["build", "firmware/build", "firmware/openpocket.bin", "docs/firmware/manifest.json", "engine/px_render"]) {
       rmSync(resolve(root, p), { recursive: true, force: true });

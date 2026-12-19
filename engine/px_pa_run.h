@@ -94,10 +94,15 @@ PX_HOT static void pa_ir_block(pa_ir_t *s)
     PA_T0();
     if (px_hw_cab128 && s->hw != 2) {                  /* 0.11.0: the whole block on the chip's FFT unit */
         if (!s->hw) s->hw = px_hw_cab_load && !px_hw_cab_load(&s->hr[0][0], &s->hi[0][0], PA_K) ? 1 : 2;
-        if (s->hw == 1 && !px_hw_cab128(s->in, s->out)) {
-            for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
-            PA_T(0);
-            return;
+        if (s->hw == 1) {
+            if (!px_hw_cab128(s->in, s->out)) {
+                for (int i = 0; i < PA_B; i++) s->in[i] = s->in[PA_B + i];
+                PA_T(0);
+                return;
+            }
+            /* the unit ran the blocks since the software spectra were last written: they are old audio, so they start empty (the
+             * convolution's tail rebuilds within PA_K blocks; no replay of an expired sound) */
+            memset(s->xr, 0, sizeof s->xr); memset(s->xi, 0, sizeof s->xi);
         }
         s->hw = 2;                                     /* refused or failed: the engine's FFT (its ring restarts) */
     }
@@ -133,6 +138,21 @@ PX_HOT static void pa_ir_run(pa_ir_t *s, float *xb, int n)
 }
 PX_HOT static void pa_rv_run(pa_rv_t *r, float *xb, int n)
 {
+    if (r->wet == 0.0f) {                               /* v0.18: nothing of the room is heard; after sustained silence it is emptied and left alone (a tail that reopens is the decayed one) */
+        float m = 0.0f;
+        for (int k = 0; k < n; k++) { const float a = xb[k] < 0.0f ? -xb[k] : xb[k]; if (a > m) m = a; }
+        if (m < 1e-5f) {
+            if (r->quiet >= PA_RV_IDLE) return;
+            r->quiet += n;
+            if (r->quiet >= PA_RV_IDLE) {
+                float g[8], damp = r->damp; for (int i = 0; i < 8; i++) g[i] = r->g[i];
+                memset(r, 0, sizeof *r);
+                for (int i = 0; i < 8; i++) r->g[i] = g[i];
+                r->damp = damp; r->quiet = PA_RV_IDLE;
+                return;
+            }
+        } else r->quiet = 0;
+    } else r->quiet = 0;
     for (int k = 0; k < n; k++) {
         float u = xb[k] * 0.5f;
         float *ap = r->ap;

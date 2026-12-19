@@ -39,5 +39,7 @@ typedef struct {
     float ap[PA_AP_TOT];
     int pos[8], apos[4];
     float g[8], lp[8], damp, wet;
+    int quiet;                                          /* v0.18: samples of silence at MIX 0 (the room is emptied, then not run, after PA_RV_IDLE) */
 } pa_rv_t;
+#define PA_RV_IDLE 192000                               /* 4 s: the longest decay (2.5 s for -60 dB) is then below -96 dB */
 

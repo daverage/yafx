@@ -120,6 +120,7 @@ static volatile uint8_t a_unshed;
 /* v75: the global settings (px_global_t): a copy for the audio side, applied at the start of its next block (a_commit) */
 static px_global_t a_gl;
 static volatile uint8_t a_gpend;
+static volatile uint32_t a_gseq;                       /* 0.18.x: odd while the main loop writes a_gl: the audio side takes a whole copy or waits for the next block */
 static volatile uint8_t a_ubyp;                     /* v48: BYPASS chosen on a footswitch (ui.h): the dry guitar, DSP off */
 static volatile uint8_t a_mute;                      /* output zeros (a flash write is coming) */
 static volatile uint8_t a_tmute;                     /* v36: tuner open: the output fades to silence (5 ms) */
@@ -139,7 +140,15 @@ static volatile uint8_t a_kpend;
 static uint8_t a_full;                                 /* the next apply must be a full one (a user model rewritten) */
 static void a_commit(void)
 {
-    if (a_gpend) { px_engine_globals(&g_eng, &a_gl); a_gpend = 0; }   /* v75: the global settings */
+    if (a_gpend) {                                     /* v75: the global settings (0.18.x: one whole struct, never a half-written one: a write that
+                                                          * this interrupt cut into leaves the flag set and the next block takes it; no lock, no wait) */
+        const uint32_t q = a_gseq;
+        if (!(q & 1u)) {
+            const px_global_t t = a_gl;
+            __asm__ volatile("" ::: "memory");
+            if (q == a_gseq) { px_engine_globals(&g_eng, &t); a_gpend = 0; }
+        }
+    }
     if (a_unshed) { px_engine_unshed(&g_eng); a_unshed = 0; px_shed_reset(&a_sh); }   /* v75: the blocks shed for the load come back */
     if (a_kpend) { px_engine_knobs(&g_eng, &a_kp); a_kpend = 0; }
 }
@@ -232,10 +241,12 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
 static uint32_t a_pair_dt;                             /* WP7: the first call's ticks of a 128-frame pair, until the second comes */
 static uint8_t a_pair_n;
 #endif
+#include "px_timing.h"                                   /* RANKED-UPDATES 26: the block time's histogram */
 static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the safety bypass (over lim % 8 blocks running) */
 {
     const uint32_t dt = fm1_ticks() - t0;
     uint32_t pct = dt * 100u / A_BUDGET;
+    pt_add(pct);
     a_lds += pct - a_lds / (8u * A_QX);
     a_load = a_lds / (8u * A_QX);
     if (pct > a_peak) a_peak = pct;
@@ -465,7 +476,11 @@ static int a_wait(volatile uint8_t *v, uint8_t until, uint32_t ms)   /* 1 = *v r
 }
 static void audio_globals(const px_global_t *g)       /* v75: new global settings (main loop): the audio side takes them at its next block */
 {
+    a_gseq++;
+    __asm__ volatile("" ::: "memory");
     a_gl = *g;
+    __asm__ volatile("" ::: "memory");
+    a_gseq++;
     __asm__ volatile("" ::: "memory");
     a_gpend = 1;
 }
@@ -564,6 +579,7 @@ static void audio_start(void)
     px_engine_init(&g_eng, 44100.0f);
     px_engine_globals(&g_eng, &a_gl);                  /* v75: the global settings, loaded with the store before this */
     px_clock = b_ticks;                                /* v38: each block's time (the tuner page shows it) */
+    tn_fir_init();                                     /* RANKED-UPDATES 10: the tuner's 24 filter taps (24 sinf, 24 cosf) before the first audio interrupt, not inside it */
 #if OP_WP4_ERB
     px_wp4_fork = wp4_fork; px_wp4_join = wp4_join;    /* WP4 design B: the bank's passes over the mailbox (the engine runs as the master only in a_block's wants path) */
 #endif

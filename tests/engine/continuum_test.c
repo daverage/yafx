@@ -159,6 +159,30 @@ int main(int argc, char **argv)
         double pk = 0; for (int i = N / 2; i < N; i++) pk = fmax(pk, fabs(y[i]));
         CHECK(pk < 1e-4, "silent at full settings (%.2g)", pk);
     }
+    /* cold start (ticket 33): the first 100 ms of digital silence after the type is selected, after a scene-like change of settings,
+     * and after bypassing and re-enabling, against the settled output. Before the stages were primed at rest (cn_set) the first window peaked at 0.060 (-24 dBFS) at full settings
+     * and 0.00069 at noon; now it is below 1e-4. A settings change on silence (GAIN 0 -> 100: 0.02, -34 dBFS) still steps the bias DC through the tone filters: bounded here, not removed */
+    {
+        static const int cfg[3][5] = {{100, 100, 100, 100, 100}, {50, 50, 50, 50, 50}, {0, 0, 0, 0, 0}};
+        for (int c = 0; c < 3; c++) {
+            memset(x, 0, sizeof x);
+            preset(&p, 1, cfg[c][0], cfg[c][1], cfg[c][2], cfg[c][3], cfg[c][4]);
+            px_engine_init(&eng, FS); px_engine_set(&eng, &p);
+            for (int at = 0; at + 64 <= 8820; at += 64) px_engine_process(&eng, x + at, y + at, 64);
+            double cold = 0; for (int i = 0; i < 4410; i++) cold = fmax(cold, fabs(y[i]));
+            double mid = 0; for (int i = 4410; i < 8820; i++) mid = fmax(mid, fabs(y[i]));
+            /* scene recall: other settings with the signal path warm */
+            preset(&p, 1, cfg[2 - c][0], cfg[2 - c][1], cfg[2 - c][2], cfg[2 - c][3], cfg[2 - c][4]); px_engine_set(&eng, &p);
+            for (int at = 0; at + 64 <= 4416; at += 64) px_engine_process(&eng, x + at, y + at, 64);
+            double rec = 0; for (int i = 0; i < 4352; i++) rec = fmax(rec, fabs(y[i]));
+            /* bypass and back */
+            p.on[PX_B_DRIVE] = 0; px_engine_set(&eng, &p); for (int at = 0; at + 64 <= 4416; at += 64) px_engine_process(&eng, x + at, y + at, 64);
+            p.on[PX_B_DRIVE] = 1; px_engine_set(&eng, &p); for (int at = 0; at + 64 <= 4416; at += 64) px_engine_process(&eng, x + at, y + at, 64);
+            double re = 0; for (int i = 0; i < 4352; i++) re = fmax(re, fabs(y[i]));
+            if (report) printf("cold start cfg %d: first 100 ms %.6f, next 100 ms %.6f, scene recall %.6f, re-enable %.6f\n", c, cold, mid, rec, re);
+            CHECK(cold < 1e-4 && mid < 1e-4 && rec < 0.05 && re < 0.05, "cold start cfg %d: first window %.6f, settled %.6f, recall %.6f, re-enable %.6f", c, cold, mid, rec, re);
+        }
+    }
     /* fizz and aliasing at GAIN 60..100: a 1325 Hz sine (about E6, on the 25 Hz grid) — energy off the harmonics below 5 kHz, and the share above 5 kHz */
     if (report) for (int g = 60; g <= 100; g += 20) {
         preset(&p, 1, g, 50, 50, 50, 50);

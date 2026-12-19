@@ -2,7 +2,7 @@
 // clean without Docker, and the Makefile delegating to it. Run by tests/run_tests.sh.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +49,28 @@ r = op(["package"]);
 assert.equal(r.calls.filter((c) => c[0] === "run").length, 1, "package is one container run");
 assert.deepEqual(r.calls.at(-1).slice(0, -1), base(["sh", "-c"]));
 assert.match(r.calls.at(-1).at(-1), /^sh firmware\/build\.sh && .*sha256sum .*openpocket\.bin.*> build\/SHA256SUMS/);
+{   // RANKED-UPDATES 23: the checksum set is the manifest's files, whatever older packages sit in docs/firmware/
+  const script = r.calls.at(-1).at(-1);
+  const run = (older, missing) => {
+    const w = mkdtempSync(join(tmpdir(), "oppkg-"));
+    for (const [p, c] of [["firmware/build.sh", ""], ["firmware/openpocket.bin", "bin"], ["docs/firmware/PocketX_0.2.0.fwsc", "p"], ["docs/firmware/BlackBox_0.2.0.fwsc", "b"],
+      ["docs/firmware/manifest.json", JSON.stringify({ version: "0.2.0", packages: [{ file: "PocketX_0.2.0.fwsc" }, { file: "BlackBox_0.2.0.fwsc" }] }, null, 2)]]) {
+      mkdirSync(dirname(join(w, p)), { recursive: true }); writeFileSync(join(w, p), c);
+    }
+    for (const o of older) writeFileSync(join(w, "docs/firmware", o), "old");
+    if (missing) rmSync(join(w, "docs/firmware", missing));
+    const q = spawnSync("sh", ["-c", script], { cwd: w, encoding: "utf8" });
+    const sums = existsSync(join(w, "build/SHA256SUMS")) ? readFileSync(join(w, "build/SHA256SUMS"), "utf8").trim().split("\n").map((l) => l.split(/\s+/)[1]).sort() : null;
+    const rel = existsSync(join(w, "build/release")) ? readdirSync(join(w, "build/release")).sort() : null;
+    return { status: q.status, sums, rel };
+  };
+  const want = ["docs/firmware/BlackBox_0.2.0.fwsc", "docs/firmware/PocketX_0.2.0.fwsc", "docs/firmware/manifest.json", "firmware/openpocket.bin"];
+  const clean = run([]), dirty = run(["PocketX_0.1.0.fwsc", "BlackBox_0.1.0.fwsc", "PocketX_1015.fwsc"]);
+  assert.deepEqual(clean.sums, want, "package checksums, clean workspace");
+  assert.deepEqual(dirty.sums, want, "package checksums, workspace with older packages");
+  assert.deepEqual(dirty.rel, ["BlackBox_0.2.0.fwsc", "PocketX_0.2.0.fwsc", "manifest.json", "openpocket.bin"], "the CI upload set holds only this build");
+  assert.notEqual(run([], "BlackBox_0.2.0.fwsc").status, 0, "a missing current package fails the step");
+}
 
 
 r = op(["shell"]);

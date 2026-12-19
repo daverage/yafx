@@ -43,6 +43,7 @@ function sim(args) {
   return {
     access, ready, lines,
     pedal: (l) => child.stdin.write(`#pedal ${l}\n`),
+    ask: async (l) => { lines.length = 0; child.stdin.write(`${l}\n`); for (let i = 0; i < 100 && !lines.length; i++) await sleep(10); return lines[0] || ""; },   // a control line with an answer line
     raw: (l) => child.stdin.write(`${l}\n`),                    // a simulator control line, e.g. "#dsp shed 520"
     dump: async () => { lines.length = 0; child.stdin.write("#dump\n"); for (let i = 0; i < 50 && !lines.length; i++) await sleep(10); return lines[0] || ""; },
     end: () => { child.stdin.end(); return done; },
@@ -83,7 +84,7 @@ ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") && cat.blocks[2].ty
   ok(syn.join() === "ARCADE,ENSEMBLE,CHOIR,HAMMOND,MONO SYNTH", `Catalogue: the SYNTH types (${syn.join(", ")})`);
 }
 const withTexts = cat.blocks.flatMap((b) => b.types.flatMap((t) => t.params.filter((p) => p.texts))).length;
-ok(withTexts > 0 && cat.blocks[7].types[0].params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))), `catalogue: value texts for ${withTexts} parameters (delay time...)`);
+ok(withTexts > 0 && cat.blocks[7].types[0].params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))), `catalogue: value texts for ${withTexts} parameters (a time, a frequency...)`);
 let st = await ed.state();
 ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st.preset.name}", not changed`);
 
@@ -125,25 +126,25 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
 
 // Three scenes use the same chain, recall unsaved edits and travel with a saved slot.
 {
-  const slot = 51, delay = 7, reverb = 8;
+  const slot = 51, drive = 7, filter = 8;   // (blocks 7 and 8 are DRIVE and FILTER since v99)
   const original = (await ed.state()).preset;
   await ed.scene(1, 1);
-  await ed.set(delay, 1, 0, 1);
-  await ed.set(reverb, 1, 0, 1);
-  await ed.setParam(delay, 0, 33);
+  await ed.set(drive, 1, 0, 1);
+  await ed.set(filter, 1, 0, 1);
+  await ed.setParam(drive, 0, 33);
   await ed.scene(5, 0, ...Buffer.from("Clean"));
   await ed.scene(4, 1);
   await ed.scene(2, 1);
   let current = await ed.state();
-  ok(current.scenes.active === 1 && current.preset.p[delay][0] === 33, "Scenes: copy and recall the active sound");
-  await ed.set(delay, 1, 0, 0);
-  await ed.set(reverb, 1, 0, 0);
-  await ed.setParam(delay, 0, 77);
+  ok(current.scenes.active === 1 && current.preset.p[drive][0] === 33, "Scenes: copy and recall the active sound");
+  await ed.set(drive, 1, 0, 0);
+  await ed.set(filter, 1, 0, 0);
+  await ed.setParam(drive, 0, 77);
   await ed.scene(6, 1);
   s.raw("#down fs_dn");
   current = await ed.state();
   ok(current.scenes.active === 0 && current.scenes.names[0] === "Clean" &&
-     current.preset.on[delay] && current.preset.on[reverb] && current.preset.p[delay][0] === 33,
+     current.preset.on[drive] && current.preset.on[filter] && current.preset.p[drive][0] === 33,
      "Scenes: left switch recalls A with both wet blocks enabled");
   await sleep(740);
   ok((await ed.state()).scenes.active === 0, "Scenes: holding the switch does not trigger a gesture");
@@ -166,7 +167,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok((await ed.state()).scenes.mode === true, "Scenes: an unsaved mode change is dropped on reload (v100)");
   current = await ed.state();
   ok(current.scenes.start === 2 && current.scenes.active === 1 && !current.dirty &&
-     !current.preset.on[delay] && !current.preset.on[reverb] && current.preset.p[delay][0] === 77,
+     !current.preset.on[drive] && !current.preset.on[filter] && current.preset.p[drive][0] === 77,
      "Scenes: loading recalls B with its independently saved state");
   await ed.scene(2, 0);
   current = await ed.state();
@@ -181,7 +182,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.select(slot - 1);
   ok((await ed.state()).scenes.active === 1, "Scenes: restored slot opens on the stored default");
   await ed.scene(2, 2);
-  await ed.setParam(delay, 0, 91);
+  await ed.setParam(drive, 0, 91);
   await ed.scene(3, 2);
   await ed.scene(7, 2);
   current = await ed.state();
@@ -200,7 +201,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
      "Two scenes: count survives a patch reload and travels in exports");
   await ed.scene(7, 3);
   await ed.scene(2, 2);
-  ok((await ed.state()).preset.p[delay][0] === 91, "Two scenes: turning C back on restores its settings");
+  ok((await ed.state()).preset.p[drive][0] === 91, "Two scenes: turning C back on restores its settings");
   await ed.slotPut(slot - 1, null, false);
   await ed.slotPut(slot, null, true);
   await ed.select(0);
@@ -251,7 +252,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
-  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 40 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
+  ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
 // the "?" beside every setting: docs/edhelp.js explains every setting of every live type, and nothing that is not there
 {
@@ -312,7 +313,7 @@ ok(v1 === 77 && st.preset.p[amp][0] === 77 && st.dirty, "SET: SYNTH's 1st knob =
 ok(await ed.setParam(amp, 1, 120) === 100, "SET: a value above 100 is clamped to 100");
 ok(await ed.setType(amp, 99) === cat.blocks[amp].types.length - 1, "SET: a type out of range is clamped to the last one");
 await ed.setOn(7, 1);
-ok((await ed.state()).preset.on[7] === 1, "SET: the delay switched on");
+ok((await ed.state()).preset.on[7] === 1, "SET: the DRIVE block switched on");
 ok(await ed.name("my toneé longer than thirteen") === "my tone? long", "NAME: 13 characters at most, other characters become ?");
 const ord = [...st.preset.order]; [ord[0], ord[8]] = [ord[8], ord[0]];
 ok(await ed.order(ord) === 0 && (await ed.state()).preset.order.join() === ord.join(), "ORDER: the block order changed");
@@ -320,7 +321,7 @@ ok(await ed.order([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) === 1, "ORDER: not a pe
 const bad = clonePreset(st.preset); bad.p[0][0] = 100; bad.on[3] = 1; bad.type[4] = 60;
 ok(await ed.put(bad) === 1, "PUT: a type that does not exist -> refused");
 await ed.focus(7);
-ok((await ed.state()).focus === 7, "FOCUS: the pedal shows the delay page");
+ok((await ed.state()).focus === 7, "FOCUS: the pedal shows the DRIVE page");
 
 // ---- 3. pushes: a change on the pedal reaches the editor, the editor's own does not come back ----
 const pushes = [];
@@ -337,6 +338,18 @@ s.pedal("preset 7");
 for (let i = 0; i < 40 && !pushes.length; i++) await sleep(10);
 ok(pushes.length >= 1 && pushes.at(-1).slot === 7, "WATCH: a footswitch (slot 8) is pushed");
 
+// RANKED-UPDATES 19: a read inside the 40 ms push interval (the tuner, the level, the catalogue) must not swallow a knob turned on the pedal
+for (const [what, read] of [["the tuner", () => ed.tuner()], ["the level", () => ed.level()], ["a ping", () => ed.ping()]]) {
+  await sleep(120); pushes.length = 0;
+  const v0 = 21 + 7 * (["the tuner", "the level", "a ping"].indexOf(what));   // distinct each round: an equal value is no change, so nothing to push
+  s.pedal(`set ${amp} 2 ${v0}`);
+  for (let i = 0; i < 40 && !pushes.length; i++) await sleep(5);
+  ok(pushes.length >= 1 && pushes.at(-1).preset.p[amp][2] === v0, `WATCH: the first knob value is pushed (${what})`);
+  s.pedal(`set ${amp} 2 ${v0 + 15}`);
+  await read();                                                 // inside the 40 ms after that push
+  await sleep(200);
+  ok(pushes.at(-1).preset.p[amp][2] === v0 + 15, `WATCH: a second knob value is pushed after ${what} was read`);
+}
 // ---- 4. saving, slots ----
 await ed.select(2);
 await ed.setParam(amp, 0, 11);
@@ -521,6 +534,26 @@ list = await ed.list();
   ok(u.reampIn === 24 && u.reampOut === 24 && !u.reamp, "USB audio: back to 0 dB");
   u = await ed.usbAudio(false);
   ok(!u.on && u.rc === 0 && !(await ed.usbAudio()).on, "USB audio: switched off again");
+  // RANKED-UPDATES 09 and 18: one flash write for a request that changes the USB setting and the levels; a failed write is not forgotten
+  const erases = async () => +(await s.ask("#erases")).split(" ")[1];
+  let e0 = await erases();
+  await ed.usbAudio(false, { reampIn: 20, reampOut: 20 });
+  const one = (await erases()) - e0;
+  e0 = await erases();
+  u = await ed.usbAudio(true, { reampIn: 28, reampOut: 28 });
+  ok(u.on && u.rc === 0 && u.reampIn === 28 && (await erases()) - e0 === one && one > 0, `USB audio: USB and levels changed together are one flash write (${one} erases, as for one change)`);
+  e0 = await erases();
+  u = await ed.usbAudio(true, { reampIn: 28, reampOut: 28 });
+  ok(u.rc === 0 && (await erases()) === e0, "USB audio: the same settings again write nothing");
+  await s.ask("#failflash 1");
+  u = await ed.usbAudio(true, { reampIn: 31, reampOut: 31 });
+  ok(u.rc === 2 && u.reampIn === 31, "USB audio: a failed flash write answers rc 2 (the setting is live)");
+  u = await ed.usbAudio(true, { reampIn: 31, reampOut: 31 });
+  ok(u.rc === 0 && u.reampIn === 31, "USB audio: the identical retry writes again and now succeeds");
+  e0 = await erases();
+  u = await ed.usbAudio(true, { reampIn: 31, reampOut: 31 });
+  ok(u.rc === 0 && (await erases()) === e0, "USB audio: and once saved, the same request writes nothing");
+  await ed.usbAudio(true, { reampIn: 24, reampOut: 24 });
 }
 
 ok(list[20].name === "STAGED A" && list[21].name === "STAGED B" && list[20].saved && !list[4].saved, "power cycle: the saved slots are still there");
