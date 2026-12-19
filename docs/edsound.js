@@ -3,7 +3,7 @@
 // on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
 
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
-import { costPct } from "./pxcost.js";
+import { costPct, costMax } from "./pxcost.js";
 import { LOAD_LIMIT, reading, othersLoad, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
@@ -216,7 +216,7 @@ function renderCosts(opening) {
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
     const tight = c && !running && others !== null && others + c >= LOAD_LIMIT;
-    const fig = c < 1 ? "<1%" : pct(c);                // (every type shows a figure: one without took the bar out of line)
+    const m = costMax(B.label, B.types[t]?.name), fig = c < 1 ? "<1%" : m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : pct(c);                // (every type shows a figure: one without took the bar out of line)
     const text = `${B.types[t].title} · ${fig}${tight ? " · may not fit" : ""}`;
     if (o.textContent === text) continue;
     // (a plain list shows the text as it reads; the styled one, editor.css, a name, its cost and a bar)

@@ -257,6 +257,8 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const stale = Object.keys(COST).filter((k) => !live.has(k));
   ok(stale.length === 0, `pxcost.js lists no retired type (stale: ${stale.join(", ") || "none"})`);
   ok(/^\d{4}-\d\d-\d\d$/.test(COST_MEASURED.date) && /^BlackBox_\d+\.\d+\.\d+$/.test(COST_MEASURED.identity), "pxcost.js carries the date and firmware of its measurement");
+  const { COST_MAX } = await import("../docs/pxcost.js");
+  ok(Object.keys(COST_MAX).every((k) => k in COST && COST_MAX[k] >= COST[k] - 3), "pxcost.js: every dearest-setting figure belongs to a listed type and is not below its default");
   ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
 // the "?" beside every setting: docs/edhelp.js explains every setting of every live type, and nothing that is not there

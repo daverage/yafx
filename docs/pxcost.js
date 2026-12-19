@@ -13,7 +13,7 @@ export const COST = {
   "DYN:SLOW SWELL": 1.0,
   "PIT:OCTAVER": 3.0,
   "PIT:WHAMMY": 9.0,
-  "PIT:DETUNE": 20.2,
+  "PIT:DETUNE": 11.8,
   "PIT:POLY OCTAVE": 38.0,
   "PIT:LOWEST OCTAVE HQ": 29.0,
   "PIT:POG OCTAVE HQ": 40.0,
@@ -61,5 +61,32 @@ export const COST = {
   "BST:RANGE MASTER": 5.0,
   "BST:BMBOOST": 2.0,
 };
+// the dearest setting found for the types that cost 5 % or more (tools/cost_ranges.mjs): one setting at 0 or 100, the rest at their defaults
+export const COST_MAX = {
+  "PIT:WHAMMY": 25.2,
+  "PIT:DETUNE": 12.2,
+  "PIT:POLY OCTAVE": 39.0,
+  "PIT:LOWEST OCTAVE HQ": 29.0,
+  "PIT:POG OCTAVE HQ": 40.0,
+  "PIT:PITCH SHIFT": 25.0,
+  "PIT:BASS SIM": 19.5,
+  "PIT:SMART HARMONY": 28.0,
+  "PIT:HARMONIZER": 23.0,
+  "SYN:ARCADE": 27.2,
+  "SYN:ENSEMBLE": 29.0,
+  "SYN:CHOIR": 29.0,
+  "SYN:HAMMOND": 31.0,
+  "SYN:MONO SYNTH": 22.3,
+  "SFX:ACOUSTIC SIM": 16.0,
+  "MOD:ROTARY": 5.0,
+  "DRV:FUZZ FACE": 10.0,
+  "DRV:POLY OCT FUZZ": 24.0,
+  "DRV:ACOUSTIC DRIVE": 6.0,
+  "DRV:CONTINUUM": 16.2,
+  "FLT:TALK BOX": 5.0,
+  "BST:MAXIMIZER": 5.0,
+  "BST:RANGE MASTER": 5.0,
+};
+export const costMax = (blockLabel, typeName) => COST_MAX[`${blockLabel}:${typeName}`] || 0;
 // the estimate for a block's type (0 for one that is not listed: a retired type)
 export const costPct = (blockLabel, typeName) => COST[`${blockLabel}:${typeName}`] || 0;
