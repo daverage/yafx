@@ -2,14 +2,14 @@
 // OpenPocket web editor: will a type fit? What the pedal said it carries (PING), less the block in question, plus what that block would cost.
 // PING's shares are an average over a second, so they lag an edit: the reading is kept from before it, and the blocks changed since count at the table's
 // figure (docs/pxcost.js). An estimate, to mark a choice: it never stops one.
-import { costPct } from "./pxcost.js";
+import { costPct, costFit } from "./pxcost.js";
 
 export const LOAD_LIMIT = 85;
 
 // a reading to judge by: the PING, and the sound it was taken with. shed: the blocks the pedal had switched off for the load
 export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], shed: [...shed] });
 
-const tableCost = (blocks, b, type) => costPct(blocks[b].label, blocks[b].types[type]?.name);
+const tableCost = (blocks, b, type) => costFit(blocks[b].label, blocks[b].types[type]?.name);
 // what block b took in the reading
 export function shareIn(r, blocks, b) {
   if (!r.on[b] || r.shed.includes(b)) return 0;

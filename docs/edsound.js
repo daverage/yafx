@@ -3,7 +3,7 @@
 // on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
 
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
-import { costPct, costMax } from "./pxcost.js";
+import { costPct, costMax, costFit } from "./pxcost.js";
 import { LOAD_LIMIT, reading, othersLoad, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
@@ -212,10 +212,10 @@ function notePing() {
 // the type list's marks and the line under it. The list is left alone while it has the focus (it may be open), unless it is about to open
 function renderCosts(opening) {
   const b = app.focus, B = blk(b), p = app.st.preset, others = loadOfOthers(b), sel = $("type");
-  const cost = (t) => costPct(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
+  const cost = (t) => costPct(B.label, B.types[t]?.name), fit = (t) => costFit(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
-    const tight = c && !running && others !== null && others + c >= LOAD_LIMIT;
+    const tight = c && !running && others !== null && others + fit(t) >= LOAD_LIMIT;
     const m = costMax(B.label, B.types[t]?.name), fig = c < 1 ? "<1%" : m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : pct(c);                // (every type shows a figure: one without took the bar out of line)
     const text = `${B.types[t].title} · ${fig}${tight ? " · may not fit" : ""}`;
     if (o.textContent === text) continue;
@@ -225,19 +225,19 @@ function renderCosts(opening) {
     o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }
   const line = $("typecost"), c = is ? ownCost(judged, app.cat.blocks, p, b) : cost(now), shed = !!app.shed?.blocks.includes(b);
-  const tight = !shed && others !== null && others + c >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
+  const cf = is ? c : fit(now), tight = !shed && others !== null && others + cf >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
   line.hidden = c < 0.5 && !shed && !tight;
   line.classList.toggle("warn", shed || tight);
   line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
     : is ? `About ${pct(c)} DSP${tight ? `. The sound uses ${app.ping.load}%: the limit is ${LOAD_LIMIT}%` : ""}`
     : others === null ? `About ${pct(c)} DSP when on`
-    : `About ${pct(c)} DSP when on, ${pct(others + c)} in all${tight ? `: it may not fit (the limit is ${LOAD_LIMIT}%)` : ""}`;
+    : `About ${pct(c)} DSP when on, ${pct(others + cf)} in all${tight ? `: it may not fit (the limit is ${LOAD_LIMIT}%)` : ""}`;
 }
 // v75: a block switched on, or another type chosen: will it fit?
 function fitCheck(b, before, after) {
   const B = blk(b), others = loadOfOthers(b);
   if (others === null || !B) return;
-  const cost = (s) => (s.on ? costPct(B.label, B.types[s.type] && B.types[s.type].name) : 0);
+  const cost = (s) => (s.on ? costFit(B.label, B.types[s.type] && B.types[s.type].name) : 0);
   const was = cost(before), will = cost(after), pred = Math.round(others + will);
   if (will > was && pred >= LOAD_LIMIT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
 }

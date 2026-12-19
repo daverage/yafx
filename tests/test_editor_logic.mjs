@@ -8,7 +8,7 @@ import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, type
 import { parseValue } from "../docs/edcore.js";
 import { sceneSounds, soundOf, clonePreset } from "../docs/pxedit.js";
 import { reading, othersLoad, pct } from "../docs/edcost.js";
-import { costPct } from "../docs/pxcost.js";
+import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
 import { createGlobalSync } from "../docs/edglobalsync.js";
 import { createTunerPoll } from "../docs/edtunerpoll.js";
@@ -145,12 +145,12 @@ await check("the load of the other blocks: the reading, less the block, plus wha
   assert.equal(othersLoad(r, cat.blocks, now, 2), 16, "its own measured share comes off");
   assert.equal(othersLoad(r, cat.blocks, now, 3), 60, "a block that is off takes nothing");
   const later = clonePreset(now); later.on[3] = 1; later.type[3] = 1;
-  assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costPct("SYN", "ENSEMBLE"), "a block switched on since counts at the table's cost");
+  assert.equal(othersLoad(r, cat.blocks, later, 2), 16 + costFit("SYN", "ENSEMBLE"), "a block switched on since counts at the table's cost");
   const off = clonePreset(now); off.on[2] = 0;
   assert.equal(othersLoad(r, cat.blocks, off, 3), 16, "and one switched off since is gone");
-  assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costPct("PIT", "POLY OCTAVE"), "no shares from the pedal: the table");
-  assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costPct("PIT", "POLY OCTAVE"), "a block shed for the load comes back with its cost");
-  assert.ok(costPct("SYN", "ENSEMBLE") > 0 && costPct("PIT", "POLY OCTAVE") > 0);
+  assert.equal(othersLoad(reading({ load: 60 }, now), cat.blocks, now, 2), 60 - costFit("PIT", "POLY OCTAVE"), "no shares from the pedal: the table");
+  assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costFit("PIT", "POLY OCTAVE"), "a block shed for the load comes back with its cost");
+  assert.ok(costFit("SYN", "ENSEMBLE") > 0 && costFit("PIT", "POLY OCTAVE") > 0);
   assert.equal(pct(0.4), "under 1%"); assert.equal(pct(12.6), "13%"); assert.equal(pct(0), "0%");
 });
 const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };

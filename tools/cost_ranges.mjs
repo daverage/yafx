@@ -13,6 +13,7 @@ const { COST } = await import("../docs/pxcost.js");
 const ed = new Editor(nodeMidiAccess((await import("@julusian/midi")).default));
 const info = await ed.connect();
 if (!info) { console.error("no pedal (close the web editor)"); process.exit(2); }
+const stopBed = process.argv.includes("--silent") ? async () => {} : await (await import("./bed.mjs")).startBed(ed);
 const cat = await ed.catalog(), was = await ed.state(), patch = was.dirty ? await ed.patchWithScenes() : null;
 if (was.scenes?.start) { console.error("the pedal's preset has scenes on: choose one without them first"); process.exit(2); }
 let code = 0;
@@ -50,5 +51,6 @@ try {
   }
   writeFileSync(out, JSON.stringify({ date: new Date().toISOString().slice(0, 10), identity: info.identity, idle, types }, null, 1));
 } catch (e) { console.error(e.message); code = 1; }
-finally { await ed.select(was.slot); if (patch) await ed.put(patch, true); console.log("pedal restored"); }
+finally {
+  await stopBed(); await ed.select(was.slot); if (patch) await ed.put(patch, true); console.log("pedal restored"); }
 process.exit(code);

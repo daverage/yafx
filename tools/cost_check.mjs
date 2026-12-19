@@ -8,7 +8,8 @@ const { Editor } = await import("../docs/pxedit.js");
 const { COST, costPct } = await import("../docs/pxcost.js");
 const { nodeMidiAccess } = await import("./midi-node.mjs");
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
-const seconds = Number(arg("--seconds", 4)), IDLE = Number(arg("--idle", 12));
+const { COST_MEASURED } = await import("../docs/pxcost.js");
+const seconds = Number(arg("--seconds", 4)), IDLE = Number(arg("--idle", COST_MEASURED.idle));
 const ed = new Editor(nodeMidiAccess((await import("@julusian/midi")).default));
 if (!(await ed.connect())) { console.error("no pedal (close the web editor)"); process.exit(2); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

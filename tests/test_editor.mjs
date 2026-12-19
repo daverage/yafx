@@ -256,8 +256,11 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const live = new Set(); for (const B of cat.blocks) for (const t of B.types) if (t.name) live.add(`${B.label}:${t.name}`);
   const stale = Object.keys(COST).filter((k) => !live.has(k));
   ok(stale.length === 0, `pxcost.js lists no retired type (stale: ${stale.join(", ") || "none"})`);
+  const { engineHash } = await import("../tools/cost_sources.mjs");
+  ok(COST_MEASURED.sources === engineHash(), `pxcost.js was measured on the engine as it is (stamp ${COST_MEASURED.sources}, engine ${engineHash()}): measure again with tools/cost_table.mjs --out, tools/cost_ranges.mjs and tools/cost_validate.mjs, then --write; or, when the validation shows it still holds, --restamp`);
   ok(/^\d{4}-\d\d-\d\d$/.test(COST_MEASURED.date) && /^BlackBox_\d+\.\d+\.\d+$/.test(COST_MEASURED.identity), "pxcost.js carries the date and firmware of its measurement");
-  const { COST_MAX } = await import("../docs/pxcost.js");
+  const { COST_MAX, costFit } = await import("../docs/pxcost.js");
+  ok(costFit("PIT", "WHAMMY") > costPct("PIT", "WHAMMY") && costFit("PIT", "WHAMMY") < COST_MAX["PIT:WHAMMY"] && costFit("MOD", "CE CHORUS") === costPct("MOD", "CE CHORUS"), "pxcost.js: the fit check counts halfway to the dearest setting, and a type with no range at its default");
   ok(Object.keys(COST_MAX).every((k) => k in COST && COST_MAX[k] >= COST[k] - 3), "pxcost.js: every dearest-setting figure belongs to a listed type and is not below its default");
   ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
