@@ -336,6 +336,8 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 
 **0.18.0 host results for ticket 26A.** All 56 selectable models were measured individually. At their starting settings **43 of 56** averaged within ±1 LU of bypass. **37 of 56** also stayed within ±3 LU on every recording. The other 19 deserve review. A flag can reflect intended dynamics, boost or spectral emphasis. It does not establish a faulty trim.
 
+**Listening on the BlackBox, 2026-12-19 (tools/listen.mjs, 22 cases, defaults):** Slow Swell significantly quieter than off; Choir slightly quieter on every vowel; Ensemble, Smart Harmony, Poly Octave, Lowest Octave, Acoustic Sim, Hammond, Maximizer and Signature level. Changed: Slow Swell trim +6.46 to +11.46 dB (loops mean -6.1 to about -1.1 LU, the owner's dry files about +1.7; the factory preset 05 LEVEL 55 to 38 to stay at 0), Choir trim -1.44 to -0.44. Flashed (SHA 09b285cc...). Recheck by ear after flashing: pending.
+
 ### Ranked loudness work
 
 | Rank | Finding | Next action and acceptance check |
