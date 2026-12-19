@@ -457,6 +457,9 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
 #ifdef ED_PROF
         ed_b(ED_PROF);                                 /* v40.2: where the DSP time goes (ed_prof), after their count */
         for (k = 0; k < ED_PROF; k++) { ed_b(ed_prof(k)); ed_b(ed_prof(k) >> 7); }
+#ifdef ED_PROF_RESET
+        if (n >= 1u && a[0] == 1u) ED_PROF_RESET();    /* 0.18.0: read, then start the timing histogram afresh */
+#endif
 #endif
         break;
     }

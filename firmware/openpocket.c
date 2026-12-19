@@ -719,8 +719,14 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #define C2P_PROF 0u
 #define E7_PROF 0u
 #define K6_PROF 0u
-#define ED_PROF ((uint32_t)PX_PF_N)                 /* 0.11.0: + the output and input stages, the I/O */
-static uint32_t ed_prof(uint32_t k) { return a_pf[k]; }
+#define ED_PROF ((uint32_t)PX_PF_N + 4u)            /* 0.11.0: + the output and input stages, the I/O; 0.18.0: + the DSP block's p50, p99, p99.9 and largest time (px_timing.h), in tenths of a % */
+static uint32_t ed_prof(uint32_t k)
+{
+    if (k < (uint32_t)PX_PF_N) return a_pf[k];
+    const uint32_t j = k - (uint32_t)PX_PF_N;
+    return 10u * (j == 0u ? pt_pctl(500u) : j == 1u ? pt_pctl(990u) : j == 2u ? pt_pctl(999u) : pt_max);
+}
+#define ED_PROF_RESET() pt_reset()                  /* PING with the argument 1 starts a new measurement */
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
 #if OP_BLE
 #include "px_ble.h"          /* Bluetooth LE MIDI in: Bluetooth MIDI alpha (docs/research/BLUETOOTH-ROUTES.md) */

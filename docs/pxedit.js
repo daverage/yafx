@@ -304,8 +304,8 @@ export class Editor {
   async commit() { return (await this.request(C.COMMIT, [], 4000))[0]; }
   async save(slot) { return (await this.request(C.SAVE, [slot], 4000))[1]; }
   async watch(on) { return (await this.request(C.WATCH, [on ? 1 : 0]))[0]; }
-  async ping() {
-    const r = await this.request(C.PING), p = { load: r[0], bypass: !!(r[1] & 1), c1: !!(r[1] & 2), shed: !!(r[1] & 4) };   // (bit 2, v75: a block is switched off for the load)
+  async ping(reset) {                                   // 0.18.0: ping(true) also starts the DSP block timing histogram afresh, after reading it
+    const r = await this.request(C.PING, reset ? [1] : []), p = { load: r[0], bypass: !!(r[1] & 1), c1: !!(r[1] & 2), shed: !!(r[1] & 4) };   // (bit 2, v75: a block is switched off for the load)
     if (r.length >= 8) Object.assign(p, { peak: r[2], peakAll: r[3], xrun: r[4] | r[5] << 7, clip: r[6] | r[7] << 7 });   // v40.1
     if (r.length >= 12) Object.assign(p, { stackFree: (r[8] | r[9] << 7) * 4, irqStackFree: (r[10] | r[11] << 7) * 4 });
     // v40.2: then a count and that many 2-byte figures (the DSP profile, tools/dsp.mjs): the stack figures end before it
@@ -320,6 +320,7 @@ export class Editor {
       if (f.length > n) p.profOut = f[n] / 10;
       if (f.length > n + 2) { p.profIn = f[n + 1] / 10; p.profIo = f[n + 2] / 10; }
       if (f.length > n + 3) p.profX = f.slice(n + 3).map((v) => v / 10);
+      if (f.length === n + 7) p.timing = { p50: p.profX[0], p99: p.profX[1], p999: p.profX[2], max: p.profX[3] };   // 0.18.0: the DSP block's time per audio block (% of its interval) since the last ping(true)
     }
     return p;
   }
