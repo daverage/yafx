@@ -1626,7 +1626,7 @@ static void rc_mod(px_engine *e)
  * so the level stands in for the knob: a peak follower (instant attack, 1.5 s release); above FZ_KNEE (a normal playing level, the bundled loops' median is 0.044) nothing changes,
  * below it the input to the fuzz is scaled by (level / knee): a guitar at 20 % (a peak of 0.02) reads about -3.5 dB, at 10 % -9.5 dB, so the fuzz cleans up. Shared by FUZZ FACE and POLY OCT FUZZ. */
 #define FZ_KNEE 0.03f
-static inline void fz_vol(px_engine *e, float *xb, int n)
+static __attribute__((noinline)) void fz_vol(px_engine *e, float *xb, int n)
 {
     float pk = 0.0f; for (int k = 0; k < n; k++) { const float a = xb[k] < 0.0f ? -xb[k] : xb[k]; if (a > pk) pk = a; }
     if (e->fz_m <= 0.0f) { e->fz_m = 1.0f; e->fz_env = FZ_KNEE; }

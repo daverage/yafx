@@ -20,7 +20,7 @@ const find = (label, name) => { for (const [b, B] of cat.blocks.entries()) if (B
 const clips = { chords: "assets/loops/chords.wav", chug: "assets/loops/chug.wav", lead: "assets/loops/lead.wav", arpeggio: "assets/loops/arpeggio.wav", dry: "assets/My Sounds/Dry.wav" };
 // the cases: [title, block label, type, setting k (or null), text of the value to choose, clip]
 const cases = [];
-const add = (title, label, type, clip, k = null, text = null) => cases.push({ title, label, type, clip, k, text });
+const add = (title, label, type, clip, k = null, text = null, extra = {}) => cases.push({ title, label, type, clip, k, text, ...extra });   // extra: sets [[k, value]...] (settings 0..100), peak (dB: the clip's level, default -6)
 add("Slow Swell", "DYN", "SLOW SWELL", "chords");
 add("Slow Swell on lead", "DYN", "SLOW SWELL", "lead");
 { const { T } = find("SYN", "ENSEMBLE"); const seen = new Set(); for (let v = 0; v <= 100; v++) { const s = T.params[0].texts[v]; if (!seen.has(s)) { seen.add(s); add("Ensemble " + s, "SYN", "ENSEMBLE", "chords", 0, s); } } }
@@ -35,13 +35,26 @@ add("Acoustic Sim", "SFX", "ACOUSTIC SIM", "chords");
 add("Hammond", "SYN", "HAMMOND", "chords");
 add("Maximizer", "BST", "MAXIMIZER", "chords");
 add("Signature", "BST", "SIGNATURE", "chords");
+// 0.19 (tickets 36 to 40)
+for (const [i, n] of ["Jimmy", "Blues", "Rock", "Gospel"].entries()) add("Hammond " + n + " (its own percussion)", "SYN", "HAMMOND", "chords", null, null, { sets: [[0, i * 25 + 12]] });
+add("Hammond with RELEASE long", "SYN", "HAMMOND", "chords", null, null, { sets: [[1, 60]] });
+add("Flute at TONE 100: the breath", "SYN", "MONO SYNTH", "lead", null, null, { sets: [[0, 90], [1, 100]] });
+add("Flute at TONE 50", "SYN", "MONO SYNTH", "lead", null, null, { sets: [[0, 90], [1, 50]] });
+add("Fuzz Face TONE 100", "DRV", "FUZZ FACE", "chords", null, null, { sets: [[0, 100], [2, 100]] });
+add("Fuzz Face TONE 40", "DRV", "FUZZ FACE", "chords", null, null, { sets: [[0, 100], [2, 40]] });
+add("Fuzz Face, guitar volume at 40 percent (-8 dB)", "DRV", "FUZZ FACE", "chords", null, null, { sets: [[0, 100], [2, 100]], peak: -14 });
+add("Fuzz Face, guitar volume at 10 percent (-20 dB)", "DRV", "FUZZ FACE", "chords", null, null, { sets: [[0, 100], [2, 100]], peak: -26 });
+add("Poly Oct Fuzz TONE 100", "DRV", "POLY OCT FUZZ", "lead", null, null, { sets: [[2, 80], [3, 100]] });
+add("Poly Oct Fuzz TONE 30", "DRV", "POLY OCT FUZZ", "lead", null, null, { sets: [[2, 80], [3, 30]] });
+add("Poly Oct Fuzz, guitar volume at 20 percent (-14 dB)", "DRV", "POLY OCT FUZZ", "lead", null, null, { sets: [[2, 80], [3, 100]], peak: -20 });
+add("Poly Oct Fuzz, guitar volume at 10 percent (-20 dB)", "DRV", "POLY OCT FUZZ", "lead", null, null, { sets: [[2, 80], [3, 100]], peak: -26 });
 const only = arg("--only", "").toLowerCase(), force = arg("--clip", null), pause = Number(arg("--pause", 1.2)) * 1000;
 const list = cases.filter((c) => c.title.toLowerCase().includes(only));
 if (process.argv.includes("--list")) { list.forEach((c, i) => console.log(String(i + 1).padStart(2), c.title.padEnd(34), force || c.clip)); process.exit(0); }
 const was = await ed.state(), patch = was.dirty ? await ed.patchWithScenes() : null;
 if (was.scenes?.start) { console.error("the pedal's preset has scenes on: choose one without them first"); process.exit(2); }
 const us = await ed.usbAudio(); if (!us.on) { console.error("USB AUDIO is off in the pedal"); process.exit(2); }
-const play = (file) => run("python3", [fileURLToPath(new URL("./reamp/play.py", import.meta.url)), file], { cwd: fileURLToPath(new URL("..", import.meta.url)) });
+const play = (file, peak = -6) => run("python3", [fileURLToPath(new URL("./reamp/play.py", import.meta.url)), file, "--peak-db", String(peak)], { cwd: fileURLToPath(new URL("..", import.meta.url)) });
 const say = (t) => { spawnSync("say", ["-r", "190", t]); };
 const guide = [];
 try {
@@ -54,9 +67,10 @@ try {
     if (c.k !== null) { const v = T.params[c.k].texts.findIndex((s) => s === c.text); await ed.set(b, 0, c.k, v); }
     console.log(`${n + 1}/${list.length} ${c.title}: off, then on`); guide.push(`${n + 1}. ${c.title} (${force || c.clip})`);
     say(`${n + 1}. ${c.title}`); await sleep(400);
-    say("off"); await play(file); await sleep(300);
+    for (const [k, v] of c.sets || []) await ed.set(b, 0, k, v);
+    say("off"); await play(file, c.peak); await sleep(300);
     await ed.setOn(b, true); await sleep(600);
-    say("on"); await play(file); await ed.setOn(b, false); await sleep(pause);
+    say("on"); await play(file, c.peak); await ed.setOn(b, false); await sleep(pause);
   }
 } catch (e) { console.error(e.stderr || e.message); process.exitCode = 1; }
 finally {
