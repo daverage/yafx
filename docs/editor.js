@@ -7,6 +7,7 @@ import { Editor } from "./pxedit.js";
 import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
+import { checkFirmware } from "./edfwcheck.js";
 import { initMidi } from "./edmidi.js";
 import { initGlobal } from "./edglobal.js";
 import { initStage } from "./edstage.js";
@@ -59,6 +60,11 @@ async function connect() {
     pinged = Date.now();
     ping();
     loadBank();
+    if (was !== "lost") checkFirmware(info.identity, {          // a newer firmware? offered once per release, quietly (RANKED-UPDATES 41)
+      fetchJson: async (u) => { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
+      store: { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } } },
+      offer: (v) => toast(`A newer firmware is available: ${v} (this pedal has ${info.identity.replace(/^.*_/, "")}).`, { kind: "info", action: { label: "Open the installer", run: () => { location.href = "install.html"; } } }),
+    });
     if (was === "lost") say("The pedal is back.", "ok");
   } catch (e) {
     if (app.ed) app.ed.close();

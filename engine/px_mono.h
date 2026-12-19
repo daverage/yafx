@@ -143,6 +143,12 @@ static void mo_judge(px_mono *m, int hybrid)
     else {
         const float d = m->cand > 0.0f ? T / m->cand : 0.0f;
         m->cnt = d > 0.97f && d < 1.03f ? m->cnt + 1 : 1; m->cand = T;
+        /* RANKED-UPDATES 40: a string touched over a node, or muted a little, can leave only an overtone of the note (2x to 5x its pitch) ringing, with no
+         * new pick. That is no new note: following it played a beep. Hold the pitch and close the voice until the next pick. */
+        if (m->ok && m->since > 3528 && T < m->T) {
+            const float k = m->T / T, ki = (float)(int)(k + 0.5f);
+            if (ki >= 2.0f && ki <= 5.0f && px_abs(k - ki) < 0.04f * ki) { m->harm = 1; m->cnt = 0; return; }
+        }
         /* Brief bursts of fret noise or a ringing open string can cross
          * several octaves without a pick. Keep picked changes responsive. */
         int need = 2;
@@ -234,15 +240,15 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
         m->slow += (m->pk - m->slow) * 0.0011f;
         if (m->pk < 1.3f * m->slow || m->pk < 1e-3f) m->arm = 1;
         if (m->arm && m->pk > 1.8f * m->slow && m->pk > 2e-3f && m->since > 2646) {
-            m->since = 1; m->attack_pending = 1; m->cnt = 0; m->arm = 0;
+            m->since = 1; m->attack_pending = 1; m->cnt = 0; m->arm = 0; m->harm = 0;
         }
         if (m->since < (1 << 20)) m->since++;
         const int open = m->fast > 1.5e-3f && m->fast > 0.08f * m->peak;
-        if (!open) { if (m->rest < (1 << 20)) m->rest++; if (m->rest > 882 && m->ok) { m->ok = 0; m->cnt = 0; m->cand = 0.0f; } }
+        if (!open) { if (m->rest < (1 << 20)) m->rest++; if (m->rest > 882 && m->ok) { m->ok = 0; m->cnt = 0; m->cand = 0.0f; m->harm = 0; } }
         else if (m->ok) m->rest = 0;
         /* Fade the old oscillator during acquisition. Bound the hold on a noisy pick. */
         if (m->attack_pending && m->since > 1764) m->attack_pending = 0;
-        float lv = 6.0f * m->pk * 0.6f; lv = open && m->ok ? lv / (1.0f + lv) : 0.0f;
+        float lv = 6.0f * m->pk * 0.6f; lv = open && m->ok && !m->harm ? lv / (1.0f + lv) : 0.0f;
         if (m->attack_pending) m->env *= 0.998f;
         else m->env += (lv - m->env) * (lv > m->env ? 0.012f : lv > 0.0f ? 0.0025f : m->krel * 4.0f);
         m->hit *= 0.9997f;
@@ -320,7 +326,7 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
             const float s5 = s4*c1 + c4*s1;
             o = 0.83f*s1 + (0.12f + 0.14f*c->timbre)*(s2*0.961055438f + c2*0.276355649f)
               + (0.085f + 0.08f*c->rise)*(s3*0.904751663f + c3*-0.425939465f) + 0.052f*(s4*0.955336489f + c4*0.295520207f)
-              + 0.023f*s5 + (0.095f + 0.37f*c->rise)*(c->hiss - c->air);            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
+              + 0.023f*s5 + (m->cut > 1.0f ? 1.0f / (1.0f + 0.1f*(m->cut - 1.0f)) : 1.0f) * (0.095f + 0.37f*c->rise)*(c->hiss - c->air);   /* 0.19: the breath eases off as TONE opens the filter (-6 dB at TONE 100): it was overpowering there */            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
             fc = 2450 + 2*hz + 1050*c->rise;
             res = 0.18f;
         }

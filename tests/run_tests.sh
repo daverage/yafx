@@ -142,7 +142,7 @@ for runs in 1 0; do
 done
 # MONO SYNTH (SYNTH): the pitch tracker, the voices; TALK BOX (FILTER): the mouth follows the playing, the vowels (both paths)
 for runs in 1 0; do
-  for t in mono_test talkbox_test; do
+  for t in mono_test mono_mute_test fuzz_volume_test talkbox_test; do
     $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/$t.c firmware/px_math.c -lm -o build/${t}_$runs
     run_summary 1 build/${t}_$runs
   done

@@ -333,7 +333,7 @@ static const char *const PN_BMBOOST[] = {"VOLUME", "GAIN"};
 static const char *const PN_EP[] = {"GAIN", "VOICE"};   /* EP BOOST: the 500k log volume pot; VOICE is the source bypass (EARLY .. LATE .. FAT): engine/px_pedals.h */
 static const char *const PN_BBE[] = {"LO CONTOUR", "PROCESS"};   /* MAXIMIZER: the BBE process, fitted to the real unit: engine/px_pedals.h */
 static const char *const PN_VW[] = {"POSITION", "PEAK", "LEVEL"};   /* BST VOX FIXED WAH: the parked pedal's position (heel .. toe, shown in Hz), the peak's Q and height (R7), the boost 0..+12 dB: engine/px_pedals.h */
-static const char *const PN_FF[] = {"FUZZ", "VOLUME", "PICKUP", "BIAS", "TRANSISTOR"};   /* BST FUZZ FACE: the 1k fuzz pot, the 500k volume, the source (single coil .. humbucker), the Q2 collector load (the bias trim), germanium or silicon */
+static const char *const PN_FF[] = {"FUZZ", "VOLUME", "TONE", "BIAS", "TRANSISTOR"};   /* BST FUZZ FACE: the 1k fuzz pot, the 500k volume, TONE (0.19: was PICKUP; the source is now a fixed P90; TONE only takes treble off, 100 = the circuit as it was), the Q2 collector load (the bias trim), germanium or silicon */
 static const char *const PN_AP[] = {"LOW CUT", "DEQUACK", "BODY", "NOTCH", "LEVEL"};   /* BST ACOUSTIC PREAMP (v76): the high-pass (Hz), the piezo de-quack (dip + shelf + attack dip), the body (below 50 cuts the box, above adds low and air), the feedback notch (0 = off, else Hz), -12..+12 dB */
 static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH", "LEVEL"};
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
@@ -350,7 +350,7 @@ static const tdef T_SFX[PX_SFX_COUNT] = {
 static const char *const PN_OCT_FUZZ[] = {"DOWN", "UP", "FUZZ", "TONE", "LEVEL"};
 static const char *const PN_CN[] = {"GAIN", "BASS", "MID", "TREBLE", "LEVEL"};   /* DRIVE CONTINUUM: LEVEL -12..+12 dB */
 static const char *const PN_BS_ARCADE[] = {"WAVE", "ARP", "CRUSH", "RELEASE", "LEVEL"};   /* v98 */
-static const char *const PN_HAMMOND[] = {"REGISTER", "PERC", "DRIVE", "LESLIE", "LEVEL"};   /* v98 */
+static const char *const PN_HAMMOND[] = {"REGISTER", "RELEASE", "DRIVE", "LESLIE", "LEVEL"};   /* v98; 0.19: PERC (each register carries its own percussion) became RELEASE */
 static const char *const PN_BS_ENS[] = {"VOICE", "ATTACK", "RELEASE", "OCTAVE", "LEVEL"};
 static const char *const PN_BS_CHOIR2[] = {"VOWEL", "ATTACK", "RELEASE", "OCTAVE", "LEVEL"};
 static const char *const PN_MONO[] = {"VOICE", "TONE", "SUB", "GLIDE", "LEVEL"};   /* MONO SYNTH */
@@ -698,7 +698,6 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_BST_ENHANCE && k == 1) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }   /* LOUDER in dB */
         break;
     case PX_B_DRIVE:
-        if (t == PX_DRV_FUZZFACE && k == 2) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SINGLE" : v2 < 67 ? "P90" : "HUMBKR"); return 1; }   /* PICKUP */
         if (t == PX_DRV_FUZZFACE && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 > 50 ? "SILICON" : "GERMAN"); return 1; }   /* TRANSISTOR */
         if (t == PX_DRV_CONTINUUM && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         if (t == PX_DRV_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
@@ -748,9 +747,9 @@ static void base_preset(px_preset_t *p)
     blk(p, PX_B_SFX,    0, PX_SFX_RING, 50, 50, 50, 50, 50);
     blk(p, PX_B_EQ,     0, PX_EQ_5BAND, 50, 50, 50, 50, 50);
     blk(p, PX_B_MOD,    0, PX_MOD_CHORUS, 30, 40, 40, 30, 50);
-    blk(p, PX_B_DRIVE,  0, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0);
+    blk(p, PX_B_DRIVE,  0, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0);
     blk(p, PX_B_FILTER, 0, PX_FLT_VOXWAH, 50, 50, 0, 50, 50);
-    blk(p, PX_B_SYN,    0, PX_SYN_HAMMOND2, 30, 60, 35, 30, 50);
+    blk(p, PX_B_SYN,    0, PX_SYN_HAMMOND2, 30, 5, 35, 30, 50);
     blk(p, PX_B_BST,    0, PX_BST_RANGEMASTER, 50, 0, 0, 50, 0);
     px_order_default(p->order);
 }
@@ -778,13 +777,13 @@ static const fact_spec FACT[] = {
     {"EP PUSH",       38, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
     {"SLOW SWELL",    38, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
     /* 06..08 drive and fuzz */
-    {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
-    {"SILICON FUZZ",  54, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
-    {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
+    {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}},
+    {"SILICON FUZZ",  54, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 100, 50, 100)}},
+    {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 90, 100)}},
     /* 09..11 wah */
     {"ENV WAH",       53, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
     {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
-    {"FUZZ + WAH",    50, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
+    {"FUZZ + WAH",    50, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}},
     /* 12..17 modulation */
     {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
@@ -798,7 +797,7 @@ static const fact_spec FACT[] = {
     {"-1 STEP",       50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE); 0.9.0: named -1 STEP (was DROP D) */
     /* 21..24 synths */
     {"MONO LEAD",     51, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
-    {"JAZZ ORGAN",    62, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 40, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
+    {"JAZZ ORGAN",    62, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 5, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
     {"STRING PAD",    50, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
     {"SYNTH BASS",    51, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
     /* 25..26 special effects and utility */
@@ -1144,14 +1143,15 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
     if (blk == PX_B_FILTER && type == PX_FLT_TALKBOX) d[0] = 10;               /* WOW */
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
-    if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[4] = 0; } /* FUZZ, VOLUME 50, P90, BIAS 50, germanium */
+    if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[2] = 100; d[4] = 0; } /* FUZZ, VOLUME 50, TONE 100 (flat), BIAS 50, germanium */
+    if (blk == PX_B_DRIVE && type == PX_DRV_OCTFUZZ) d[3] = 90;                     /* TONE 90: almost flat (0.19: TONE only takes treble off) */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
     if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 100; d[1] = 0; }     /* v101: all MIC, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_MONO: d[0] = 10; d[1] = 55; d[2] = 20; d[3] = 15; break;       /* LEAD, a little sub and glide */
     case PX_SYN_ENSEMBLE: d[0] = 10; d[1] = 35; d[2] = 35; break;              /* STRINGS */
     case PX_SYN_CHOIR: d[1] = 25; d[2] = 40; break;                            /* AH */
-    case PX_SYN_HAMMOND2: d[0] = 30; d[1] = 60; d[2] = 35; d[3] = 30; break;   /* BLUES, the percussion on, a little drive, Leslie slow */
+    case PX_SYN_HAMMOND2: d[0] = 30; d[1] = 5; d[2] = 35; d[3] = 30; break;   /* BLUES, the percussion on, a little drive, Leslie slow */
     case PX_SYN_BS_ARCADE: d[0] = 40; d[1] = 50; d[2] = 35; d[3] = 20; break;   /* pulse 25 %, a mid arpeggio, a little crush */
     }
     for (int k = 0; k < PX_NPAR; k++) p[k] = d[k];
@@ -1622,6 +1622,22 @@ static void rc_mod(px_engine *e)
 }
 
 /* ---- v99 DRIVE / FUZZ: FUZZ FACE (the circuit, px_pedals.h), POLY OCT FUZZ (the octave bank into the Fuzz Face clipper), ACOUSTIC DRIVE ---- */
+/* RANKED-UPDATES 37: the guitar's volume control. A Fuzz Face loads the pickup, so rolling the guitar's volume off starves the pedal and it cleans up; the engine sees only the signal,
+ * so the level stands in for the knob: a peak follower (instant attack, 1.5 s release); above FZ_KNEE (a normal playing level, the bundled loops' median is 0.044) nothing changes,
+ * below it the input to the fuzz is scaled by (level / knee): a guitar at 20 % (a peak of 0.02) reads about -3.5 dB, at 10 % -9.5 dB, so the fuzz cleans up. Shared by FUZZ FACE and POLY OCT FUZZ. */
+#define FZ_KNEE 0.03f
+static inline void fz_vol(px_engine *e, float *xb, int n)
+{
+    float pk = 0.0f; for (int k = 0; k < n; k++) { const float a = xb[k] < 0.0f ? -xb[k] : xb[k]; if (a > pk) pk = a; }
+    if (e->fz_m <= 0.0f) { e->fz_m = 1.0f; e->fz_env = FZ_KNEE; }
+    const float dec = expf(-(float)n / (e->sr * 1.5f)); const float held = e->fz_env * dec;
+    e->fz_env = pk > held ? pk : held;
+    float v = e->fz_env * (1.0f / FZ_KNEE); v = v > 1.0f ? 1.0f : v < 0.05f ? 0.05f : v;
+    const float mt = v, m0 = e->fz_m, st = (mt - m0) / (float)n;
+    if (mt == 1.0f && m0 == 1.0f) return;
+    for (int k = 0; k < n; k++) xb[k] *= m0 + st * (float)(k + 1);
+    e->fz_m = mt;
+}
 static void ofz_reset(px_engine *e)
 {
     memset(&e->ofz.erb, 0, sizeof e->ofz.erb);
@@ -1646,14 +1662,17 @@ static void rc_drv(px_engine *e)
         fuzz_setup(&e->ofz.fuzz, sr, PX_OFZ_OS, f01(q[2]));   /* Fuzz Face at noon LEVEL */
         e->ofz.lvl[0] = octave_up_level(b, 1);
         e->ofz.lvl[1] = octave_down_level(a, 1);
-        e->ofz.tone = d - 0.5f;
+        e->ofz.tone = -(1.0f - d) * 0.6f;                /* 0.19: TONE only takes treble off (100: flat, 0: -8 dB above 1.5 kHz); it used to boost up to +3.5 dB, and the hiss with it */
         e->ofz.lpk = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
         /* v66: LEVEL 0..100 as the owner asked: 0 silent, rising as the square to 0 dB at noon, then up to +6 dB */
         e->ofz.out = f < 0.5f ? 4.0f * f * f : db2lin(syn_fuzz_level_db(f));
     } break;
     case PX_DRV_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
     case PX_DRV_CONTINUUM: cn_set(&e->cn, sr, q); break;   /* GAIN, BASS, MID, TREBLE, LEVEL */
-    default: pxp_ff_set(&e->ff, (float)q[0], (float)q[1], (float)q[2], (float)q[3], (float)q[4]); break;   /* FUZZ, VOLUME, PICKUP, BIAS, TRANSISTOR */
+    default:                                           /* FUZZ, VOLUME, TONE, BIAS, TRANSISTOR */
+        pxp_ff_set(&e->ff, (float)q[0], (float)q[1], 50.0f /* the pickup: P90 */, (float)q[3], (float)q[4]);
+        e->fft_a = -(1.0f - f01(q[2])) * 0.6f; e->fft_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
+        break;
     }
 }
 
@@ -1675,14 +1694,16 @@ static void rc_syn(px_engine *e)
     }
     if (!px_syn_runs(t)) return;                       /* a tombstone: nothing to set up, the block is bypassed */
     if (px_syn_bs(t)) { bs_setup(e, t, q); return; }
-    if (t == PX_SYN_HAMMOND2) {                        /* v98: REGISTER, PERC, DRIVE, LESLIE, LEVEL */
+    if (t == PX_SYN_HAMMOND2) {                        /* v98: REGISTER, RELEASE (was PERC), DRIVE, LESLIE, LEVEL */
         static const float R[4][5] = { {0.9f, 1.0f, 0.0f, 0.0f, 0.0f},      /* JIMMY: 88 8000 000, the percussion does the rest */
                                        {0.9f, 1.0f, 0.9f, 0.0f, 0.0f},      /* BLUES: 888 800 000 */
                                        {0.6f, 1.0f, 0.8f, 0.6f, 0.7f},      /* ROCK */
                                        {0.9f, 1.0f, 0.9f, 0.8f, 0.8f} };    /* GOSPEL: every bar out */
         const int r = q[0] >= 75 ? 3 : q[0] >= 50 ? 2 : q[0] >= 25 ? 1 : 0;
         memcpy(e->org_bar, R[r], sizeof e->org_bar);
-        e->org_perc_lvl = 1.6f * b;                    /* PERC: the 2 2/3' struck on each pick */
+        static const float PERC[4] = {1.6f, 1.0f, 0.4f, 0.0f};   /* the 2 2/3' struck on each pick, as the genre plays it: JIMMY (jazz) strong, BLUES medium, ROCK light, GOSPEL none (full bars, the Leslie does the work) */
+        e->org_perc_lvl = PERC[r];
+        e->org_rel = onepole_k(sr, 0.010f + 1.5f * b * b);   /* RELEASE 10 ms .. 1.5 s (the gate's fall after the last pick; was fixed at about 15 ms) */
         e->org_sus = 0.75f; e->org_swk = 0.05f;        /* a held tone, gated with the guitar */
         e->ham_drive = 1.0f + 7.0f * f01(q[2]) * f01(q[2]);
         e->ham_mk = 1.35f * powf(e->ham_drive, -0.75f);   /* (DRIVE's make-up: louder as it breaks up, not by 6 dB) */
@@ -1739,7 +1760,7 @@ static void organ_run(px_engine *e, float *xb, int n, float strim)
         const float wa = w < 0.0f ? -w : w;
         e->org_agc += (wa - e->org_agc) * (wa > e->org_agc ? 0.004f : 0.0003f);
         const float open = e->org_fast > 1.5e-3f ? 1.0f : 0.0f;
-        e->org_gate += (open - e->org_gate) * (open > e->org_gate ? 0.02f : 0.0015f);
+        e->org_gate += (open - e->org_gate) * (open > e->org_gate ? 0.02f : e->org_rel);
         e->org_swell += (e->org_gate - e->org_swell) * e->org_swk;
         float g = 0.12f / (e->org_agc + 0.02f); if (g > 6.0f) g = 6.0f;
         g = 1.0f + e->org_sus * (g - 1.0f);
@@ -2726,7 +2747,11 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (sblk == PX_B_SYN && syn_t == PX_SYN_HAMMOND2) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_CONTINUUM) { cn_block(&e->cn, sr, xb, n, strim); goto faded; }
-        if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) { pxp_ff_block(&e->ff, xb, n, strim); e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
+        if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) {
+            fz_vol(e, xb, n);
+            pxp_ff_block(&e->ff, xb, n, strim);
+            if (e->fft_a != 0.0f) for (int k = 0; k < n; k++) { const float x = xb[k]; e->fft_lp += e->fft_k * (x - e->fft_lp); xb[k] = x + e->fft_a * (x - e->fft_lp); }   /* TONE: treble off, never on */
+            e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
 #if PX_WP4_ERB
             static float eo[PX_MAX_BLOCK];             /* v107: the bank's bands on two cores (bit-identical to the loop below; static: not on CPU1's 2.8 KB stack) */
@@ -2738,6 +2763,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 const float x = xb[k];
                 xb[k] = x + erb_octaves(e, &e->ofz.erb, x, e->ofz.lvl[0], e->ofz.lvl[1], ERB_FULL);
             }
+            fz_vol(e, xb, n);
             drive_buffer(&e->ofz.fuzz, e->ofz.os, xb, n, PX_OFZ_OS);
             for (int k = 0; k < n; ++k) {
                 const float x = xb[k];

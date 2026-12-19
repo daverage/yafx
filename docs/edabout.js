@@ -31,7 +31,7 @@ export const ABOUT = {
   "SYN:ARCADE": "The square waves of an old game console, played from your guitar. Chords work.",
   "SYN:ENSEMBLE": "Strings, brass, two organs and bagpipes that follow your playing. Chords work.",
   "SYN:CHOIR": "A choir that sings the notes you play, on a vowel you choose. Chords work.",
-  "SYN:HAMMOND": "A drawbar organ with percussion, valve drive and its own rotating speaker. Chords work.",
+  "SYN:HAMMOND": "A drawbar organ with the register's own percussion, valve drive and a rotating speaker. Chords work.",
   "SYN:MONO SYNTH": "A classic analog-style synth for leads and bass lines. It plays one note at a time.",
 
   // ---- special effects ----

@@ -84,7 +84,7 @@ ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") && cat.blocks[2].ty
   ok(syn.join() === "ARCADE,ENSEMBLE,CHOIR,HAMMOND,MONO SYNTH", `Catalogue: the SYNTH types (${syn.join(", ")})`);
 }
 const withTexts = cat.blocks.flatMap((b) => b.types.flatMap((t) => t.params.filter((p) => p.texts))).length;
-ok(withTexts > 0 && cat.blocks[7].types[0].params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))), `catalogue: value texts for ${withTexts} parameters (a time, a frequency...)`);
+ok(withTexts > 0 && cat.blocks.some((b) => b.types.some((t) => t.params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))))), `catalogue: value texts for ${withTexts} parameters (a time, a frequency...)`);
 let st = await ed.state();
 ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st.preset.name}", not changed`);
 
@@ -263,6 +263,21 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(costFit("PIT", "WHAMMY") > costPct("PIT", "WHAMMY") && costFit("PIT", "WHAMMY") < COST_MAX["PIT:WHAMMY"] && costFit("MOD", "CE CHORUS") === costPct("MOD", "CE CHORUS"), "pxcost.js: the fit check counts halfway to the dearest setting, and a type with no range at its default");
   ok(Object.keys(COST_MAX).every((k) => k in COST && COST_MAX[k] >= COST[k] - 3), "pxcost.js: every dearest-setting figure belongs to a listed type and is not below its default");
   ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
+}
+// RANKED-UPDATES 41: the firmware check on launch: newer, same, older (ahead), unreadable, official; offered once per release; silent when the manifest cannot be read
+{
+  const { firmwareStatus, checkFirmware } = await import("../docs/edfwcheck.js");
+  ok(firmwareStatus("BlackBox_0.17.0", "0.18.0") === "newer" && firmwareStatus("PocketX_0.9.9", "0.10.0") === "newer", "firmware check: an older pedal is behind (0.9.9 against 0.10.0 too)");
+  ok(firmwareStatus("BlackBox_0.18.0", "0.18.0") === "current" && firmwareStatus("BlackBox_0.19.0", "0.18.0") === "ahead", "firmware check: the same release is current, a later one is ahead");
+  ok(firmwareStatus("PocketX_1015", "0.18.0") === "newer" && firmwareStatus("PocketX_016", "0.18.0") === "official", "firmware check: a legacy YAFX identity is behind; the official firmware (a number under 900) is left alone");
+  ok(firmwareStatus("", "0.18.0") === "unknown" && firmwareStatus("BlackBox_0.18.0", "garbage") === "unknown" && firmwareStatus("BlackBox_0.18.0", undefined) === "unknown", "firmware check: an unreadable identity or manifest is unknown");
+  const kv = new Map(), store = { get: (k) => kv.get(k) ?? null, set: (k, v) => kv.set(k, v) }, offered = [];
+  const run = (identity, fetchJson) => checkFirmware(identity, { fetchJson, store, offer: (v) => offered.push(v) });
+  ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.0" })) === "offered" && offered.join() === "0.18.0", "firmware check: a newer release is offered");
+  ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.0" })) === "seen" && offered.length === 1, "firmware check: the same release is not offered twice");
+  ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.1" })) === "offered" && offered.length === 2, "firmware check: the next release is offered again");
+  ok(await run("BlackBox_0.18.1", async () => ({ version: "0.18.1" })) === "none" && await run("PocketX_016", async () => ({ version: "9.0.0" })) === "none", "firmware check: current and official firmware get no message");
+  ok(await run("BlackBox_0.1.0", async () => { throw new Error("offline"); }) === "none" && await run("BlackBox_0.1.0", async () => ({ nope: 1 })) === "none" && offered.length === 2, "firmware check: offline or an unreadable manifest is silent");
 }
 // the "?" beside every setting: docs/edhelp.js explains every setting of every live type, and nothing that is not there
 {

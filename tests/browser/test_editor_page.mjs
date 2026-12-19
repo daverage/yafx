@@ -207,7 +207,7 @@ let ps = await pedalState();
 ok(ps.amp[0] >= 25 && ps.amp[0] < 50, `REGISTER BLUES chosen: the pedal's knob is at ${ps.amp[0]} (25..49)`);
 await slide("#p1", 0.8);
 ps = await pedalState();
-ok(Math.abs(ps.amp[1] - 80) <= 3, `SYNTH slider 2 (PERC) clicked at 80 %: the pedal has ${ps.amp[1]}`);
+ok(Math.abs(ps.amp[1] - 80) <= 3, `SYNTH slider 2 (RELEASE) clicked at 80 %: the pedal has ${ps.amp[1]}`);
 ok(await text("#star") === "Edited" && await page.isEnabled("#save"), "the header says Edited, Save is ready");
 await page.focus("#p2");
 await page.keyboard.press("ArrowRight");

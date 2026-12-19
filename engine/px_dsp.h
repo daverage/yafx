@@ -259,7 +259,7 @@ typedef struct {                                      /* the waveform-following 
 } px_bsyn;
 #define PX_MO_RING 512
 typedef struct {                                      /* MONO SYNTH (engine/px_mono.h) */
-    uint8_t voice, half, attack_pending, hy_pick;
+    uint8_t voice, half, attack_pending, hy_pick, harm;   /* harm (0.19): the tracker met an overtone of the note after the pick: the voice is closed until the next pick */
     float hy_T, hy_a, hy_b;                            /* candidate period and smoothed third/fourth harmonic group energies */
     float cut, sub, glk, lvl, lvl_t, krel;
     px_bq hp, dl[2];
@@ -437,6 +437,7 @@ typedef struct px_engine_s {
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_cn cn;                                          /* DRIVE CONTINUUM (engine/px_continuum.h) */
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
+    float fz_env, fz_m, fft_a, fft_k, fft_lp;           /* the guitar-volume stand-in and FUZZ FACE's TONE (0.19) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
     px_range_master range_master;
     px_bmboost bmboost;
@@ -451,7 +452,7 @@ typedef struct px_engine_s {
     float syn_out, syn_lp, syn_lpk; int syn_type;      /* SYNTH: effect level, tone low-pass; the type last set up */
     px_bsyn bs;                                        /* the waveform-following synths (px_banksyn.h) */
     float ham_drive, ham_mk, ham_h, ham_d, ham_hs, ham_ds, ham_ht, ham_dt, ham_buf[512]; int ham_w, ham_les; px_bq ham_x;   /* v98 HAMMOND (v99: no key click) */
-    float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
+    float org_bar[5], org_perc_lvl, org_sus, org_fast, org_slow, org_agc, org_gate, org_swell, org_swk, org_rel, org_perc, org_pk; int org_since, org_arm;   /* ORGAN (org_pk, org_arm: v99 pick detector) */
     /* eq */
     px_bq eq[5], eq_target[5]; int eq_n, eq_left, eq_wait; int32_t eq_hold[5];   /* (px_dsp.c: eq_hold_set: a band at 0 dB is left out) */
     float hum_s1[6], hum_s2[6], hum_c[6]; int hum_n, hum_hz, hum_vote;   /* v75 HUM FILTER: the mains detector (six resonators: the 1st..3rd harmonics of 50 and of 60 Hz, half-second windows), the mains it chose, its pending vote */
