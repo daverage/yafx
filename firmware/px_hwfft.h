@@ -202,7 +202,18 @@ static int hwv_try(uint32_t con, uint32_t c0, uint32_t c1, uint32_t zi, uint32_t
 /* the start-up check: 8 random blocks at -6 dBFS and one at -40 dBFS against a float DFT, forward then back. Turns the unit
  * on (the engine's hooks) only if every value is within 1e-4 of the largest (the quiet block: of a -6 dBFS block's). Run once, from the main loop, with the audio
  * running (the boot is too early for the unit). */
-static float hwf_tc[128], hwf_ts[128], hwf_x[128], hwf_xr[65], hwf_xi[65], hwf_y[128];
+/* 0.18.0 (RANKED-UPDATES 12): the check's six float tables (2,568 bytes) share the cab's spectrum ring hwc_x (8,704 bytes), which nothing uses until the check has ended:
+ * the check runs once; the cab's hooks are set after its last use of them; hwc_check, the next user of hwc_x, runs after it. They are the CPU's own arrays (the unit's
+ * buffers are hwf_a and hwf_b), so a job that timed out cannot write into them. may_alias: the same memory is read as int32_t elsewhere. */
+typedef float __attribute__((may_alias)) hwf_f;
+#define HWF_SCR(off) ((hwf_f *)((char *)hwc_x + (off)))
+#define hwf_tc HWF_SCR(0)                              /* 128 floats */
+#define hwf_ts HWF_SCR(512)                            /* 128 */
+#define hwf_x  HWF_SCR(1024)                           /* 128 */
+#define hwf_xr HWF_SCR(1536)                           /* 65 (260 bytes, 272 given) */
+#define hwf_xi HWF_SCR(1808)                           /* 65 */
+#define hwf_y  HWF_SCR(2080)                           /* 128: ends at 2,592 of 8,704 */
+_Static_assert(sizeof hwc_x >= 2592, "the FFT check's scratch does not fit in hwc_x");
 static float hwf_err, hwf_err_q;                       /* the check's worst error, the loud blocks (relative to their peak) and
                                                          * the -40 dBFS block (relative to full scale: the converter's floor) */
 static void hwfft_check(void)
