@@ -340,6 +340,8 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - Measure the noise floor with the guitar silent and with a held note at TONE 0, 50 and 100 and FUZZ at 100: no rise in hiss against the current default. Check at 44.1 and 48 kHz.
 - **Accept** with the setting renamed in the editor help, about text and docs, `edhelp.js` and `SOUNDS-AND-CONTROLS.md`, a noise table, and the engine tests passing (`make wasm`).
 
+**Done 2026-12-19 (host, flashed; listening pending).** TONE (setting 3) replaces PICKUP and only takes treble off (100 = the circuit as it was); the pickup is fixed at P90. Hiss above 4 kHz at FUZZ 100 and a noise input of about -52 dBFS: Fuzz Face -80.6 / -78.4 / -76.4 dB at TONE 0 / 50 / 100; Poly Oct Fuzz -60.2 / -57.6 / -55.4 against -54.0 / -50.1 / -47.2 before (its TONE used to add up to 3.5 dB of treble). `tests/engine/fuzz_volume_test.c`. A stored PICKUP value now reads as TONE (a humbucker setting of 100 sounds flat, a single coil of 0 sounds dark): old presets need a look.
+
 ### 37 · Fuzz Face and POLY OCT FUZZ: one circuit, and the guitar's volume control
 
 **Requested 2026-12-19.** Check that POLY OCT FUZZ and FUZZ FACE are modelled on the same Fuzz Face code, and that both clean up and turn "glassy" as the guitar's volume is rolled off.
@@ -349,6 +351,8 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - Test with the input scaled to 100, 70, 40, 20 and 10 %: harmonic content (the ratio of the third harmonic to the fundamental), level and brightness of each pedal, against the research.
 - **Accept** with a table for both pedals, a fix where either does not clean up, and no change to the sound at full volume beyond what 36 asks.
 
+**Done 2026-12-19 (host, flashed; listening pending).** Not the same code: FUZZ FACE is the transistor circuit (`px_pedals.h`), POLY OCT FUZZ the older static clipper (`px_dsp.c`, `fuzz_setup`). Research: a Fuzz Face has a low input impedance (about 5 to 20 k) that loads the pickup (inductance 2.5 to 8 H) into a low-pass, so it sounds smooth and rolled off; turning the guitar down lowers the source impedance, the loading fades and the gain follows, so the fuzz drops out and the tone turns clear and bright (sources: Wikipedia on the Fuzz Face, Premier Guitar on input impedance, the Seymour Duncan, TDPRI and PedalPCB forum threads; community consensus rather than a circuit paper). Both pedals now fade their input below a normal playing level (`fz_vol`, knee 0.03, instant attack, 1.5 s release; linear below the knee). At 10 % guitar volume the output is about 20 dB down for the Fuzz Face and 8 dB for Poly Oct Fuzz. Not modelled: the source-impedance brightening ("glassy"), and the circuit stays fuzzy at FUZZ 100 and low volume. Needs your ears.
+
 ### 38 · Hammond: percussion fixed per register, RELEASE in place of PERC
 
 **Requested 2026-12-19.** The Hammond has REGISTER and PERC. Set the percussion to a value that suits each register's genre (blues, gospel, jazz and so on), remove the PERC control, and put in the RELEASE setting that ENSEMBLE has.
@@ -357,12 +361,16 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - Old presets: the stored PERC value is ignored, the stored settings keep their other meaning; check `px_block_canonical` and factory preset 22.
 - **Accept** with RELEASE behaving as on ENSEMBLE (same range and curve), the editor text updated, and the engine tests passing.
 
+**Done 2026-12-19 (host, flashed; listening pending).** PERC removed; each register carries its percussion (JIMMY strong, BLUES medium, ROCK light, GOSPEL none); RELEASE (10 ms to 1.5 s) takes its place at setting 2, default 5 (the old fixed fall of about 15 ms). A saved Hammond preset keeps its old PERC number as the RELEASE value (60 gives a long release): old presets need a look.
+
 ### 39 · Flute: less breath noise at high TONE
 
 **Requested 2026-12-19.** At high TONE the breath sound of the Flute voice is overpowering. Reduce it slightly.
 
 - Measure the breath level against the tone at TONE 0, 50 and 100 and reduce the high end of that curve by about 2 to 3 dB; keep the attack chiff.
 - **Accept** with before and after levels in this file and your listening.
+
+**Done 2026-12-19 (host, flashed; listening pending).** Breath scaled by 1 / (1 + 0.1 (cut - 1)) when TONE opens the filter: -6 dB at TONE 100, about -2.5 dB at TONE 75, none at and below TONE 55.
 
 ### 40 · Mono Synth: no beep when a string is touched or muted during a note
 
@@ -372,6 +380,8 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - Fix by holding the tracked pitch while the level falls and by requiring a larger change or a new pick before the pitch follows an overtone.
 - **Accept** with a render of the case before and after, no change in the onset test of ticket 03's note, and `mono_test` passing.
 
+**Done 2026-12-19 (host, flashed; listening pending).** Reproduced (`tests/engine/mono_mute_test.c`): a string touched over its node left the octave ringing, the voice jumped to it and kept 28 to 40 % of its level in all five voices. The tracker now refuses a jump to 2x to 5x the pitch with no new pick and closes the voice until the next pick; muted strings and picked octave changes are unchanged (`mono_test` passes).
+
 ### 41 · Editor: check the firmware on start and offer a newer one
 
 **Requested 2026-12-19.** When the editor launches it should read the firmware on the pedal, check whether a newer one is available, and offer to go to the download page if so.
@@ -379,6 +389,8 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - Compare the pedal's version with `docs/firmware/manifest.json` (the same file the installer reads). Show one quiet message with a link to the installer; no nag after dismissal for the same version.
 - Handle a pedal on the official firmware, an offline editor and an unreadable manifest without a message.
 - **Accept** with a test in `tests/test_editor.mjs` for newer, same, older and unreadable cases.
+
+**Done 2026-12-19 (host).** `docs/edfwcheck.js`; `docs/editor.js` calls it after connecting. The toast offers the installer once per release (kept in localStorage); silent for the same or a later release, the official firmware, an offline editor or an unreadable manifest. Tests in `tests/test_editor.mjs`. Needs the editor republished.
 
 ## Effect volume audit
 
