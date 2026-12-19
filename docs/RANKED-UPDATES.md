@@ -332,6 +332,54 @@ Not done: **01, 12, 28, 29** need a board (and 26 beyond the histogram, 27 beyon
 - **Done 2026-12-19 (partly).** [pxcost.js](pxcost.js) now carries `COST_MEASURED` (firmware, date, idle), a test fails on a retired type or a missing stamp, and the editor shows the pedal's own share for a block that is running (`ownCost`), so settings-dependent types read true. [cost_check.mjs](../tools/cost_check.mjs) over the 52 saved presets: idle is 14 %, not 12; with that, estimates land within about ±2 points except WHAMMY +12 (measured 40, table 9), Pitch Shift −2 st (25 vs 22), Ziggy / POLY OCT FUZZ (51 vs about 46), Amps / CONTINUUM (37 vs about 31) and Jazz Organ (46 vs about 51). The dearest-setting sweep ([cost_ranges.mjs](../tools/cost_ranges.mjs), 23 types at 5 % or more, each setting at 0 and 100) is in `COST_MAX`, and the picker shows a range such as 9–25 % where the spread is 4 points or more (Whammy, Harmonizer 11–23, Continuum 13–16). Detune's default now reads 11.8 on two cores (the table said 20.2). A sweep at 0 and 100 can miss a setting that costs most in the middle or by choice (Whammy +12 read 40 on the board against 25 here). **2026-12-19, second pass, with a guitar playing.** The first table was measured with nothing playing, which understates types that follow the input: with the bundled loops playing into the pedal over USB (`tools/bed.mjs`, now on by default in `cost_table.mjs` and `cost_ranges.mjs`; `--silent` for none), Mono Synth reads 28.3 (was 22.3), Fuzz Face 14.2 (10), Smart Harmony 31.3 (27.7), Range Master 7.8 (5), Bass Sim 14.5 (19.5); the rest within 2 points. [cost_validate.mjs](../tools/cost_validate.mjs) puts 116 random chains (2 to 7 blocks, random types and settings, a quarter at 0 or 100) on the pedal and compares the pedal's load with the table's sum: with the default figures the error against the pedal is median -2, 10th to 90th percentile -5.5 to +1.6, rms 4.1 points (14 of 116 under by more than 5); counting halfway to the dearest setting (`costFit`, what the "may not fit" check now uses) it is median -1, rms 3.9, 5 of 116 under by more than 5. The pedal shed a block in 14 of the 130 chains (and the load it then reports is after the shedding, 45 to 76 %); the table put all 14 at 67 or more (11 at 80 or more; the first nine by the earlier table), and no unshed chain read above 78 %, so the "may not fit" warning (85) is not missing a chain the pedal sheds, though a chain the table puts at 67 to 79 can be shed. A running block reads the pedal's own share, so the table matters only for a block not yet on. `COST_MAX` also takes the dearest share seen in those runs. Remaining spread: settings-dependent types (Mono Synth 24 to 37, Whammy 10 to 25 in a chain but 40 at +12 on the board, Fuzz Face 10 to 18, Continuum 13 to 17 in a sweep but about 23 in the factory Amps preset); the editor shows the range for those. The sources hash of the engine is stamped in `pxcost.js` (`tools/cost_sources.mjs`) and `tests/test_editor.mjs` fails when the engine changes after the measurement: measure again, or `cost_table.mjs --restamp` when `cost_validate.mjs` shows the table still holds. **Still open:** a test against the age of a type's last engine change is not written.
 - **Accept** with a table dated against the running firmware, a test that fails when `pxcost.js` and the type list disagree or the table is older than a type's last engine change, and the preset comparison inside ±5 points for all but flagged presets.
 
+### 36 · Fuzz Face: TONE in place of PICKUP, without hiss
+
+**Requested 2026-12-19.** [FUZZ FACE](../engine/px_dsp.c#L336) has PICKUP (single coil, P90, humbucker) as its third setting. Replace it with TONE. POLY OCT FUZZ has a tone control that adds hiss; neither fuzz may do that.
+
+- Choose what TONE does in the circuit (a post-fuzz treble roll-off, as a Fuzz Face has none: see the research under 37) and keep the old PICKUP loading as a fixed voicing, so saved presets keep their sound as far as possible. Map old stored values on load (`px_block_canonical`).
+- Measure the noise floor with the guitar silent and with a held note at TONE 0, 50 and 100 and FUZZ at 100: no rise in hiss against the current default. Check at 44.1 and 48 kHz.
+- **Accept** with the setting renamed in the editor help, about text and docs, `edhelp.js` and `SOUNDS-AND-CONTROLS.md`, a noise table, and the engine tests passing (`make wasm`).
+
+### 37 · Fuzz Face and POLY OCT FUZZ: one circuit, and the guitar's volume control
+
+**Requested 2026-12-19.** Check that POLY OCT FUZZ and FUZZ FACE are modelled on the same Fuzz Face code, and that both clean up and turn "glassy" as the guitar's volume is rolled off.
+
+- Research what a Fuzz Face does as the guitar volume falls: the fuzz drops out and the sound cleans up toward a thin, bright, glassy tone, because the pedal's low input impedance loads the pickup and the volume pot becomes the signal's source impedance. Record the sources in this file.
+- Compare the code paths ([circuit](../engine/px_pedals.h#L395) against the [clipper](../engine/px_dsp.c#L1402)). State which parts are shared and which are not.
+- Test with the input scaled to 100, 70, 40, 20 and 10 %: harmonic content (the ratio of the third harmonic to the fundamental), level and brightness of each pedal, against the research.
+- **Accept** with a table for both pedals, a fix where either does not clean up, and no change to the sound at full volume beyond what 36 asks.
+
+### 38 · Hammond: percussion fixed per register, RELEASE in place of PERC
+
+**Requested 2026-12-19.** The Hammond has REGISTER and PERC. Set the percussion to a value that suits each register's genre (blues, gospel, jazz and so on), remove the PERC control, and put in the RELEASE setting that ENSEMBLE has.
+
+- List the registers and the percussion each should carry (on or off, second or third harmonic, fast or slow decay, soft or normal) with the reason. Keep the key-click and tone as they are.
+- Old presets: the stored PERC value is ignored, the stored settings keep their other meaning; check `px_block_canonical` and factory preset 22.
+- **Accept** with RELEASE behaving as on ENSEMBLE (same range and curve), the editor text updated, and the engine tests passing.
+
+### 39 · Flute: less breath noise at high TONE
+
+**Requested 2026-12-19.** At high TONE the breath sound of the Flute voice is overpowering. Reduce it slightly.
+
+- Measure the breath level against the tone at TONE 0, 50 and 100 and reduce the high end of that curve by about 2 to 3 dB; keep the attack chiff.
+- **Accept** with before and after levels in this file and your listening.
+
+### 40 · Mono Synth: no beep when a string is touched or muted during a note
+
+**Requested 2026-12-19.** An overtone can trigger a near-beep if a string is touched at the wrong moment, or muted slightly, during a note.
+
+- Reproduce on the host: a note whose amplitude drops and whose pitch estimate jumps to a harmonic. Find which path produces the beep (the pitch tracker locking to an overtone, the envelope reopening, or the voice's pitch glide).
+- Fix by holding the tracked pitch while the level falls and by requiring a larger change or a new pick before the pitch follows an overtone.
+- **Accept** with a render of the case before and after, no change in the onset test of ticket 03's note, and `mono_test` passing.
+
+### 41 · Editor: check the firmware on start and offer a newer one
+
+**Requested 2026-12-19.** When the editor launches it should read the firmware on the pedal, check whether a newer one is available, and offer to go to the download page if so.
+
+- Compare the pedal's version with `docs/firmware/manifest.json` (the same file the installer reads). Show one quiet message with a link to the installer; no nag after dismissal for the same version.
+- Handle a pedal on the official firmware, an offline editor and an unreadable manifest without a message.
+- **Accept** with a test in `tests/test_editor.mjs` for newer, same, older and unreadable cases.
+
 ## Effect volume audit
 
 **0.18.0 host results for ticket 26A.** All 56 selectable models were measured individually. At their starting settings **43 of 56** averaged within ±1 LU of bypass. **37 of 56** also stayed within ±3 LU on every recording. The other 19 deserve review. A flag can reflect intended dynamics, boost or spectral emphasis. It does not establish a faulty trim.
