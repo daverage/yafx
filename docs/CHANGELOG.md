@@ -4,6 +4,15 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.18.1
+
+- **Fuzz Face** has a TONE control in place of PICKUP. A saved PICKUP value now reads as TONE. Both fuzzes follow the guitar's level, so rolling back the volume keeps the loudness steady. **Poly Oct Fuzz** TONE only cuts.
+- **Hammond** has RELEASE in place of PERC, and percussion now follows the registration. A saved PERC value now reads as RELEASE. The flute is less breathy at TONE 100.
+- **Mono Synth** no longer makes a high overtone beep on some notes.
+- **Slow Swell** and **Choir** levels are matched to the other pitch effects, and factory preset 5 is quieter.
+- **Editor** shows the CPU cost of each effect from measurements made with a guitar playing, and tells you when a newer firmware is available.
+- Bluetooth, USB audio and screen timing were measured on a BlackBox and are unchanged.
+
 ## YAFX 0.18.0
 
 - **Harmonizer** now uses the same pitch shifter as Pitch Shift. Try a fifth above a chord or a minor seventh above a riff. All 13 fixed intervals and the original Mix control are available.
