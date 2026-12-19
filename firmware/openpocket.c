@@ -719,14 +719,26 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #define C2P_PROF 0u
 #define E7_PROF 0u
 #define K6_PROF 0u
-#define ED_PROF ((uint32_t)PX_PF_N + 4u)            /* 0.11.0: + the output and input stages, the I/O; 0.18.0: + the DSP block's p50, p99, p99.9 and largest time (px_timing.h), in tenths of a % */
+#ifdef HWC_PROF
+#define ED_PROF_X 7u                                /* the cabinet pipeline's six stages and its longest block (px_hwfft.h HWC_PROF), in tenths of a microsecond */
+#else
+#define ED_PROF_X 0u
+#endif
+#define ED_PROF ((uint32_t)PX_PF_N + 4u + ED_PROF_X)            /* 0.11.0: + the output and input stages, the I/O; 0.18.0: + the DSP block's p50, p99, p99.9 and largest time (px_timing.h), in tenths of a % */
 static uint32_t ed_prof(uint32_t k)
 {
     if (k < (uint32_t)PX_PF_N) return a_pf[k];
     const uint32_t j = k - (uint32_t)PX_PF_N;
+#ifdef HWC_PROF
+    if (j >= 4u) { const uint32_t v = j < 10u ? (hwc_pn ? hwc_pt[j - 4u] / hwc_pn : 0u) : hwc_pmax; const uint32_t x = v * 10u / FM1_TICKS_PER_US; return x > 16383u ? 16383u : x; }
+#endif
     return 10u * (j == 0u ? pt_pctl(500u) : j == 1u ? pt_pctl(990u) : j == 2u ? pt_pctl(999u) : pt_max);
 }
-#define ED_PROF_RESET() pt_reset()                  /* PING with the argument 1 starts a new measurement */
+#ifdef HWC_PROF
+#define ED_PROF_RESET() do { pt_reset(); hwc_prof_reset(); } while (0)
+#else
+#define ED_PROF_RESET() pt_reset()
+#endif                  /* PING with the argument 1 starts a new measurement */
 #include "px_editor.h"      /* the web editor (docs/EDITOR-PROTOCOL.md) */
 #if OP_BLE
 #include "px_ble.h"          /* Bluetooth LE MIDI in: Bluetooth MIDI alpha (docs/research/BLUETOOTH-ROUTES.md) */

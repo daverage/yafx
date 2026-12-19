@@ -117,19 +117,43 @@ static int hwc_load(const float *hr, const float *hi, int k)
     hwc_xk = 0;
     return 0;
 }
+#ifdef HWC_PROF                                        /* 0.18.0 (RANKED-UPDATES 29): a diagnostic build times each stage of hwc_block (ticks, summed over hwc_pn blocks; the editor's PING profile) */
+static uint32_t hwc_pt[6], hwc_pn, hwc_pmax, hwc_pt0;
+#define HWP_START() do { hwc_pt0 = fm1_ticks(); } while (0)
+#define HWP(i) do { const uint32_t t_ = fm1_ticks(); hwc_pt[i] += t_ - hwc_pt0; hwc_pt0 = t_; } while (0)
+#define HWP_END(t0) do { const uint32_t d_ = fm1_ticks() - (t0); hwc_pn++; if (d_ > hwc_pmax) hwc_pmax = d_; } while (0)
+static void hwc_prof_reset(void) { for (int i = 0; i < 6; i++) hwc_pt[i] = 0; hwc_pn = hwc_pmax = 0; }
+#else
+#define HWP_START() do { } while (0)
+#define HWP(i) do { } while (0)
+#define HWP_END(t0) do { } while (0)
+#endif
 static int hwc_block(const float *in, float *out)
 {
+#ifdef HWC_PROF
+    const uint32_t hwp_t0 = fm1_ticks();
+#endif
+    HWP_START();
     hwc_xk = hwc_xk ? hwc_xk - 1 : HWC_K - 1;
     for (int i = 0; i < 128; i++) hwf_a[i] = hwf_i(in[i], HWF_SIN);
+    HWP(0);                                            /* float to the unit's integers */
     int32_t *xs = hwc_x[hwc_xk];
     if (hwf_jobio(HWF_RF128, hwf_a, xs)) return 1;
+    HWP(1);                                            /* the forward real FFT job, with its wait */
     int32_t *xd = hwc_x[hwc_xk + HWC_K];
     for (int i = 0; i < 130; i++) xd[i] = xs[i];
     for (int i = 0; i < 130; i++) hwc_y[i] = 0;
+    HWP(2);                                            /* the ring's second copy and the accumulator's clearing */
     if (hwv_cmac(xs, &hwc_h[0][0], hwc_y, HWC_NL, HWC_K, HWC_W * 4u, HWC_W * 4u, 0u, HWC_Q)) return 1;
+    HWP(3);                                            /* the vector multiply-accumulate */
     if (hwf_jobio(HWF_RIF128, hwc_y, hwf_b)) return 1;
+    HWP(4);                                            /* the inverse job */
     const float k = 128.0f / HWF_SSP;
     for (int i = 0; i < 64; i++) out[i] = (float)hwf_b[64 + i] * k;
+    HWP(5);                                            /* back to float */
+#ifdef HWC_PROF
+    HWP_END(hwp_t0);
+#endif
     return 0;
 }
 /* the vector job's check: x[s][i] = ((s + 1) * 100 + i) << 20, y[p][i] = ((i % 5) - 2 + p) << 16 (products up to about

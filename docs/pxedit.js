@@ -320,7 +320,8 @@ export class Editor {
       if (f.length > n) p.profOut = f[n] / 10;
       if (f.length > n + 2) { p.profIn = f[n + 1] / 10; p.profIo = f[n + 2] / 10; }
       if (f.length > n + 3) p.profX = f.slice(n + 3).map((v) => v / 10);
-      if (f.length === n + 7) p.timing = { p50: p.profX[0], p99: p.profX[1], p999: p.profX[2], max: p.profX[3] };   // 0.18.0: the DSP block's time per audio block (% of its interval) since the last ping(true)
+      if (f.length === n + 14) p.cab = f.slice(n + 7, n + 14).map((v) => v / 10);   // a HWC_PROF build: the cabinet pipeline's stages in microseconds (convert, forward job, copy, multiply-accumulate, inverse job, convert back) and its longest block
+      if (f.length === n + 7 || f.length === n + 14) p.timing = { p50: p.profX[0], p99: p.profX[1], p999: p.profX[2], max: p.profX[3] };   // 0.18.0: the DSP block's time per audio block (% of its interval) since the last ping(true)
     }
     return p;
   }
