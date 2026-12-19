@@ -793,14 +793,14 @@ static const fact_spec FACT[] = {
     {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
     {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
     /* 18..20 pitch */
-    {"POLY OCTAVES",  54, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
+    {"POLY OCTAVES",  48, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
     {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
     {"-1 STEP",       50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE); 0.9.0: named -1 STEP (was DROP D) */
     /* 21..24 synths */
-    {"MONO LEAD",     52, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
-    {"JAZZ ORGAN",    64, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 40, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
-    {"STRING PAD",    46, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
-    {"SYNTH BASS",    50, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
+    {"MONO LEAD",     51, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
+    {"JAZZ ORGAN",    62, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 40, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
+    {"STRING PAD",    50, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
+    {"SYNTH BASS",    51, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
     /* 25..26 special effects and utility */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
     {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},

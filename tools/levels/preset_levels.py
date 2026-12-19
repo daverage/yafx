@@ -4,7 +4,7 @@
 # (mean over the five bundled loops, BS.1770: tools/levels/preset_levels.c). Two passes; INIT is left at 50.
 #   python3 tools/levels/preset_levels.py [passes=2]
 import csv, io, os, re, subprocess, sys
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, "engine", "px_dsp.c")
 def measure():
     exe = os.path.join(ROOT, "build", "preset_levels"); os.makedirs(os.path.dirname(exe), exist_ok=True)
