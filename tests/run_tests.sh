@@ -221,6 +221,8 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/train_test.c fir
 run_summary 1 build/train_test
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_test
 run_summary 1 build/bs_par_test
+$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/detune_par_test.c firmware/px_math.c -lm -o build/detune_par_test
+run_summary 4 build/detune_par_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
   && run_summary 1 build/bs_par_tsan
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"

@@ -2348,6 +2348,48 @@ static inline float fixed_pitch_sample(px_engine *e, float x)
     }
     return y;
 }
+#if PX_RUNS && PX_WP4_ERB
+/* 0.18.0 (RANKED-UPDATES 28): DETUNE on two cores. The master (CPU0, px_wp4_on) runs the upper voice; the second core runs the lower one over a copy of the
+ * block, with the lower voice's ratios worked out beforehand (the same glide and Newton step as fixed_pitch_sample, so both are bit for bit the serial result):
+ * the sum is made in the serial order, ((x * dry + up * l0) + down * l1) * strim. A refused post: the master runs the lower voice itself. A failed join (the
+ * second core retired): the samples it had not finished get no lower voice (its history is fed, a voice restarts at the next wet sample). Never posts again from the helper. */
+static struct { volatile uint32_t done; int n; td_t *t; float in[PX_MAX_BLOCK], out[PX_MAX_BLOCK], rd[PX_MAX_BLOCK], rr[PX_MAX_BLOCK]; } dtj;
+static __attribute__((noinline)) void detune_lane_b(uint32_t from)
+{
+    for (uint32_t k = from; k < (uint32_t)dtj.n; ++k) {
+        td_set_ratio(dtj.t, dtj.rd[k]);
+        dtj.out[k] = td_sample(dtj.t, dtj.in[k]);
+        dtj.done = k + 1u;
+    }
+}
+static void detune_lane_post(uint32_t unused) { (void)unused; dtj.done = 0u; detune_lane_b(0u); }
+static __attribute__((noinline)) void detune_par(px_engine *e, float *xb, int n0, float strim)
+{
+    const float l0 = e->ps_lvl[0], l1 = e->ps_lvl[1], dry = e->ps_dry;
+    dtj.n = n0; dtj.t = &e->detune_down; dtj.done = 0u;
+    for (int k = 0; k < n0; ++k) {                       /* the ratios: fixed_pitch_sample's, worked out for the whole block */
+        e->ps_r += (e->ps_rt - e->ps_r) * e->ps_glide;
+        dtj.rr[k] = e->ps_r;
+        if (e->ps_r != e->ps_rt) e->detune_down_ratio *= 2.0f - e->ps_r * e->detune_down_ratio;
+        dtj.rd[k] = e->detune_down_ratio;
+        dtj.in[k] = xb[k];
+    }
+    const int forked = px_wp4_fork(detune_lane_post, 0u);
+    for (int k = 0; k < n0; ++k) {
+        const float x = xb[k];
+        td_set_ratio(&e->dt, dtj.rr[k]);
+        float y = x * dry;
+        if (l0 != 0.0f) y += td_sample(&e->dt, x) * l0; else td_park(&e->dt, x);
+        xb[k] = y;
+    }
+    uint32_t fin = 0u;
+    if (forked) { fin = px_wp4_join() < 0 ? dtj.done : (uint32_t)n0; if (fin > (uint32_t)n0) fin = (uint32_t)n0; }
+    else { detune_lane_b(0u); fin = (uint32_t)n0; }
+    for (int k = (int)fin; k < n0; ++k) { td_park(&e->detune_down, dtj.in[k]); dtj.out[k] = 0.0f; }   /* (the helper was lost: no lower voice for these samples) */
+    for (int k = 0; k < n0; ++k) xb[k] = (xb[k] + dtj.out[k] * l1) * strim;
+    e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+}
+#endif
 #if PX_RUNS
 /* WHAMMY on the time-domain voice: feathered to the dry near unison, the anti-alias filter follows the larger of the ratio and its target (its own function: td_run's frame stays small) */
 static void td_aa_track(px_engine *e, float r, float rt)   /* the shifter's anti-alias low-pass, for the higher of the current and target ratio */
@@ -2383,6 +2425,9 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
     if (e->dt_type == PX_PIT_BASS) { td_bass_run(e, xb, n0, strim); return; }
     if (e->dt_type == PX_PIT_SMARTHARM) { sh_run(e, xb, n0, strim); return; }
     td_aa_track(e, r, rt);                               /* v115 */
+#if PX_WP4_ERB
+    if (e->dt_type == PX_PIT_DETUNE && px_wp4_on && px_wp4_fork && e->ps_lvl[1] != 0.0f && n0 <= PX_MAX_BLOCK) { detune_par(e, xb, n0, strim); return; }
+#endif
     if (e->dt_type == PX_PIT_HARMONY2 || e->dt_type == PX_PIT_DETUNE) {
         for (int k = 0; k < n0; ++k) xb[k] = fixed_pitch_sample(e, xb[k]) * strim;
         e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2872,6 +2917,7 @@ int px_engine_wp4_wants(const px_engine *e)
     if (p->on[PX_B_SYN] && (px_syn_bs(p->type[PX_B_SYN]) || p->type[PX_B_SYN] == PX_SYN_HAMMOND2) && bs_l_eligible(e)) return 1;   /* v107: a bank synth's bank (px_banksyn.h) */
     if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
     const int pt = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT);
+    if (PX_RUNS && p->on[PX_B_PITCH] && pt == PX_PIT_DETUNE && e->dt_on && e->dt_type == PX_PIT_DETUNE && e->ps_lvl[1] != 0.0f) return 1;   /* 0.18.0: DETUNE's lower voice on the second core (detune_par) */
     if (!p->on[PX_B_PITCH] || (pt != PX_PIT_POLYOCT_HQ && pt != PX_PIT_POG_HQ)) return 0;   /* (POG OCTAVE HQ after v0.11.0) */
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);
 }
