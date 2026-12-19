@@ -252,6 +252,11 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const missing = [];
   for (const B of cat.blocks) if (B.label !== "GT") for (const t of B.types) if (t.name && !(`${B.label}:${t.name}` in COST)) missing.push(`${B.label}:${t.name}`);
   ok(missing.length === 0, `pxcost.js covers every live type (missing: ${missing.join(", ") || "none"})`);
+  const { COST_MEASURED } = await import("../docs/pxcost.js");
+  const live = new Set(); for (const B of cat.blocks) for (const t of B.types) if (t.name) live.add(`${B.label}:${t.name}`);
+  const stale = Object.keys(COST).filter((k) => !live.has(k));
+  ok(stale.length === 0, `pxcost.js lists no retired type (stale: ${stale.join(", ") || "none"})`);
+  ok(/^\d{4}-\d\d-\d\d$/.test(COST_MEASURED.date) && /^BlackBox_\d+\.\d+\.\d+$/.test(COST_MEASURED.identity), "pxcost.js carries the date and firmware of its measurement");
   ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");
 }
 // the "?" beside every setting: docs/edhelp.js explains every setting of every live type, and nothing that is not there

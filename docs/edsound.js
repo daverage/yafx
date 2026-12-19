@@ -4,7 +4,7 @@
 
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
 import { costPct } from "./pxcost.js";
-import { LOAD_LIMIT, reading, othersLoad, pct } from "./edcost.js";
+import { LOAD_LIMIT, reading, othersLoad, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
@@ -224,7 +224,7 @@ function renderCosts(opening) {
       ...(tight ? [h("span", { class: "o-w" }, h("span", { class: "o-s", text: " · " }), "may not fit")] : []));
     o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }
-  const line = $("typecost"), c = cost(now), shed = !!app.shed?.blocks.includes(b);
+  const line = $("typecost"), c = is ? ownCost(judged, app.cat.blocks, p, b) : cost(now), shed = !!app.shed?.blocks.includes(b);
   const tight = !shed && others !== null && others + c >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
   line.hidden = c < 0.5 && !shed && !tight;
   line.classList.toggle("warn", shed || tight);

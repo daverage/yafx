@@ -1,0 +1,53 @@
+pedal,idle,20 s,p50 25,p99 30,p99.9 35,max 31,late 0,clips 0,load 20,cores 2,shed 0
+pedal,editor #1 CLEAN COMP,6 s,p50 20,p99 20,p99.9 20,max 15,late 0,clips 0,load 15,cores 2,shed 0
+pedal,editor #2 STUDIO CLEAN,6 s,p50 20,p99 20,p99.9 20,max 16,late 0,clips 0,load 16,cores 2,shed 0
+pedal,editor #3 TREBLE BOOST,6 s,p50 20,p99 20,p99.9 20,max 19,late 0,clips 0,load 19,cores 2,shed 0
+pedal,editor #4 EP PUSH,6 s,p50 25,p99 25,p99.9 25,max 20,late 0,clips 0,load 20,cores 2,shed 0
+pedal,editor #5 SLOW SWELL,6 s,p50 20,p99 20,p99.9 20,max 15,late 0,clips 0,load 15,cores 2,shed 0
+pedal,editor #6 FUZZ FACE,6 s,p50 25,p99 25,p99.9 25,max 24,late 0,clips 0,load 24,cores 2,shed 0
+pedal,editor #7 SILICON FUZZ,6 s,p50 25,p99 25,p99.9 25,max 24,late 0,clips 0,load 24,cores 2,shed 0
+pedal,editor #8 POLY FUZZ,6 s,p50 40,p99 40,p99.9 40,max 38,late 0,clips 0,load 38,cores 2,shed 0
+pedal,editor #9 ENV WAH,6 s,p50 20,p99 20,p99.9 20,max 16,late 0,clips 0,load 16,cores 2,shed 0
+pedal,editor #10 LFO WAH,6 s,p50 20,p99 20,p99.9 20,max 15,late 0,clips 0,load 15,cores 2,shed 0
+pedal,editor #11 FUZZ + WAH,6 s,p50 30,p99 30,p99.9 30,max 25,late 0,clips 0,load 25,cores 2,shed 0
+pedal,editor #12 CE CHORUS,6 s,p50 20,p99 20,p99.9 20,max 17,late 0,clips 0,load 17,cores 2,shed 0
+pedal,editor #13 JET FLANGER,6 s,p50 20,p99 20,p99.9 20,max 16,late 0,clips 0,load 16,cores 2,shed 0
+pedal,editor #14 PHASE 90,6 s,p50 20,p99 20,p99.9 20,max 18,late 0,clips 0,load 18,cores 2,shed 0
+pedal,editor #15 UNI-VIBE,6 s,p50 20,p99 20,p99.9 20,max 17,late 0,clips 0,load 17,cores 2,shed 0
+pedal,editor #16 SURF TREM,6 s,p50 20,p99 20,p99.9 20,max 15,late 0,clips 0,load 15,cores 2,shed 0
+pedal,editor #17 ROTARY,6 s,p50 20,p99 20,p99.9 20,max 19,late 0,clips 0,load 19,cores 2,shed 0
+pedal,editor #18 POLY OCTAVES,6 s,p50 55,p99 55,p99.9 55,max 54,late 0,clips 0,load 53,cores 2,shed 0
+pedal,editor #19 WHAMMY +12,6 s,p50 45,p99 45,p99.9 45,max 43,late 0,clips 0,load 40,cores 2,shed 0
+pedal,editor #20 -1 STEP,6 s,p50 25,p99 30,p99.9 30,max 29,late 0,clips 0,load 26,cores 2,shed 0
+pedal,editor #21 MONO LEAD,6 s,p50 40,p99 40,p99.9 40,max 38,late 0,clips 0,load 36,cores 2,shed 0
+pedal,editor #22 JAZZ ORGAN,6 s,p50 50,p99 50,p99.9 50,max 47,late 0,clips 0,load 46,cores 2,shed 0
+pedal,editor #23 STRING PAD,6 s,p50 45,p99 45,p99.9 45,max 43,late 0,clips 0,load 43,cores 2,shed 0
+pedal,editor #24 SYNTH BASS,6 s,p50 40,p99 40,p99.9 40,max 38,late 0,clips 0,load 37,cores 2,shed 0
+pedal,editor #25 SLICER,6 s,p50 20,p99 20,p99.9 20,max 15,late 0,clips 0,load 15,cores 2,shed 0
+pedal,editor #26 NOISY ROOM,6 s,p50 20,p99 20,p99.9 20,max 17,late 0,clips 0,load 17,cores 2,shed 0
+pedal,editor #27 Gig,6 s,p50 50,p99 50,p99.9 50,max 49,late 0,clips 0,load 48,cores 2,shed 0
+pedal,editor #28 Acoustic,6 s,p50 65,p99 65,p99.9 65,max 63,late 0,clips 0,load 62,cores 2,shed 0
+pedal,editor #29 Ziggy,6 s,p50 55,p99 55,p99.9 55,max 52,late 0,clips 0,load 51,cores 2,shed 0
+pedal,editor #30 Amps,6 s,p50 40,p99 40,p99.9 40,max 37,late 0,clips 0,load 37,cores 2,shed 0
+pedal,editor #31 INIT 31,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #32 All Off,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #33 INIT 33,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #34 INIT 34,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #35 INIT 35,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #36 INIT 36,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #37 INIT 37,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #38 INIT 38,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #39 INIT 39,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #40 INIT 40,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #41 INIT 41,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #42 INIT 42,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #43 INIT 43,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #44 INIT 44,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #45 INIT 45,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #46 INIT 46,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #47 INIT 47,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #48 INIT 48,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #49 INIT 49,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #50 INIT 50,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #51 INIT 51,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0
+pedal,editor #52 INIT 52,6 s,p50 15,p99 15,p99.9 15,max 14,late 0,clips 0,load 14,cores 2,shed 0

@@ -15,6 +15,11 @@ export function shareIn(r, blocks, b) {
   if (!r.on[b] || r.shed.includes(b)) return 0;
   return r.prof ? r.prof[b] || 0 : tableCost(blocks, b, r.type[b]);
 }
+// what block b costs as it runs now: the share the pedal measured for it (its settings count), else the table's figure for the type
+export function ownCost(r, blocks, preset, b) {
+  const live = r && r.prof && r.on[b] && preset.on[b] && r.type[b] === preset.type[b] && !r.shed.includes(b) ? r.prof[b] : 0;
+  return live > 0 ? live : tableCost(blocks, b, preset.type[b]);
+}
 // the load of everything but block b, for the sound as it is now
 export function othersLoad(r, blocks, preset, b) {
   let sum = r.load - shareIn(r, blocks, b);
