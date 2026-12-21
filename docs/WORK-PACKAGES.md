@@ -25,6 +25,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | D3 | Parallel routing: engine and preset format | Yes (validate) | D2 | Done in the engine, store and protocol 22; not flashed, sound not judged |
 | D4 | Parallel routing: cost and shedding | Yes | B1, D3 | Open |
 | D5 | Parallel routing: editor UI and factory presets | No | D3 | Open |
+| F1 | Preset conversion moves to the web app (owner rule 2026-12-21) | Partly | A2, D3 | Planned, see F1 below |
 | E1 | Hold or sustain for the synth voices | Yes | D3 optional | Open, undesigned |
 | E2 | Freeze | Yes | C2 | Open, undesigned |
 | E3 | Feedback simulator | Yes | none | Open, undesigned |
@@ -214,6 +215,16 @@ Add the routing to `px_dsp.h` and `px_dsp.c`, the preset model and the editor pr
 ### D4 · Cost and shedding
 
 `docs/edcost.js` must sum the cost of both branches. The shed order must handle both (heaviest block first, across branches). Check the one-core fallback. Depends on B1 so the estimate is trustworthy.
+
+### F1 · Conversion in the web app, none on the pedal
+
+**Rule (owner, 2026-12-21):** converting presets is the web app's job, at firmware update time or in the editor. The installer backs up the pedal's presets, checks them, converts those that need it, flashes, and writes them back. Only stores from 0.18.0 and up are supported. The pedal keeps no conversion code and does not bypass retired types.
+
+**What this removes from the firmware:** `px_preset_canonical`, `px_block_canonical`, `syn_canonical`, `px_scene_canonical`, `st_migrate_params` with `ST_MIG`, and the retired-type handling (`px_type_retired`, tombstone bypass in `px_engine_part`, `px_type_canonical` calls in the engine). Together about 1.3 KB of flash plus a few RAM-code bytes; it does not free the RAM-code window by itself, but it removes dead paths and the need to keep tombstone enum entries working.
+
+**What 0.18.0 and up needs from the app:** the types retired before 0.18.0 are out of scope. The conversions left are the ones since 0.18.0: the Fuzz Face PICKUP to TONE and Hammond PERC to RELEASE meanings (`PARAM_MIGRATIONS`, A2) and the new routing bytes (protocol 22; a missing routing means serial). Everything else a 0.18.x store holds is already current.
+
+**Steps.** (1) In `docs/pxedit.js`: a pure `convertStore(slots, fromVersion)` that returns the converted presets and a list of changes, tested against stores saved by 0.18.0 and 0.18.1. (2) In the installer: read the pedal version first; refuse to convert below 0.18.0 and say so; back up to a JSON file the user keeps; flash; write the converted presets back with `SLOT_PUT`; verify by reading them back. (3) Firmware: `ed_take_preset` and `st_get` refuse a type that is out of range instead of converting it; delete the conversion code and its tests; `make wasm`; `equiv.sh`. (4) Open question for the owner: a store with an out-of-range type must not crash the pedal if the app was bypassed (flashed by the CLI, or an old store). The smallest safe rule is a bounds check that turns an invalid block off, not a conversion. Confirm this is acceptable.
 
 ### D5 · Editor UI and factory presets
 
