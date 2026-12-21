@@ -719,7 +719,9 @@ static uint32_t ed_stat(uint32_t k)                    /* PING, after the flags 
 #define C2P_PROF 0u
 #define E7_PROF 0u
 #define K6_PROF 0u
-#ifdef HWC_PROF
+#ifdef OPT_PROF
+#define ED_PROF_X 10u
+#elif defined(HWC_PROF)
 #define ED_PROF_X 7u                                /* the cabinet pipeline's six stages and its longest block (px_hwfft.h HWC_PROF), in tenths of a microsecond */
 #else
 #define ED_PROF_X 0u
@@ -729,6 +731,9 @@ static uint32_t ed_prof(uint32_t k)
 {
     if (k < (uint32_t)PX_PF_N) return a_pf[k];
     const uint32_t j = k - (uint32_t)PX_PF_N;
+#ifdef OPT_PROF
+    if (j >= 4u) { const uint32_t v = opt_ema[j - 4u]; const uint32_t x = j >= 12u ? v : v * 10u / FM1_TICKS_PER_US; return x > 16383u ? 16383u : x; }
+#endif
 #ifdef HWC_PROF
     if (j >= 4u) { const uint32_t v = j < 10u ? (hwc_pn ? hwc_pt[j - 4u] / hwc_pn : 0u) : hwc_pmax; const uint32_t x = v * 10u / FM1_TICKS_PER_US; return x > 16383u ? 16383u : x; }
 #endif

@@ -364,6 +364,9 @@ static int wp4_join(void)
 /* the split's adaptation: every 16 blocks the helper's finish is compared with the master's (both passes summed, ticks from the master's post):
  * a helper later than the master by one band's cost moves a band to the master, and the other way round. Bounds 2..34: both cores always work. */
 static uint32_t wp4_dsum, wp4_csum, wp4_nblk;
+#ifdef OPT_PROF
+static uint32_t opt_ema[10];
+#endif
 static inline __attribute__((always_inline)) void wp4_after(void)
 {
     const px_wp4_stat_t *const w = &px_wp4_stat;
@@ -372,6 +375,13 @@ static inline __attribute__((always_inline)) void wp4_after(void)
         tm += w->a1[k] - w->a0[k];
         th += (w->b1[k] ? w->b1[k] : w->j1[k]) - w->a0[k];
     }
+#ifdef OPT_PROF
+    { /* OPT work diagnostics (-DOPT_PROF, not in releases; tools/opt_prof.mjs): moving averages of the master's and helper's times per pass, in ticks */
+        const uint32_t v[10] = { w->a1[0] - w->a0[0], w->j1[0] - w->a1[0], w->b1[0] ? w->b1[0] - w->b0[0] : 0u, w->a1[1] - w->a0[1], w->j1[1] - w->a1[1],
+                                 w->b1[1] ? w->b1[1] - w->b0[1] : 0u, w->end - w->a0[0], w->a0[1] - w->j1[0], px_wp4_m, w->ns };
+        for (int i = 0; i < 10; i++) opt_ema[i] = (uint32_t)((int32_t)opt_ema[i] + ((int32_t)v[i] - (int32_t)opt_ema[i]) / (i >= 8 ? 1 : 64));
+    }
+#endif
     const uint32_t m = px_wp4_m;
     wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
     wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
