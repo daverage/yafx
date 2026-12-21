@@ -170,7 +170,7 @@ static struct {
     int full, screen;                  /* screen: SCR_..., -1 another page was drawn over it */
     uint32_t preset, vol; char name[14];
     char play_info[40];
-    uint8_t tile_on[PX_NBLK], tile_sel[PX_NBLK], tile_blk[PX_NBLK];
+    uint8_t tile_on[PX_NBLK], tile_sel[PX_NBLK], tile_blk[PX_NBLK], tile_rt[PX_NBLK];
     uint32_t foot;                     /* what PLAY's bottom line shows */
     int fsm;                           /* the footswitch mode it shows */
     char status[12]; int status_kind;
@@ -607,6 +607,12 @@ static void draw_name(int force)
 }
 /* ---- the chain: cell i shows block PRESET.order[i]: a tile in its colour when it is on, dark with its name in the colour when
  * off, a white outline around the selected one; the wire runs through them ---- */
+/* D5: the parallel routing on the unit: a block between the split and the merge carries its branch, 'A' or 'B' (0: not in a branch, or no routing) */
+static char ui_tile_branch(int i)
+{
+    if (!PRESET.rt_split || !px_routing_ok(&PRESET, PRESET.order) || i < (int)PRESET.rt_split || i >= (int)PRESET.rt_merge) return 0;
+    return px_rt_branch_b(&PRESET, PRESET.order[i]) ? 'B' : 'A';
+}
 static void draw_tile(int i)
 {
     const int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = b == (int)ui_blk;
@@ -629,6 +635,8 @@ static void draw_tile(int i)
     lcd_rect(tx, ty + 22u, 4, 23, bg);
     ft_caps = 1; ft_box(tx + 4u, ty + 22u, 36, px_block_label(b), &FT_MD, fg, bg, 0); ft_caps = 0;
     lcd_rect(tx, ty + 45u, 40, 3, bg);
+    { const char br = ui_tile_branch(i); if (br) { const char s[2] = {br, 0}; ft_box(tx + 4u, ty + 4u, 16, s, &FT_SM, fg, bg, 0); } }
+    uc.tile_rt[i] = (uint8_t)ui_tile_branch(i);
     uc.tile_on[i] = (uint8_t)on; uc.tile_sel[i] = (uint8_t)sel; uc.tile_blk[i] = (uint8_t)b;
 }
 static void draw_tiles(int force)
@@ -645,7 +653,7 @@ static void draw_tiles(int force)
     }
     for (int i = 0; i < PX_NBLK; i++) {
         int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = (b == (int)ui_blk);
-        if (force || uc.tile_blk[i] != b || uc.tile_on[i] != on || uc.tile_sel[i] != sel) draw_tile(i);
+        if (force || uc.tile_blk[i] != b || uc.tile_on[i] != on || uc.tile_sel[i] != sel || uc.tile_rt[i] != (uint8_t)ui_tile_branch(i)) draw_tile(i);
     }
 }
 static void draw_foot(int force)       /* the selected effect's type, and what PUSH does: "Hold: save" while the sound differs from its slot */

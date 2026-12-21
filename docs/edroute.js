@@ -28,10 +28,12 @@ export function badgeTiles() {
     t.classList.toggle("rt-a", w === "A"); t.classList.toggle("rt-b", w === "B");
     t.classList.toggle("rt-split", !!p.rtSplit && pos === p.rtSplit - 1); t.classList.toggle("rt-merge", !!p.rtSplit && pos === p.rtMerge);
     t.querySelector(":scope > .rtb")?.remove();
+    t.classList.toggle("rt-here", w === "A" || w === "B");
     if (w === "A" || w === "B") t.append(h("i", { class: "rtb", text: w, title: `On branch ${w}` }));
   }
 }
 
+let lastSig = "";
 export function renderRoute() {
   const box = $("routing");
   if (!box) return;
@@ -39,6 +41,11 @@ export function renderRoute() {
   const can = !!(app.ed && app.ed.info.proto >= 22 && p && p.rtSplit !== undefined);
   box.hidden = !can;
   if (!can) return;
+  // the pedal pushes its state often: rebuild only when something this panel shows has changed, and never under a slider being dragged
+  const sig = JSON.stringify([p.rtSplit, p.rtMerge, p.rtGa, p.rtGb, p.rtB, p.order, p.on, p.type, comparing(), app.cat.blocks.length]);
+  if (sig === lastSig && box.childElementCount) return;
+  if (box.contains(document.activeElement) && document.activeElement.type === "range" && box.childElementCount) return;
+  lastSig = sig;
   box.textContent = "";
   const on_ = !!p.rtSplit, n = p.order.length, gate = p.order.indexOf(0);
   const sw = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": on_ ? "true" : "false", "aria-label": "Parallel routing", id: "rton", disabled: comparing(),
@@ -47,39 +54,40 @@ export function renderRoute() {
       const r = routingOn(p);
       if (!r) say("Move the gate earlier in the chain first: the split goes after it.", "err"); else apply(r);
     } }, h("i"), h("span", { text: on_ ? "On" : "Off" }));
-  const bar = h("div", { class: "rt-bar" }, h("span", { class: "scene-label", text: "Parallel routing" }), sw);
-  box.append(bar);
-  if (!on_) { box.append(h("p", { class: "rt-note", text: "Splits the chain in two: some effects on branch A, others on branch B, mixed again after. Keep a clean path next to a drive or a synth." })); return; }
+  const head = h("div", { class: "rt-head" }, h("b", { text: "Parallel routing" }), sw);
+  box.append(head);
+  if (!on_) { head.append(h("span", { class: "rt-note", text: "Two paths from the same guitar, mixed again: put some effects on A and others on B." })); return; }
 
   const sel = (id, label, options, value, change) => {
     const s = h("select", { id, "aria-label": label, onchange: () => change(+s.value) }, options.map(([v, text]) => h("option", { value: v, text })));
     s.value = value;
-    return h("label", {}, label + " ", s);
+    return h("label", { class: "rt-sel" }, label, s);
   };
   const splits = [], merges = [];
-  for (let s = gate + 1; s < p.rtMerge; s++) splits.push([s, `after ${title(p.order[s - 1])}`]);
+  for (let k = gate + 1; k < p.rtMerge; k++) splits.push([k, `after ${title(p.order[k - 1])}`]);
   for (let m = p.rtSplit + 1; m <= n; m++) merges.push([m, m < n ? `before ${title(p.order[m])}` : "end of the chain"]);
-  bar.append(sel("rtsplit", "Split", splits, p.rtSplit, (v) => apply({ rtSplit: v })), sel("rtmerge", "Merge", merges, p.rtMerge, (v) => apply({ rtMerge: v })));
+  head.append(sel("rtsplit", "Split", splits, p.rtSplit, (v) => apply({ rtSplit: v })), sel("rtmerge", "Merge", merges, p.rtMerge, (v) => apply({ rtMerge: v })));
 
-  const b = app.focus, w = branchOf(p, b);
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "Branch of the selected effect" },
-    ["A", "B"].map((x) => h("button", { type: "button", "aria-pressed": w === x ? "true" : "false", disabled: w !== "A" && w !== "B" || comparing(), text: x,
-      onclick: () => apply({ rtB: x === "B" ? p.rtB | 1 << b : p.rtB & ~(1 << b) }) })));
-  box.append(h("div", { class: "rt-row" }, h("span", { class: "scene-label", text: `${title(b)} is` }), seg,
-    h("span", { class: "rt-note", text: w === "A" || w === "B" ? "Choose the branch it runs on." : w === "post" ? "after the merge: on the common path" : "before the split: on the common path" })));
-
-  const level = (id, name, key) => {
-    const out = h("output", { for: id, text: levelText(p[key]) });
-    const r = h("input", { type: "range", id, min: 0, max: 100, step: 1, value: p[key], "aria-label": `Branch ${name} level`, disabled: comparing(),
+  const c = routeCost(p, app.cat.blocks);
+  const lane = (name, key, costKey) => {
+    const blocks = p.order.filter((b) => branchOf(p, b) === name);
+    const running = blocks.filter((b) => p.on[b]).length;
+    const out = h("output", { for: `rtl${name}`, text: levelText(p[key]) });
+    const r = h("input", { type: "range", id: `rtl${name}`, min: 0, max: 100, step: 1, value: p[key], "aria-label": `Branch ${name} level`, disabled: comparing(),
       oninput: () => { out.textContent = levelText(+r.value); }, onchange: () => apply({ [key]: +r.value }) });
-    return h("label", { class: "rt-level" }, `Level ${name}`, r, out);
+    const chips = blocks.map((b) => h("button", { type: "button", class: `rt-chip${p.on[b] ? " on" : ""}`, "data-b": b, style: `--c:${app.cat.blocks[b].color}`, disabled: comparing(),
+      title: `${title(b)}: click to move it to branch ${name === "A" ? "B" : "A"}`, "aria-label": `${title(b)}, ${p.on[b] ? "on" : "off"}, on branch ${name}: move to branch ${name === "A" ? "B" : "A"}`,
+      onclick: () => apply({ rtB: name === "A" ? p.rtB | 1 << b : p.rtB & ~(1 << b) }) }, app.cat.blocks[b].label));
+    const other = name === "A" ? "B" : "A", silent = running === 0 && p.order.some((x) => p.on[x] && branchOf(p, x) === other);
+    return h("div", { class: "rt-lane", "data-lane": name },
+      h("b", { class: "rt-name", text: name }),
+      h("div", { class: "rt-chips" }, chips.length ? chips : h("span", { class: "rt-note", text: blocks.length === 0 ? "No effects here" : "" })),
+      h("span", { class: "rt-state", text: running === 0 ? (silent ? "silent" : "") : `${Math.round(c[costKey])}% DSP` }),
+      r, out);
   };
-  box.append(h("div", { class: "rt-row" }, level("rtga", "A", "rtGa"), level("rtgb", "B", "rtGb")));
-
-  const c = routeCost(p, app.cat.blocks), total = c.pre + Math.max(c.A, c.B) * 0 + c.A + c.B + c.post;
-  box.append(h("div", { class: "rt-cost", role: "img", "aria-label": `DSP: before the split ${Math.round(c.pre)}%, branch A ${Math.round(c.A)}%, branch B ${Math.round(c.B)}%, after the merge ${Math.round(c.post)}%` },
-    h("div", { class: "rt-meter" }, [["pre", "common"], ["A", "a"], ["B", "b"], ["post", "common"]].map(([k, cls]) => h("i", { class: cls, style: `flex:0 0 ${Math.min(100, c[k])}%`, title: `${k}: ${Math.round(c[k])}%` }))),
-    h("small", { text: `Before the split ${Math.round(c.pre)}% · A ${Math.round(c.A)}% · B ${Math.round(c.B)}% · after the merge ${Math.round(c.post)}% · about ${Math.round(total)}% in all (both branches run on the pedal)` })));
+  box.append(lane("A", "rtGa", "A"), lane("B", "rtGb", "B"));
+  const total = c.pre + c.A + c.B + c.post;
+  box.append(h("p", { class: "rt-note", text: `A branch with no effect switched on is silent. Click an effect to move it between A and B. Both branches run on the pedal: about ${Math.round(total)}% DSP in all.` }));
 }
 
 export function initRoute() {

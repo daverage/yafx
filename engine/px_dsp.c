@@ -2575,6 +2575,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const int rt_m = p->rt_merge;
     if (!rt) e->rt_g[0] = e->rt_g[1] = -1.0f;
     const int sfx_gone = px_type_retired(PX_B_SFX, sfx_t);
+    int rt_n[4] = {0, 0, 0, 0};                        /* the blocks that run in each part (a branch with none is silent: see the merge) */
     for (int pass = 0; pass < (rt ? 4 : 1); pass++) {
     if (pass) st[ns++] = (uint8_t)(0xF0 + pass - 1);
     for (int i = 0; i < PX_NBLK; i++) {
@@ -2609,6 +2610,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
                 tr[ns] = 1.0f + 4.0f * e->sfx.mix * (tr[ns] - 1.0f);
         }
         st[ns++] = (uint8_t)b;
+        rt_n[pass]++;
     }
     }
     const float pg = e->patch_g;
@@ -2639,10 +2641,12 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             if (sblk == 0xF0) for (int k = 0; k < n; k++) xs[k] = xb[k];                 /* split: branch A starts from the signal */
             else if (sblk == 0xF1) for (int k = 0; k < n; k++) { const float t = xb[k]; xb[k] = xs[k]; xs[k] = t; }   /* A is parked; B starts from the signal */
             else {                                     /* merge: A and B, each at its level (ramped over the block) */
-                const float ta = px_rt_gain(p->rt_ga), tb = px_rt_gain(p->rt_gb);
+                /* an empty branch is silent, not the dry signal: with everything on A (or on B) the sound is the serial chain's. Both empty: the dry signal once, as without routing */
+                const int none = rt_n[1] == 0 && rt_n[2] == 0;
+                const float ta = none ? 1.0f : px_rt_gain(p->rt_ga) * (rt_n[1] == 0 ? 0.0f : 1.0f), tb = none ? 0.0f : px_rt_gain(p->rt_gb) * (rt_n[2] == 0 ? 0.0f : 1.0f);
                 float ga = e->rt_g[0] < 0.0f ? ta : e->rt_g[0], gb = e->rt_g[1] < 0.0f ? tb : e->rt_g[1];
-                const float da = (ta - ga) / (float)n, db = (tb - gb) / (float)n;
-                for (int k = 0; k < n; k++) { ga += da; gb += db; xb[k] = xs[k] * ga + xb[k] * gb; }
+                const float kr = 1.0f / (0.004f * sr + 1.0f);   /* a branch coming or going (its last block switched, or a level) takes about 4 ms: no step */
+                for (int k = 0; k < n; k++) { ga += (ta - ga) * kr; gb += (tb - gb) * kr; xb[k] = xs[k] * ga + xb[k] * gb; }
                 e->rt_g[0] = ta; e->rt_g[1] = tb;
             }
             continue;
