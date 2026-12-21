@@ -132,8 +132,8 @@ BS_INL float bs_horner(const float *p, float u, const int deg)
     return a * u + p[0];
 }
 /* one band over n bank steps: its terms into t0 and t1 (one float a step): t0 the whole band, t1 what am fades in (polyb). Both paths (one core, two cores) run this code: their sums are bit-identical. */
-BS_INL void bs_band_run(const px_bsyn *b, const px_erb_band *f, px_erb_complex *s1, px_erb_complex *s2, unsigned *ph, const float *x, float *t0, float *t1,
-                        int n, const float *p, const float *pb, const int deg)
+BS_INL void bs_band_run(const px_bsyn *restrict b, const px_erb_band *restrict f, px_erb_complex *restrict s1, px_erb_complex *restrict s2, unsigned *restrict ph, const float *restrict x,
+                        float *restrict t0, float *restrict t1, int n, const float *restrict p, const float *restrict pb, const int deg)
 {
     float z1r = s1->r, z1i = s1->i, z2r = s2->r, z2i = s2->i;
     unsigned phase = *ph;
