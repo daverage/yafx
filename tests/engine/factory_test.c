@@ -1,4 +1,4 @@
-/* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, slots 27..52 blank user slots):
+/* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, D5: 3 more with routing, slots 30..52 blank user slots):
  *  - every slot has a name (letters, digits and a few signs, at most 13), the names are different, the order is a permutation, every setting 0..100
  *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT NN: only the gate)
  *  - the mean is within 0.5 dB of the dry guitar except for the intentional
@@ -38,7 +38,7 @@ int main(void)
         }
         q = p; px_preset_sanitize(&q);
         CHECK(!memcmp(&p, &q, sizeof p), "slot %d (%s): px_preset_sanitize changes a factory preset", i + 1, p.name);
-        if (i >= 26) {                                 /* v99: a user slot, blank */
+        if (i >= 29) {                                 /* v99: a user slot, blank */
             int n = 0; for (int b = 0; b < PX_NBLK; b++) n += p.on[b];
             char want[14]; snprintf(want, sizeof want, "INIT %02d", i + 1);
             CHECK(n == 1 && p.on[PX_B_GATE] && p.patch_volume == 50 && !strcmp(p.name, want), "slot %d: a blank user slot (%s): only the gate, LEVEL 0 dB", i + 1, p.name);

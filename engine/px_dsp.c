@@ -655,7 +655,7 @@ static void setname(px_preset_t *p, const char *s)
     for (; s[i] && i < (int)sizeof(p->name) - 1; i++) p->name[i] = s[i];
     p->name[i] = 0;
 }
-enum { NPRESETS = 52, NFACTORY = 26 };   /* v99: slots 27..52 are user slots, blank */
+enum { NPRESETS = 52, NFACTORY = 29 };   /* v99: slots 27..52 are user slots, blank; D5: 27..29 are the parallel-routing presets */
 int px_preset_count(void) { return NPRESETS; }
 void px_preset_base(px_preset_t *p) { base_preset(p); }
 /* Factory presets (v75: a bank in groups; tools/research/preset_levels.c matches their loudness). v99: 26 factory presets, one or two per common use
@@ -663,7 +663,7 @@ void px_preset_base(px_preset_t *p) { base_preset(p); }
  * with up to six blocks switched on; lvl is its PRESET LEVEL (the gate block's 3rd setting, 50 = 0 dB, 0.3 dB a step; 0 here means 50) as calibrated, so that every sound
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
  *   01..05 clean, boost and dynamics   06..08 drive and fuzz   09..11 wah   12..17 modulation   18..20 pitch   21..24 synths   25..26 special effects and utility */
-typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; } fact_spec;   /* b1: the block + 1 (0: none) */
+typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; uint8_t rt_ga, rt_gb; uint16_t rt_bmask; } fact_spec;   /* rt_ga != 0: parallel routing, split after the gate, merge at the end, rt_bmask = the blocks on branch B */   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
     /* 01..05 clean, boost and dynamics */
@@ -699,6 +699,10 @@ static const fact_spec FACT[] = {
     /* 25..26 special effects and utility */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
     {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},
+    /* 27..29 parallel routing (D5): A = the guitar, B = a second sound under or beside it */
+    {"PAD + CLEAN",   45, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}, 80, 55, 1u << PX_B_SYN},
+    {"PARALLEL FUZZ", 66, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}, 80, 50, 1u << PX_B_DRIVE},
+    {"GUITAR + OCT",  37, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}, 80, 60, 1u << PX_B_PITCH},
 };
 typedef char fact_count_check[sizeof FACT / sizeof FACT[0] == NFACTORY ? 1 : -1];   /* the table holds exactly the factory slots */
 void px_preset_factory(px_preset_t *p, int idx)
@@ -714,6 +718,10 @@ void px_preset_factory(px_preset_t *p, int idx)
             p->type[b] = FACT[idx].b[j].type; memcpy(p->p[b], FACT[idx].b[j].p, 5);
         }
         p->patch_volume = FACT[idx].lvl ? FACT[idx].lvl : 50;
+        if (FACT[idx].rt_ga) {
+            p->rt_split = 1; p->rt_merge = PX_NBLK; p->rt_ga = FACT[idx].rt_ga; p->rt_gb = FACT[idx].rt_gb;
+            p->rt_b0 = (uint8_t)(FACT[idx].rt_bmask & 127u); p->rt_b1 = (uint8_t)((FACT[idx].rt_bmask >> 7) & 127u);
+        }
         return;
     }
     char n[14] = "INIT ";
