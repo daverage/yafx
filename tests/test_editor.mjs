@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { storePlan, readStore, backupText, restoreStore } from "../docs/pxstore.js";
 import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -200,6 +201,29 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.scene(2, 2);
   ok((await ed.state()).preset.p[drive][0] === 91, "Two scenes: turning C back on restores its settings");
   await ed.slotPut(slot - 1, null, false);
+  await ed.slotPut(slot, null, true);
+  await ed.select(0);
+}
+
+// F1b: backup, conversion and restore around an update (docs/pxstore.js)
+{
+  const slot = 50;
+  const fz = cat.blocks.findIndex((b) => b.label === "DRV"), fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE");
+  ok(storePlan("0.18.1", "0.19.0") === "convert" && storePlan("0.19.0", "0.19.1") === "none" && storePlan("0.18.1", "0.18.2") === "none" && storePlan("0.17.9", "0.19.0") === "unsupported",
+    "Store plan: converts 0.18.x to 0.19 and up only; nothing for a current store; nothing below 0.18.0 is converted");
+  await ed.select(slot);
+  const p = clonePreset((await ed.slotGet(slot)).preset);
+  p.name = "OLD FUZZ"; p.type[fz] = fzT; p.on[fz] = 1; p.p[fz] = [65, 50, 40, 50, 0];
+  ok(await ed.slotPut(slot, p, true) === 0, "Store: a preset with Fuzz Face and an old PICKUP value of 40 is saved");
+  const store = await readStore(ed);
+  ok(store.slots.length === 52 && store.slots[slot].saved && store.slots[slot].preset.p[fz][2] === 40, "Store: every slot is read, the saved ones with their presets");
+  const file = JSON.parse(backupText({ ...store, version: "0.18.1" }));
+  ok(file.format === "openpocket-presets" && file.presets.some((x) => x.name === "OLD FUZZ" && x.v === 100), "Store: the backup file lists the saved presets and marks them as an old store");
+  const back = await restoreStore(ed, { ...store, version: "0.18.1" });
+  const now = (await ed.slotGet(slot)).preset;
+  ok(back.written >= 1 && back.failed.length === 0 && now.p[fz][2] === 50 && now.p[fz][1] === 50 && now.name === "OLD FUZZ", "Store: the Fuzz Face slot is written back with TONE 50 and read again");
+  const none = await restoreStore(ed, { ...store, version: "0.19.0" });
+  ok(none.converted === 0, "Store: a current store has nothing to write back");
   await ed.slotPut(slot, null, true);
   await ed.select(0);
 }

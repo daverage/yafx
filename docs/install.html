@@ -122,6 +122,7 @@
 import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, SEMVER_RE, releaseOf, cmpVersion, NEW_LAYOUT, layoutBlock } from "./pxota.js";
 import { productOf, logicalImage, checkOfficial } from "./pxpkg.js";
 import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
+import { storePlan, openEditor, readStore, backupText, restoreStore } from "./pxstore.js";
 
 const T = {
   en: {
@@ -158,6 +159,10 @@ toeditor: "Open YAFX Editor",
     e_model: "This package is not for this pedal: ", e_lost: "The pedal was disconnected. Plug it back in and press Resume.",
     e_stopped: "The pedal stopped answering. ", e_noloader: "The update loader did not appear. Replug the cable, then Resume.",
     e_noreturn: "The pedal did not come back: switch it off and on.",
+    bk_none: " The pedal's presets could not be read first (no editor connection), so none were backed up.",
+    bk_old: " Presets saved by a firmware older than 0.18.0 are not converted; the backup file holds them.",
+    bk_lost: " The pedal could not be reached to put the converted presets back: import the backup file in the editor, which converts them.",
+    bk_done: " Presets converted and written back: ", bk_fail: " Not written back (import the backup file in the editor): slots ",
     e_foreign: "The pedal is in the update mode of another firmware: ", e_pkg: "YAFX package missing on this site: ",
   },
 };
@@ -184,7 +189,7 @@ const errText = (e) => (e && e.code && T.en["e_" + e.code] ? t("e_" + e.code) + 
 
 const FW = "firmware/";
 let access = null, up = null, manifest = null, lastDev = null, busy = false, official = null;
-let sawV21 = false;
+let sawV21 = false, extraMsg = "";
 
 if (!navigator.requestMIDIAccess) { $("nomidi").hidden = false; $("connect").disabled = true; }
 
@@ -291,7 +296,7 @@ async function run(job, resultMessage) {
   busy = true; stepAt = resultMessage ? -1 : 0; drawSteps(); $("bar").style.width = "0";
   setState(t("busy"), "warn");
   ["install", "backoff", "uboot", "connect", "verify-factory", "factory-uboot"].forEach((id) => $(id).disabled = true);
-  setMsg($("msg"), ""); $("next").hidden = true;
+  setMsg($("msg"), ""); $("next").hidden = true; extraMsg = "";
   try {
     const res = await job();
     if (!resultMessage) { stepAt = STEPS.length; drawSteps(); }   // every stage done, none still lit
@@ -301,7 +306,7 @@ async function run(job, resultMessage) {
     const message = resultMessage || (firmwareOnly
       ? "V21 firmware booted. Verify or restore the factory sounds in the Restore stock firmware section."
       : t("done") + (v !== null ? `${t("opfw")} v${v} (${res})` : res));
-    setMsg($("msg"), message, firmwareOnly ? "" : "ok");
+    setMsg($("msg"), message + extraMsg, firmwareOnly ? "" : "ok");
     if (v !== null) { $("notes").href = "guide.html?doc=CHANGELOG"; $("next").hidden = false; }
     log(message);
   } catch (e) {
@@ -346,11 +351,47 @@ $("rescueOn").onchange = async () => {
   await prefetch();
   if (rescueArmed() && lastDev) rescueTry();
 };
+// F1b: the pedal converts no presets. Before an update from a firmware that stores the old meanings of some controls, read the presets and give the player a
+// backup file; after it, write the converted ones back and read them again (docs/pxstore.js)
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" })); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function backUpStore() {
+  const ed = await openEditor(access);
+  if (!ed) { log("presets: no editor connection, nothing backed up"); extraMsg += t("bk_none"); return null; }
+  try {
+    const store = await readStore(ed);
+    const plan = storePlan(store.version, manifest.version);
+    const saved = store.slots.filter((s) => s.saved).length;
+    log(`presets: ${saved} saved on firmware ${store.version}, plan ${plan}`);
+    if (saved) download(`yafx-presets-${store.version}.json`, backupText(store));
+    if (plan === "unsupported") extraMsg += t("bk_old");
+    return plan === "convert" ? store : null;
+  } catch (e) { log("presets: " + errText(e)); extraMsg += t("bk_none"); return null; }
+  finally { ed.close(); }
+}
+async function putStoreBack(store) {
+  const ed = await openEditor(access, 20, 1000);
+  if (!ed) { log("presets: the updated pedal did not answer"); extraMsg += t("bk_lost"); return; }
+  try {
+    const r = await restoreStore(ed, store);
+    r.changes.forEach((c) => log("presets: " + c));
+    if (r.converted) extraMsg += t("bk_done") + r.written + "/" + r.converted + ".";
+    if (r.failed.length) extraMsg += t("bk_fail") + r.failed.join(", ") + ".";
+  } catch (e) { log("presets: " + errText(e)); extraMsg += t("bk_lost"); }
+  finally { ed.close(); }
+}
 $("install").onclick = () => run(async () => {
   const d = lastDev;
   const { product, image } = await packageFor(d.id.model);
+  const keep = IS_OPENPOCKET(d.id) && !IS_OTA(d.id) ? await backUpStore() : null;
   log(`install ${product} over ${d.id.text}`);
-  return up.install(image, product, (s, n) => { progress(s, n); if (s !== "verify" && s !== "write") log("step " + s + (n !== undefined ? " " + n : "")); });
+  const res = await up.install(image, product, (s, n) => { progress(s, n); if (s !== "verify" && s !== "write") log("step " + s + (n !== undefined ? " " + n : "")); });
+  if (keep) await putStoreBack(keep);
+  return res;
 });
 $("resume").onclick = () => run(async () => {
   const d = lastDev;
