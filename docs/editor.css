@@ -313,26 +313,27 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 @media (hover: hover) and (pointer: fine) { .tile:not(.on):hover { background: var(--raised); } .tile .pw:hover i { outline: 2px solid currentColor; outline-offset: 2px; } }
 @container (max-width: 900px) { .chain { grid-template-columns: repeat(var(--half, 5), minmax(0, 1fr)); } }
 @container (max-width: 420px) { .chain { gap: 8px; } .tile { block-size: 76px; } .tile::before { inset-block-start: 37px; } .tile .tsel { padding: 0 7px 8px; } .tile .tl { font-size: 1.625rem; } }
-/* parallel routing (D5): the branch badge on a tile, the split and merge marks, the panel under the chain */
-.tile .rtb { position: absolute; inset-block-start: 8px; inset-inline-start: 50%; translate: -50% 0; padding: 1px 7px; border-radius: 9px; background: var(--ink); color: var(--bg); font: 700 0.75rem/1.2 var(--head); pointer-events: none; }
-.tile.rt-b .rtb { background: var(--live); color: #000; }
-.tile.rt-split { border-inline-end: 3px dashed var(--ink); }
-.tile.rt-merge { border-inline-start: 3px dashed var(--ink); }
-.route { margin: 8px var(--pad) 14px; padding: 12px 14px; display: grid; gap: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-card); background: var(--surface); }
+/* routing on: two rows, the paths; tiles and the SPLIT / MERGE markers are placed by column (edsound renderTiles) */
+.chain { --th: 88px; }
+.chain.routed { grid-template-columns: var(--tpl); grid-template-rows: var(--th) var(--th); row-gap: 14px; }
+.chain.routed .tile { align-self: center; }
+.chain.routed .rtb { display: none; }
+.chain.routed::before, .chain.routed::after { content: ""; grid-row: 1; grid-column: calc(var(--pre, 1) + 1) / span var(--mid, 1); align-self: center; block-size: 2px; margin-inline: -14px; background: var(--wire); z-index: -1; }
+.chain.routed::after { grid-row: 2; }
+.tmark { position: relative; display: grid; place-items: center; border-radius: var(--r); background-color: var(--bg); cursor: ew-resize; touch-action: pan-y; }
+.tmark span { padding: 10px 3px; border: 2px solid var(--wire); border-radius: var(--r); background: var(--surface); color: var(--ink); font: 700 0.75rem/1 var(--head); letter-spacing: 0.08em; writing-mode: vertical-rl; }
+.tmark:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tmark.split { background-image: linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)); background-repeat: no-repeat;
+  background-size: 50% 2px, 2px calc(100% - var(--th)), 50% 2px, 50% 2px;
+  background-position: 0 50%, 50% 50%, 100% calc(var(--th) / 2 - 1px), 100% calc(100% - var(--th) / 2 + 1px); }
+.tmark.merge { background-image: linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)), linear-gradient(var(--wire), var(--wire)); background-repeat: no-repeat;
+  background-size: 50% 2px, 2px calc(100% - var(--th)), 50% 2px, 50% 2px;
+  background-position: 100% 50%, 50% 50%, 0 calc(var(--th) / 2 - 1px), 0 calc(100% - var(--th) / 2 + 1px); }
+@container (max-width: 420px) { .chain { --th: 76px; } }
+/* parallel routing (D5): the panel under the patch volume */
 .route[hidden] { display: none; }
-.rt-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.rt-sel { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 0.8125rem; }
-.rt-note { margin: 0; color: var(--dim); font-size: 0.8125rem; }
-.rt-lane { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) 5.5rem minmax(110px, 200px) 5ch; align-items: center; gap: 10px; min-block-size: 40px; padding: 4px 8px; border-radius: var(--r); background: var(--raised); }
-.rt-name { font: 700 1.25rem/1 var(--head); }
-.rt-lane[data-lane="B"] .rt-name { color: var(--live); }
-.rt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.rt-chip { min-inline-size: 3rem; padding: 6px 10px; border: 2px solid var(--c); border-radius: var(--r); background: transparent; color: var(--c); font: 700 0.9375rem/1 var(--head); cursor: pointer; }
-.rt-chip.on { background: var(--c); color: var(--on-c); }
-.rt-state { color: var(--dim); font-size: 0.8125rem; text-align: end; }
-.rt-lane input[type="range"] { inline-size: 100%; }
-.rt-lane output { font-variant-numeric: tabular-nums; font-size: 0.8125rem; }
-@media (max-width: 640px) { .rt-lane { grid-template-columns: 1.6rem minmax(0, 1fr) 5ch; } .rt-lane .rt-state { display: none; } .rt-lane input[type="range"] { grid-column: 1 / -2; } }
+.route .valve-param { margin-block-start: 10px; }
+.rt-note { margin: 10px 0 0; color: var(--dim); font-size: 0.8125rem; }
 /* scenes: the tabs over the chain */
 .scene-strip { padding-inline: var(--pad); }
 .scene-bar, .scene-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }

@@ -8,12 +8,12 @@
 #define N 24000
 static px_engine e;
 static float in[N], out[N];
-static int fails;
+static int fails, mute;
 static void check(int ok, const char *what) { if (!ok) { printf("FAIL: %s\n", what); fails++; } }
 static void run(const px_preset_t *p, float *y)
 {
     px_engine_init(&e, 48000.0f);
-    px_engine_set(&e, p);
+    px_engine_set(&e, p); e.rt_mute = (uint8_t)mute;
     for (int i = 0; i < N; i += 64) px_engine_process(&e, in + i, y + i, 64);
 }
 static float err(const float *a, const float *b)       /* peak difference over the second half, relative to a's peak */
@@ -58,6 +58,13 @@ int main(void)
     p.rt_b0 = (uint8_t)(((1u << PX_B_BST) | (1u << PX_B_FILTER)) & 127u); p.rt_b1 = (uint8_t)(((1u << PX_B_BST) | (1u << PX_B_FILTER)) >> 7);
     run(&p, yp); check(err(s, yp) < 1e-6f, "everything on B, A empty and at 0 dB: the same as routing off");
     p.on[PX_B_BST] = p.on[PX_B_FILTER] = 0; run(&p, yp); check(err(yd, yp) < 1e-6f, "no block running on either branch: the dry signal");
+    /* a footswitch mutes a path (rt_mute: bit 0 A, bit 1 B): the other path alone, at its own level */
+    p.on[PX_B_BST] = p.on[PX_B_FILTER] = 1; p.rt_ga = p.rt_gb = 80;
+    p.rt_b0 = (uint8_t)(mb & 127u); p.rt_b1 = (uint8_t)(mb >> 7);       /* the boost on B, the filter on A */
+    mute = 1; run(&p, yp); check(err(yx, yp) < 2e-3f, "A muted: the boost (B) alone");
+    mute = 2; run(&p, yp); check(err(yz, yp) < 2e-3f, "B muted: the filter (A) alone");
+    mute = 3; run(&p, yp); { float m = 0; for (int i = N / 2; i < N; i++) if (fabsf(yp[i]) > m) m = fabsf(yp[i]); check(m < 1e-6f, "both muted: silence"); }
+    mute = 0; run(&p, yp); for (int i = 0; i < N; i++) s[i] = yz[i] + yx[i]; check(err(s, yp) < 2e-3f, "nothing muted: the sum again");
     p.on[PX_B_BST] = p.on[PX_B_FILTER] = 1;
     /* A is A and B is B, for every block (the branch mask spans two bytes: ids 0..6 and 7..9) */
     for (int b = 0; b < PX_NBLK; b++) {

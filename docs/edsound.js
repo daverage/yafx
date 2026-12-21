@@ -9,6 +9,7 @@ import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
 import { badgeTiles, renderRoute } from "./edroute.js";
+import { lanes, fromLanes, dropInto, moveSplit, moveMerge } from "./pxroute.js";
 import { HELP, helpFor, helpButton, hideHelp } from "./edhelp.js";
 import { save, saveAs, typedName, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
 
@@ -21,13 +22,13 @@ const valveOption = (label) => app.ed?.hasValve ? [[VALVE_ACTION, label]] : [];
 const GEST = [["ldbl", "Left: double tap"], ["lhold", "Left: hold"], ["rdbl", "Right: double tap"], ["rhold", "Right: hold"]];
 function gestOptions(sel, v) {
   sel.textContent = "";
-  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"]];
+  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"], ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"], [20, "Swap paths A / B"]] : [])];
   for (const [value, text] of opts) sel.append(h("option", { value, text }));
   sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
 }
 const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, "Whammy (momentary)"]] : [];
 const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
-  || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) ? v : FS_NONE);
+  || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) || (app.ed?.hasPathActions && (v === 11 || v === 14)) ? v : FS_NONE);
 async function refreshFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; renderFs(); return; }
   try { fs = await app.ed.footswitch(); } catch (_) { return; }
@@ -35,7 +36,7 @@ async function refreshFs() {
 }
 function fsOptions(sel, v) {
   sel.textContent = "";
-  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
+  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"]] : []), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
   sel.value = v;
 }
 function renderFs() {
@@ -260,6 +261,45 @@ export function setType(b, t) {
 async function sendOrder(order) {
   await act(async () => { if (await app.ed.order(order) === 0) app.st.preset.order = order; await sync(); renderTiles(); renderPage(); });
 }
+// the horizontal centres of some tiles, in the order given
+const tileXs = (list) => list.map((b) => { const r = document.querySelector(`#tiles .tile[data-b="${b}"]`)?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
+// the SPLIT / MERGE markers: dragging one passes effects over it (into path A, or out of the paths)
+function applyMarker(kind, k) {
+  const q = app.st.preset, L = lanes(q), N = kind === "split" ? moveSplit(L, k, q.rtB) : moveMerge(L, k, q.rtB), f = fromLanes(N, q.rtB);
+  if (JSON.stringify(f) === JSON.stringify({ order: q.order, rtSplit: q.rtSplit, rtMerge: q.rtMerge, rtB: q.rtB })) return false;
+  Object.assign(q, f); renderTiles(); return true;
+}
+function startMarker(e, kind) {
+  if (e.button !== 0 || comparing()) return;
+  const move = (ev) => {
+    const L = lanes(app.st.preset), mid = Math.max(L.A.length, L.B.length), midX = Array.from({ length: mid }, (_, j) => tileXs([L.A[j] ?? L.B[j]])[0]);
+    if (kind === "split") applyMarker("split", [...tileXs(L.pre), ...midX].filter((x) => x < ev.clientX).length);
+    else applyMarker("merge", [...midX, ...tileXs(L.post)].filter((x) => x > ev.clientX).length);
+  };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); sendRouted(); };
+  e.preventDefault();
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+function stepMarker(kind, d) {
+  if (comparing()) return;
+  const L = lanes(app.st.preset);
+  if (applyMarker(kind, kind === "split" ? L.pre.length + d : L.post.length - d)) sendRouted().then(() => document.querySelector(`#tiles .tmark.${kind}`)?.focus());
+}
+// routing on: the whole routing goes to the pedal at once (order, split, merge, branch mask)
+async function sendRouted() {
+  await act(async () => { if (await app.ed.put({ ...app.st.preset }) !== 0) say("The pedal did not accept that routing.", "err"); await sync(); renderTiles(); renderPage(); renderRoute(); });
+}
+// Alt+arrows with routing on: left and right inside the path, up and down to the other path
+function moveRouted(b, d, v) {
+  if (comparing()) return;
+  const L = lanes(app.st.preset), z = ["pre", "A", "B", "post"].find((k) => L[k].includes(b)), i = L[z].indexOf(b);
+  let N = null;
+  if (d) N = dropInto(L, b, z, i + d < 0 || i + d >= L[z].length ? i : i + d);
+  else if (z === "A" || z === "B") N = dropInto(L, b, v < 0 ? "A" : "B", i);
+  if (!N) return;
+  Object.assign(app.st.preset, fromLanes(N, app.st.preset.rtB));
+  renderTiles(); sendRouted().then(() => document.querySelector(`.tile[data-b="${b}"] .tsel`)?.focus());
+}
 function moveBlock(b, d) {
   if (comparing()) return;
   const o = [...app.st.preset.order], i = o.indexOf(b), j = i + d;
@@ -294,6 +334,23 @@ function renderTiles() {
   const box = $("tiles"), p = app.st.preset, had = box.contains(document.activeElement);
   box.textContent = "";
   box.style.setProperty("--n", p.order.length); box.style.setProperty("--half", Math.ceil(p.order.length / 2));
+  // routing on: the chain is two paths. A grid of columns (before the split, the longer branch, after the merge) and two rows; the tiles are put in it by lane
+  const routed = !!p.rtSplit, L = routed ? lanes(p) : null, mid = routed ? Math.max(1, L.A.length, L.B.length) : 0;
+  box.classList.toggle("routed", routed);
+  // columns: the effects before the split, the SPLIT marker, the longer path, the MERGE marker, the effects after the merge
+  if (routed) {
+    const f = "minmax(0, 1fr)";
+    box.style.setProperty("--tpl", [...L.pre.map(() => f), "30px", ...Array.from({ length: mid }, () => f), "30px", ...L.post.map(() => f)].join(" "));
+    box.style.setProperty("--pre", L.pre.length + 1); box.style.setProperty("--mid", mid);
+  }
+  const place = (b) => {
+    const k = L.pre.indexOf(b);
+    if (k >= 0) return [k + 1, "1 / 3", ""];
+    const a = L.A.indexOf(b), c = L.B.indexOf(b);
+    if (a >= 0) return [L.pre.length + a + 2, "1", ""];
+    if (c >= 0) return [L.pre.length + c + 2, "2", ""];
+    return [L.pre.length + mid + L.post.indexOf(b) + 3, "1 / 3", ""];
+  };
   p.order.forEach((b, i) => {
     const B = blk(b), is = !!p.on[b], sel = b === app.focus;
     const tsel = h("button", { type: "button", class: "tsel", tabIndex: sel ? 0 : -1, "aria-pressed": sel ? "true" : "false",
@@ -302,13 +359,16 @@ function renderTiles() {
     const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
       h("i"), h("span", { text: is ? "On" : "Off" }));
     const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)
-    const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}`, "data-b": b, style: `--c:${B.color}` }, tsel, pw, h("i", { class: "share" }),
+    const [gc, gr, extra] = routed ? place(b) : [0, "", ""];
+    const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}${extra}`, "data-b": b, style: `--c:${B.color}${routed ? `;grid-column:${gc};grid-row:${gr}` : ""}` }, tsel, pw, h("i", { class: "share" }),
       ...(mark ? [h("i", { class: "fsb", text: mark, title: `${mark === "L" ? "Left" : mark === "R" ? "Right" : "Both"} footswitch${fs.stomp ? "" : " (in Stomp mode)"}` })] : []));
     pw.onclick = () => toggle(b);
     tsel.onpointerdown = (e) => startDrag(e, t, b);
     tsel.onkeydown = (e) => {
       const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-      if (d && e.altKey) { e.preventDefault(); moveBlock(b, d); }
+      const v = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+      if (p.rtSplit && e.altKey && (d || v)) { e.preventDefault(); moveRouted(b, d, v); }
+      else if (d && e.altKey) { e.preventDefault(); moveBlock(b, d); }
       else if (d) { e.preventDefault(); const n = p.order[i + d]; if (n !== undefined) { setFocus(n); document.querySelector(`.tile[data-b="${n}"] .tsel`)?.focus(); } }
       else if (e.key === " ") { e.preventDefault(); toggle(b); }
       else if (e.key === "Enter") { e.preventDefault(); $("type").focus(); }
@@ -316,6 +376,16 @@ function renderTiles() {
     tsel.onclick = (e) => { if (e.detail === 0) setFocus(b); };      // (a pointer's click is the end of startDrag)
     box.append(t);
   });
+  if (routed) {
+    const mk = (kind, text, col) => {
+      const m = h("div", { class: `tmark ${kind}`, "data-mark": kind, tabIndex: 0, role: "slider", "aria-label": `${text} point: drag it, or press Left and Right`, "aria-valuenow": kind === "split" ? L.pre.length : L.post.length, style: `grid-column:${col};grid-row:1 / 3` }, h("span", { text }));
+      m.onpointerdown = (e) => startMarker(e, kind);
+      m.onkeydown = (e) => { const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0; if (d) { e.preventDefault(); stepMarker(kind, d); } };
+      return m;
+    };
+    box.append(mk("split", "SPLIT", L.pre.length + 1), mk("merge", "MERGE", L.pre.length + mid + 2));
+    [...box.children].sort((a, c) => (parseInt(a.style.gridColumnStart || a.style.gridColumn) || 0) - (parseInt(c.style.gridColumnStart || c.style.gridColumn) || 0)).forEach((x) => box.append(x));
+  }
   if (had) box.querySelector(".tile.sel .tsel")?.focus();
   renderShares();
   badgeTiles();
@@ -329,7 +399,7 @@ function renderDots() {
     return { on: sceneDiff((s) => s.on[b], onOff), params };
   };
   let any = false;
-  for (const t of $("tiles").children) {
+  for (const t of $("tiles").querySelectorAll(".tile")) {
     const d = block(+t.dataset.b), names = [d.on && "on / off", ...d.params.map(([n, x]) => x && n)].filter(Boolean);
     mark(t, names.join(", ")); any ||= names.length > 0;
   }
@@ -361,7 +431,7 @@ async function runMeter() {
 
 function renderShares() {
   const prof = app.ping && app.ping.prof;
-  for (const t of $("tiles").children) {
+  for (const t of $("tiles").querySelectorAll(".tile")) {
     const v = prof ? prof[+t.dataset.b] || 0 : 0;
     t.querySelector(".share").style.width = `${Math.min(100, v * 2)}%`;
     const off = !!(app.shed && app.shed.blocks.includes(+t.dataset.b));                  // v75: switched off by the pedal for the load
@@ -391,6 +461,14 @@ function startDrag(e, el, b) {
     }
     place(ev);
     // the tile under the pointer: the dragged block takes its place
+    if (app.st.preset.rtSplit) {
+      const q = app.st.preset, L = lanes(q), rs = $("tiles").querySelector(".tmark.split").getBoundingClientRect(), rm = $("tiles").querySelector(".tmark.merge").getBoundingClientRect();
+      const z = ev.clientX < rs.left + rs.width / 2 ? "pre" : ev.clientX > rm.left + rm.width / 2 ? "post" : ev.clientY < rs.top + rs.height / 2 ? "A" : "B";
+      const idx = tileXs(L[z].filter((x) => x !== b)).filter((cx) => cx < ev.clientX).length;
+      const N = dropInto(L, b, z, idx);
+      if (N) { const f = fromLanes(N, q.rtB); if (JSON.stringify(f) !== JSON.stringify({ order: q.order, rtSplit: q.rtSplit, rtMerge: q.rtMerge, rtB: q.rtB })) { Object.assign(q, f); renderTiles(); } }
+      return;
+    }
     let best = -1, bd = 1e9;
     [...$("tiles").children].forEach((t, i) => { const r = t.getBoundingClientRect(); const d = Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)); if (d < bd) { bd = d; best = i; } });
     const cur = order.indexOf(b);
@@ -402,7 +480,7 @@ function startDrag(e, el, b) {
   };
   const up = () => {
     end();
-    if (ghost) { ghost.remove(); dragging = null; renderTiles(); sendOrder(order); }
+    if (ghost) { ghost.remove(); dragging = null; renderTiles(); if (app.st.preset.rtSplit) sendRouted(); else sendOrder(order); }
     else { setFocus(b); document.querySelector(`.tile[data-b="${b}"] .tsel`)?.focus({ preventScroll: true }); }
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);

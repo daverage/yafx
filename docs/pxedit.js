@@ -361,6 +361,7 @@ export class Editor {
   // is part of the preset (it marks it edited; SAVE keeps it); STOMP goes to the flash with the next save.
   // -> { left, right, stomp, bypass }
   get hasFootswitch() { return !!(this.info && this.info.proto >= 5); }
+  get hasPathActions() { return this.info?.proto >= 24; }      // protocol 24: footswitch actions 11 (path A), 14 (path B), and for the gestures 20 (swap the paths)
   get hasMomentaryWhammy() { return this.info?.proto >= 17; }
   async footswitch(set) {
     const v = (x) => (x === undefined ? 127 : x);

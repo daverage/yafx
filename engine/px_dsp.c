@@ -2643,7 +2643,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             else {                                     /* merge: A and B, each at its level (ramped over the block) */
                 /* an empty branch is silent, not the dry signal: with everything on A (or on B) the sound is the serial chain's. Both empty: the dry signal once, as without routing */
                 const int none = rt_n[1] == 0 && rt_n[2] == 0;
-                const float ta = none ? 1.0f : px_rt_gain(p->rt_ga) * (rt_n[1] == 0 ? 0.0f : 1.0f), tb = none ? 0.0f : px_rt_gain(p->rt_gb) * (rt_n[2] == 0 ? 0.0f : 1.0f);
+                const float ta = none ? 1.0f : px_rt_gain(p->rt_ga) * (rt_n[1] == 0 || (e->rt_mute & 1u) ? 0.0f : 1.0f), tb = none ? 0.0f : px_rt_gain(p->rt_gb) * (rt_n[2] == 0 || (e->rt_mute & 2u) ? 0.0f : 1.0f);
                 float ga = e->rt_g[0] < 0.0f ? ta : e->rt_g[0], gb = e->rt_g[1] < 0.0f ? tb : e->rt_g[1];
                 const float kr = 1.0f / (0.004f * sr + 1.0f);   /* a branch coming or going (its last block switched, or a level) takes about 4 ms: no step */
                 for (int k = 0; k < n; k++) { ga += (ta - ga) * kr; gb += (tb - gb) * kr; xb[k] = xs[k] * ga + xb[k] * gb; }

@@ -58,7 +58,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 23 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 24 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -275,6 +275,8 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(gz2.gestures.join() === "17,15,5,15", "gestures: one left alone, an unknown action is nothing, 15 clears one");
   const disabled = await ed.footswitch({ gestures: [15, 15, 15, 15] });
   ok(disabled.gestures.join() === "15,15,15,15", "explicit Off overrides the default");
+  const pa = await ed.footswitch({ left: 11, right: 14, gestures: [20, 11, 14, 15] });
+  ok(ed.hasPathActions && pa.left === 11 && pa.right === 14 && pa.gestures.join() === "20,11,14,15", "FOOTSWITCH: Path A and Path B as stomp assignments; Swap paths, Path A and Path B as gestures");
   await ed.select((await ed.state()).slot);
   const f3 = await ed.footswitch();
   ok(f3.right === 15 && f3.gestures.join() === "17,15,17,15" && !(await ed.state()).dirty, "reloading an unmodified slot returns to the factory gestures");

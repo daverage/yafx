@@ -1010,6 +1010,7 @@ static void app_main(void)
             mv = adc_read2(ADC_CH_MASTER);
         }
         ui_buttons(now, btn_mask(btn, &bhome));
+        a_upm = ui_pmute;
         a_ubyp = ui_byp;                 /* v48: BYPASS on a footswitch: the dry guitar */
         st_ui = (uint8_t)((st_ui & ~3u) | ui_stomp | (uint32_t)ui_scene_mode << 1);   /* v48: STOMP mode goes into the store with the next save */
         if (mv >= 0) master_read(mv, &master_raw);

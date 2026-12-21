@@ -33,6 +33,22 @@ export function badgeTiles() {
   }
 }
 
+// the layout of the last time routing was on, kept per slot: switching it on again brings it back
+const KEY = () => `yafx.routing.${app.st?.slot}`;
+const mem = new Map();
+function remember(p) {
+  const v = { rtSplit: p.rtSplit, rtMerge: p.rtMerge, rtB: p.rtB, rtGa: p.rtGa, rtGb: p.rtGb };
+  mem.set(KEY(), v);
+  try { localStorage.setItem(KEY(), JSON.stringify(v)); } catch (_) { /* private mode */ }
+}
+function recall(p) {
+  let v = mem.get(KEY());
+  if (!v) { try { v = JSON.parse(localStorage.getItem(KEY())); } catch (_) { v = null; } }
+  if (!v || !(v.rtSplit > 0) || routingProblem({ ...p, ...v })) return null;
+  return { rtSplit: v.rtSplit, rtMerge: v.rtMerge, rtB: v.rtB | 0, rtGa: v.rtGa, rtGb: v.rtGb };
+}
+const paint = (r) => r.style.setProperty("--p", `${+r.value}%`);
+
 let lastSig = "";
 export function renderRoute() {
   const box = $("routing");
@@ -47,47 +63,30 @@ export function renderRoute() {
   if (box.contains(document.activeElement) && document.activeElement.type === "range" && box.childElementCount) return;
   lastSig = sig;
   box.textContent = "";
-  const on_ = !!p.rtSplit, n = p.order.length, gate = p.order.indexOf(0);
+  const on_ = !!p.rtSplit;
+  if (on_) remember(p);
   const sw = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": on_ ? "true" : "false", "aria-label": "Parallel routing", id: "rton", disabled: comparing(),
     onclick: () => {
       if (on_) return apply(routingOff());
-      const r = routingOn(p);
+      const r = recall(p) || routingOn(p);
       if (!r) say("Move the gate earlier in the chain first: the split goes after it.", "err"); else apply(r);
     } }, h("i"), h("span", { text: on_ ? "On" : "Off" }));
-  const head = h("div", { class: "rt-head" }, h("b", { text: "Parallel routing" }), sw);
-  box.append(head);
-  if (!on_) { head.append(h("span", { class: "rt-note", text: "Two paths from the same guitar, mixed again: put some effects on A and others on B." })); return; }
-
-  const sel = (id, label, options, value, change) => {
-    const s = h("select", { id, "aria-label": label, onchange: () => change(+s.value) }, options.map(([v, text]) => h("option", { value: v, text })));
-    s.value = value;
-    return h("label", { class: "rt-sel" }, label, s);
-  };
-  const splits = [], merges = [];
-  for (let k = gate + 1; k < p.rtMerge; k++) splits.push([k, `after ${title(p.order[k - 1])}`]);
-  for (let m = p.rtSplit + 1; m <= n; m++) merges.push([m, m < n ? `before ${title(p.order[m])}` : "end of the chain"]);
-  head.append(sel("rtsplit", "Split", splits, p.rtSplit, (v) => apply({ rtSplit: v })), sel("rtmerge", "Merge", merges, p.rtMerge, (v) => apply({ rtMerge: v })));
+  box.append(h("div", { class: "pset-head" }, h("h3", { text: "Parallel routing" }), sw));
+  if (!on_) { box.append(h("p", { class: "rt-note", text: "Two paths from the same guitar, mixed again. Switch it on, then drag effects between the paths in the chain." })); return; }
 
   const c = routeCost(p, app.cat.blocks);
   const lane = (name, key, costKey) => {
-    const blocks = p.order.filter((b) => branchOf(p, b) === name);
-    const running = blocks.filter((b) => p.on[b]).length;
-    const out = h("output", { for: `rtl${name}`, text: levelText(p[key]) });
-    const r = h("input", { type: "range", id: `rtl${name}`, min: 0, max: 100, step: 1, value: p[key], "aria-label": `Branch ${name} level`, disabled: comparing(),
-      oninput: () => { out.textContent = levelText(+r.value); }, onchange: () => apply({ [key]: +r.value }) });
-    const chips = blocks.map((b) => h("button", { type: "button", class: `rt-chip${p.on[b] ? " on" : ""}`, "data-b": b, style: `--c:${app.cat.blocks[b].color}`, disabled: comparing(),
-      title: `${title(b)}: click to move it to branch ${name === "A" ? "B" : "A"}`, "aria-label": `${title(b)}, ${p.on[b] ? "on" : "off"}, on branch ${name}: move to branch ${name === "A" ? "B" : "A"}`,
-      onclick: () => apply({ rtB: name === "A" ? p.rtB | 1 << b : p.rtB & ~(1 << b) }) }, app.cat.blocks[b].label));
+    const running = p.order.filter((b) => branchOf(p, b) === name && p.on[b]).length;
     const other = name === "A" ? "B" : "A", silent = running === 0 && p.order.some((x) => p.on[x] && branchOf(p, x) === other);
-    return h("div", { class: "rt-lane", "data-lane": name },
-      h("b", { class: "rt-name", text: name }),
-      h("div", { class: "rt-chips" }, chips.length ? chips : h("span", { class: "rt-note", text: blocks.length === 0 ? "No effects here" : "" })),
-      h("span", { class: "rt-state", text: running === 0 ? (silent ? "silent" : "") : `${Math.round(c[costKey])}% DSP` }),
-      r, out);
+    const out = h("output", { for: `rtl${name}`, text: levelText(p[key]) });
+    const r = h("input", { type: "range", id: `rtl${name}`, min: 0, max: 100, step: 1, value: p[key], "aria-label": `Path ${name} level`, disabled: comparing(),
+      oninput: () => { out.textContent = levelText(+r.value); paint(r); }, onchange: () => apply({ [key]: +r.value }) });
+    return h("div", { class: "valve-param rt-lane", "data-lane": name }, h("label", { for: `rtl${name}`, text: `Path ${name} · ${running === 0 ? (silent ? "silent" : "empty") : `${Math.round(c[costKey])}% DSP`}` }), out, r);
   };
   box.append(lane("A", "rtGa", "A"), lane("B", "rtGb", "B"));
+  box.querySelectorAll('input[type="range"]').forEach(paint);
   const total = c.pre + c.A + c.B + c.post;
-  box.append(h("p", { class: "rt-note", text: `A branch with no effect switched on is silent. Click an effect to move it between A and B. Both branches run on the pedal: about ${Math.round(total)}% DSP in all.` }));
+  box.append(h("p", { class: "rt-note", text: `Drag an effect between the paths; drag SPLIT and MERGE to change where they start and end. A path with nothing switched on is silent. Both run on the pedal: about ${Math.round(total)}% DSP in all.` }));
 }
 
 export function initRoute() {

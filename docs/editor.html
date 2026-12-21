@@ -118,7 +118,6 @@
       <div class="chain-wrap">
         <div class="chain" id="tiles" role="group" aria-label="Signal chain, in the order the sound passes through"></div>
       </div>
-      <section class="route" id="routing" aria-label="Parallel routing" hidden></section>
       <p class="hint" id="hint" hidden></p>
 
       <div class="sound-edit-grid">
@@ -150,6 +149,7 @@
             <h3 class="vh" id="patchtitle">Patch settings</h3>
             <div class="valve-param"><label id="patchname" for="patchvolume">Patch volume</label><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></div>
           </section>
+          <section class="pset route" id="routing" aria-label="Parallel routing" hidden></section>
           <section class="pset" id="valverow" hidden>
             <div class="valve-controls" id="valvecontrols">
               <div class="pset-head"><h3 id="valvetitle">Valve</h3>

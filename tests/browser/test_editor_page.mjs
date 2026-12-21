@@ -196,21 +196,47 @@ await page.waitForSelector('#sceneenable[aria-checked="false"]');
 // ---- parallel routing (D5): on, a block to branch B, a level, off ----
 await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="true"]');
-await page.waitForSelector("#rtsplit");
-ok((await pedalState()).rt[0] >= 1 && await page.locator("#tiles .tile.rt-split").count() === 1, "Routing: switching it on splits the chain after the gate on the pedal and marks the tile");
-await page.click('.rt-lane[data-lane="A"] .rt-chip[data-b="7"]');
+await page.waitForSelector("#tiles.routed");
+ok((await pedalState()).rt[0] >= 1 && await page.locator("#tiles .tmark").count() === 2, "Routing: switching it on splits the chain after the gate on the pedal and draws two paths");
+{ // drag the tile of block 7 from path A down to path B
+  const tb = await page.locator('#tiles .tile[data-b="7"]').boundingBox(); globalThis.rt7x = tb.x + tb.width / 2;
+  const cb = await page.locator("#tiles").boundingBox();
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2); await page.mouse.down();
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2 + 30, { steps: 4 });
+  await page.mouse.move(tb.x + tb.width / 2, cb.y + cb.height * 0.85, { steps: 6 }); await page.mouse.up();
+}
 await page.waitForSelector('#tiles .tile[data-b="7"].rt-b');
-ok(await page.locator('.rt-lane[data-lane="B"] .rt-chip').count() === 1, "Routing: clicking an effect's chip moves it from lane A to lane B");
+ok(await page.evaluate(() => { const t = document.querySelector('#tiles .tile[data-b="7"]'), a = [...document.querySelectorAll("#tiles .tile.rt-a")].pop(); return t.getBoundingClientRect().top > a.getBoundingClientRect().top + 50; }), "Routing: dragging a tile to the lower path puts it on branch B, drawn below path A");
 ok((((await pedalState()).rt[4] | (await pedalState()).rt[5] << 7) >> 7 & 1) === 1 && await page.locator("#tiles .tile.rt-a").count() > 0, "Routing: the selected block goes to branch B, the rest of the span is branch A");
 await page.fill("#rtlB", "100");
 await page.dispatchEvent("#rtlB", "change");
-await page.waitForFunction(() => document.querySelector("#rtlB + output").textContent === "6.0 dB");
+await page.waitForFunction(() => document.querySelector('.rt-lane[data-lane="B"] output').textContent === "6.0 dB");
 await sleep(200);
 ok((await pedalState()).rt[3] === 100 && (await page.textContent(".route > p")).includes("in all"), "Routing: branch B level +6 dB reaches the pedal; the cost line sums both branches");
 await shot("editor_routing.png");
+{ // the MERGE marker dragged one effect to the left: that effect is after the merge now
+  const before = await page.evaluate(() => (document.querySelector("#tiles .tmark.merge ~ .tile") ? 1 : 0));
+  const m = await page.locator("#tiles .tmark.merge").boundingBox(), tl = await page.locator("#tiles .tmark.merge").evaluate((e) => e.previousElementSibling.getBoundingClientRect().x + 10);
+  await page.mouse.move(m.x + m.width / 2, m.y + m.height / 2); await page.mouse.down();
+  await page.mouse.move(tl, m.y + m.height / 2, { steps: 6 }); await page.mouse.up();
+  await sleep(300);
+  ok(await page.evaluate((n) => document.querySelectorAll("#tiles .tmark.merge ~ .tile").length === n + 1, before), "Routing: dragging the MERGE marker one effect to the left takes that effect out of the paths");
+}
 await page.setViewportSize({ width: 390, height: 844 });
 ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Phone width: the routing panel fits without sideways scroll");
 await page.setViewportSize({ width: 1440, height: 900 });
+{ // and back to path A, where it was
+  const tb = await page.locator('#tiles .tile[data-b="7"]').boundingBox(), cb = await page.locator("#tiles").boundingBox();
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2); await page.mouse.down();
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2 - 30, { steps: 4 });
+  await page.mouse.move(globalThis.rt7x, cb.y + cb.height * 0.15, { steps: 6 }); await page.mouse.up();
+  await page.waitForSelector('#tiles .tile[data-b="7"].rt-a');
+}
+await page.click("#rton");
+await page.waitForSelector('#rton[aria-checked="false"]');
+await page.click("#rton");
+await page.waitForSelector('#rton[aria-checked="true"]');
+ok(await page.evaluate(() => document.querySelector("#rtlB").value === "100" && document.querySelectorAll("#tiles .tile").length === 10), "Routing: switched off and on again, the layout and the levels of the last time come back");
 await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="false"]');
 ok((await pedalState()).rt[0] === 0 && await page.locator("#tiles .tile.rt-b").count() === 0, "Routing: off is the serial chain again");

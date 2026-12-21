@@ -484,7 +484,7 @@ typedef struct px_engine_s {
         px_hb up, down;
         float cathode_v, output_dc, cathode_step, dc_step, drive, level, mix;
     } triode;
-    float btr[PX_NBLK], patch_g; float rt_g[2];  /* D3: the merge gains now (A, B); < 0 = not set */                        /* v36: per-block level trims, preset level */
+    float btr[PX_NBLK], patch_g; float rt_g[2]; uint8_t rt_mute;   /* the footswitch mutes a path (bit 0 A, bit 1 B): the firmware sets it, nothing saves it */  /* D3: the merge gains now (A, B); < 0 = not set */                        /* v36: per-block level trims, preset level */
     /* v38: changes without clicks. A knob's new values glide there over PX_GLIDE_TICKS blocks (gl_t: where to, gl_left:
      * blocks to go); a block switched on or off fades in or out (bf: its gain now, bfa: at the start of this block, bfd:
      * +1 / -1 while it fades). run: the preset the processing plays, cur with the blocks still fading out kept on. */

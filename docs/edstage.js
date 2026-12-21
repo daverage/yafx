@@ -17,7 +17,7 @@ try { const k = localStorage.getItem(KEY); if (LOOKS.includes(k)) look = k; } ca
 
 const blockName = (b) => app.cat.blocks[b];
 const typeName = (b) => { const t = app.st.preset.type[b], B = blockName(b); return (B.types[t] && B.types[t].title) || ""; };
-const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "Bypass", 16: "Tuner", 17: "Next preset", 18: "Previous preset", 19: "Stomp / Patch" };
+const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "Bypass", 16: "Tuner", 17: "Next preset", 18: "Previous preset", 19: "Stomp / Patch", 11: "Path A on / off", 14: "Path B on / off", 20: "Swap paths A / B" };
 const actName = (a) => (a === 15 || a === undefined ? "" : a < 10 ? `${blockName(a).title} on / off` : ACT[a] || "");
 
 async function readFs() {
@@ -55,7 +55,7 @@ function render() {
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
     const momentary = t === WHAMMY_ACTION;
     const on_ = valve ? !!p.valveOn : b !== null && !!p.on[b];
-    const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : momentary ? "Whammy (momentary)" : "Nothing";
+    const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : t === 11 ? "Path A" : t === 14 ? "Path B" : momentary ? "Whammy (momentary)" : "Nothing";
     return h("button", { type: "button", class: `st-fs${on_ ? " on" : ""}${t === 12 && fs.bypass ? " on" : ""}`, disabled: locked || (!valve && b === null), style: b !== null ? `--c:${blockName(b).color}` : "", onclick: () => valve ? setValveOn(!on_) : setOn(b, !on_) },
       h("small", { text: name }), h("b", { text: what }),
       h("span", { text: fs.stomp ? (valve || b !== null ? (on_ ? "On" : "Off") : t === 12 ? (fs.bypass ? "Bypassed" : "") : "") : "Changes the preset" }),

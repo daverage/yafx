@@ -71,6 +71,7 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
 }
 static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
 
+static const char *g_dir = ".";
 static void shot(const char *dir, const char *name)
 {
     static int n;
@@ -397,6 +398,35 @@ static int overhaul(const char *d)
     CHECK(!memcmp(gateControls, PRESET.p[PX_B_GATE], PX_NPAR), "patch volume does not alter gate controls");
     ui_turn(1, 0); ui_turn(1, 0); tap(UB_PUSH); CHECK(ui_mode == M_FOOTSWITCH, "PUSH on its row opens Footswitches");
     ui_render(); shot(d, "footswitches");
+    {   /* PATHS: the patch page's fourth row */
+        tap(UB_HOME); CHECK(ui_mode == M_PATCH, "HOME from Footswitches: the patch page");
+        ui_turn(1, 0); tap(UB_PUSH); CHECK(ui_mode == M_PATHS, "PUSH on the PATHS row opens Paths");
+        PRESET.rt_split = 0; ui_render(); shot(d, "paths_off");
+        tap(UB_PUSH); CHECK(PRESET.rt_split > 0 && PRESET.rt_merge == PX_NBLK && px_routing_ok(&PRESET, PRESET.order), "PUSH on ROUTING switches parallel on: split after the gate, merge at the end");
+        const uint8_t sp0 = PRESET.rt_split;
+        ui_turn(1, 0); tap(UB_PUSH); ui_turn(-8, 0); CHECK(PRESET.rt_ga == 72, "PATH A: PUSH, the knob lowers the level"); tap(UB_PUSH);
+        ui_turn(1, 0); tap(UB_PUSH); ui_turn(50, 1); CHECK(PRESET.rt_gb == 100, "PATH B: the level stops at 100 (+6 dB)"); tap(UB_HOME); CHECK(PRESET.rt_gb == 80, "HOME while editing puts the level back");
+        ui_turn(1, 0); tap(UB_PUSH); ui_turn(3, 0); tap(UB_PUSH); CHECK(PRESET.rt_split == sp0 + 3, "SPLIT: the knob moves the split later");
+        ui_turn(1, 0); tap(UB_PUSH); ui_turn(2, 0); CHECK(PRESET.rt_merge == PX_NBLK, "MERGE: stops at the end of the chain"); ui_turn(-2, 0); tap(UB_PUSH);
+        CHECK(PRESET.rt_merge == PX_NBLK - 2 && px_routing_ok(&PRESET, PRESET.order), "MERGE: the knob moves the merge earlier");
+        {   /* PATH on an effect's page: A <-> B */
+            ui_home(); ui_blk = PRESET.order[PRESET.rt_split]; tap(UB_PUSH); CHECK(ui_mode == M_BLOCK && ui_has_path(), "an effect inside the paths has a PATH row");
+            const int bb0 = px_rt_branch_b(&PRESET, (int)ui_blk);
+            ui_turn(-1, 0); ui_turn(-1, 0); ui_turn(-1, 0);          /* ON, then round the end to the last row */
+            while (ui_item != (uint32_t)(2 + ui_np())) ui_turn(1, 0);
+            tap(UB_PUSH); CHECK(ui_mode == M_BLOCK && px_rt_branch_b(&PRESET, (int)ui_blk) != bb0, "PUSH on PATH moves the effect to the other path");
+            ui_render(); shot(d, "block_path_row");
+            tap(UB_PUSH); CHECK(px_rt_branch_b(&PRESET, (int)ui_blk) == bb0, "and back");
+            ui_home(); ui_blk = PRESET.order[0]; tap(UB_PUSH); CHECK(!ui_has_path(), "the gate, before the split, has no PATH row"); ui_home();
+            ui_ve_open(M_PATHS, 0); up.row = UP_MERGE; up.editing = 0;
+        }
+        PRESET.rt_b0 = 0x0A; const uint8_t keep = PRESET.rt_b0, kms = PRESET.rt_merge;
+        ui_render(); shot(d, "paths_on");
+        ui_turn(-1, 0); ui_turn(-1, 0); ui_turn(-1, 0); ui_turn(-1, 0); tap(UB_PUSH); CHECK(!PRESET.rt_split, "ROUTING off: nothing is routed");
+        tap(UB_PUSH); CHECK(PRESET.rt_split == sp0 + 3 && PRESET.rt_merge == kms && PRESET.rt_b0 == keep, "ROUTING on again: the paths come back as they were");
+        tap(UB_PUSH); PRESET.rt_split = 0; PRESET.rt_merge = 0; PRESET.rt_b0 = PRESET.rt_b1 = 0; PRESET.rt_ga = PRESET.rt_gb = 80;
+        tap(UB_HOME); ui_turn(-1, 0); tap(UB_PUSH); CHECK(ui_mode == M_FOOTSWITCH, "back to Footswitches for the tests that follow");
+    }
     CHECK(ui_ga_resolve(0, ui_gs[0]) == UI_GA_NEXT && ui_ga_resolve(2, ui_gs[2]) == UI_GA_NEXT,
           "unassigned left and right double taps use Next Patch");
     tap(UB_PUSH); ui_turn(1, 0); ui_render(); shot(d, "footswitch_action_edit");
@@ -557,8 +587,32 @@ static int gestures(void)
     ui_gs[1] = UI_GA_TUNER; GCHECK(ui_dirty(), "a gesture set: the preset reads EDITED");
     st_save_fsg(9, &PRESET, ui_fs, ui_gs); load_preset(9);
     GCHECK(ui_gs[1] == UI_GA_TUNER && !ui_dirty(), "saved with the slot: back after loading it, not edited");
-    GCHECK(ui_ga_valid(PX_VALVE_ACTION) && !ui_ga_valid(11) && !ui_ga_valid(20) && !ui_ga_valid(0xFF) &&
+    GCHECK(ui_ga_valid(PX_VALVE_ACTION) && ui_ga_valid(UI_GA_PA) && ui_ga_valid(UI_GA_PB) && ui_ga_valid(UI_GA_SWAP) && !ui_ga_valid(13) && !ui_ga_valid(21) && !ui_ga_valid(0xFF) &&
            ui_ga_valid(PX_B_BST) && ui_ga_valid(12) && ui_ga_valid(UI_GA_MODE), "action codes include Valve alongside the blocks and other actions");
+    {   /* parallel routing: a footswitch mutes a path, or swaps them; nothing without routing; a new preset clears it */
+        PRESET.rt_split = 0; ui_pmute = 0; ui_gesture(UI_GA_PA); ui_gesture(UI_GA_SWAP);
+        GCHECK(ui_pmute == 0, "path actions do nothing while routing is off");
+        PRESET.rt_split = 1; PRESET.rt_merge = PX_NBLK;
+        ui_gesture(UI_GA_PB); GCHECK(ui_pmute == 2, "Path B on a gesture mutes B");
+        ui_gesture(UI_GA_PB); GCHECK(ui_pmute == 0, "and again lets it through");
+        ui_gesture(UI_GA_SWAP); GCHECK(ui_pmute == 2, "Swap from nothing muted: A alone");
+        ui_gesture(UI_GA_SWAP); GCHECK(ui_pmute == 1, "Swap again: B alone");
+        ui_gesture(UI_GA_SWAP); GCHECK(ui_pmute == 2, "and back to A alone");
+        ui_pmute = 0; ui_fs_put(0, UI_FS_PA); ui_fs_toggle(0); GCHECK(ui_pmute == 1 && ui_fs_get(0) == UI_FS_PA, "a stomp footswitch assigned Path A mutes A");
+        ui_fs_mode_load(0xFF); GCHECK(ui_pmute == 0, "loading a preset clears the muted paths");
+        {   /* the play screen with two paths: the tiles between split and merge carry A or B (lower case: muted) */
+            int gi = 0; while (PRESET.order[gi] != PX_B_GATE) gi++;
+            PRESET.rt_split = (uint8_t)(gi + 1); PRESET.rt_merge = PX_NBLK; PRESET.rt_ga = PRESET.rt_gb = 80;
+            const unsigned mb = (1u << PX_B_SYN) | (1u << PX_B_DRIVE) | (1u << PX_B_FILTER);
+            PRESET.rt_b0 = (uint8_t)(mb & 127u); PRESET.rt_b1 = (uint8_t)(mb >> 7);
+            ui_home(); poison(); ui_render(); shot(g_dir, "play_two_paths");
+            ui_stomp = 0; ui_page_redraw(); poison(); ui_render(); shot(g_dir, "play_two_paths_patch"); ui_stomp = 1;
+            PRESET.rt_b0 = (uint8_t)(mb & 127u); PRESET.rt_b1 = (uint8_t)(mb >> 7);
+            ui_pmute = 2; ui_page_redraw(); poison(); ui_render(); shot(g_dir, "play_two_paths_b_muted");
+            ui_pmute = 0;
+        }
+        PRESET.rt_split = 0; PRESET.rt_merge = 0; ui_fs_put(0, UI_FS_NONE);
+    }
     st_reset(9); st_gen++; load_preset(9); cur_preset = 9; ui_stomp = 0; ui_byp = 0; hold(0, 300);
 #undef GCHECK
     return bad;
@@ -567,6 +621,7 @@ static void midi_at(uint32_t row) { if (mi_edit) midi_push(); while (mi_row != r
 int main(int argc, char **argv)
 {
     const char *d = argc > 1 ? argv[1] : ".";
+    g_dir = d;
     load_preset(9);
     cur_preset = 9;
     ui_blk = PX_B_SYN;

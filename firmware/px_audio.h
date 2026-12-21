@@ -121,6 +121,7 @@ static volatile uint8_t a_unshed;
 static px_global_t a_gl;
 static volatile uint8_t a_gpend;
 static volatile uint32_t a_gseq;                       /* 0.18.x: odd while the main loop writes a_gl: the audio side takes a whole copy or waits for the next block */
+static volatile uint8_t a_upm;                      /* the paths the footswitches have muted (ui_pmute: bit 0 A, bit 1 B) */
 static volatile uint8_t a_ubyp;                     /* v48: BYPASS chosen on a footswitch (ui.h): the dry guitar, DSP off */
 static volatile uint8_t a_mute;                      /* output zeros (a flash write is coming) */
 static volatile uint8_t a_tmute;                     /* v36: tuner open: the output fades to silence (5 ms) */
@@ -178,6 +179,7 @@ static void dsp_block(void)
     uint32_t t0 = fm1_ticks();
     a_commit();
     const uint32_t te0 = fm1_ticks();                  /* 0.11.0: the work around the engine, pf[PX_PF_IO] */
+    g_eng.rt_mute = a_upm;
     if (!a_bypass && !a_hold && !a_ubyp) {
         for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK)
             px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);

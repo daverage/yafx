@@ -29,7 +29,7 @@
 #pragma once
 #include "px_scene.h"
 
-enum { M_CHAIN, M_BLOCK, M_EDIT, M_TUNER, M_SAVE, M_MOVE, M_MIDI, M_LIST, M_DIAG, M_VALVE, M_GLOBAL, M_PATCH, M_SCENES, M_FOOTSWITCH };
+enum { M_CHAIN, M_BLOCK, M_EDIT, M_TUNER, M_SAVE, M_MOVE, M_MIDI, M_LIST, M_DIAG, M_VALVE, M_GLOBAL, M_PATCH, M_SCENES, M_FOOTSWITCH, M_PATHS };
 static uint32_t st_gen;                 /* bumped on each save: the "EDITED" reference reloads */
 static void st_get(uint32_t k, px_preset_t *p);
 static int st_save(uint32_t k, const px_preset_t *p);
@@ -165,7 +165,7 @@ enum { UI_ST_NORM, UI_ST_LATE, UI_ST_BYPASS, UI_ST_HIGH };
 #define UI_LOAD_HIGH 80u               /* above this load the figure turns amber */
 
 /* ---- cache of what is on screen ---- */
-enum { SCR_PLAY, SCR_EDIT, SCR_VALVE, SCR_PATCH, SCR_SCENES, SCR_FOOT, SCR_GLOBAL, SCR_TRAIN, SCR_MIDI, SCR_LIST, SCR_SAVE, SCR_OVERLOAD, SCR_BYPASS };
+enum { SCR_PLAY, SCR_EDIT, SCR_VALVE, SCR_PATCH, SCR_SCENES, SCR_FOOT, SCR_GLOBAL, SCR_TRAIN, SCR_MIDI, SCR_LIST, SCR_SAVE, SCR_OVERLOAD, SCR_BYPASS, SCR_PATHS };
 static struct {
     int full, screen;                  /* screen: SCR_..., -1 another page was drawn over it */
     uint32_t preset, vol; char name[14];
@@ -305,7 +305,14 @@ static void ui_note(const char *s, uint16_t fg, uint16_t bg)   /* a message over
     pg.row[PG_ROWS - 1u] = 0;
 }
 static int ui_np(void) { return px_nparams((int)ui_blk, PRESET.type[ui_blk]); }
-static int ui_nitems(void) { return 2 + ui_np(); }     /* 0 = type, 1 = on/off, 2.. = parameters */
+/* parallel routing: an effect between the split and the merge has one more row, PATH: A or B (PUSH switches it) */
+static int ui_has_path(void)
+{
+    if (!PRESET.rt_split || !px_routing_ok(&PRESET, PRESET.order)) return 0;
+    for (int i = (int)PRESET.rt_split; i < (int)PRESET.rt_merge; i++) if (PRESET.order[i] == ui_blk) return 1;
+    return 0;
+}
+static int ui_nitems(void) { return 2 + ui_np() + ui_has_path(); }     /* 0 = type, 1 = on/off, 2.. = parameters */
 static const char *ui_block_name(int b) { return b == PX_B_SYN ? "SYNTH" : px_block_name(b); }   /* (the documents' name) */
 
 static void ui_order_fix(void) { if (!px_order_valid(PRESET.order)) px_order_default(PRESET.order); }
@@ -462,8 +469,8 @@ static int ui_save_patch(uint32_t k)
 }
 
 static int ui_gs_diff(void) { uint8_t s[4]; st_gs_of(cur_preset, s); return memcmp(s, ui_gs, 4) != 0; }
-enum { UI_GA_BYP = 12, UI_GA_NONE = 15, UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19, UI_GA_DEFAULT = 0xFF };
-static int ui_ga_valid(uint32_t a) { return a < PX_NBLK || a == PX_VALVE_ACTION || a == UI_GA_BYP || (a >= UI_GA_TUNER && a <= UI_GA_MODE); }
+enum { UI_GA_PA = 11, UI_GA_BYP = 12, UI_GA_PB = 14, UI_GA_NONE = 15, UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19, UI_GA_SWAP = 20, UI_GA_DEFAULT = 0xFF };
+static int ui_ga_valid(uint32_t a) { return a < PX_NBLK || a == PX_VALVE_ACTION || a == UI_GA_PA || a == UI_GA_PB || a == UI_GA_BYP || (a >= UI_GA_TUNER && a <= UI_GA_SWAP); }
 static uint8_t ui_ga_resolve(unsigned gesture, uint8_t action)
 {
     if (action == UI_GA_DEFAULT) return gesture & 1u ? UI_GA_NONE : UI_GA_NEXT;
@@ -472,8 +479,11 @@ static uint8_t ui_ga_resolve(unsigned gesture, uint8_t action)
 /* v48: STOMP mode (the footswitches' assignment: below, at ui_fs_toggle) */
 #define UI_FS_BYP    12u              /* (the same code as the gesture's UI_GA_BYP) */
 #define UI_FS_WHAMMY 13u
+#define UI_FS_PA     11u              /* parallel routing: mute / unmute path A (never written by older firmware) */
+#define UI_FS_PB     14u              /* ... path B */
 #define UI_FS_NONE   15u
 #define UI_HOLD_CAB 800u               /* hold CAB: STOMP mode on / off */
+static uint8_t ui_pmute;               /* parallel routing: the paths a footswitch has muted (bit 0 A, bit 1 B); not saved, cleared with a new preset */
 static uint8_t ui_stomp, ui_byp;       /* STOMP mode; BYPASS engaged (the main loop hands it to the audio) */
 static uint8_t ui_whammy_down;       /* one bit per footswitch, cleared on release */
 static void ui_scene_switches(int enabled)
@@ -485,13 +495,16 @@ static void ui_scene_switches(int enabled)
 static uint8_t ui_fs_mode(void) { return ui_scene_mode ? 2u : ui_stomp ? 1u : 0u; }
 static void ui_fs_mode_load(uint8_t m)          /* after ui_scene_load; m > 2 (none saved): the mode stays as it is */
 {
-    ui_whammy_down = 0;
+    ui_whammy_down = 0; ui_pmute = 0;
     if (m > 2u) return;
     ui_scene_mode = m == 2u && ui_scene_start;
     ui_stomp = m == 1u;
     if (!ui_stomp) ui_byp = 0;
 }
-static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP || t == UI_FS_WHAMMY; }
+static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP || t == UI_FS_WHAMMY || t == UI_FS_PA || t == UI_FS_PB; }
+/* a path's mute from a footswitch: only while routing is on. SWAP: A alone, then B alone, then A alone ... (from anything else: A alone) */
+static void ui_path_mute(unsigned which) { if (PRESET.rt_split) ui_pmute ^= (uint8_t)(1u << which); }
+static void ui_path_swap(void) { if (PRESET.rt_split) ui_pmute = (uint8_t)(ui_pmute == 2u ? 1u : 2u); }
 static uint32_t ui_fs_get(int i) { uint32_t t = (uint32_t)(ui_fs >> (4 * i)) & 15u; return ui_fs_valid(t) ? t : UI_FS_NONE; }   /* (v75: 10 blocks, 0..9, 9 BST; 10 is PX_VALVE_ACTION; 11 means nothing) */
 static int ui_whammy_enabled(void)
 {
@@ -563,7 +576,7 @@ static void ui_status(const char *s, int kind)
     if (uc.screen == SCR_PLAY || uc.screen == SCR_EDIT) ui_status_draw();
 }
 static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL", "EQ", "MOD", "DRIVE", "FILTER", "BOOST"};   /* the editor's names, docs/edicons.js */
-static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? "WHAMMY" : "--"; }
+static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? "WHAMMY" : t == UI_FS_PA ? "PATH A" : t == UI_FS_PB ? "PATH B" : "--"; }
 
 /* ===================================================== PLAY ======== */
 static const char *ui_type_label(int b, int t)   /* (v75: a retired type never reaches the screen: px_preset_sanitize turns it into a live type, off) */
@@ -579,6 +592,15 @@ static void ui_play_info(char *t)      /* the line under the name: what the foot
         if (ui_stomp) b_str(t, "  ");
     }
     if (ui_stomp) { b_str(t, "L "); b_str(t, ui_sw_name(ui_fs_get(0))); b_str(t, "  R "); b_str(t, ui_sw_name(ui_fs_get(1))); }
+    if (PRESET.rt_split && px_routing_ok(&PRESET, PRESET.order)) {         /* parallel routing: how many effects on each path */
+        int na = 0, nb = 0;
+        for (int i = (int)PRESET.rt_split; i < (int)PRESET.rt_merge; i++) { if (px_rt_branch_b(&PRESET, PRESET.order[i])) nb++; else na++; }
+        char c[3] = {0, 0, 0};
+        if (t[0]) b_str(t, "  ");
+        b_str(t, "A:"); c[0] = (char)('0' + na % 10); if (na > 9) { c[0] = '1'; c[1] = (char)('0' + na % 10); } b_str(t, c);
+        c[0] = c[1] = 0; b_str(t, " B:"); c[0] = (char)('0' + nb % 10); if (nb > 9) { c[0] = '1'; c[1] = (char)('0' + nb % 10); } b_str(t, c);
+        if (ui_pmute) b_str(t, ui_pmute == 3 ? "  MUTED" : ui_pmute & 1 ? "  A MUTED" : "  B MUTED");
+    }
 }
 static void draw_name(int force)
 {
@@ -611,11 +633,13 @@ static void draw_name(int force)
 static char ui_tile_branch(int i)
 {
     if (!PRESET.rt_split || !px_routing_ok(&PRESET, PRESET.order) || i < (int)PRESET.rt_split || i >= (int)PRESET.rt_merge) return 0;
-    return px_rt_branch_b(&PRESET, PRESET.order[i]) ? 'B' : 'A';
+    const int bb = px_rt_branch_b(&PRESET, PRESET.order[i]) != 0;
+    return (char)((ui_pmute >> bb & 1u ? 'a' : 'A') + bb);      /* (lower case: a footswitch has muted that path) */
 }
+static int ui_tile_on(int i) { const char br = ui_tile_branch(i); return PRESET.on[PRESET.order[i]] != 0 && !(br >= 'a'); }   /* (a muted path's tiles look switched off) */
 static void draw_tile(int i)
 {
-    const int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = b == (int)ui_blk;
+    const int b = PRESET.order[i], on = ui_tile_on(i), sel = b == (int)ui_blk;
     const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = i < 5 ? T_Y0 : T_Y1, tx = x + 3u, ty = y + 3u;
     const uint16_t bg = on ? BLK_COL[b] : C_OFF, fg = on ? C_INK : BLK_COL[b], ring = sel ? UI_TXT : UI_BG;
     lcd_rect(x, y, T_W, 2, ring); lcd_rect(x, y + T_H - 2u, T_W, 2, ring);
@@ -635,7 +659,16 @@ static void draw_tile(int i)
     lcd_rect(tx, ty + 22u, 4, 23, bg);
     ft_caps = 1; ft_box(tx + 4u, ty + 22u, 36, px_block_label(b), &FT_MD, fg, bg, 0); ft_caps = 0;
     lcd_rect(tx, ty + 45u, 40, 3, bg);
-    { const char br = ui_tile_branch(i); if (br) { const char s[2] = {br, 0}; ft_box(tx + 4u, ty + 4u, 16, s, &FT_SM, fg, bg, 0); } }
+    { const char br = ui_tile_branch(i);
+      if (br) {                                        /* its path: a bar along the top (A teal, B yellow) and the letter; the split and the merge are a tick on the wire */
+          const char s[2] = {(char)(br & ~32), 0};
+          lcd_rect(tx + 2u, ty, 36, 3, (br & ~32) == 'A' ? UI_WIRE : UI_ACC);
+          ft_box(tx + 4u, ty + 4u, 16, s, &FT_SM, fg, bg, 0);
+      }
+      if (PRESET.rt_split && px_routing_ok(&PRESET, PRESET.order)) {
+          if (i == (int)PRESET.rt_split) lcd_rect(x, y + T_H / 2u - 9u, 2, 18, UI_TXT);
+          if (i == (int)PRESET.rt_merge - 1) lcd_rect(x + T_W - 2u, y + T_H / 2u - 9u, 2, 18, UI_TXT);
+      } }
     uc.tile_rt[i] = (uint8_t)ui_tile_branch(i);
     uc.tile_on[i] = (uint8_t)on; uc.tile_sel[i] = (uint8_t)sel; uc.tile_blk[i] = (uint8_t)b;
 }
@@ -652,7 +685,7 @@ static void draw_tiles(int force)
         lcd_rect(2, mid, 2, w1 + 2u - mid, UI_WIRE); lcd_rect(4, w1, 1, 2, UI_WIRE); lcd_rect(r, w1, 240u - r, 2, UI_WIRE);
     }
     for (int i = 0; i < PX_NBLK; i++) {
-        int b = PRESET.order[i], on = PRESET.on[b] != 0, sel = (b == (int)ui_blk);
+        int b = PRESET.order[i], on = ui_tile_on(i), sel = (b == (int)ui_blk);
         if (force || uc.tile_blk[i] != b || uc.tile_on[i] != on || uc.tile_sel[i] != sel || uc.tile_rt[i] != (uint8_t)ui_tile_branch(i)) draw_tile(i);
     }
 }
@@ -717,7 +750,8 @@ static void draw_types(void)           /* the type is being changed: the effect'
 static void draw_edit(void)
 {
     const int b = (int)ui_blk, t = PRESET.type[b], on = PRESET.on[b] != 0, np = ui_np(), item = (int)ui_item, pos = ui_pos_of(ui_blk);
-    const int k[7] = {b, t, on, item, (int)ui_mode, pos, uc.status_kind};
+    const int hp = ui_has_path(), pb = hp ? px_rt_branch_b(&PRESET, b) : 0;
+    const int k[9] = {b, t, on, item, (int)ui_mode, pos, uc.status_kind, hp, pb};
     if (!ui_page_due(SCR_EDIT, ui_sum(ui_sum(2166136261u, k, sizeof k), PRESET.p[b], PX_NPAR))) return;
     ui_colors(ui_page_bg(), ui_page_fg());
     if (ui_mode == M_EDIT && !item) { draw_types(); return; }
@@ -725,14 +759,15 @@ static void draw_edit(void)
     if (uc.status_kind == UI_ST_BYPASS) b_str(s, "OVERLOAD: SWITCH OFF");
     else { char q[41]; ft_pretty(UI_BN[b], q); b_str(s, q); b_str(s, UI_DOT); b_num(s, (uint32_t)pos + 1u); b_str(s, " of "); b_num(s, PX_NBLK); }
     if (ui_head(ui_type_label(b, t), s, ui_mode == M_BLOCK && !item, item == 1 ? (on ? HD_ON : HD_OFF) : on ? HD_DOT : HD_NONE)) ui_status_draw();
-    ui_rows((uint32_t)np, 0);
+    ui_rows((uint32_t)(np + hp), item >= 2 ? (uint32_t)item - 2u : 0u);
     for (int i = 0; i < np; i++) {
         const int v = PRESET.p[b][i] > 100u ? 100 : PRESET.p[b][i];
         char x[16];
         if (!px_param_text(b, t, i, v, x)) num3(x, (uint32_t)v);   /* "+5TH", "440 MS"... */
         ui_row((uint32_t)i, px_param_name(b, t, i), x, v, item != i + 2 ? RW_PLAIN : ui_mode == M_EDIT ? RW_EDIT : RW_SEL, 0);
     }
-    ui_rows_end((uint32_t)np);
+    if (hp) ui_row((uint32_t)np, "PATH", pb ? "B" : "A", -1, item != np + 2 ? RW_PLAIN : RW_SEL, 0);
+    ui_rows_end((uint32_t)(np + hp));
 }
 
 static void ui_page_header(const char *title)   /* the diagnostics: cleared, its title */
@@ -757,7 +792,7 @@ static void ui_ve_open(uint32_t mode, uint32_t row) { ui_mode = mode; ui_item = 
 static int ui_ve_st(uint32_t row) { return row != ui_item ? RW_PLAIN : ui_ve_on() ? RW_EDIT : RW_SEL; }
 static void ui_ve_turn(int dd, int fast)
 {
-    if (!ui_ve_on()) { ui_item = ui_row_step(ui_item, 3u, dd); return; }
+    if (!ui_ve_on()) { ui_item = ui_row_step(ui_item, ui_mode == M_PATCH ? 4u : 3u, dd); return; }
     const int max = ui_mode == M_VALVE && ui_item == 2u ? (int)PX_VALVE_LEVEL_MAX : 100, v = (int)*ui_ve_val() + dd * (fast ? 5 : 1);
     *ui_ve_val() = (uint8_t)(v < 0 ? 0 : v > max ? max : v);
 }
@@ -794,11 +829,12 @@ static void ui_patch_draw(void)
     num2(s, cur_preset + 1u); b_str(s, "  "); b_str(s, ft_pretty(PRESET.name, q));
     ui_colors(UI_PAPER, C_INK);
     ui_head("PATCH", ui_ve_on() ? UI_EDIT_HINT : s, 0, HD_NONE);
-    ui_rows(3, 0);
+    ui_rows(4, ui_item);
     ui_row(0, "VOLUME", value, PRESET.patch_volume, ui_ve_st(0), 0);
     ui_row(1, "SCENES", ">", -1, ui_ve_st(1), 0);
     ui_row(2, "FOOTSWITCHES", ">", -1, ui_ve_st(2), 0);
-    ui_rows_end(3);
+    ui_row(3, "PATHS", PRESET.rt_split ? "ON >" : "OFF >", -1, ui_ve_st(3), 0);
+    ui_rows_end(4);
 }
 enum { SC_ENABLE, SC_ACTIVE, SC_NAME, SC_COPY, SC_DEFAULT, SC_SWITCHES, SC_COUNT, SC_ROWS };
 static struct {
@@ -917,7 +953,7 @@ static void ui_scenes_push(void)
 
 static struct { uint8_t row, editing, action; } uf;
 static const uint8_t UI_GA_OPTIONS[] = {
-    UI_GA_NEXT, UI_GA_PREV, UI_GA_TUNER, UI_GA_MODE, UI_GA_NONE, UI_GA_BYP, PX_VALVE_ACTION,
+    UI_GA_NEXT, UI_GA_PREV, UI_GA_TUNER, UI_GA_MODE, UI_GA_NONE, UI_GA_BYP, PX_VALVE_ACTION, UI_GA_SWAP, UI_GA_PA, UI_GA_PB,
     PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD,
     UI_GA_DEFAULT
 };
@@ -928,6 +964,9 @@ static const char *ui_ga_name(uint8_t action, unsigned row)
     switch (action) {
     case PX_VALVE_ACTION: return "VALVE";
     case UI_GA_BYP: return "BYPASS";
+    case UI_GA_PA: return "PATH A";
+    case UI_GA_PB: return "PATH B";
+    case UI_GA_SWAP: return "A/B SWAP";
     case UI_GA_NEXT: return "NEXT PATCH";
     case UI_GA_PREV: return "PREV PATCH";
     case UI_GA_TUNER: return "TUNER";
@@ -937,6 +976,69 @@ static const char *ui_ga_name(uint8_t action, unsigned row)
     }
 }
 
+/* ---- PATHS: parallel routing on the unit (the patch page's fourth row). ROUTING on / off; A and B level; where the split and the merge are ---- */
+enum { UP_ON, UP_A, UP_B, UP_SPLIT, UP_MERGE, UP_ROWS };
+static struct { uint8_t row, editing, was; } up;
+static uint8_t up_mem[6], up_mem_ok;    /* the layout of the last time routing was on (rt_split, rt_merge, rt_ga, rt_gb, rt_b0, rt_b1): it comes back with ROUTING ON */
+static void ui_paths_open(void) { memset(&up, 0, sizeof up); ui_mode = M_PATHS; }
+static int up_gate(void) { for (int i = 0; i < PX_NBLK; i++) if (PRESET.order[i] == PX_B_GATE) return i; return 0; }
+static void up_routing(int on)
+{
+    if (!on) {
+        if (PRESET.rt_split) {
+            up_mem[0] = PRESET.rt_split; up_mem[1] = PRESET.rt_merge; up_mem[2] = PRESET.rt_ga; up_mem[3] = PRESET.rt_gb; up_mem[4] = PRESET.rt_b0; up_mem[5] = PRESET.rt_b1; up_mem_ok = 1;
+        }
+        PRESET.rt_split = PRESET.rt_merge = 0; PRESET.rt_ga = PRESET.rt_gb = PX_RT_UNITY; PRESET.rt_b0 = PRESET.rt_b1 = 0; ui_pmute = 0;
+        return;
+    }
+    ui_order_fix();
+    const int s = up_gate() + 1;
+    if (s >= PX_NBLK) return;                          /* the gate is last: no room for a split after it */
+    PRESET.rt_split = (uint8_t)s; PRESET.rt_merge = PX_NBLK; PRESET.rt_ga = PRESET.rt_gb = PX_RT_UNITY; PRESET.rt_b0 = PRESET.rt_b1 = 0;
+    if (up_mem_ok) {
+        const px_preset_t keep = PRESET;
+        PRESET.rt_split = up_mem[0]; PRESET.rt_merge = up_mem[1]; PRESET.rt_ga = up_mem[2]; PRESET.rt_gb = up_mem[3]; PRESET.rt_b0 = up_mem[4]; PRESET.rt_b1 = up_mem[5];
+        if (!px_routing_ok(&PRESET, PRESET.order)) PRESET = keep;
+    }
+}
+static int up_n(void) { return PRESET.rt_split ? UP_ROWS : 1; }
+static uint8_t *up_val(void) { return up.row == UP_A ? &PRESET.rt_ga : up.row == UP_B ? &PRESET.rt_gb : up.row == UP_SPLIT ? &PRESET.rt_split : up.row == UP_MERGE ? &PRESET.rt_merge : 0; }
+static void up_level(char *s, unsigned v)         /* a path's level as a gain in dB (80 is 0 dB, 100 is +6 dB) */
+{
+    if (!v) { b_str(s, "OFF"); return; }
+    const float g = v <= PX_RT_UNITY ? (float)v / (float)PX_RT_UNITY : 1.0f + (float)((int)v - (int)PX_RT_UNITY) / 20.0f, t = 86.8589f * logf(g);
+    ui_db_tenths(s, (int)(t < 0.0f ? t - 0.5f : t + 0.5f));
+    b_str(s, " DB");
+}
+static void up_turn(int dd, int fast)
+{
+    if (!up.editing) { up.row = (uint8_t)ui_row_step(up.row, (uint32_t)up_n(), dd); return; }
+    int v = (int)*up_val() + dd * (up.row <= UP_B && fast ? 5 : 1), lo = 0, hi = 100;
+    if (up.row == UP_SPLIT) { lo = up_gate() + 1; hi = (int)PRESET.rt_merge - 1; }
+    if (up.row == UP_MERGE) { lo = (int)PRESET.rt_split + 1; hi = PX_NBLK; }
+    *up_val() = (uint8_t)(v < lo ? lo : v > hi ? hi : v);
+}
+static void up_draw(void)
+{
+    const uint32_t k[9] = {PRESET.rt_split, PRESET.rt_merge, PRESET.rt_ga, PRESET.rt_gb, up.row, up.editing, PRESET.order[0] | PRESET.order[up_gate()] << 8, (uint32_t)up_gate(), PRESET.rt_b0 | PRESET.rt_b1 << 8};
+    if (!ui_page_due(SCR_PATHS, ui_sum(2166136261u, k, sizeof k))) return;
+    char a[16] = "", b[16] = "", sp[24] = "AFTER ", mg[24] = "";
+    ui_order_fix();
+    ui_colors(UI_PAPER, C_INK);
+    ui_head("PATHS", up.editing ? UI_EDIT_HINT : up.row ? "Push: edit" UI_DOT "FX: next" : "Push: on / off" UI_DOT "FX: next", 0, PRESET.rt_split ? HD_DOT : HD_NONE);
+    ui_rows((uint32_t)up_n(), up.row);
+    ui_row(UP_ON, "ROUTING", PRESET.rt_split ? "ON" : "OFF", -1, up.row != UP_ON ? RW_PLAIN : RW_SEL, 0);
+    if (PRESET.rt_split) {
+        up_level(a, PRESET.rt_ga); up_level(b, PRESET.rt_gb);
+        b_str(sp, px_block_label(PRESET.order[PRESET.rt_split - 1u]));
+        b_str(mg, "BEFORE "); b_str(mg, PRESET.rt_merge < PX_NBLK ? px_block_label(PRESET.order[PRESET.rt_merge]) : "END");
+        ui_row(UP_A, "PATH A", a, PRESET.rt_ga, up.row != UP_A ? RW_PLAIN : up.editing ? RW_EDIT : RW_SEL, 0);
+        ui_row(UP_B, "PATH B", b, PRESET.rt_gb, up.row != UP_B ? RW_PLAIN : up.editing ? RW_EDIT : RW_SEL, 0);
+        ui_row(UP_SPLIT, "SPLIT", sp, -1, up.row != UP_SPLIT ? RW_PLAIN : up.editing ? RW_EDIT : RW_SEL, 0);
+        ui_row(UP_MERGE, "MERGE", mg, -1, up.row != UP_MERGE ? RW_PLAIN : up.editing ? RW_EDIT : RW_SEL, 0);
+    }
+    ui_rows_end((uint32_t)up_n());
+}
 static void ui_foot_open(void)
 {
     memset(&uf, 0, sizeof uf);
@@ -1002,6 +1104,7 @@ static void ui_render(void)
     case M_LIST: list_draw(); return;
     case M_PATCH: ui_patch_draw(); return;
     case M_FOOTSWITCH: ui_foot_draw(); return;
+    case M_PATHS: up_draw(); return;
     case M_VALVE: ui_valve_draw(); return;
     case M_GLOBAL: global_draw(); return;
     case M_SCENES:
@@ -1040,7 +1143,9 @@ static void ui_knob(int dd, int fast)
         int i = ui_pos_of(ui_blk), j = i + (dd > 0 ? 1 : -1);
         if (j >= 0 && j < PX_NBLK) { uint8_t t = PRESET.order[i]; PRESET.order[i] = PRESET.order[j]; PRESET.order[j] = t; }
     } else if (ui_mode == M_BLOCK) {                   /* v42: in the order drawn: ON (item 1) at the top, MODEL, the settings */
-        int n = ui_nitems(), p = ui_item < 2u ? 1 - (int)ui_item : (int)ui_item;
+        int n = ui_nitems(), p;
+        if (ui_item >= (uint32_t)n) ui_item = 0;
+        p = ui_item < 2u ? 1 - (int)ui_item : (int)ui_item;
         p = (p + n + dd) % n;
         ui_item = (uint32_t)(p < 2 ? 1 - p : p);
     } else if (ui_mode == M_EDIT) {
@@ -1066,6 +1171,7 @@ static void ui_push(void)
         else if (ui_ve_val()) { ve.on = 1; ve.was = *ui_ve_val(); ve.slot = cur_preset; ve.scene = (uint8_t)ui_scene; }
         else if (ui_mode == M_VALVE) PRESET.valve_on ^= 1u;
         else if (ui_item == 1u) ui_scenes_open();
+        else if (ui_item == 3u) ui_paths_open();
         else ui_foot_open();
         return;
     }
@@ -1073,7 +1179,9 @@ static void ui_push(void)
     if (ui_mode == M_CHAIN) { ui_mode = M_BLOCK; ui_item = 0; }
     else if (ui_mode == M_BLOCK) {
         if (ui_item == 1u) PRESET.on[ui_blk] ^= 1u;
-        else ui_mode = M_EDIT;
+        else if (ui_has_path() && ui_item == (uint32_t)(2 + ui_np())) {      /* PATH: A <-> B */
+            if (ui_blk < 7u) PRESET.rt_b0 ^= (uint8_t)(1u << ui_blk); else PRESET.rt_b1 ^= (uint8_t)(1u << (ui_blk - 7u));
+        } else ui_mode = M_EDIT;
     } else ui_mode = M_BLOCK;
 }
 static void ui_home(void) { if (ui_mode == M_MOVE) ui_move_cancel(); ui_mode = M_CHAIN; ui_item = 0; }
@@ -1704,6 +1812,7 @@ static void ui_fs_toggle(int i)        /* a footswitch in STOMP mode: what it is
     if (t < PX_NBLK) PRESET.on[t] ^= 1u;
     else if (t == PX_VALVE_ACTION) PRESET.valve_on ^= 1u;
     else if (t == UI_FS_BYP) ui_byp ^= 1u;
+    else if (t == UI_FS_PA || t == UI_FS_PB) ui_path_mute(t == UI_FS_PB);
     else if (t == UI_FS_WHAMMY && ui_whammy_enabled() && !ui_byp
              && (ug.held & (1u << (i ? UB_FSUP : UB_FSDN)))) ui_whammy_down |= 1u << i;
     ui_stepped = t != UI_FS_NONE && t != UI_FS_WHAMMY;           /* (both footswitches take a toggle back, as they take a step back) */
@@ -1724,13 +1833,25 @@ static void ui_fs_assign(int i, int b)
     if (b == UB_FX) {
         /* v70: every block; special assignments are after the block list. */
         static const uint8_t STEP[] = {PX_VALVE_ACTION, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX,
-                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_WHAMMY, UI_FS_NONE};
+                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_WHAMMY, UI_FS_PA, UI_FS_PB, UI_FS_NONE};
         uint32_t cur = ui_fs_get(i); int k = 0;
         for (unsigned q = 0; q < sizeof STEP; q++) if (STEP[q] == cur) { k = (int)q + 1; break; }
         t = STEP[(unsigned)k % sizeof STEP];
     } else if (b >= UB_MOD && b <= UB_REV) t = UI_BLK_OF[b - UB_MOD];
     else return;
     ui_fs_put(i, t);
+}
+static void ui_paths_action(int a)
+{
+    if (a == UB_PUSH) {
+        if (up.row == UP_ON) up_routing(!PRESET.rt_split);
+        else if (up.editing) up.editing = 0;
+        else { up.was = *up_val(); up.editing = 1; }
+    } else if (a == UB_HOME) {
+        if (up.editing) { *up_val() = up.was; up.editing = 0; }
+        else ui_ve_open(M_PATCH, 3);
+    } else if (a == UB_FX && !up.editing) { ui_mode = M_PATCH; ui_fx_cycle(); }
+    else if (a == UA_SAVE && !up.editing) save_open();
 }
 static void ui_action(int a)
 {
@@ -1762,6 +1883,7 @@ static void ui_action(int a)
             ui_fx_cycle();
         } else if (a == UA_SAVE && !uf.editing) save_open();
         return;
+    case M_PATHS: ui_paths_action(a); return;
     case M_GLOBAL: if (a == UB_PUSH) global_push(); else if (a == UB_HOME) global_back(); return;
     case M_DIAG:
         if (a == UB_PUSH && ui_shed) ui_restore_shed();
@@ -1794,6 +1916,8 @@ static void ui_gesture(uint8_t a)
     if (a < PX_NBLK) PRESET.on[a] ^= 1u;
     else if (a == PX_VALVE_ACTION) PRESET.valve_on ^= 1u;
     else if (a == UI_GA_BYP) ui_byp ^= 1u;
+    else if (a == UI_GA_PA || a == UI_GA_PB) ui_path_mute(a == UI_GA_PB);
+    else if (a == UI_GA_SWAP) ui_path_swap();
     else if (a == UI_GA_TUNER) ui_action(UA_TUNER);
     else if (a == UI_GA_NEXT) ui_preset_step(+1);
     else if (a == UI_GA_PREV) ui_preset_step(-1);
@@ -1811,12 +1935,13 @@ static void ui_turn(int dd, int fast)  /* the PARA knob, one detent (fast: turne
     else if (ui_mode == M_GLOBAL) global_turn(dd, fast);
     else if (ui_mode == M_SCENES) ui_scenes_turn(dd, fast);
     else if (ui_mode == M_FOOTSWITCH) ui_foot_turn(dd);
+    else if (ui_mode == M_PATHS) up_turn(dd, fast);
     else if (ui_mode == M_PATCH || ui_mode == M_VALVE) ui_ve_turn(dd, fast);
     else ui_knob(dd, fast);
 }
 static void ui_press(int b, uint32_t now)   /* a button's plain press: at its press, PUSH HOME FX at a short release */
 {
-    if (ui_mode == M_GLOBAL || ui_mode == M_SCENES || ui_mode == M_FOOTSWITCH) { ui_action(b); return; }
+    if (ui_mode == M_GLOBAL || ui_mode == M_SCENES || ui_mode == M_FOOTSWITCH || ui_mode == M_PATHS) { ui_action(b); return; }
     if (b == UB_FSUP || b == UB_FSDN) {        /* v42: both footswitches = the tuner. The first acts at once, as always; the
                                                 * other one soon after, while the first is still down, takes its step back
                                                 * and opens the tuner */
@@ -1897,7 +2022,7 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
             ug.t[b] = now; ug.fired[b] = (uint8_t)momentary;
             if (fsw) memcpy(ug.gs, ui_gs, 4);
             if (!timed) ui_press(b, now);
-            if (fsw && !momentary && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH) {
+            if (fsw && !momentary && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH && ui_mode != M_PATHS) {
                 const int i = ui_fs_idx(b);
                 if (ug.fs != b) { ug.gt[0] = ug.gt[1] = 0; }             /* (both footswitches: the tuner; no tap of either counts) */
                 else if (tap_mode && ug.gt_mode[i] == tap_mode && ug.gt_slot[i] == tap_slot &&
@@ -1919,7 +2044,7 @@ static void ui_buttons(uint32_t now, uint32_t held)   /* every pass: which butto
             ug.fired[b] = 1; ug.clk = 0;
             ui_action(b == UB_PUSH ? UA_SAVE : b == UB_HOME ? UA_TUNER : b == UB_CAB ? UA_STOMP : UA_MIDI);
         }
-        else if (fsw && !momentary && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH &&
+        else if (fsw && !momentary && (held >> b & 1u) && !ug.fired[b] && ug.fs == b && !ug.fs_set && ui_mode != M_TUNER && ui_mode != M_DIAG && ui_mode != M_GLOBAL && ui_mode != M_SCENES && ui_mode != M_FOOTSWITCH && ui_mode != M_PATHS &&
                  ui_ga_valid(ug.gs[2 * ui_fs_idx(b) + 1]) && now - ug.t[b] >= UI_HOLD_FS) {   /* v75: a hold: the press's own step is taken back, then the action */
             const int i = ui_fs_idx(b);
             ug.fired[b] = 1; ug.gt[i] = 0;
