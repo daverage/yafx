@@ -112,7 +112,7 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
         float pg1 = s->pg1[i], pg2 = s->pg2[i];
         unsigned phase = store ? j->hp[i] : s->half_phase[i], quarter = store ? j->qt[i] : s->quarter[i];
         unsigned at = j->pk0;                                   /* the first of the six bands pog_weights refreshes at step k */
-        for (int k = 0; k < n; ++k, at = (at + 6u) % ERB_L_NB) {
+        for (int k = 0; k < n; ++k, at = at + 6u >= ERB_L_NB ? at + 6u - ERB_L_NB : at + 6u) {   /* (pk0 < ERB_L_NB: no modulo) */
             if ((i >= at ? i - at : i + ERB_L_NB - at) < 6u) {  /* this band is among them: from its and its neighbours' up_env of the step before */
                 const float l = i > 0 ? (k ? j->h[ERB_H_UE][i - 1][k - 1] : j->ue0[i - 1]) : 0.0f;
                 const float r = i + 1 < ERB_L_NB ? (k ? j->h[ERB_H_UE][i + 1][k - 1] : j->ue0[i + 1]) : 0.0f;
