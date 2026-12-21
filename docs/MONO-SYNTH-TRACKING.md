@@ -96,3 +96,26 @@ The 220 Hz survivor with a −12 dB 110 Hz brush entered the harmonic guard afte
 | Worst gap | 610 ms | 590 ms |
 
 The overlap probe now fails on regressions for weak lower octaves and the semitone pair. Ten longer failures remain with a 220 Hz survivor and a stronger lower string. The other ten are 20 ms acquisition gaps. Next compare equal-level octave blends against touched nodes at different pluck positions. Energy alone can be ambiguous. Check real DI and hardware before promotion.
+
+## Experiment 2 — bounded fallback and filtered energy
+
+Research candidate. Keep the single tracker and its existing pitch confirmation. After about 25 ms without lock at 44.1 kHz, check at most two weaker correlation peaks for energy at the fundamental and second harmonic. Require three agreeing fallback estimates. Also check a suspected low common period for a missing fundamental before accepting a bass note under a pair of strings. Smart Harmony keeps the previous policy.
+
+For octave changes compare the most recent 160 filtered samples with a decaying peak of the same energy, updated once per sweep. This catches slow damping that the adjacent-window comparison missed. Clear the mute on a confirmed note. No user setting or second tracker is needed.
+
+| Synthetic Lead tests | Original 44.1 kHz | Candidate 44.1 kHz | Original 48 kHz | Candidate 48 kHz |
+| --- | ---: | ---: | ---: | ---: |
+| Gaps ≥20 ms after a brush, out of 256 | 34 | 2 | 27 | 3 |
+| No lock at 60 ms, out of 72 pairs | 48 | 11 | 50 | 12 |
+| Locked to neither note at 60 ms | 12 | 1 | 10 | 2 |
+| Missed the surviving note at 500 ms | 24 | 1 | 22 | 1 |
+
+The original reference is aa50dbd. A pitch within 4% of either string counts as a match for this coarse test. Use the separate single-note tuning checks for intonation. The pair test reads tracker state, while the brush test measures wet audio against the same note played alone. Both rates and both engine paths run in the host suite. The ceilings record known failures and should fall as tracking improves.
+
+The worst remaining gap is 590 ms. An equal-level 110 Hz string arriving 10 ms after 220 Hz is hard to distinguish from damping a single string at its octave node. Keep this failure visible. More permissive octave rules risk reviving the overtone beep. A separate sweep over 12 notes and six pluck positions showed no octave jumps at 4 or 10 ms damping constants. The regular mute test now includes a 16 ms slow touch in every voice.
+
+Host measurements on this Mac showed 4 extra bytes per tracker (8 per engine including Smart Harmony). Median processing time on two dry takes stayed near 45 and 39 ns/sample. A stress mix of short passages from both recordings rose from 47.2 to 48.2 ns/sample. These are host averages, not pedal deadlines. The fallback can add up to four full-window Goertzel evaluations plus a fundamental check on a suspect low note.
+
+**Stopping point.** Keep the bounded search. A third peak gave no improvement in the comparison, a shorter window increased wrong notes, and two confirmations instead of three increased false starts in a trial with a shorter wait. Before changing the guard again, capture paired real examples of octave brushes and touched nodes, then measure worst-block time on hardware. The local dry takes alone did not reproduce a sustained dropout during loud input.
+
+The committed simulator engine was rebuilt from this candidate. The editor cost stamp is intentionally unchanged. Its validation check remains open until pedal measurements confirm or replace the cost estimates. No hardware or preset store was changed.

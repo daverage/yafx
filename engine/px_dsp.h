@@ -275,7 +275,8 @@ typedef struct {                                      /* the waveform-following 
 } px_bsyn;
 #define PX_MO_RING 512
 typedef struct {                                      /* MONO SYNTH (engine/px_mono.h) */
-    uint8_t voice, half, attack_pending, hy_pick, harm;   /* harm (0.19): the tracker met an overtone of the note after the pick: the synth can reopen on return of the tracked pitch or a new pick */
+    uint8_t voice, half, attack_pending, hy_pick, harm;   /* harm (0.19): the tracker met an overtone of the note after the pick: reopen on a confirmed pitch or new pick */
+    float energy_hold;                                 /* decaying peak of the latest 160 filtered samples */
     float hy_T, hy_a, hy_b;                            /* candidate period and smoothed third/fourth harmonic group energies */
     float cut, sub, glk, lvl, lvl_t, krel;
     px_bq hp, dl[2];
