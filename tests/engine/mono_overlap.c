@@ -22,7 +22,7 @@ static double string_at(double f0, double t, double fund)      /* a plucked stri
     return 0.12 * s * (1 - exp(-t / 0.0015));
 }
 
-static void render(double gain, int offset, int length, int control)
+static int render(double gain, int offset, int length, int control)
 {
     const uint8_t params[] = {10,55,20,0,50};
     memset(&m,0,sizeof m);
@@ -52,10 +52,12 @@ static void render(double gain, int offset, int length, int control)
         } else run=0;
     }
     if (!control) printf("%d,%d,%d,%.1f\n",longest*10,muted*10,unlocked*10,m.ok?SR*0.25/m.T:0);
+    return longest*10;
 }
 
 int main(void)
 {
+    int failures=0;
     const double pairs[][2]={{110,146.83},{82.41,110},{196,246.94},{110,165},{110,220},{110,116.54},{146.83,110},{220,110}};
     const int db[]={0,-6,-12,-20}, delay[]={0,10,40,150}, duration[]={80,300};
     puts("first_hz,brush_hz,db,delay_ms,length_ms,longest_dropout_ms,harm_during_dropout_ms,unlocked_during_dropout_ms,end_hz");
@@ -67,7 +69,16 @@ int main(void)
         render(0,0,0,1);
         for (int g=0;g<4;g++) for (int d=0;d<4;d++) for (int l=0;l<2;l++) {
             printf("%.2f,%.2f,%d,%d,%d,",pairs[p][0],pairs[p][1],db[g],delay[d],duration[l]);
-            render(pow(10,db[g]/20.0),delay[d]*SR/1000,duration[l]*SR/1000,0);
+            int gap=render(pow(10,db[g]/20.0),delay[d]*SR/1000,duration[l]*SR/1000,0);
+            /* A faint octave below or a beating semitone must not latch mute. */
+            if ((pairs[p][0]==220 && db[g]<=-12) || pairs[p][1]==116.54) {
+                if (gap>=20 || !m.ok || m.harm || fabs(SR*0.25/m.T-pairs[p][0])>2) {
+                    fprintf(stderr,"FAIL %.2f + %.2f dB %d offset %d length %d gap %d ms\n",
+                            pairs[p][0],pairs[p][1],db[g],delay[d],duration[l],gap);
+                    failures++;
+                }
+            }
         }
     }
+    return failures != 0;
 }

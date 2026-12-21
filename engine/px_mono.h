@@ -127,6 +127,7 @@ static __attribute__((noinline)) float mo_hybrid(px_mono *m, float T)
     return T / (a > b ? 3.0f : 4.0f);
 }
 
+enum { MO_SYNTH_TRACK = 2 }; /* Hybrid tracking with synth octave recovery. */
 static void mo_judge(px_mono *m, int hybrid)
 {
     /* The correlation in flight at the pick still describes the previous note.
@@ -139,15 +140,27 @@ static void mo_judge(px_mono *m, int hybrid)
     if (hybrid) T = mo_hybrid(m, T);
     if (T <= 0.0f) { m->cnt = 0; return; }
     const float r = m->T > 0.0f ? T / m->T : 0.0f;
-    if (m->ok && r > 0.965f && r < 1.036f) { m->T += (T - m->T) * 0.6f; m->cnt = 0; }
-    else {
+    if (m->ok && r > 0.965f && r < 1.036f) {
+        /* The original note returned after a transient overtone. */
+        if (hybrid == MO_SYNTH_TRACK) m->harm = 0;
+        m->T += (T - m->T) * 0.6f; m->cnt = 0;
+    } else {
         const float d = m->cand > 0.0f ? T / m->cand : 0.0f;
         m->cnt = d > 0.97f && d < 1.03f ? m->cnt + 1 : 1; m->cand = T;
         /* RANKED-UPDATES 40: a string touched over a node, or muted a little, can leave only an overtone of the note (2x to 5x its pitch) ringing, with no
-         * new pick. That is no new note: following it played a beep. Hold the pitch and close the voice until the next pick. */
+         * new pick. That is no new note: following it played a beep. Hold the pitch while the overtone rings. */
         if (m->ok && m->since > 3528 && T < m->T) {
             const float k = m->T / T, ki = (float)(int)(k + 0.5f);
-            if (ki >= 2.0f && ki <= 5.0f && px_abs(k - ki) < 0.04f * ki) { m->harm = 1; m->cnt = 0; return; }
+            if (ki >= 2.0f && ki <= 5.0f && px_abs(k - ki) < 0.04f * ki) {
+                /* A second string can disappear while the upper note keeps ringing.
+                 * Compare two equal spans of filtered input around the transition.
+                 * Only the synth can follow a steady octave after normal confirmation.
+                 * Never reopen a damped harmonic just because its level stabilises. */
+                const float before = m->e[2 * MO_LMAX] - m->e[2 * MO_LMAX - 160];
+                if (hybrid != MO_SYNTH_TRACK || ki != 2 || m->harm || m->e[160] < 0.75f * before) {
+                    m->harm = 1; m->cnt = 0; return;
+                }
+            }
         }
         /* Brief bursts of fret noise or a ringing open string can cross
          * several octaves without a pick. Keep picked changes responsive. */
@@ -232,7 +245,7 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
     for (int k = 0; k < n; k++) {
         const float x = xb[k], a = px_abs(x);
         const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
-        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, 1); }
+        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, MO_SYNTH_TRACK); }
         /* the guitar's envelopes and the pick (px_banksyn.h's) */
         m->fast += (a - m->fast) * 0.0224f;
         m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;

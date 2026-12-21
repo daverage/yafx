@@ -83,3 +83,16 @@ Run the commands at the top of [mono_overlap.c](../tests/engine/mono_overlap.c).
 - First reproducible case to trace: 220 Hz with 110 Hz at −12 dB, simultaneous start, 80 ms brush. Compare with the touched-node test before changing harmonic protection.
 
 These are observations from synthetic stimuli, not estimates of how often guitarists will hear silence. This probe does not score pitch accuracy, silence during overlap or full-preset behaviour.
+
+## Experiment 1 — recover after a transient harmonic
+
+The 220 Hz survivor with a −12 dB 110 Hz brush entered the harmonic guard after the lower string faded. The tracker still had a lock, but the voice closed. Compare the newest and oldest 160 samples of the existing filtered snapshot. Trial a 75% energy threshold for allowing a confirmed octave change. Preserve the veto when energy falls sharply. Clear the synth mute when the original pitch returns. Smart Harmony stays on the previous policy.
+
+| Isolated Lead, 44.1 kHz | Baseline | Candidate |
+| --- | ---: | ---: |
+| Post-brush gaps ≥20 ms | 34 | 20 |
+| With harmonic mute | 24 | 10 |
+| With missing lock | 10 | 10 |
+| Worst gap | 610 ms | 590 ms |
+
+The overlap probe now fails on regressions for weak lower octaves and the semitone pair. Ten longer failures remain with a 220 Hz survivor and a stronger lower string. The other ten are 20 ms acquisition gaps. Next compare equal-level octave blends against touched nodes at different pluck positions. Energy alone can be ambiguous. Check real DI and hardware before promotion.
