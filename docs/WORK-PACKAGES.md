@@ -20,7 +20,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | C1 | Idle skipping in the other banks | Yes (validate) | B1 | Open |
 | C2 | Playing-cost profiling of the top effects | Yes | B2 | Open |
 | C3 | Shared pitch tracking | Yes | C2 | Open, optional |
-| D1 | Parallel routing: design note | No | none | Open |
+| D1 | Parallel routing: design note | No | none | Written; owner review |
 | D2 | Parallel routing: phase and latency check | Host first | D1 | Open |
 | D3 | Parallel routing: engine and preset format | Yes (validate) | D2 | Open |
 | D4 | Parallel routing: cost and shedding | Yes | B1, D3 | Open |
@@ -157,13 +157,34 @@ Goal: let a preset split the chain into two paths and merge them, using the exis
 
 ### D1 · Design note
 
-Questions to settle in writing before any code:
-- One split and one merge only. Where do they sit relative to the per-preset `order[]`? Each block carries an A or B assignment.
-- Per-branch level and a blend control; are they per scene?
-- What happens with the first block after the merge, and with blocks that exist once (for example Valve, cabinet, limiter)?
-- Preset and scene storage: bytes per preset, migration of existing presets (all on A, no split).
-- MIDI: no new CCs in the first version.
-- Effects that exist once and cannot run twice: how the editor prevents the same block being on both branches.
+**Status: written 2026-12-21, for the owner's review before D2.** Checked against `px_engine_part` (`engine/px_dsp.c`), `px_store.h` and `px_scene.h`.
+
+**How the engine runs today.** One mono buffer `xb` goes through the blocks named by `order[]` (skipping those switched off), each working in place over the 64-frame block. The input stage (DC block, global high-pass, hum, Valve) comes first. The output stage (master, global EQ, limiter, leveller, cabinet and room) comes after. Neither is a block, so each exists once whatever the routing.
+
+**Model: one split, one merge, over the existing blocks.**
+- The preset gets `split` and `merge`, two positions in `order[]` with `split < merge`. `split = 0` means no routing. Blocks before `split` and from `merge` on are on the common path.
+- Each block between them is on A or B (default A). A blocks run in `order[]` order on `xb`; B blocks run in order on a copy `xb2` taken at the split. At the merge the engine writes `xb = gA * xb + gB * xb2`.
+- Every block still exists once with one type, so the same effect can never run on both branches. The editor needs no rule for it. Two instances of one effect (two pitch shifters) is not possible and is not a goal; the 10 blocks are the limit.
+- **GATE stays common and before the split.** It carries the anti-denormal offset and its detectors read the input; the editor puts it before `split` and refuses to move it behind. BST, DRIVE and the others may go either side.
+- **Levels:** `gA` and `gB`, each 0..100, 80 = unity, 100 = +6 dB, 0 = silent, patch level (scenes share them). A scene can still silence a branch by switching its blocks off, which scenes already do. Summing two correlated branches can reach +6 dB, so the defaults and any trim at the merge are chosen by ear in D3, not here.
+- No routing means the engine takes exactly today's path: `tests/equiv.sh` must stay bit-identical for every existing preset (D3's gate).
+
+**Storage.** The preset slot is full (112 bytes: 94 preset, mark, gestures, valve, volume, mode, learn, footswitches), and growing it moves the sector plan (sector 0 holds 34 slots under the loader's record area at 0xF00). So: pack the routing into spare bits of bytes that already exist, behind `px_routing_pack/unpack`, and add no bytes.
+- Branch B flag: bit 1 of each `on[b]` byte (the engine only tests it for zero, so `on` is masked on load and saved as 0/1 + flag).
+- `split`, `merge`: the high nibbles of two `order[]` bytes (block ids use 4 bits); `gA`, `gB`: bit 7 of the `type[]` bytes is free (types are below 128) but 14 bits are not enough in 10 bytes. Cheaper: store `gA`, `gB` as 4-bit steps (16 levels, unity at 12) in order[] high nibbles and keep `split`/`merge` in 3 bits each of type[] bit 7. D3 decides the final layout and checks it with a store test.
+- Downgrade: an older firmware reads `on[b]` as non-zero and runs the chain in series. Nothing breaks; the sound differs.
+- Scenes: types and order are the patch's, so routing is the patch's. The scene record is unchanged.
+- Migration: a preset with the bits zero is "no routing". No store migration is needed.
+
+**Editor protocol.** A capability bit in INFO; PUT, SLOT_PUT and GET append a 4-byte routing record after the preset, the way the scene record follows. A pedal without the bit never receives it; the editor hides the routing view.
+
+**MIDI.** No new Control Change in the first version. Presets switch routing by being selected.
+
+**Open questions for D2 to D5.**
+- Whether pitch effects need delay compensation on the dry branch (D2 measures it).
+- The unity and headroom at the merge (D3, by ear).
+- Whether a block's own wet/dry mix (many pitch effects have MIX) already gives what the player wants without routing. Parallel routing matters most for DRIVE or BST on one branch with a clean path on the other, which MIX cannot do.
+- RAM: `xb2` is one 64-float buffer (256 bytes of data). The RAM-code window (928 bytes free on the last sweep) is code, not data; D3 checks the data section against the linker map.
 
 ### D2 · Phase and latency check
 
@@ -204,6 +225,7 @@ Add the newest entry at the top.
 | 2026-12-21 | A4 | Only the RANKED-UPDATES status line fixed. Left for the owner to judge: README amp statement vs Continuum (the README says no amp or cabinet blocks; Continuum is a drive type, so I found no contradiction to fix), OpenPocket headings in the guides, and the Detune validation note. | see git log | review only |
 | 2026-12-21 | A3 | Claim confirmed from source: in `importFile`, `lost` was built from the player's entries only, so a factory entry over a customised slot reset it without being counted or listed. New pure `planImport` in `docs/pxedit.js` counts every saved slot that is replaced or reset; the dialogue lists factory entries too. Reproduced as a unit test of the plan, not through the DOM dialogue. | see git log | `tests/test_editor_logic.mjs` (bank import) |
 | 2026-12-21 | B1 | Warning moved from 85 to 75 (`WARN_AT` in `docs/edcost.js`, used in `edsound.js`): 14 of 14 shed chains warned, 6 false alarms, against 10 of 14 and 1 before. Measured chains stored in `tests/data/cost_chains.json`. | see git log | `tests/test_editor_logic.mjs` |
+| 2026-12-21 | D1 | Design note written from the engine, store and protocol source (one split and merge over the existing blocks, GATE common, routing packed into spare bits of existing slot bytes because the slot is full, 4-byte routing record on the wire). No code. | see git log | read of `px_engine_part`, `px_store.h` |
 | 2026-12-21 | A2 (pedal store) | Owner decided the saved presets are arbitrary, so the store is migrated too: header pad[1] bit 2 (`ST_MIG`) marks a store that holds TONE and RELEASE; a store without it gets Fuzz Face TONE 100 and Hammond RELEASE 5 in every saved slot and its scenes once at boot, and every write sets the bit. Note that 0.18.1 already had the new meanings, so presets saved on 0.18.1 are reset too (files at v100 likewise). | see git log | `tests/test_store.c` (A2 cases), `tests/test_editor.mjs` |
 | 2026-12-21 | A2 | `PARAM_MIGRATIONS` in `docs/pxedit.js`: files older than v101 get Fuzz Face TONE 100 (was PICKUP) and Hammond RELEASE 5 (was PERC), in the preset and both scenes; each is listed in the import notes; exports are v101. The pedal store is migrated in the next entry up. | see git log | `tests/test_editor.mjs` A2 cases pass |
 | 2026-12-21 | A1 | An unknown type now leaves the whole block unchanged (type, on/off and settings) with a message; exports carry `app: "YAFX"`. Not done: validate-the-whole-file-first and the catalogue/firmware version marker (would let a conversion list be offered; fold into A2). | not committed | `tests/test_editor.mjs` (new A1 cases on two presets), `test_editor_logic.mjs` pass; page test not run (Playwright missing) |
