@@ -21,7 +21,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | C2 | Playing-cost profiling of the top effects | Yes | B2 | Open |
 | C3 | Shared pitch tracking | Yes | C2 | Open, optional |
 | D1 | Parallel routing: design note | No | none | Written; owner review |
-| D2 | Parallel routing: phase and latency check | Host first | D1 | Open |
+| D2 | Parallel routing: phase and latency check | Host first | D1 | Done (host) |
 | D3 | Parallel routing: engine and preset format | Yes (validate) | D2 | Open |
 | D4 | Parallel routing: cost and shedding | Yes | B1, D3 | Open |
 | D5 | Parallel routing: editor UI and factory presets | No | D3 | Open |
@@ -188,7 +188,24 @@ Goal: let a preset split the chain into two paths and merge them, using the exis
 
 ### D2 · Phase and latency check
 
-Mixing a pitch-shifted branch against a dry branch can cause timing and tone problems. Measure the added delay of each pitch effect on the host and decide: compensate on the dry branch, or document per effect. Include Poly Octave, POG, Lowest Octave HQ, Harmonizer, Detune, Pitch Shift. Output: a latency table and a compensation rule.
+**Done (host) 2026-12-21.** The probe is `tests/engine/latency_probe.c` (`cc -O2 -Iengine tests/engine/latency_probe.c firmware/px_math.c -lm -o build/latency_probe && build/latency_probe [rate]`). A plucked note (110 and 220 Hz, 0.4 s decay) goes through the PITCH block on its own at 44.1 kHz, the pedal's rate. It prints how long after the input's onset the output passes 10 % and 50 % of its peak. Each effect was measured wet only and with its dry path only. This is the onset of the sound, not a steady-state group delay.
+
+| Effect (voice) | Onset to 10 % (ms) | Onset to 50 % (ms) |
+|---|---|---|
+| Dry path of every pitch type, and any type at MIX 0 | 0.0 | 0.0 |
+| Pitch Shift +12 / Whammy +12 | 0.5 | 0.5 |
+| Harmonizer, Detune, Smart Harmony (wet) | 0 to 0.1 | 0.3 to 1.0 (Smart Harmony 110 Hz: 7.2) |
+| Pitch Shift −12, Bass Sim | 2.2 | 2.3 to 2.5 |
+| Octaver −1 / −2 | 1.8 to 2.3 | 6.2 to 11.6 |
+| Lowest Octave HQ −1 / +1 | 3.0 to 7.3 | 4.7 to 18.8 |
+| POG −1 / +1 / +2 | 8.0 to 17.1 | 14.3 to 31.2 |
+| Poly Octave −1 / +1 / −2 | 9.7 to 18.6 | 14.9 to 28.9 |
+
+The HQ banks vary with the note and the rate (Poly Octave −1 at 110 Hz reads 21 ms at 44.1 kHz and 46 ms at 48 kHz, in the 50 % column), so read these as "10 to 30 ms, longer on low notes".
+
+**Finding.** The dry path through every pitch block is not delayed: with the voices off the output is the input, sample for sample, and a voice that is switched off adds nothing. Only the pitched voices are late, and they are late by the same amount in series today. So splitting into A and B adds **no new delay between the branches**: branch A carries the guitar at once, and branch B carries its own dry signal at once and its pitched voices late, exactly as they sound inside the block.
+
+**Rule.** No delay compensation on the dry branch. The editor documents "the octave voices come in 10 to 30 ms after the note" once, where it already explains the HQ pitch types. Compensating would delay the player's own attack, which is the thing parallel routing is meant to keep. Open for D3: any non-pitch block that delays its dry path (the chain's other blocks were not measured here); if one exists, it needs the same check before it can sit alone on a branch.
 
 ### D3 · Engine and preset format
 
@@ -225,6 +242,7 @@ Add the newest entry at the top.
 | 2026-12-21 | A4 | Only the RANKED-UPDATES status line fixed. Left for the owner to judge: README amp statement vs Continuum (the README says no amp or cabinet blocks; Continuum is a drive type, so I found no contradiction to fix), OpenPocket headings in the guides, and the Detune validation note. | see git log | review only |
 | 2026-12-21 | A3 | Claim confirmed from source: in `importFile`, `lost` was built from the player's entries only, so a factory entry over a customised slot reset it without being counted or listed. New pure `planImport` in `docs/pxedit.js` counts every saved slot that is replaced or reset; the dialogue lists factory entries too. Reproduced as a unit test of the plan, not through the DOM dialogue. | see git log | `tests/test_editor_logic.mjs` (bank import) |
 | 2026-12-21 | B1 | Warning moved from 85 to 75 (`WARN_AT` in `docs/edcost.js`, used in `edsound.js`): 14 of 14 shed chains warned, 6 false alarms, against 10 of 14 and 1 before. Measured chains stored in `tests/data/cost_chains.json`. | see git log | `tests/test_editor_logic.mjs` |
+| 2026-12-21 | D2 | Latency measured for every live pitch type (table in D2). Dry paths are 0 ms; pitched voices 0.5 to 30 ms. Rule: no compensation. | see git log | `tests/engine/latency_probe.c` |
 | 2026-12-21 | D (budget) | What the parallel path is short of: the RAM-code window (`.ram_text`, 86,016 B). On this tree it held 85,648 B with **360 B free** (the 928 B of the last sweep is gone since). Flash has 151 KB free (430,596 of 581,564 B) and data RAM 15,640 B, so neither limits D3. Removing the square-synth branch of `fx_tick` / `fx_run`, which only retired SFX types reached and the engine bypasses, gives **872 B free** (512 B back); output is bit-identical (`tests/equiv.sh HEAD`: 1168 runs). The largest RAM-code functions, for the next cuts: `px_engine_part` 14.7 KB, `mod_run` 5.2, `pxp_ff_block` 4.2, `drive_buffer` 3.7, `sfx_run` 3.3, `td_sample` 3.2, `bs_band` 2.7. The split, copy and merge of D3 should be small (about 300 to 500 B); expect to need a further cut. | see git log | `make build` ram-report, `tests/equiv.sh` |
 | 2026-12-21 | D1 | Design note written from the engine, store and protocol source (one split and merge over the existing blocks, GATE common, routing packed into spare bits of existing slot bytes because the slot is full, 4-byte routing record on the wire). No code. | see git log | read of `px_engine_part`, `px_store.h` |
 | 2026-12-21 | A2 (pedal store) | Owner decided the saved presets are arbitrary, so the store is migrated too: header pad[1] bit 2 (`ST_MIG`) marks a store that holds TONE and RELEASE; a store without it gets Fuzz Face TONE 100 and Hammond RELEASE 5 in every saved slot and its scenes once at boot, and every write sets the bit. Note that 0.18.1 already had the new meanings, so presets saved on 0.18.1 are reset too (files at v100 likewise). | see git log | `tests/test_store.c` (A2 cases), `tests/test_editor.mjs` |
