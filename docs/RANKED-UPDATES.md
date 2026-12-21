@@ -1,6 +1,6 @@
 # YAFX ranked engineering updates
 
-Baseline [OpenPocket 0.18.0 · 9be6942](https://github.com/daverage/yafx/tree/9be6942f2c03c406b44dbeef13062905e3cdcb90) for Donner Pocket X and M-VAVE BlackBox. All items start open. The numbers are stable issue IDs in priority order, with waste first, errors second and improvements third. They do not imply a release commitment.
+Baseline [OpenPocket 0.18.0 · 9be6942](https://github.com/daverage/yafx/tree/9be6942f2c03c406b44dbeef13062905e3cdcb90) for Donner Pocket X and M-VAVE BlackBox. Each ticket records its own result under "Done"; tickets without one are open. The numbers are stable issue IDs in priority order, with waste first, errors second and improvements third. They do not imply a release commitment.
 
 | Priority | Scope | Starting point |
 |---|---|---|

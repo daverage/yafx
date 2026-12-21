@@ -13,7 +13,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | A1 | Preset import validation | No | none | Done (host), partial: see log |
 | A2 | Parameter migration across versions | No | A1 | Done (host), files only; pedal store open |
 | A3 | Bank-import confirmation | No | none | Done (host) |
-| A4 | Documentation cleanup | No | none | Open |
+| A4 | Documentation cleanup | No | none | In progress (first item only) |
 | B1 | Cost-prediction check against measured chains | No | none | Done (host) |
 | B2 | Worst-case effect costs | Yes | none | Open |
 | B3 | Full audio-deadline timing (ticket 26) | Yes | none | Open |
@@ -201,6 +201,7 @@ Add the newest entry at the top.
 
 | Date | WP | Result | Commit | Evidence |
 |---|---|---|---|---|
+| 2026-12-21 | A4 | Only the RANKED-UPDATES status line fixed. Left for the owner to judge: README amp statement vs Continuum (the README says no amp or cabinet blocks; Continuum is a drive type, so I found no contradiction to fix), OpenPocket headings in the guides, and the Detune validation note. | see git log | review only |
 | 2026-12-21 | A3 | Claim confirmed from source: in `importFile`, `lost` was built from the player's entries only, so a factory entry over a customised slot reset it without being counted or listed. New pure `planImport` in `docs/pxedit.js` counts every saved slot that is replaced or reset; the dialogue lists factory entries too. Reproduced as a unit test of the plan, not through the DOM dialogue. | see git log | `tests/test_editor_logic.mjs` (bank import) |
 | 2026-12-21 | B1 | Warning moved from 85 to 75 (`WARN_AT` in `docs/edcost.js`, used in `edsound.js`): 14 of 14 shed chains warned, 6 false alarms, against 10 of 14 and 1 before. Measured chains stored in `tests/data/cost_chains.json`. | see git log | `tests/test_editor_logic.mjs` |
 | 2026-12-21 | A2 | `PARAM_MIGRATIONS` in `docs/pxedit.js`: files older than v101 get Fuzz Face TONE 100 (was PICKUP) and Hammond RELEASE 5 (was PERC), in the preset and both scenes; each is listed in the import notes; exports are v101. Not done: the pedal's own store has no per-preset version, so saved presets still read old PICKUP/PERC as TONE/RELEASE. Fixing that needs a store version and a firmware migration (board-validated, owner's decision). | see git log | `tests/test_editor.mjs` A2 cases pass |
