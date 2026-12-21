@@ -11,7 +11,7 @@ static px_engine e; static int bad;
 #define N 88200
 static float in[N], out[N];
 static double partial(int h, double f0, double t) { return sin(M_PI * h * 0.14) / h * pow(10, -(6 + f0 / 100 + h * 1.5) * t / 20) * sin(2 * M_PI * f0 * h * sqrt(1 + 6e-5 * h * h) * t + 0.7 * h * h); }
-static void make(double f0, int mode)       /* mode 0: plain, 1: touched at the node (even partials live), 2: muted */
+static void make(double f0, int mode)       /* mode 0: plain, 1: touched at the node, 2: muted, 3: slow touch */
 {
     for (int i = 0; i < N; i++) {
         const double t = i / 44100.0, u = t - 0.5;
@@ -19,7 +19,7 @@ static void make(double f0, int mode)       /* mode 0: plain, 1: touched at the 
         for (int h = 1; h <= 30 && h * f0 < 9000; h++) {
             double g = 1.0;
             if (mode && u > 0) {
-                const double tau = mode == 2 ? 0.012 : 0.004;
+                const double tau = mode == 2 ? 0.012 : mode == 3 ? 0.016 : 0.004;
                 if (mode == 2 || (h & 1)) g = exp(-u / tau);          /* the node keeps the even partials */
             }
             s += g * partial(h, f0, t);
@@ -41,11 +41,12 @@ static void run(int voice, int mode, double *hz_after, double *level_ratio)
 int main(void)
 {
     static const char *const V[] = {"LEAD", "SQUARE", "PULSE", "BASS", "FLUTE"};
-    for (int v = 0; v < 5; v++) for (int mode = 1; mode <= 2; mode++) {
+    for (int v = 0; v < 5; v++) for (int mode = 1; mode <= 3; mode++) {
+        const char *label = mode == 1 ? "touched" : mode == 2 ? "muted" : "slow touch";
         double hz, lr; run(v * 25, mode, &hz, &lr);
-        printf("%-6s %-7s tracked %7.1f Hz, level after / before %.3f\n", V[v], mode == 1 ? "touched" : "muted", hz, lr);
-        CHECK(hz < 150.0, "%s %s: the voice jumped to %.1f Hz (an overtone of 110)", V[v], mode == 1 ? "touched" : "muted", hz);
-        CHECK(lr < 0.25, "%s %s: the voice kept %.2f of its level after the string was %s", V[v], mode == 1 ? "touched" : "muted", lr, mode == 1 ? "touched" : "muted");
+        printf("%-6s %-7s tracked %7.1f Hz, level after / before %.3f\n", V[v], label, hz, lr);
+        CHECK(hz < 150.0, "%s %s: the voice jumped to %.1f Hz (an overtone of 110)", V[v], label, hz);
+        CHECK(lr < 0.25, "%s %s: the voice kept %.2f of its level after the string was %s", V[v], label, lr, label);
     }
     if (bad) { printf("%d problems\n", bad); return 1; }
     printf("mono mute test ok\n"); return 0;

@@ -127,8 +127,35 @@ static __attribute__((noinline)) float mo_hybrid(px_mono *m, float T)
     return T / (a > b ? 3.0f : 4.0f);
 }
 
+/* When two strings mask each other, verify a short correlation peak
+ * against its fundamental and second harmonic before starting a note. */
+static float mo_overlap(const px_mono *m)
+{
+    const int n = 2 * MO_LMAX;
+    /* Bound the search to two peaks. Above ~735 Hz the second harmonic
+     * is already near the tracking low-pass cutoff at 44.1 kHz. */
+    const float power = m->e[n] * n;
+    for (int l = 15, bins = 0; l < MO_LMAX && bins < 2; l++) {
+        const float a = m->nc[l - 1], b = m->nc[l], c = m->nc[l + 1];
+        if (b < 0.24f || b < a || b <= c) continue;
+        const float T = l + 0.5f * (c - a) / (2.0f * b - a - c);
+        const float w = 2 * PI_F / T;
+        bins++;
+        if (mo_energy(m->s, n, w) > 0.035f * power &&
+            mo_energy(m->s, n, 2 * w) > 0.009f * power) return T;
+    }
+    return 0;
+}
+
+enum { MO_SYNTH_TRACK = 2 }; /* Hybrid tracking with synth octave recovery. */
 static void mo_judge(px_mono *m, int hybrid)
 {
+    /* One update per completed sweep. Keep a ~300 ms peak of the
+     * filtered signal so gradual damping is visible across sweeps. */
+    if (hybrid == MO_SYNTH_TRACK) {
+        m->energy_hold *= 0.985f;
+        if (m->e[160] > m->energy_hold) m->energy_hold = m->e[160];
+    }
     /* The correlation in flight at the pick still describes the previous note.
      * Allow a fresh window before accepting a new synth attack. */
     if (m->attack_pending && m->since < 620) return;
@@ -137,21 +164,40 @@ static void mo_judge(px_mono *m, int hybrid)
     if (pair) m->hy_pick = 0;
     float T = px_period(m->nc, MO_LMIN + 1, MO_LMAX, m->ok && m->since > 1544 && !pair ? m->T : 0.0f);
     if (hybrid) T = mo_hybrid(m, T);
+    /* Give the ordinary tracker 25 ms before trying a weaker peak.
+     * Also check a new bass candidate for a missing fundamental. Two
+     * strings a fifth apart can otherwise sound an octave below both. */
+    const int synth = hybrid == MO_SYNTH_TRACK && m->fast > 0.002f;
+    const int overlap = synth && !m->ok && T <= 0 && m->since > 1102;
+    if (overlap) T = mo_overlap(m);
+    else if (synth && T > 60 && (!m->ok || T > 1.8f * m->T)) {
+        const int n = (int)(2 * T + 0.5f);
+        if (mo_energy(m->s, n, 2 * PI_F / T) < 0.004f * n * m->e[n]) {
+            const float alt = mo_overlap(m);
+            if (alt > 0 && alt < 0.6f * T) T = alt;
+        }
+    }
     if (T <= 0.0f) { m->cnt = 0; return; }
     const float r = m->T > 0.0f ? T / m->T : 0.0f;
-    if (m->ok && r > 0.965f && r < 1.036f) { m->T += (T - m->T) * 0.6f; m->cnt = 0; }
-    else {
+    if (m->ok && r > 0.965f && r < 1.036f) {
+        m->T += (T - m->T) * 0.6f; m->cnt = 0;
+    } else {
         const float d = m->cand > 0.0f ? T / m->cand : 0.0f;
         m->cnt = d > 0.97f && d < 1.03f ? m->cnt + 1 : 1; m->cand = T;
         /* RANKED-UPDATES 40: a string touched over a node, or muted a little, can leave only an overtone of the note (2x to 5x its pitch) ringing, with no
-         * new pick. That is no new note: following it played a beep. Hold the pitch and close the voice until the next pick. */
+         * new pick. That is no new note: following it played a beep. Hold the pitch while the overtone rings. */
         if (m->ok && m->since > 3528 && T < m->T) {
             const float k = m->T / T, ki = (float)(int)(k + 0.5f);
-            if (ki >= 2.0f && ki <= 5.0f && px_abs(k - ki) < 0.04f * ki) { m->harm = 1; m->cnt = 0; return; }
+            if (ki >= 2.0f && ki <= 5.0f && px_abs(k - ki) < 0.04f * ki) {
+                /* Require all five octave confirmations to stay strong. */
+                if (hybrid != MO_SYNTH_TRACK || ki != 2 || m->harm || m->e[160] < 0.45f * m->energy_hold) {
+                    m->harm = 1; m->cnt = 0; return;
+                }
+            }
         }
         /* Brief bursts of fret noise or a ringing open string can cross
          * several octaves without a pick. Keep picked changes responsive. */
-        int need = 2;
+        int need = overlap ? 3 : 2;
         if (m->ok && m->since > 3528) {
             if (r > 3.5f || r < 0.286f) need = 16;
             else if (r > 1.85f || r < 0.54f) need = 5;
@@ -159,6 +205,8 @@ static void mo_judge(px_mono *m, int hybrid)
         if (m->cnt < need) return;
         m->T = T; m->cnt = 0;
     }
+    /* Only a confirmed pitch can reopen the synth after a harmonic veto. */
+    if (hybrid == MO_SYNTH_TRACK) m->harm = 0;
     m->inct = 0.25f / m->T;                            /* cycles a sample of the engine's */
     if (m->attack_pending) {
         m->attack_pending = 0;
@@ -232,7 +280,7 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
     for (int k = 0; k < n; k++) {
         const float x = xb[k], a = px_abs(x);
         const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
-        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, 1); }
+        if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, MO_SYNTH_TRACK); }
         /* the guitar's envelopes and the pick (px_banksyn.h's) */
         m->fast += (a - m->fast) * 0.0224f;
         m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;

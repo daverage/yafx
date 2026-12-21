@@ -147,6 +147,10 @@ for runs in 1 0; do
     $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/$t.c firmware/px_math.c -lm -o build/${t}_$runs
     run_summary 1 build/${t}_$runs
   done
+  for rate in 44100 48000; do
+    $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -DMO_TEST_RATE=$rate -Iengine tests/engine/mono_overlap.c firmware/px_math.c -lm -o build/mono_overlap
+    run_summary 1 build/mono_overlap
+  done
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
