@@ -418,7 +418,7 @@ export class Editor {
 export function presetToJSON(q, cat, slot) {
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: 100,                                                      // 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
+    v: 101,                                                      // 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
     name: q.name,
     patchVolume: q.patchVolume,
     ...(q.sceneData && { sceneData: [...q.sceneData] }),
@@ -432,6 +432,12 @@ export function filePresets(presets) { return { format: "openpocket-presets", ve
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
 const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55,   // 0.14.0 (HAMMOND kept its name)
   "SQ BRASS": 45, "SQ BASS": 46, "SQ FLUTE": 47, "SQUARE SYNTH": 52 };   // MONO SYNTH
+// controls whose number was reused with a new meaning (WP A2). A file older than `since` holds the old meaning there; it is replaced by `value`, the
+// setting that keeps the old sound as nearly as it can (Fuzz Face: the pickup is fixed at P90 and TONE 100 is the circuit unfiltered; Hammond: the old fall of about 15 ms).
+export const PARAM_MIGRATIONS = [
+  { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 100, was: "PICKUP", now: "TONE" },
+  { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
+];
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
@@ -470,6 +476,16 @@ export function presetFromJSON(o, cat, base) {
       const v = Number(ob.params[k]);
       if (Number.isFinite(v)) q.p[i][k] = Math.max(0, Math.min(100, Math.round(v)));
     }
+  }
+  // a file from before a control changed its meaning: the old value is replaced (the preset's and each scene's), and the preset says so
+  const fileV = Number.isFinite(o.v) ? o.v : 0, nb = q.p.length, np = q.p[0].length;
+  for (const m of PARAM_MIGRATIONS) {
+    const i = byLabel.get(m.block);
+    if (i === undefined || fileV >= m.since || !blocksIn.some((ob) => ob.block === m.block && ob.type === m.type) || cat.blocks[i].types[q.type[i]]?.name !== m.type) continue;
+    const was = q.p[i][m.index];
+    q.p[i][m.index] = m.value;
+    if (q.sceneData) for (let s = 0; s < 2; s++) q.sceneData[31 + s * (6 + nb * np) + 2 + i * np + m.index] = m.value;
+    warn.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value} (the control changed meaning)`);
   }
   if (Array.isArray(o.order)) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
