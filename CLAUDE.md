@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OpenPocket is from-scratch guitar multi-effects firmware for the Donner Pocket X and M-VAVE BlackBox (JieLi AC791N, two cores, float FPU), plus a browser installer and preset editor (`docs/`, served on GitHub Pages). See also `AGENTS.md` and the project skills in `.claude/skills/` (`verify`, `openpocket-toolchain`, `openpocket-simulator`, `openpocket-flash`, `openpocket-rescue`).
 
+## Current plan and memory
+
+- The next-work plan, its design notes and its progress log are in [docs/WORK-PACKAGES.md](docs/WORK-PACKAGES.md); update its status table and log with each step. Tickets 1 to 41 are in [docs/RANKED-UPDATES.md](docs/RANKED-UPDATES.md). Ideas already declined or ruled out are listed in the plan's "Dropped or not pursued" section; do not re-propose them without new evidence.
+- Auto-memory holds hardware findings and owner decisions; the unfinished-task handoff is `.agent-state/handoff.md` (git-ignored, overwrite it at milestones). The codebase-memory index follows git changes by itself; re-index only if `index_status` shows it stale.
+
 ## Commands
 
 Every `make` target is a thin wrapper over `node tools/op.mjs <command>` (Node 18+); the Docker command lines live only in `tools/op.mjs`. Windows uses the `.bat` files, which call the same thing.
