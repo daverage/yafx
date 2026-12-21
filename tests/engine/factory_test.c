@@ -3,7 +3,7 @@
  *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT NN: only the gate)
  *  - the mean is within 0.5 dB of the dry guitar except for the intentional
  *    lift on TREBLE BOOST (BS.1770 over five loops). Peaks stay under -3 dBFS.
- *  - px_preset_canonical changes none of them (a factory preset is already clean) */
+ *  - px_preset_sanitize changes none of them (a factory preset is already clean) */
 #define main level_audit_main                          /* (its loudness helpers) */
 #include "../../tools/levels/level_audit.c"
 #undef main
@@ -36,8 +36,8 @@ int main(void)
             CHECK(!px_type_retired(b, p.type[b]) && p.type[b] < px_ntypes(b), "slot %d (%s): block %d holds a live type (%d)", i + 1, p.name, b, p.type[b]);
             for (int k = 0; k < PX_NPAR; k++) CHECK(p.p[b][k] <= 100, "slot %d: setting out of range", i + 1);
         }
-        q = p; px_preset_canonical(&q);
-        CHECK(!memcmp(&p, &q, sizeof p), "slot %d (%s): px_preset_canonical changes a factory preset", i + 1, p.name);
+        q = p; px_preset_sanitize(&q);
+        CHECK(!memcmp(&p, &q, sizeof p), "slot %d (%s): px_preset_sanitize changes a factory preset", i + 1, p.name);
         if (i >= 26) {                                 /* v99: a user slot, blank */
             int n = 0; for (int b = 0; b < PX_NBLK; b++) n += p.on[b];
             char want[14]; snprintf(want, sizeof want, "INIT %02d", i + 1);

@@ -102,13 +102,7 @@ int main(int argc, char **argv)
     px_preset_t p;
     CHECK(!strcmp(px_type_name(PX_B_DRIVE, PX_DRV_CONTINUUM), "CONTINUUM") && px_nparams(PX_B_DRIVE, PX_DRV_CONTINUUM) == 5 && !px_type_retired(PX_B_DRIVE, PX_DRV_CONTINUUM), "catalogue");
     CHECK(!strcmp(px_param_name(PX_B_DRIVE, PX_DRV_CONTINUUM, 0), "GAIN") && !strcmp(px_param_name(PX_B_DRIVE, PX_DRV_CONTINUUM, 4), "LEVEL"), "controls");
-    {   /* CONTINUUM 2 is retired: a saved one plays CONTINUUM with its own knobs, still on, also when the engine is handed the old id */
-        CHECK(px_type_retired(PX_B_DRIVE, PX_DRV_X_CONTINUUM2) && px_nlive(PX_B_DRIVE) == 4, "CONTINUUM 2 is reserved, four live drives");
-        px_preset_t a; preset(&a, 1, 40, 30, 60, 70, 55); px_preset_t b = a; b.type[PX_B_DRIVE] = PX_DRV_X_CONTINUUM2;
-        static float ya[8192], yb[8192]; render(&a, loop[0], ya, 8192); render(&b, loop[0], yb, 8192);
-        CHECK(!memcmp(ya, yb, sizeof ya), "the old id sounds as CONTINUUM");
-        px_preset_canonical(&b); CHECK(b.on[PX_B_DRIVE] && b.type[PX_B_DRIVE] == PX_DRV_CONTINUUM && !memcmp(a.p[PX_B_DRIVE], b.p[PX_B_DRIVE], 5), "a saved CONTINUUM 2 loads as CONTINUUM");
-    }
+    CHECK(px_type_retired(PX_B_DRIVE, PX_DRV_X_CONTINUUM2) && px_nlive(PX_B_DRIVE) == 4, "CONTINUUM 2 is reserved, four live drives");   /* (a saved one is converted by the web app, F1) */
     CHECK(nloops == 5, "the five loops (assets/loops)");
     /* the level over GAIN: within 1.5 dB of the block off at LEVEL 50 */
     preset(&p, 0, 50, 50, 50, 50, 50);

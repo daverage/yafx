@@ -53,7 +53,7 @@ static void rnd_preset(px_preset_t *p, int nam)
     px_preset_factory(p, (int)(rnd() % 24));
     for (int z = 0; z < PX_NBLK; z++) {
         p->on[z] = (rnd() & 3) != 0;
-        p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)px_ntypes(z)));
+        do p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)px_ntypes(z))); while (px_type_retired(z, p->type[z]));   /* F1: live types only (the web app converts the others) */
         if (z == PX_B_GATE && p->type[z]) p->type[z] = PX_GATE_SUPPRESSOR;   /* (NOISE GATE and SUPPRESSOR, whose id moved when HUM became a global setting: the third id is reserved since NOISE REDUCER went, TIGHT GATE is newer) */
         for (int k = 0; k < 5; k++) { const uint32_t r = rnd() % 8; p->p[z][k] = (uint8_t)(r == 0 ? 0 : r == 1 ? 100 : rnd() % 101); }
     }
@@ -70,6 +70,7 @@ int main(int argc, char **argv)
     int n = 0;
     if (strchr(sec, 'A'))
     for (int blk = 0; blk < PX_NBLK; blk++) for (int t = 0; t < px_ntypes(blk); t++) {
+        if (px_type_retired(blk, t)) continue;
         for (int a = 0; a < 8; a++) {
             px_preset_t p; px_preset_factory(&p, 7);
             for (int z = 0; z < PX_NBLK; z++) p.on[z] = (z == blk);

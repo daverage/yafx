@@ -43,27 +43,27 @@ enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, 
 enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
        PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_BMBOOST, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
 enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM,
-       PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; px_block_canonical makes it CONTINUUM, the same knobs) */
+       PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; the web app's conversion makes it CONTINUUM, the same knobs) */
        PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
 enum { PX_GATE_NORMAL,
-       PX_GATE_X_SUPPRESSOR,                            /* reserved: NOISE SUPPRESSOR with its own HUM (up to 0.15.0; px_block_canonical makes it NOISE SUPPRESSOR, HUM is global now) */
-       PX_GATE_X_NR,                                    /* reserved: NOISE REDUCER (0.10.0 .. 0.12.0; px_block_canonical makes it NOISE SUPPRESSOR) */
+       PX_GATE_X_SUPPRESSOR,                            /* reserved: NOISE SUPPRESSOR with its own HUM (up to 0.15.0; the web app's conversion makes it NOISE SUPPRESSOR, HUM is global now) */
+       PX_GATE_X_NR,                                    /* reserved: NOISE REDUCER (0.10.0 .. 0.12.0; the web app's conversion makes it NOISE SUPPRESSOR) */
        PX_GATE_TIGHT, PX_GATE_SUPPRESSOR, PX_GATE_COUNT };
 enum { PX_CMP_SQUASH, PX_CMP_STUDIO, PX_CMP_OPTO, PX_CMP_SWELL, PX_CMP_VALVE, PX_CMP_COUNT };
 enum { PX_PIT_OCTAVER, PX_PIT_WHAMMY, PX_PIT_HARMONY, PX_PIT_DETUNE, PX_PIT_POLYOCT_HQ,
        PX_PIT_LOWEST_HQ,
-       PX_PIT_POLYSHIFT,                                /* retired v106: POLY SHIFTER (px_block_canonical makes it PITCH SHIFT) */
+       PX_PIT_POLYSHIFT,                                /* retired v106: POLY SHIFTER (the web app's conversion makes it PITCH SHIFT) */
        PX_PIT_DROP,                                     /* retired Drop Tune ID, kept for saved presets */
        PX_PIT_POG_HQ,                                   /* v98: POG OCTAVE HQ, POLY OCTAVE HQ's bank with a POG-inspired CHARACTER (docs/research/POG-OCTAVE.md) */
        PX_PIT_POLY2_HQ,                                 /* v104: POLY OCTAVE: POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2 (no OCT +2) */
-       PX_PIT_DROPTUNE,                                 /* retired v106: WP10 DOWN TUNE (px_block_canonical makes it PITCH SHIFT) */
+       PX_PIT_DROPTUNE,                                 /* retired v106: WP10 DOWN TUNE (the web app's conversion makes it PITCH SHIFT) */
        PX_PIT_PROPITCH,                                 /* v106 PITCH SHIFT: the whole signal -12..+12 semitones (FINE cents) on the low-latency time-domain engine (engine/wp10/px_tdshift.h) */
        PX_PIT_BASS,                                     /* BASS SIM: a guitar as an electric bass, PITCH SHIFT's engine an octave down and a bass's response (engine/px_bsim.h) */
        PX_PIT_SMARTHARM,                                /* 0.17.1 SMART HARMONY: a harmonizer that tracks the note and keeps the interval in KEY and SCALE (engine/px_sharm.h) */
-       PX_PIT_HARMONY2,                                 /* 0.17.1 HARMONIZER with 7ths (13 intervals); the 10-interval id PX_PIT_HARMONY is retired (px_block_canonical moves it here, same interval) */
+       PX_PIT_HARMONY2,                                 /* 0.17.1 HARMONIZER with 7ths (13 intervals); the 10-interval id PX_PIT_HARMONY is retired (the web app's conversion moves it here, same interval) */
        PX_PIT_COUNT };
 /* Type ids are stored in presets, so they are never renumbered or reused. A RESERVED id belongs to a removed effect (v99: its code is
  * gone): its name is "" (px_type_retired), the engine bypasses it, the UI and MIDI skip it, and a saved preset keeps its stored
@@ -73,7 +73,7 @@ enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH,                /* reserved (v99: FILTER) *
        PX_SFX_SYNTH,                                   /* reserved (v99: SYNTH SQUARE SYNTH) */
        PX_SFX_SYNTH_HQ,                                /* reserved (SQUARE SYNTH HQ) */
        PX_SFX_APPLAUSE,                                /* reserved */
-       PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER,   /* reserved: v75 moved them to the BST block (px_preset_canonical) */
+       PX_SFX_ENHANCE, PX_SFX_RANGEMASTER, PX_SFX_EPBOOST, PX_SFX_MAXIMIZER,   /* reserved: v75 moved them to the BST block (the web app's conversion) */
        PX_SFX_ACOUSTIC,                                /* reserved (v99: DRIVE) */
        PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC,   /* reserved */
        PX_SFX_ACSIM,                                   /* v101: ACOUSTIC SIM, an electric guitar as a miked steel-string acoustic (engine/px_acsim.h, docs/ACOUSTIC_SIM.md) */
@@ -89,7 +89,7 @@ enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN
        PX_SYN_X_ANALOG, PX_SYN_X_ARCADE, PX_SYN_X_ARCADE_SPLIT, PX_SYN_X_INSTRUMENT, PX_SYN_X_ENSEMBLE, PX_SYN_X_CHOIR2,
        PX_SYN_ORGAN,                                   /* BANK ORGAN, retired in 0.14.0: HAMMOND */
        /* waveform-following synths, nothing estimates a note (engine/px_banksyn.h) */
-       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE,   /* retired in 0.14.0: ENSEMBLE and CHOIR (px_block_canonical) */
+       PX_SYN_BS_STRINGS, PX_SYN_BS_CHOIR, PX_SYN_BS_BRASS, PX_SYN_BS_PIPE,   /* retired in 0.14.0: ENSEMBLE and CHOIR (the web app's conversion) */
        PX_SYN_X_BS_TWELVE, PX_SYN_X_BS_BELL, PX_SYN_X_BS_SAW, PX_SYN_X_BS_PULSE, PX_SYN_X_BS_SUBBASS, PX_SYN_X_BS_ANALOG,   /* reserved */
        PX_SYN_SQ_BRASS, PX_SYN_SQ_BASS, PX_SYN_SQ_FLUTE,
        PX_SYN_BS_STRINGS_OCT, PX_SYN_BS_CHOIR_OCT,     /* retired in 0.14.0: ENSEMBLE and CHOIR with their OCTAVE up */
@@ -149,7 +149,7 @@ static inline int px_rt_branch_b(const px_preset_t *p, int b) { return (((unsign
 static inline float px_rt_gain(int v) { return v <= (int)PX_RT_UNITY ? (float)v / (float)PX_RT_UNITY : 1.0f + (float)(v - (int)PX_RT_UNITY) / 20.0f; }
 
 void px_preset_base(px_preset_t *p);        /* v75: the blank sound every factory preset starts from (the gate on, the rest off, LEVEL 0 dB), for tests and tools that need a plain starting point */
-void px_preset_canonical(px_preset_t *p);   /* v75: the three pedals that were SFX types move to the BST block (an SFX type that is a tombstone now), then px_block_canonical for every block */
+void px_preset_sanitize(px_preset_t *p);   /* F1: a block with a retired or out-of-range type is switched off and given the first live type (the web app converts presets; the pedal does not) */
 void px_order_default(uint8_t *order);
 int  px_order_valid(const uint8_t *order);   /* 1 = a permutation of 0..PX_NBLK-1 */
 
@@ -157,9 +157,7 @@ int  px_order_valid(const uint8_t *order);   /* 1 = a permutation of 0..PX_NBLK-
 const char *px_block_label(int blk);
 const char *px_block_name(int blk);
 int         px_ntypes(int blk);
-int         px_type_canonical(int blk, int type);
 void px_type_defaults(int blk, int type, uint8_t *p);   /* v76: the settings a type starts with when it is picked: every one at 50 (a mix and a level at the middle), except the types listed in px_dsp.c; not the gate block */
-void px_block_canonical(int blk, uint8_t *type, uint8_t *p);   /* v64: px_type_canonical, and the retired type's controls */
 const char *px_type_name(int blk, int type);
 int         px_nparams(int blk, int type);
 const char *px_param_name(int blk, int type, int k);

@@ -26,15 +26,6 @@ static inline int px_scene_start_valid(unsigned start)
     return start <= PX_SCENES || start == (PX_SCENE_TWO | 1u) || start == (PX_SCENE_TWO | 2u);
 }
 
-/* a patch's scenes share its types but keep their own settings: when a type was retired, theirs move with the preset's. types: as stored, before px_preset_canonical */
-static inline void px_scene_canonical(px_scene_record *r, const uint8_t *types)
-{
-    if (r->start) for (unsigned i = 0; i < PX_SCENES - 1u; i++) for (unsigned b = 0; b < PX_NBLK; b++) {
-        uint8_t t = types[b];
-        px_block_canonical((int)b, &t, r->other[i].p[b]);
-    }
-}
-
 static inline void px_scene_capture(px_scene_sound *s, const px_preset_t *p)
 {
     s->on[0] = s->on[1] = 0;

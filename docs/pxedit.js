@@ -434,9 +434,8 @@ export function presetToJSON(q, cat, slot) {
 }
 export function filePresets(presets) { return { format: "openpocket-presets", version: 1, app: "YAFX", presets }; }
 
-// a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
-const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55,   // 0.14.0 (HAMMOND kept its name)
-  "SQ BRASS": 45, "SQ BASS": 46, "SQ FLUTE": 47, "SQUARE SYNTH": 52 };   // MONO SYNTH
+// a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through. F1: the pedal converts nothing and files older than 0.18.0 are not
+// supported, so a type that no longer exists is "unknown" and its block is left as it is
 // controls whose number was reused with a new meaning (WP A2). A file older than `since` holds the old meaning there; it is replaced by `value`, the
 // setting that keeps the old sound as nearly as it can (Fuzz Face: the pickup is fixed at P90 and TONE 100 is the circuit unfiltered; Hammond: the old fall of about 15 ms).
 export const PARAM_MIGRATIONS = [
@@ -457,22 +456,11 @@ export function presetFromJSON(o, cat, base) {
   }
   if (q.valveLevel !== undefined) q.valveLevel = valveValue(o.valve?.level ?? VALVE_LEVEL_UNITY, VALVE_LEVEL_MAX);
   const byLabel = new Map(cat.blocks.map((b, i) => [b.label, i]));
-  const MOVED = ["RANGEMASTER", "EP BOOST", "MAXIMIZER", "ENHANCE"];     // v75: SFX types that live in the BST (PRE / BOOST) block now
   const blocksIn = Array.isArray(o.blocks) ? o.blocks : [];
   for (let ob of blocksIn) {
-    if (ob.block === "SFX" && MOVED.includes(ob.type) && byLabel.has("BST")) ob = { ...ob, block: "BST" };
     const i = byLabel.get(ob.block);
     if (i === undefined) { warn.push(`unknown block ${ob.block}`); continue; }
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
-    if (ob.block === "SYN" && t < 0) t = RETIRED_SYN[ob.type] ?? t;   // the pedal turns the old id and its settings, scenes too, into the type that replaced it
-    if (ob.block === "PIT" && ob.type === "POLY OCTAVE 2") t = cat.blocks[i].types.findIndex((x) => x.name === "POLY OCTAVE");   // its name until 0.15.0
-    if (ob.block === "GT" && ob.type === "NOISE SUPPRESSOR" && !(o.v >= 100) && t > 1) t = 1;   // its settings still hold HUM: the old id, which the pedal converts, scenes too
-    if (ob.block === "BST" && t < 0) {
-      const rangeMaster = cat.blocks[i].types.findIndex((x) => x.name === "RANGE MASTER");
-      if (rangeMaster >= 0 && ob.type === "RANGEMASTER") t = 0;  // the firmware upgrades the old id and its scenes
-      if (rangeMaster >= 0 && ob.type === "RM CAL TEST") t = rangeMaster;
-      if (ob.type === "SIXPENCE") t = cat.blocks[i].types.findIndex((x) => x.name === "BMBOOST");   // its name until 0.15.0
-    }
     // an unknown type: the whole block is left as it is. Its settings mean something else on another type, so they are never applied (WP A1)
     if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}, block left unchanged`); continue; }
     q.on[i] = ob.on ? 1 : 0;
@@ -496,12 +484,52 @@ export function presetFromJSON(o, cat, base) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
     else if (ord.length < q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) {
-      // a file from before a block existed (v75: BST): the new blocks come in after GT (BST's place in the default order), else at the end
+      // a file from before a block existed (v75: BST): the new blocks come in after GT (its place in the default order), else at the end
       for (let m = 0; m < q.order.length; m++) if (!ord.includes(m)) { const g = cat.blocks[m].label === "BST" ? ord.indexOf(byLabel.get("GT")) : -1; ord.splice(g >= 0 ? g + 1 : ord.length, 0, m); }
       q.order = ord;
     } else warn.push("block order not usable: default order kept");
   }
   return { preset: q, warn };
+}
+// F1: preset conversion is the web app's, not the pedal's. A store written by a firmware older than CONVERTED_IN holds the old meanings of the controls in
+// PARAM_MIGRATIONS (0.18.0 and 0.18.1 hold PICKUP and PERC where TONE and RELEASE are now). Only stores from CONVERT_FROM up are supported.
+export const CONVERT_FROM = "0.18.0", CONVERTED_IN = "0.19.0";
+export function cmpVer(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+  return 0;
+}
+// "supported" (can be converted: 0.18.0 up), "current" (nothing to convert), or "unsupported" (older than 0.18.0, or not a version)
+export function storeStatus(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(String(version))) return "unsupported";
+  if (cmpVer(version, CONVERT_FROM) < 0) return "unsupported";
+  return cmpVer(version, CONVERTED_IN) < 0 ? "supported" : "current";
+}
+// one preset (and the scenes in its sceneData) as the pedal at `version` stored it -> as the current firmware reads it. Returns { preset, changes } and never touches q.
+export function convertPreset(q, cat, version) {
+  const out = clonePreset(q), changes = [];
+  if (q.sceneData) out.sceneData = [...q.sceneData];
+  if (storeStatus(version) !== "supported") return { preset: out, changes };
+  const nb = out.p.length, np = out.p[0].length;
+  for (const m of PARAM_MIGRATIONS) {
+    const i = cat.blocks.findIndex((b) => b.label === m.block);
+    if (i < 0 || cat.blocks[i].types[out.type[i]]?.name !== m.type) continue;
+    const was = out.p[i][m.index];
+    out.p[i][m.index] = m.value;
+    if (out.sceneData) for (let s = 0; s < 2; s++) out.sceneData[31 + s * (6 + nb * np) + 2 + i * np + m.index] = m.value;
+    changes.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value}`);
+  }
+  return { preset: out, changes };
+}
+// the whole bank: slots = [{ slot, saved, preset }] as read from the pedal. Returns the converted list and what changed, per slot
+export function convertStore(slots, cat, version) {
+  const status = storeStatus(version);
+  const out = slots.map((s) => {
+    if (!s.saved || !s.preset) return { ...s, changes: [] };
+    const { preset, changes } = convertPreset(s.preset, cat, version);
+    return { ...s, preset, changes };
+  });
+  return { status, slots: out, changed: out.filter((s) => s.changes.length).length };
 }
 // what importing a list of presets would do to a bank (WP A3): the entries that name a slot, which are the player's and which go back to factory, and every
 // slot of the pedal's that holds a saved preset of the player's and would be replaced or reset

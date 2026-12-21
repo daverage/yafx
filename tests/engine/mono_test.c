@@ -47,9 +47,6 @@ int main(void)
     CHECK(d[0] == 10 && d[1] == 55 && d[2] == 20 && d[3] == 15 && d[4] == 50, "defaults (got %d %d %d %d %d)", d[0], d[1], d[2], d[3], d[4]);
     { static const char *const V[5] = {"LEAD", "SQUARE", "PULSE", "BASS", "FLUTE"}; char t[16];
       for (int i = 0; i < 5; i++) { px_param_text(PX_B_SYN, PX_SYN_MONO, 0, 10 + 20 * i, t); CHECK(!strcmp(t, V[i]), "VOICE %d reads %s", 10 + 20 * i, t); } }
-    { static const uint8_t OLD[4][2] = {{PX_SYN_SQ_BRASS, 1}, {PX_SYN_SQ_BASS, 0}, {PX_SYN_SQ_FLUTE, 4}, {PX_SYN_SQUARE, 1}};
-      for (int i = 0; i < 4; i++) { uint8_t t = OLD[i][0], p[PX_NPAR] = {50, 40, 50, 30, 60}; px_block_canonical(PX_B_SYN, &t, p);
-        CHECK(px_type_retired(PX_B_SYN, OLD[i][0]) && t == PX_SYN_MONO && p[0] * 5 / 101 == OLD[i][1] && p[2] > 0, "type %d loads as MONO SYNTH, its voice and its sub (%d, voice %d, sub %d)", OLD[i][0], t, p[0], p[2]); } }
     uint8_t q[5]; memcpy(q, d, 5); q[3] = 0;
     double late = 0, off = 0;
     for (int fund = 0; fund < 2; fund++) for (int m = 35; m <= 88; m++) {

@@ -8,7 +8,7 @@ for fn in ['px_type_name','px_block_label']:getattr(lib,fn).restype=c.c_char_p
 rows=[('BASE','Bypass','default',-1,0,-1,0),('GLOBAL','Valve','default',-2,0,-1,0)]
 for b in range(10):
  for t in range(lib.px_ntypes(b)):
-  if lib.px_type_retired(b,t) or lib.px_type_canonical(b,t)!=t:continue
+  if lib.px_type_retired(b,t):continue
   name=lib.px_type_name(b,t).decode();group=lib.px_block_label(b).decode()
   if not name:continue
   rows.append((group,name,'default',b,t,-1,0))

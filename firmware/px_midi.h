@@ -13,7 +13,7 @@
 #pragma once
 
 /* A block's TYPE changes to t (already in range): shared by MIDI (PXM_TYPE) and the editor (ED_SET), so both refuse
- * the COMP valve type and keep the canonical type. defaults: a new type starts at its own settings (v76, the editor);
+ * the COMP valve type and keep the live type. defaults: a new type starts at its own settings (v76, the editor);
  * MIDI keeps the settings, because a host mirroring a pedal sends TYPE and then only the settings that changed.
  * Returns the type set. */
 static uint8_t pxm_set_type(px_preset_t *p, uint32_t b, uint32_t t, int defaults)
@@ -21,7 +21,6 @@ static uint8_t pxm_set_type(px_preset_t *p, uint32_t b, uint32_t t, int defaults
     const uint8_t was = p->type[b];
     p->type[b] = (uint8_t)t;
     if (b == PX_B_COMP && p->type[b] == PX_CMP_VALVE) p->type[b] = was;
-    px_block_canonical((int)b, &p->type[b], p->p[b]);
     if (defaults && p->type[b] != was) px_type_defaults((int)b, p->type[b], p->p[b]);
     return p->type[b];
 }

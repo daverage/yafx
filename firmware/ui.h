@@ -566,7 +566,7 @@ static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH",
 static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? "WHAMMY" : "--"; }
 
 /* ===================================================== PLAY ======== */
-static const char *ui_type_label(int b, int t)   /* (v75: a retired type never reaches the screen: px_preset_canonical turns it into a live type, off) */
+static const char *ui_type_label(int b, int t)   /* (v75: a retired type never reaches the screen: px_preset_sanitize turns it into a live type, off) */
 { return px_type_name(b, t); }
 static void ui_play_info(char *t)      /* the line under the name: what the footswitches do, or how to bring shed effects back */
 {

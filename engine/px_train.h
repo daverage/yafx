@@ -104,7 +104,7 @@ static uint32_t lm_key(const px_engine *e)             /* the sound: the blocks 
     for (int i = 0; i < PX_NBLK; i++) {
         const int b = e->ord[i];
         if (!p->on[b]) continue;
-        LM_H(b); LM_H(px_type_canonical(b, p->type[b]));
+        LM_H(b); LM_H(p->type[b]);
         for (int k = 0; k < PX_NPAR; k++) LM_H(p->p[b][k]);
     }
     if (p->valve_on) { LM_H(255); LM_H(p->valve_drive); LM_H(p->valve_level); }

@@ -307,14 +307,14 @@ static const char *const PN_POG[] = {"DRY", "OCT -1", "OCT +1", "OCT +2", "CHARA
 static const char *const PN_SHARM[] = {"KEY", "SCALE", "INTERVAL", "MIX", "GLIDE"};   /* 0.17.1 SMART HARMONY */
 static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
-    {"WHAMMY", 3, PN_WHAM}, {"", 0, 0},   /* 0.17.1: the 10-interval HARMONIZER, retired (px_block_canonical moves a saved one to HARMONIZER with 7ths, same interval) */
+    {"WHAMMY", 3, PN_WHAM}, {"", 0, 0},   /* 0.17.1: the 10-interval HARMONIZER, retired (the web app's conversion moves a saved one to HARMONIZER with 7ths, same interval) */
     {"DETUNE", 2, PN_DET}, {"POLY OCTAVE", 5, PN_POLY_HQ},   /* v105: type 4 now runs the POLY OCTAVE voicing (POG's +1/-1, RANGE taper, OCT -2); the v73..v104 POLY OCTAVE HQ is gone */
     {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
-    {"", 0, 0},                            /* POLY SHIFTER: retired in v106 (a saved one becomes PITCH SHIFT, same SHIFT, FINE, MIX: px_block_canonical) */
+    {"", 0, 0},                            /* POLY SHIFTER: retired in v106 (a saved one becomes PITCH SHIFT, same SHIFT, FINE, MIX: the web app's conversion) */
     {"", 0, 0},                          /* retired Drop Tune ID */
     {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
-    {"", 0, 0},                            /* v104 POLY OCTAVE's own id: retired in v105 (px_block_canonical moves it to type 4, same controls) */
-    {"", 0, 0},                            /* WP10 DOWN TUNE: retired in v106 (a saved one becomes PITCH SHIFT: px_block_canonical) */
+    {"", 0, 0},                            /* v104 POLY OCTAVE's own id: retired in v105 (the web app's conversion moves it to type 4, same controls) */
+    {"", 0, 0},                            /* WP10 DOWN TUNE: retired in v106 (a saved one becomes PITCH SHIFT: the web app's conversion) */
     {"PITCH SHIFT", 3, PN_PROP},           /* v106: the whole signal -12..+12 st on the time-domain engine (WP10 PITCH SHIFT) */
     {"BASS SIM", 5, PN_BASS},              /* a guitar as an electric bass (engine/px_bsim.h) */
     {"SMART HARMONY", 5, PN_SHARM},        /* 0.17.1: the harmony in key (engine/px_sharm.h) */
@@ -361,10 +361,10 @@ static const tdef T_SYN[PX_SYN_COUNT] = {
     SYN_TOMB,                                          /* POLY OCT FUZZ (v99: in DRIVE) */
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,   /* ANALOG .. CHOIR (mono tracker): retired 2026-11-27 */
-    SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,   /* BANK ORGAN, STRINGS, CHOIR PAD, BRASS, PIPE ORGAN: retired in 0.14.0 (px_block_canonical makes them HAMMOND, ENSEMBLE, CHOIR) */
+    SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,   /* BANK ORGAN, STRINGS, CHOIR PAD, BRASS, PIPE ORGAN: retired in 0.14.0 (the web app's conversion makes them HAMMOND, ENSEMBLE, CHOIR) */
     SYN_TOMB, SYN_TOMB,                                /* 12-STRING, BELL PAD: retired 2026-11-28 */
     SYN_TOMB, SYN_TOMB, SYN_TOMB, SYN_TOMB,            /* SAW, PULSE, SUB BASS, ANALOG LEAD: retired 2026-11-28 */
-    SYN_TOMB, SYN_TOMB, SYN_TOMB,                      /* SQ BRASS, SQ BASS, SQ FLUTE: MONO SYNTH now (px_block_canonical) */
+    SYN_TOMB, SYN_TOMB, SYN_TOMB,                      /* SQ BRASS, SQ BASS, SQ FLUTE: MONO SYNTH now (the web app's conversion) */
     SYN_TOMB, SYN_TOMB,                                /* STRINGS OCTAVE, CHOIR OCTAVE: retired in 0.14.0 */
     {"ARCADE", 5, PN_BS_ARCADE}, SYN_TOMB,             /* (the first HAMMOND: retired in 0.14.0) */
     SYN_TOMB,                                          /* SQUARE SYNTH: MONO SYNTH now */
@@ -376,20 +376,8 @@ static const tdef T_BST[PX_BST_COUNT] = {
     {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE},
     {"RANGE MASTER", 4, PN_RM}, {"BMBOOST", 2, PN_BMBOOST}
 };
-static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"CONTINUUM", 5, PN_CN}, {"", 0, 0}};   /* v99; CONTINUUM appended; CONTINUUM 2 retired (px_block_canonical) */
+static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"CONTINUUM", 5, PN_CN}, {"", 0, 0}};   /* v99; CONTINUUM appended; CONTINUUM 2 retired (the web app's conversion) */
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"TALK BOX", 5, PN_TB}};   /* v99 */
-/* v75: the SFX types that moved to the BST block and the BST type each became (-1: still an SFX type). The one place that lists them
- * (docs/pxedit.js MOVED is the browser's copy). */
-static int px_sfx_to_bst(int t)
-{
-    switch (t) {
-    case PX_SFX_RANGEMASTER: return PX_BST_RANGEMASTER_LEGACY;
-    case PX_SFX_EPBOOST:     return PX_BST_EPBOOST;
-    case PX_SFX_MAXIMIZER:   return PX_BST_MAXIMIZER;
-    case PX_SFX_ENHANCE:     return PX_BST_ENHANCE;
-    default:                 return -1;
-    }
-}
 /* a tombstone is a type id with no name: kept so saved presets keep their numbers, bypassed by the engine, skipped by the UI and MIDI */
 int px_type_retired(int b, int t) { return t < 0 || t >= px_ntypes(b) || px_type_name(b, t)[0] == 0; }   /* (an id beyond the catalogue too) */
 int px_nlive(int b) { int n = 0; for (int t = 0; t < px_ntypes(b); t++) n += !px_type_retired(b, t); return n; }
@@ -454,105 +442,13 @@ int px_ntypes(int b)
                                        PX_EQ_COUNT, PX_MOD_COUNT, PX_DRV_COUNT, PX_FLT_COUNT, PX_BST_COUNT};
     return (b >= 0 && b < PX_NBLK) ? N[b] : 1;
 }
-/* v70: the retired types (v63/64: BASS SYNTH, PWM SYNTH HQ, TRUMPET MODEL, the delay-line POLY OCTAVE) are removed, so
- * every type is its own; kept for the callers (the store, MIDI, the screen) */
-int px_type_canonical(int b, int t)
+/* F1: the pedal converts nothing. The web app converts presets when it updates the firmware (docs/pxedit.js), and only stores from 0.18.0 up are supported. This is
+ * the bounds check that is left: a block whose type is a tombstone or beyond the catalogue (a store the app never converted, written by a tool that skipped it) is
+ * switched off and given the first live type, its settings as they were. Idempotent. */
+void px_preset_sanitize(px_preset_t *p)
 {
-    if (b == PX_B_PITCH && t == PX_PIT_POLY2_HQ) return PX_PIT_POLYOCT_HQ;
-    if (b == PX_B_PITCH && (t == PX_PIT_POLYSHIFT || t == PX_PIT_DROPTUNE)) return PX_PIT_PROPITCH;   /* v106 */
-    if (b == PX_B_PITCH && t == PX_PIT_HARMONY) return PX_PIT_HARMONY2;   /* 0.17.1 */
-    if (b == PX_B_BST && t == PX_BST_RANGEMASTER_LEGACY) return PX_BST_RANGEMASTER;
-    if (b == PX_B_GATE && (t == PX_GATE_X_NR || t == PX_GATE_X_SUPPRESSOR)) return PX_GATE_SUPPRESSOR;
-    if (b == PX_B_DRIVE && t == PX_DRV_X_CONTINUUM2) return PX_DRV_CONTINUUM;
-    if (b == PX_B_SYN) switch (t) {                    /* 0.14.0: one engine for the pads and the organ */
-    case PX_SYN_BS_STRINGS: case PX_SYN_BS_STRINGS_OCT: case PX_SYN_BS_BRASS: case PX_SYN_BS_PIPE: return PX_SYN_ENSEMBLE;
-    case PX_SYN_BS_CHOIR: case PX_SYN_BS_CHOIR_OCT: return PX_SYN_CHOIR;
-    case PX_SYN_ORGAN: case PX_SYN_HAMMOND: return PX_SYN_HAMMOND2;
-    case PX_SYN_SQ_BRASS: case PX_SYN_SQ_BASS: case PX_SYN_SQ_FLUTE: case PX_SYN_SQUARE: return PX_SYN_MONO;
-    }
-    return t;
-}
-/* 0.14.0: a retired pad's or organ's settings on the type that replaces it: the same voice, and its attack about as long. LEVEL stays (the levels are matched), but for BANK ORGAN's */
-static void syn_canonical(int t, uint8_t *p)
-{
-    static const uint8_t vowel[5] = {50, 25, 0, 75, 100};   /* AH, OH, OO, EH, EE */
-    const int k0 = p[0] > 100 ? 100 : p[0], k1 = p[1] > 100 ? 100 : p[1], k3 = p[3] > 100 ? 100 : p[3], k4 = p[4] > 100 ? 100 : p[4];
-    switch (t) {
-    case PX_SYN_BS_STRINGS: case PX_SYN_BS_STRINGS_OCT:     /* TONE, ATTACK, RELEASE, CHORUS or OCTAVE MIX */
-        p[0] = 10; p[1] = (uint8_t)(k1 * 85 / 100); p[3] = (uint8_t)(t == PX_SYN_BS_STRINGS ? 50 : 50 + k3 / 2); break;
-    case PX_SYN_BS_CHOIR: case PX_SYN_BS_CHOIR_OCT:         /* VOWEL, ATTACK, RELEASE, CHORUS or OCTAVE MIX */
-        p[0] = vowel[k0 * 5 / 101]; p[3] = (uint8_t)(t == PX_SYN_BS_CHOIR ? 50 : 50 + k3 / 2); break;
-    case PX_SYN_BS_BRASS:                                   /* TONE, BITE, RELEASE, WIDTH */
-        p[0] = 30; p[1] = (uint8_t)(k1 * 70 / 100); p[3] = 50; break;
-    case PX_SYN_BS_PIPE:                                    /* STOPS (FLUTES: no 16'), SWELL, RELEASE, TONE */
-        p[0] = k0 * 4 / 101 == 3 ? 70 : 50; p[1] = (uint8_t)(k1 >= 75 ? 100 : k1 * 134 / 100); p[3] = k0 * 4 / 101 == 0 ? 0 : 50; break;
-    case PX_SYN_SQ_BRASS: case PX_SYN_SQ_BASS: case PX_SYN_SQ_FLUTE:   /* CUTOFF, RESONANCE, ENVELOPE, SUB */
-        p[0] = t == PX_SYN_SQ_BRASS ? 30 : t == PX_SYN_SQ_BASS ? 10 : 90; p[1] = (uint8_t)(30 + k0 * 60 / 100); p[2] = (uint8_t)(k3 / 2); p[3] = 0; break;   /* (BASS: LEAD at pitch with its SUB, as it was) */
-    case PX_SYN_SQUARE:                                     /* SWEEP, RESO, SUB, MIX */
-        { const int k2 = p[2] > 100 ? 100 : p[2]; p[0] = 30; p[1] = (uint8_t)(30 + k0 * 60 / 100); p[2] = (uint8_t)(k2 / 2); p[3] = 0; p[4] = 50; } break;
-    case PX_SYN_ORGAN:                                      /* REGISTER (JAZZ, FULL, GOSPEL, CHURCH: no percussion), PERC, SUSTAIN, TONE: no DRIVE, no LESLIE */
-        p[0] = k0 >= 75 ? 90 : k0 >= 25 ? 60 : 30; p[1] = (uint8_t)(k0 >= 75 ? 0 : k1 * 75 / 100); p[2] = p[3] = 0;
-        p[4] = (uint8_t)(k4 < 35 ? k4 * 141 / 100 : k4 < 50 ? 50 + (k4 - 35) * 10 / 3 : 100); break;   /* (it was 8 dB louder at the same LEVEL: +6, as far as the knob goes) */
-    }
-}
-void px_block_canonical(int b, uint8_t *type, uint8_t *p)
-{
-    if (b == PX_B_SYN) syn_canonical(*type, p);
-    if (b == PX_B_BST && *type == PX_BST_RANGEMASTER_LEGACY) p[3] = 50;
-    if (b == PX_B_PITCH && (*type == PX_PIT_POLYSHIFT || *type == PX_PIT_DROPTUNE)) {   /* v106: POLY SHIFTER and DOWN TUNE become PITCH SHIFT (the same SHIFT, FINE, MIX) */
-        *type = PX_PIT_PROPITCH; p[3] = p[4] = 0;
-    }
-    if (b == PX_B_PITCH && *type == PX_PIT_HARMONY) {  /* 0.17.1: the 10-interval HARMONIZER on the 13-interval one, the same interval */
-        static const uint8_t TO[10] = {0, 2, 3, 4, 5, 6, 7, 8, 9, 12};
-        int i = (p[0] > 100 ? 100 : p[0]) * 10 / 101; if (i > 9) i = 9;
-        const int j = TO[i];
-        p[0] = (uint8_t)((j * 101 + 12) / 13);   /* the lowest value of its slot (13 intervals: HARM_N) */
-        *type = PX_PIT_HARMONY2;
-    }
-    if (b == PX_B_GATE && *type == PX_GATE_X_NR) {     /* NOISE REDUCER becomes NOISE SUPPRESSOR: its RELEASE, THRESH 40, HUSH 0 */
-        p[0] = 40; p[1] = p[2]; p[2] = p[3] = p[4] = 0;
-    }
-    if (b == PX_B_GATE && *type == PX_GATE_X_SUPPRESSOR) { p[2] = p[3]; p[3] = p[4] = 0; }   /* its HUM (p[2]) is a global setting now; HUSH moves up */
-    *type = (uint8_t)px_type_canonical(b, *type);
-}
-/* v75: ENHANCE (SFX type 9), RANGEMASTER, EP BOOST and MAXIMIZER (SFX types 10..12, test builds 929..931); they live in the BST block now. A preset that still holds one has it
- * moved (type, on/off and settings) when the BST block is still as the factory and the older formats leave it (RANGEMASTER, off, default settings); the SFX
- * block is then an ENVELOPE WAH, off, with its default settings. With BST already used (on, or another type or settings), the old SFX pedal stays as a
- * tombstone (off; the engine bypasses it) and BST is never overwritten. Idempotent. */
-static int bst_untouched(const px_preset_t *p)   /* BST as a format 6 slot, an older editor file or the factory has it: RANGEMASTER, off, its defaults */
-{
-    static const uint8_t legacy[PX_NPAR] = {50, 0, 0, 0, 0};
-    static const uint8_t current[PX_NPAR] = {50, 0, 0, 50, 0};
-    if (p->on[PX_B_BST]) return 0;
-    if (p->type[PX_B_BST] == PX_BST_RANGEMASTER_LEGACY)
-        return !memcmp(p->p[PX_B_BST], legacy, PX_NPAR);
-    return p->type[PX_B_BST] == PX_BST_RANGEMASTER && !memcmp(p->p[PX_B_BST], current, PX_NPAR);
-}
-void px_preset_canonical(px_preset_t *p)
-{
-    if (p->type[PX_B_COMP] == PX_CMP_VALVE) {
-        p->valve_on = p->on[PX_B_COMP];
-        p->valve_drive = p->p[PX_B_COMP][0];
-        p->valve_level = PX_VALVE_LEVEL_UNITY;
-        p->on[PX_B_COMP] = 0;
-        p->type[PX_B_COMP] = PX_CMP_SQUASH;
-        px_type_defaults(PX_B_COMP, PX_CMP_SQUASH, p->p[PX_B_COMP]);
-    }
-    const int to = px_sfx_to_bst(p->type[PX_B_SFX]);
-    if (to >= 0 && bst_untouched(p)) {
-        p->type[PX_B_BST] = (uint8_t)to;
-        p->on[PX_B_BST] = p->on[PX_B_SFX];
-        memcpy(p->p[PX_B_BST], p->p[PX_B_SFX], PX_NPAR);
-        p->on[PX_B_SFX] = 0; p->type[PX_B_SFX] = PX_SFX_RING;
-        static const uint8_t DEF[PX_NPAR] = {60, 60, 60, 40, 0};
-        memcpy(p->p[PX_B_SFX], DEF, PX_NPAR);
-    }
-    for (int b = 0; b < PX_NBLK; b++) px_block_canonical(b, &p->type[b], p->p[b]);
-    /* v75: a retired type (the SYNTH types of v29..v73, SFX APPLAUSE and the SFX pedals that moved to BST) is never shown or kept: the block becomes the first live type of
-     * its block, switched off, its settings as they were. The screen and the editor have no "retired type" any more (the engine still bypasses a tombstone it is
-     * handed directly). Idempotent. */
     for (int b = 0; b < PX_NBLK; b++)
-        if (px_type_retired(b, p->type[b])) { p->on[b] = 0; p->type[b] = (uint8_t)px_live_type(b, 0); }
+        if (px_type_retired(b, p->type[b]) || (b == PX_B_COMP && p->type[b] == PX_CMP_VALVE)) { p->on[b] = 0; p->type[b] = (uint8_t)px_live_type(b, 0); }
 }
 static const tdef *tdef_of(int b, int t)
 {
@@ -985,7 +881,7 @@ static void rc_pitch(px_engine *e)
     float sr = e->sr;
     const uint8_t *q = p->p[PX_B_PITCH];
     const int poggy = p->type[PX_B_PITCH] % PX_PIT_COUNT == PX_PIT_POG_HQ;
-    const int neu = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT) == PX_PIT_POLYOCT_HQ;   /* POLY OCTAVE (type 4 since v105) */
+    const int neu = (p->type[PX_B_PITCH] % PX_PIT_COUNT) == PX_PIT_POLYOCT_HQ;   /* POLY OCTAVE (type 4 since v105) */
     const int pog = poggy || neu;                      /* the POG voicing path */
     uint8_t pq[PX_NPAR];
     if (pog) {                                         /* v98 POG OCTAVE HQ: set up as POLY OCTAVE HQ (RANGE full, no OCT -2), then CHARACTER */
@@ -996,7 +892,7 @@ static void rc_pitch(px_engine *e)
     e->pog.ranged = (uint8_t)neu;
     e->pog.cut_hz = neu ? erb_range_cut_hz(q[3]) : 0.0f;   /* v104 POLY OCTAVE: RANGE's cutoff in Hz */
     const int raw = pog ? PX_PIT_POLYOCT_HQ : p->type[PX_B_PITCH] % PX_PIT_COUNT;
-    int t = px_type_canonical(PX_B_PITCH, raw);
+    int t = (raw);
     int hq = t == PX_PIT_POLYOCT_HQ;
     hq |= t == PX_PIT_LOWEST_HQ;
     if (hq && !e->erb_pitch_active) {
@@ -1653,7 +1549,7 @@ static void rc_drv(px_engine *e)
 {
     const uint8_t *q = e->cur.p[PX_B_DRIVE];
     const float sr = e->sr;
-    const int t = px_type_canonical(PX_B_DRIVE, e->cur.type[PX_B_DRIVE] % PX_DRV_COUNT);
+    const int t = (e->cur.type[PX_B_DRIVE] % PX_DRV_COUNT);
     if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); if (t == PX_DRV_CONTINUUM) cn_reset(&e->cn); e->ofz.type = t; }
     switch (t) {
     case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
@@ -1844,7 +1740,7 @@ static float lv_own_db(const px_preset_t *p)           /* the player's own gain:
     float db = p->valve_on ? 0.5f * ((float)p->valve_level - (float)PX_VALVE_LEVEL_UNITY) : 0.0f;
     for (int b = 1; b < PX_NBLK; b++) {
         if (!p->on[b]) continue;
-        const int t = px_type_canonical(b, p->type[b]);
+        const int t = (p->type[b]);
         for (int k = 0; k < PX_NPAR; k++) db += lv_law(b, t, k, p->p[b][k]);
     }
     return db;
@@ -2123,7 +2019,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
             if (b == PX_B_PITCH && p->type[b] == PX_PIT_SMARTHARM) { memset(&e->sh, 0, sizeof e->sh); sh_set(&e->sh, e->sr, p->p[b]); }   /* from silence */
             if (b == PX_B_SYN && p->type[b] == PX_SYN_HAMMOND2) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
             if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
-            if (b == PX_B_DRIVE && px_type_canonical(b, p->type[b]) == PX_DRV_CONTINUUM) { cn_reset(&e->cn); cn_set(&e->cn, e->sr, p->p[b]); }   /* from silence */
+            if (b == PX_B_DRIVE && (p->type[b]) == PX_DRV_CONTINUUM) { cn_reset(&e->cn); cn_set(&e->cn, e->sr, p->p[b]); }   /* from silence */
             if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
             if (b == PX_B_SYN && p->type[b] == PX_SYN_MONO) { memset(&e->mono, 0, sizeof e->mono); mo_set(&e->mono, &e->classic, e->sr, p->p[b]); }
             if (b == PX_B_FILTER && p->type[b] == PX_FLT_TALKBOX) { memset(&e->tb, 0, sizeof e->tb); tb_set(&e->tb, e->sr, p->p[b]); }
@@ -2657,11 +2553,11 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const px_preset_t *p = &e->run;                    /* v38: with the blocks still fading out */
     const float sr = e->sr;
     const int cmp_t = cmp_type(p->type[PX_B_COMP]);
-    const int pit_t = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT);
+    const int pit_t = (p->type[PX_B_PITCH] % PX_PIT_COUNT);
     const int sfx_t = p->type[PX_B_SFX] % PX_SFX_COUNT;
     const int mod_t = p->type[PX_B_MOD] % PX_MOD_COUNT;
     const int bst_t = p->type[PX_B_BST] % PX_BST_COUNT;
-    const int drv_t = px_type_canonical(PX_B_DRIVE, p->type[PX_B_DRIVE] % PX_DRV_COUNT);
+    const int drv_t = (p->type[PX_B_DRIVE] % PX_DRV_COUNT);
     const int flt_t = p->type[PX_B_FILTER] % PX_FLT_COUNT;
     const int syn_t = p->type[PX_B_SYN];               /* (a retired or unknown type is not run: px_syn_runs) */
     /* the blocks to run, in this preset's order (GATE always: it carries the anti-denormal offset) */
@@ -2950,7 +2846,7 @@ int px_engine_wp4_wants(const px_engine *e)
     const px_preset_t *p = &e->run;
     if (p->on[PX_B_SYN] && (px_syn_bs(p->type[PX_B_SYN]) || p->type[PX_B_SYN] == PX_SYN_HAMMOND2) && bs_l_eligible(e)) return 1;   /* v107: a bank synth's bank (px_banksyn.h) */
     if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
-    const int pt = px_type_canonical(PX_B_PITCH, p->type[PX_B_PITCH] % PX_PIT_COUNT);
+    const int pt = (p->type[PX_B_PITCH] % PX_PIT_COUNT);
     if (PX_RUNS && p->on[PX_B_PITCH] && pt == PX_PIT_DETUNE && e->dt_on && e->dt_type == PX_PIT_DETUNE && e->ps_lvl[1] != 0.0f) return 1;   /* 0.18.0: DETUNE's lower voice on the second core (detune_par) */
     if (!p->on[PX_B_PITCH] || (pt != PX_PIT_POLYOCT_HQ && pt != PX_PIT_POG_HQ)) return 0;   /* (POG OCTAVE HQ after v0.11.0) */
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);

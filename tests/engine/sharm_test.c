@@ -77,16 +77,8 @@ int main(void)
     render(d);
     CHECK(e.sh.note == 71 && fabs(12 * log2(e.sh.rt) - 3) < 0.01,
           "hybrid third over B4: detected MIDI %d, ratio %.4f", e.sh.note, e.sh.rt);
-    /* HARMONIZER (0.17.1): 7ths, and a saved 10-interval one keeps its interval */
+    /* HARMONIZER (0.17.1): 7ths (a saved 10-interval one is converted by the web app, F1) */
     {
-        static const int OLD[10] = {-12, -7, -5, -4, -3, 3, 4, 5, 7, 12};
-        for (int v = 0; v <= 100; v++) {
-            uint8_t ty = PX_PIT_HARMONY, q[PX_NPAR] = {(uint8_t)v, 40, 0, 0, 0};
-            px_block_canonical(PX_B_PITCH, &ty, q);
-            CHECK(ty == PX_PIT_HARMONY2 && HARM_ST[harm_idx(q[0])] == OLD[v * 10 / 101] && q[1] == 40, "old INTERVAL %d keeps %+d semitones", v, OLD[v * 10 / 101]);
-            uint8_t ty2 = ty, q2[PX_NPAR]; memcpy(q2, q, PX_NPAR); px_block_canonical(PX_B_PITCH, &ty2, q2);
-            CHECK(ty2 == ty && q2[0] == q[0], "the move is made once");
-        }
         CHECK(px_type_retired(PX_B_PITCH, PX_PIT_HARMONY) && !strcmp(px_type_name(PX_B_PITCH, PX_PIT_HARMONY2), "HARMONIZER"), "HARMONIZER is the new id");
         int m7 = 0, M7 = 0, dm7 = 0;
         for (int v = 0; v <= 100; v++) { px_param_text(PX_B_PITCH, PX_PIT_HARMONY2, 0, v, t); m7 |= !strcmp(t, "+m7"); M7 |= !strcmp(t, "+M7"); dm7 |= !strcmp(t, "-m7"); }

@@ -1,4 +1,4 @@
-/* POLY OCTAVE (PX_PIT_POLY2_HQ, v104): POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2.
+/* POLY OCTAVE (PX_PIT_POLYOCT_HQ since v105; v104 called it PX_PIT_POLY2_HQ): POG's +1 and -1 voicing at CHARACTER 0, with RANGE and OCT -2.
  *  - finite and bounded at every knob's 0 / 50 / 100
  *  - OCT -2 adds an octave-down-of-the-octave: with OCT -2 at 100 the output carries more energy at a quarter of the note
  *  - RANGE: the band taper (as POLY OCTAVE HQ's): a note above the cutoff gives no octave-down
@@ -42,7 +42,7 @@ int main(void)
     static const uint8_t KN[3] = {0, 50, 100};
     for (int k = 0; k < 5; k++) for (int v = 0; v < 3; v++) {
         uint8_t q[5] = {50, 50, 50, 50, 50}; q[k] = KN[v];
-        render(PX_PIT_POLY2_HQ, q);
+        render(PX_PIT_POLYOCT_HQ, q);
         float pk = 0; int nan = 0;
         for (int i = 0; i < N; i++) { if (out[i] != out[i]) nan = 1; if (fabsf(out[i]) > pk) pk = fabsf(out[i]); }
         if (nan || !(pk < 4.0f)) { printf("FAIL knob %d = %d: nan %d, peak %.2f\n", k, KN[v], nan, pk); bad++; }
@@ -50,8 +50,8 @@ int main(void)
     /* OCT -2 at 100 adds the second octave down: energy at a quarter of the note's pitch (20.6 Hz for a low E), the other octave voices off */
     {
         const uint8_t off[5] = {0, 0, 100, 100, 0}, on[5] = {0, 0, 100, 100, 100};
-        render(PX_PIT_POLY2_HQ, off); const double a0 = amp_at(out, 82.41 / 4.0);
-        render(PX_PIT_POLY2_HQ, on);  const double a1 = amp_at(out, 82.41 / 4.0);
+        render(PX_PIT_POLYOCT_HQ, off); const double a0 = amp_at(out, 82.41 / 4.0);
+        render(PX_PIT_POLYOCT_HQ, on);  const double a1 = amp_at(out, 82.41 / 4.0);
         printf("OCT -2 at 0: %.4f, at 100: %.4f (20.6 Hz)\n", a0, a1);
         if (!(a1 > 2.0 * a0 + 1e-4)) { printf("FAIL OCT -2 adds no octave-down\n"); bad++; }
     }
@@ -65,8 +65,8 @@ int main(void)
             in[i] = 0.1f * env * s;
         }
         const uint8_t r50[5] = {0, 100, 0, 50, 0}, r100[5] = {0, 100, 0, 100, 0};
-        render(PX_PIT_POLY2_HQ, r50); memcpy(a, out, sizeof a);
-        render(PX_PIT_POLY2_HQ, r100); memcpy(b, out, sizeof b);
+        render(PX_PIT_POLYOCT_HQ, r50); memcpy(a, out, sizeof a);
+        render(PX_PIT_POLYOCT_HQ, r100); memcpy(b, out, sizeof b);
         double d = 0, ref = 0;
         for (int i = N / 2; i < N; i++) { d += (a[i] - b[i]) * (a[i] - b[i]); ref += b[i] * b[i]; }
         printf("kept note (E2, below C4): RANGE 50 vs 100 difference %.2f %%\n", 100.0 * sqrt(d / (ref + 1e-30)));
@@ -76,17 +76,17 @@ int main(void)
             float s = 0; for (int h = 1; h <= 4; h++) s += sinf(6.2831853f * 440.0f * h * i / RATE) / h;
             in[i] = 0.1f * env * s;
         }
-        render(PX_PIT_POLY2_HQ, r50);
+        render(PX_PIT_POLYOCT_HQ, r50);
         const double up50 = amp_at(out, 220.0);
-        render(PX_PIT_POLY2_HQ, r100);
+        render(PX_PIT_POLYOCT_HQ, r100);
         const double up100 = amp_at(out, 220.0);
         printf("note above C4 (A4): its octave-down at 220 Hz: RANGE 100 %.5f, RANGE 50 %.5f\n", up100, up50);
         if (!(up50 < 0.02 * up100)) { printf("FAIL RANGE 50 does not remove a note above its cutoff\n"); bad++; }
         /* Adding a low note must not restore the high note's octave. */
         for (int i = 0; i < N; i++) in[i] += 0.1f * sinf(6.2831853f * 82.41f * i / RATE);
-        render(PX_PIT_POLY2_HQ, r50);
+        render(PX_PIT_POLYOCT_HQ, r50);
         const double chord_hi = amp_at(out, 220.0), chord_lo = amp_at(out, 82.41 / 2.0);
-        render(PX_PIT_POLY2_HQ, r100);
+        render(PX_PIT_POLYOCT_HQ, r100);
         const double full_hi = amp_at(out, 220.0), full_lo = amp_at(out, 82.41 / 2.0);
         printf("RANGE 50 on low E + A4: low octave %.1f%%, high octave %.1f%% of full\n",
                100.0 * chord_lo / full_lo, 100.0 * chord_hi / full_hi);
@@ -99,7 +99,7 @@ int main(void)
     /* steadiness: the same +1-only setting as POG OCTAVE HQ at CHARACTER 0 (the voicing POLY OCTAVE keeps) */
     {
         const uint8_t q9[5] = {0, 0, 100, 100, 0}, q8[5] = {0, 0, 100, 0, 0};
-        render(PX_PIT_POLY2_HQ, q9); const double r9 = ripple(out);
+        render(PX_PIT_POLYOCT_HQ, q9); const double r9 = ripple(out);
         render(PX_PIT_POG_HQ, q8); const double r8 = ripple(out);
         printf("+1 ripple: POLY OCTAVE %.3f, POG OCTAVE HQ at CHARACTER 0 %.3f\n", r9, r8);
         if (r9 > r8 * 1.2 + 0.005) { printf("FAIL POLY OCTAVE's +1 is less steady than POG's\n"); bad++; }

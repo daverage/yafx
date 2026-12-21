@@ -117,7 +117,7 @@ static int ed_take_preset(const uint8_t *a, uint32_t n, px_preset_t *q)
         for (k = 0; k < PX_NPAR; k++) if (q->p[i][k] > 100u) return 0;
     }
     if (!px_order_valid(q->order)) return 0;
-    px_preset_canonical(q);                            /* v75: a RANGEMASTER, EP BOOST or MAXIMIZER in SFX (an older library file) moves to BST */
+    px_preset_sanitize(q);                             /* F1: a retired type from an old file is switched off (the web app converts files; the pedal does not) */
     return 1;
 }
 
@@ -201,7 +201,6 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
             const uint32_t base = 2u + sizeof q;
             if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
             else {
-                px_scene_canonical(&scene, a + 2u + offsetof(px_preset_t, type));
                 st_pack_preset(s, &q);
                 st_scene[s] = scene;
             }
@@ -388,7 +387,6 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         if (!rc) {
             PRESET = q;
             if (n > sizeof q) {
-                px_scene_canonical(&scene, a + offsetof(px_preset_t, type));
                 ui_scene_load(&scene);
             }
             ed_ui_fix();

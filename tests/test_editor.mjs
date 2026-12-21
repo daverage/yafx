@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset } from "../docs/pxedit.js";
+import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SIM = process.env.EDSIM || join(ROOT, "build", "edsim");
@@ -113,14 +113,11 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(!restored.warn.length && restored.preset.type[9] === 9 &&
     restored.preset.p[9][0] === 24 && restored.preset.p[9][1] === 71,
     "BMBOOST: edited controls round-trip through the preset file");
-  const was = presetFromJSON({ v: 99, blocks: [{ block: "BST", on: true, type: "SIXPENCE", params: [24, 71] }, { block: "GT", on: true, type: "NOISE SUPPRESSOR", params: [67, 20, 100, 35, 0] }] }, cat, st.preset);
-  ok(!was.warn.length && was.preset.type[9] === 9, "BMBOOST: a preset file with its old name, SIXPENCE");
-  const old = (block, type) => { const r = presetFromJSON({ v: 100, blocks: [{ block, on: true, type, params: [50, 40, 50, 20, 50] }] }, cat, st.preset); return r.warn.length ? -1 : r.preset.type[block === "PIT" ? 2 : 3]; };
-  ok(cat.blocks[2].types[old("PIT", "POLY OCTAVE 2")]?.name === "POLY OCTAVE", "POLY OCTAVE: a preset file with its old name, POLY OCTAVE 2");
-  ok(["SQ BRASS", "SQ BASS", "SQ FLUTE", "SQUARE SYNTH"].map((t) => old("SYN", t)).join() === "45,46,47,52", "a preset file with a retired one-note synth keeps its id, which the pedal turns into MONO SYNTH");
-  await ed.put(was.preset);
-  const gate = (await ed.state()).preset;
-  ok(gate.type[0] === 4 && gate.p[0].slice(0, 3).join() === "67,20,35", `NOISE SUPPRESSOR: a file from before HUM FILTER was global keeps HUSH (${gate.type[0]}: ${gate.p[0]})`);
+  // F1: names and ids that no longer exist are not converted (the web app supports files from 0.18.0 up): the block is left as it is, with a message
+  for (const [block, type] of [["BST", "SIXPENCE"], ["PIT", "POLY OCTAVE 2"], ["SYN", "STRINGS"], ["SYN", "SQ BRASS"], ["BST", "RANGEMASTER"]]) {
+    const r = presetFromJSON({ v: 99, blocks: [{ block, on: true, type, params: [50, 40, 50, 20, 50] }] }, cat, st.preset);
+    ok(r.warn.length === 1 && JSON.stringify([r.preset.type, r.preset.on, r.preset.p]) === JSON.stringify([st.preset.type, st.preset.on, st.preset.p]), `${block} ${type}: no longer converted, the block is left unchanged`);
+  }
   await ed.select(st.slot);
 }
 
@@ -430,27 +427,27 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
 {
   const bst = cat.blocks.findIndex((b) => b.label === "BST");
   const rangeMaster = cat.blocks[bst].types.findIndex((t) => t.name === "RANGE MASTER");
-  const legacy = presetFromJSON({ blocks: [{ block: "BST", on: true, type: "RANGEMASTER", params: [67, 10, 20, 0] }] }, cat, q);
-  const listen = presetFromJSON({ blocks: [{ block: "BST", on: true, type: "RM CAL TEST", params: [67, 10, 20, 0] }] }, cat, q);
   ok(rangeMaster === 8 && cat.blocks[bst].types[0].name === ""
     && cat.blocks[bst].types[rangeMaster].params[3].name === "GAIN", "Range Master replaces the old type and exposes Gain");
-  ok(!legacy.warn.length && legacy.preset.type[bst] === 0,
-    "legacy JSON keeps type 0 on the wire for preset and scene migration");
-  ok(!listen.warn.length && listen.preset.type[bst] === rangeMaster && listen.preset.p[bst][3] === 0,
-    "listening-build JSON preserves its Range Master Gain setting");
 }
-{ // 0.14.0: a file with a retired synth and scenes: the pedal moves the preset's settings and every scene's
-  const f = { name: "OLD PAD", blocks: [{ block: "SYN", on: true, type: "STRINGS", params: [50, 40, 60, 50, 48] }] };
-  const old = presetFromJSON(f, cat, q).preset, n = info.nblk * info.npar, at = 31, rec = new Array(31 + 2 * (6 + n)).fill(0);
-  rec[0] = 1;
-  for (let s = 0; s < 2; s++) old.p.flat().forEach((v, k) => { rec[at + s * (6 + n) + 2 + k] = v; });
-  for (let s = 0; s < 2; s++) { rec[at + s * (6 + n) + 2 + 3 * info.npar + 1] = 80; rec[at + s * (6 + n) + 2 + n + 2] = 24; }   // (the scenes: ATTACK 80)
-  const src = presetFromJSON({ ...f, sceneData: rec }, cat, q);
-  ok(!src.warn.length && src.preset.type[3] === 35, "file: a retired synth's name is known");
-  ok(await ed.slotPut(22, src.preset, false) === 0, "SLOT_PUT: taken");
-  const got = (await ed.slotGet(22)).preset, sc = [0, 1].map((s) => got.sceneData.slice(at + s * (6 + n) + 2 + 3 * info.npar, at + s * (6 + n) + 2 + 3 * info.npar + 5));
-  ok(cat.blocks[3].types[got.type[3]].name === "ENSEMBLE" && got.p[3].join() === "10,34,60,50,48", `STRINGS became ENSEMBLE: ${got.p[3]}`);
-  ok(sc.every((p) => p.join() === "10,68,60,50,48"), `and so did the settings of the other scenes: ${sc.map((p) => p.join()).join(" / ")}`);
+{ // F1: a store from a 0.18.x pedal is converted by the web app (convertStore): Fuzz Face PICKUP becomes TONE 100 and Hammond PERC becomes RELEASE 5, in the preset and both scenes
+  const fz = cat.blocks.findIndex((b) => b.label === "DRV"), sy = cat.blocks.findIndex((b) => b.label === "SYN");
+  const fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE"), hmT = cat.blocks[sy].types.findIndex((t) => t.name === "HAMMOND");
+  const base = clonePreset(q); base.type[fz] = fzT; base.p[fz] = [65, 50, 40, 50, 0]; base.type[sy] = hmT; base.p[sy] = [30, 60, 35, 30, 50];
+  const n = info.nblk * info.npar, at = 31, rec = new Array(31 + 2 * (6 + n)).fill(0); rec[0] = 1;
+  for (let s = 0; s < 2; s++) base.p.flat().forEach((v, k) => { rec[at + s * (6 + n) + 2 + k] = v; });
+  base.sceneData = rec;
+  const slots = [{ slot: 0, saved: true, preset: base }, { slot: 1, saved: false, preset: null }];
+  const cv = convertStore(slots, cat, "0.18.1");
+  const sc = (p, s, b, k) => p.sceneData[at + s * (6 + n) + 2 + b * info.npar + k];
+  ok(cv.status === "supported" && cv.changed === 1 && cv.slots[0].preset.p[fz][2] === 100 && cv.slots[0].preset.p[fz][1] === 50 && cv.slots[0].preset.p[sy][1] === 5 && cv.slots[0].preset.p[sy][2] === 35,
+    "convertStore: a 0.18.1 pedal's Fuzz Face and Hammond values are converted, the rest kept");
+  ok([0, 1].every((s) => sc(cv.slots[0].preset, s, fz, 2) === 100 && sc(cv.slots[0].preset, s, sy, 1) === 5 && sc(cv.slots[0].preset, s, fz, 1) === 50), "and in both scenes");
+  ok(base.p[fz][2] === 40 && sc(base, 0, fz, 2) === 40, "the backup's own preset is not changed");
+  ok(!cv.slots[1].preset && cv.slots[0].changes.length === 2, "an empty slot stays empty; the changes are listed");
+  ok(convertStore(slots, cat, "0.19.0").changed === 0 && convertStore(slots, cat, "0.19.0").status === "current", "a pedal at 0.19.0 or later: nothing to convert");
+  ok(convertStore(slots, cat, "0.17.1").status === "unsupported" && convertStore(slots, cat, "0.17.1").changed === 0, "older than 0.18.0: unsupported, nothing touched");
+  ok(storeStatus("0.18.0") === "supported" && storeStatus("v39") === "unsupported", "storeStatus: 0.18.0 is the first supported version; a non-version is unsupported");
 }
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
 ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.preset.name === "X", "file: unknown type and block are reported, the rest comes through");

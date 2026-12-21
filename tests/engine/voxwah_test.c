@@ -1,6 +1,6 @@
 /* BST (PRE / BOOST, v75): the block itself and its VOX FIXED WAH type (engine/px_pedals.h: pxp_vw_*).
  *  - the catalogue: ten blocks, BST last in the enum and right after the gate in the default order, four types, the Vox wah's three controls
- *  - px_preset_canonical: RANGEMASTER / EP BOOST / MAXIMIZER stored in SFX move to BST (once, with their settings), never over a BST that is on
+ *  - px_preset_sanitize: a retired SFX type is switched off (the web app does the move to BST)
  *  - the tone curve (the ElectroSmash V847 analysis): the peak sits at about 450 Hz at POSITION 0, about 750 Hz at mid travel and about 1.6 kHz at 100,
  *    stands well above the skirts, a larger PEAK is narrower and higher; the low end below the peak is cut
  *  - LEVEL: 0 is the same loudness as the guitar, 100 is 12 dB more
@@ -65,20 +65,14 @@ int main(void)
     for (int t = 0; t < PX_BST_COUNT; t++) CHECK(px_type_retired(PX_B_BST, t) == (t == PX_BST_RANGEMASTER_LEGACY || t == PX_BST_VOXWAH || t == PX_BST_FUZZFACE), "BST type %d: live unless moved", t);
     for (int t = PX_SFX_ENHANCE; t <= PX_SFX_MAXIMIZER; t++) CHECK(px_type_retired(PX_B_SFX, t) && !strcmp(px_type_name(PX_B_SFX, t), ""), "SFX type %d is a tombstone now", t);
 
-    /* ---- px_preset_canonical ---- */
-    static const int bst_target[] = {PX_BST_RANGEMASTER, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_ENHANCE};
-    for (int t = 0; t < 4; t++) {
-        const int sfx = t == 3 ? PX_SFX_ENHANCE : PX_SFX_RANGEMASTER + t;   /* RANGEMASTER, EP BOOST, MAXIMIZER, then ENHANCE */
+    /* ---- px_preset_sanitize (F1: the web app moves RANGEMASTER, EP BOOST and MAXIMIZER from SFX to BST; the pedal only switches a retired type off) ---- */
+    for (int sfx = PX_SFX_ENHANCE; sfx <= PX_SFX_MAXIMIZER; sfx++) {
         px_preset_base(&p); p.on[PX_B_SFX] = 1; p.type[PX_B_SFX] = (uint8_t)sfx; for (int k = 0; k < 5; k++) p.p[PX_B_SFX][k] = (uint8_t)(11 + k);
-        px_preset_canonical(&p);
-        CHECK(p.on[PX_B_BST] == 1 && p.type[PX_B_BST] == bst_target[t] && p.p[PX_B_BST][0] == 11 && p.p[PX_B_BST][2] == 13, "SFX type %d moves to BST with its settings", sfx);
-        if (t == 0) CHECK(p.p[PX_B_BST][3] == 50, "legacy SFX Range Master starts at Gain 50");
-        CHECK(p.on[PX_B_SFX] == 0 && p.type[PX_B_SFX] == PX_SFX_RING, "... and SFX is its first type, off");
-        q = p; px_preset_canonical(&q); CHECK(!memcmp(&p, &q, sizeof p), "canonical twice: nothing changes");
+        q = p; px_preset_sanitize(&q);
+        CHECK(q.on[PX_B_SFX] == 0 && q.type[PX_B_SFX] == PX_SFX_RING && q.p[PX_B_SFX][0] == 11 && !memcmp(p.on, q.on, PX_NBLK) == 0 && q.on[PX_B_BST] == p.on[PX_B_BST],
+              "SFX type %d (retired) becomes the first live type, off, settings kept, BST untouched", sfx);
+        px_preset_t r = q; px_preset_sanitize(&r); CHECK(!memcmp(&q, &r, sizeof q), "sanitize twice: nothing changes");
     }
-    px_preset_base(&p); p.on[PX_B_SFX] = 1; p.type[PX_B_SFX] = PX_SFX_EPBOOST; p.on[PX_B_BST] = 1; p.type[PX_B_BST] = PX_BST_ENHANCE; q = p; px_preset_canonical(&q);
-    { px_preset_t w = p; w.on[PX_B_SFX] = 0; w.type[PX_B_SFX] = PX_SFX_RING;      /* v75: a retired type is never kept: the block is the first live type, off, its settings as they were */
-      CHECK(!memcmp(&w, &q, sizeof w), "with BST already on, an old SFX pedal becomes the live first type, off (settings kept) and BST is not overwritten"); }
 
     /* ---- the tone curve ---- */
     {

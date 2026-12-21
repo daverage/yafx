@@ -132,7 +132,7 @@ int main(int argc, char **argv)
             if (z == PX_B_DRIVE) types = 3;  /* (CONTINUUM appended: keep the three DRIVE choices; a number, the reference build has no PX_DRV_CONTINUUM) */
             if (z == PX_B_FILTER) types = 3; /* (TALK BOX appended: keep the three wahs) */
             const uint32_t choice = rnd();
-            if (z != PX_B_SYN) p.type[z] = (uint8_t)(choice % types);
+            if (z != PX_B_SYN) { p.type[z] = (uint8_t)(choice % types); while (px_type_retired(z, p.type[z])) p.type[z] = (uint8_t)((p.type[z] + 1u) % types); }   /* F1: live types only (the web app converts the others) */
             if (z == PX_B_GATE && p.type[z]) p.type[z] = PX_GATE_SUPPRESSOR;   /* (its id moved when HUM became a global setting) */
             if (z == PX_B_PITCH && p.type[z] == PX_PIT_LOWEST_HQ) p.type[z] = PX_PIT_DETUNE;   /* (LOWEST OCTAVE HQ's gain changed on purpose: fix pass 1) */
             for (int k = 0; k < 5; k++) p.p[z][k] = (uint8_t)(rnd() % 101);
