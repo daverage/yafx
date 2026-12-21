@@ -68,18 +68,19 @@ export function sceneSounds(q) {
   const d = q.sceneData;
   if (!d || !d[0]) return null;
   const def = (d[0] & 3) - 1, count = d[0] & 4 ? 2 : 3, nblk = q.on.length, npar = q.p[0].length;
-  const out = [];
-  for (let i = 0, at = 31; i < 3; i++) {
+  const out = [], typeAt = 31 + 2 * (6 + nblk * npar);                 // protocol 23: ten types for each of the two other scenes, after the record
+  for (let i = 0, at = 31, o = 0; i < 3; i++) {
     if (i === def) { out.push(soundOf(q)); continue; }
-    const mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar;
-    out.push({ on: q.on.map((_, b) => mask >> b & 1), p: q.p.map((_, b) => d.slice(at + 2 + b * npar, at + 2 + (b + 1) * npar)),
+    const mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar, tAt = typeAt + o++ * nblk;
+    const type = d.length > typeAt && d[tAt] !== 0x7F ? q.type.map((_, b) => d[tAt + b]) : [...q.type];
+    out.push({ type, on: q.on.map((_, b) => mask >> b & 1), p: q.p.map((_, b) => d.slice(at + 2 + b * npar, at + 2 + (b + 1) * npar)),
       valveOn: !!d[end], valveDrive: d[end + 1], valveLevel: d[end + 2], patchVolume: d[end + 3] });
     at = end + 4;
   }
   return out.slice(0, count);
 }
 // the part of a preset that each scene has for itself (the types and the order are the patch's)
-export const soundOf = (q) => ({ on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
+export const soundOf = (q) => ({ type: [...q.type], on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
 export const clonePreset = (q) => ({ ...q, on: [...q.on], type: [...q.type], p: q.p.map((r) => [...r]), order: [...q.order] });
 
 export class Editor {
@@ -261,7 +262,10 @@ export class Editor {
     return (await this.request(C.PUT, args))[0];
   }
   _sceneBytes(q) {
-    const bytes = [...(q.sceneData || [0])];
+    let bytes = [...(q.sceneData || [0])];
+    const base = 31 + 2 * (6 + this.info.nblk * this.info.npar);        // protocol 23 adds ten types per other scene (0x7F: the patch's)
+    if (this.info.proto >= 23 && bytes.length === base) bytes = [...bytes, ...new Array(2 * this.info.nblk).fill(0x7F)];
+    if (this.info.proto < 23 && bytes.length > base) bytes = bytes.slice(0, base);
     if (!this.hasSceneCount) bytes[0] &= 3;
     return bytes;
   }
@@ -275,7 +279,7 @@ export class Editor {
     const preset = this._readPreset(r);
     if (this.hasScenes) {
       const start = r.b();
-      if (start) preset.sceneData = [start, ...r.bytes(3 * 10 + 2 * (6 + this.info.nblk * this.info.npar))];
+      if (start) preset.sceneData = [start, ...r.bytes(3 * 10 + 2 * (6 + this.info.nblk * this.info.npar) + (this.info.proto >= 23 ? 2 * this.info.nblk : 0))];
     }
     return preset;
   }
@@ -445,7 +449,8 @@ export const PARAM_MIGRATIONS = [
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
-  if (Array.isArray(o.sceneData) && o.sceneData.length === 31 + 2 * (6 + q.p.length * q.p[0].length) &&
+  const sceneBase = 31 + 2 * (6 + q.p.length * q.p[0].length);
+  if (Array.isArray(o.sceneData) && (o.sceneData.length === sceneBase || o.sceneData.length === sceneBase + 2 * q.p.length) &&
       o.sceneData.every((v) => Number.isInteger(v) && v >= 0 && v <= 127)) q.sceneData = [...o.sceneData];
   else if (o.sceneData !== undefined) warn.push("scene data could not be read");
   q.name = cleanName(o.name || q.name);

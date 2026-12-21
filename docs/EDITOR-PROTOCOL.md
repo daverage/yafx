@@ -121,6 +121,7 @@ With no arguments, `SCENE` returns status, the current patch encoded with its de
 The record starts with the default scene plus one. Zero represents a one-byte disabled record.
 An enabled record has three 10-byte zero-padded names and two scene sounds in A-to-C order, skipping the default.
 Each sound holds two 7-bit block-on masks, 50 block parameter bytes in block order, then Valve on, drive, level and patch volume.
+Protocol 23 adds each scene's effect types: after the two sounds come 2 x 10 type bytes (block order, scene order as the sounds), 163 bytes in all. A scene either has all ten types of its own, or all ten bytes are 0x7F and it plays the patch's types (a record of 143 bytes, from an older firmware or file, is read as that). A mix of both, a retired type or one past the catalogue is refused (`rc` 1). Selecting a scene sets its types, with the short fade a type change already has. In flash the types ride in spare bits (bit 7 of the first five settings of each block, bit 7 of the first block-on mask for SYN's sixth bit, bit 7 of Valve on for "has own types"), so the stored scene record stays 143 bytes; on the wire every byte is below 128.
 `PUT` without a scene record edits the active sound. `SAVE` persists the whole patch.
 
 Scene-enabled stores use flash format 9. The ordinary slot holds the shared patch and the default scene's sound.

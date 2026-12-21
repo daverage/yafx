@@ -56,7 +56,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 22 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 23 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -173,7 +173,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
      "Scenes: recall keeps shared models and routing, and leaves the patch clean");
   const saved = (await ed.slotGet(slot)).preset;
   const transfer = presetFromJSON(presetToJSON(saved, cat, slot), cat, original).preset;
-  ok(saved.sceneData?.length === 143 && JSON.stringify(saved.sceneData) === JSON.stringify(transfer.sceneData),
+  ok(saved.sceneData?.length === 163 && JSON.stringify(saved.sceneData) === JSON.stringify(transfer.sceneData),
      "Scenes: editor preset files retain all three scenes");
   ok(await ed.slotPut(slot - 1, transfer, true) === 0, "Scenes: restore all scenes from an editor preset file");
   await ed.select(slot - 1);
@@ -201,6 +201,35 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok((await ed.state()).preset.p[drive][0] === 91, "Two scenes: turning C back on restores its settings");
   await ed.slotPut(slot - 1, null, false);
   await ed.slotPut(slot, null, true);
+  await ed.select(0);
+}
+
+// G1 (protocol 23): a scene holds its own effect types
+{
+  const slot = 50, drive = 7, nb = 10, np = 5;
+  await ed.select(slot);
+  const base = (await ed.slotGet(slot)).preset;
+  const q = { ...base, sceneData: [5, ...new Array(162).fill(0)] };
+  q.sceneData = q.sceneData.slice();
+  const typesAt = 31 + 2 * (6 + nb * np);
+  for (let i = 0; i < 20; i++) q.sceneData[typesAt + i] = 0x7F;
+  const bType = (base.type[drive] + 1) % 6;
+  for (let i = 0; i < nb; i++) q.sceneData[typesAt + i] = base.type[i];
+  q.sceneData[typesAt + drive] = bType;                      // scene B: all ten types, DRIVE another one
+  ok(await ed.slotPut(slot, q, true) === 0, "Scene types: a patch whose scene B has its own DRIVE type is accepted");
+  const got = (await ed.slotGet(slot)).preset;
+  ok(got.sceneData.length === 163 && got.sceneData[typesAt + drive] === bType && got.sceneData[typesAt + nb + drive] === 0x7F,
+     "Scene types: the type reads back for B and stays the patch's for C");
+  await ed.select(0);
+  await ed.select(slot);
+  await ed.scene(2, 1);
+  ok((await ed.state()).preset.type[drive] === bType, "Scene types: selecting B changes the block's type");
+  await ed.scene(2, 0);
+  ok((await ed.state()).preset.type[drive] === base.type[drive], "Scene types: selecting A restores the patch's type");
+  const mixed =  /* all ten types or all 0x7F */ { ...q, sceneData: q.sceneData.slice() };
+  for (let i = 0; i < nb; i++) mixed.sceneData[typesAt + i] = i === 0 ? 0x7F : 0;
+  ok(await ed.slotPut(slot, mixed, true) !== 0, "Scene types: a record mixing the patch's type with set ones is refused");
+  await ed.slotPut(slot, null, false);
   await ed.select(0);
 }
 

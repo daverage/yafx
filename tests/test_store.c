@@ -316,6 +316,34 @@ int main(void)
         st_scene_of(slot, &got);
         CHECK(!got.start && !st_saved(slot), "factory patch returns without scenes");
     }
+    {   /* G1: a scene keeps its own effect types through a commit and a power cycle; a scene without the flag plays the patch's */
+        const unsigned slot = 50, b = PX_B_DRIVE;
+        px_preset_t patch, play;
+        px_preset_factory(&patch, slot);
+        px_scene_record rec = {0}, got;
+        rec.start = PX_SCENE_TWO | 1u;
+        for (unsigned i = 0; i < PX_SCENES - 1u; i++) px_scene_capture(&rec.other[i], &patch);
+        uint8_t alt[PX_NBLK];
+        memcpy(alt, patch.type, sizeof alt);
+        unsigned t = patch.type[b];
+        do t = (t + 1u) % 8u; while (t == patch.type[b] || px_type_retired((int)b, (int)t));
+        alt[b] = (uint8_t)t;
+        px_scene_set_types(&rec.other[0], alt);
+        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &rec, 0xFFu) == 0, "G1: scene bank with its own types saves");
+        reboot();
+        st_scene_of(slot, &got);
+        CHECK(!memcmp(&rec, &got, sizeof got), "G1: the scene's types survive a power cycle");
+        play = patch;
+        px_scene_apply(&play, &got.other[0]);
+        CHECK(play.type[b] == t && play.type[b] != patch.type[b], "G1: applying scene B changes the block's type");
+        px_scene_apply(&play, &got.other[1]);
+        CHECK(play.type[b] == patch.type[b], "G1: scene C keeps the patch's type");
+        got.other[0].valve_on &= (uint8_t)~PX_SCENE_OWN_TYPES;
+        play = patch;
+        px_scene_apply(&play, &got.other[0]);
+        CHECK(!memcmp(play.type, patch.type, sizeof play.type), "G1: a scene without the flag plays the patch's types");
+        CHECK(st_reset(slot) == 0, "G1: reset");
+    }
     {   /* F1: the pedal converts nothing. A slot that holds a retired type (an old store the web app did not convert) loads with that block off and its first live type,
          * its settings and the other blocks as they were; a Fuzz Face or Hammond value is not turned */
         const uint32_t k = 30;
