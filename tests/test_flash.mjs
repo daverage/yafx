@@ -99,7 +99,7 @@ const say = (lines) => (l) => lines.push(l);
 {
   const lines = [];
   const code = await main(["--dry-run", "--manifest", man], { access: { inputs: new Map(), outputs: new Map() }, say: say(lines), timing: FAST });
-  ok(code === 2 && /no YAFX-compatible \(or OpenPocket-fork\) pedal found/.test(lines.join("\n")), "no pedal: a clear error");
+  ok(code === 2 && /no YAFX pedal found/.test(lines.join("\n")), "no pedal: a clear error");
   const a = simAccess([old]), b = simAccess([old]);
   await a.ready; await b.ready;
   for (const p of [...b.access.inputs.values(), ...b.access.outputs.values()]) p.name = "OpenPocket B";
@@ -191,7 +191,7 @@ const rescueArgs = ["--rescue", "--confirm-flash", "--package", px, "--manifest"
   ok(r.code === 0 && /went away/.test(r.out) && /done: the pedal reports PocketX_924/.test(r.out), `rescue: the pedal vanishes mid-transfer, returns, and is installed ${r.code ? "\n" + r.out : ""}`);
 }
 
-// 11. a fresh --rescue finds the pedal in the OpenPocket update loader an interrupted install left behind
+// 11. a fresh --rescue finds the pedal in the YAFX update loader an interrupted install left behind
 async function loaderRun(argv) {
   const dump = join(TMP, `dump${Math.random().toString(36).slice(2)}.bin`);
   const sim = simAccess([old, "--dump", dump]);

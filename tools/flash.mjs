@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// node tools/op.mjs flash: write a built OpenPocket package to a connected pedal over USB MIDI, with no browser.
+// node tools/op.mjs flash: write a built YAFX package to a connected pedal over USB MIDI, with no browser.
 // The protocol is docs/pxota.js and the package checks are docs/pxpkg.js, the very modules the installer page runs;
 // this file only adds the command line: arguments, the checks that come first, and the report.
 //   flash [--dry-run | --confirm-flash] [--rescue [--timeout SECONDS]] [--package FILE] [--manifest FILE]
@@ -81,7 +81,7 @@ async function scan(access, timing) {
 
 async function detect(access, timing) {
   const { found, seen } = await scan(access, timing);
-  if (!found.length) throw refuse(`no YAFX-compatible (or OpenPocket-fork) pedal found${seen}. Plug the pedal in over USB, close the browser installer and any MIDI program, and try again.`);
+  if (!found.length) throw refuse(`no YAFX pedal found${seen}. Plug the pedal in over USB, close the browser installer and any MIDI program, and try again.`);
   if (found.length > 1) throw refuse(`${found.length} pedals answered (${found.map((d) => `${d.id.text} on "${d.name}"`).join(", ")}). Connect only one.`);
   return found[0];
 }
@@ -97,7 +97,7 @@ const describe = (p) => `${basename(p.path)}: ${p.product}, SHA-256 ${p.sha256.s
 
 // --rescue: the pedal restarts in a loop, so it is waited for (the installer page's rescue mode, Updater.rescueWithin):
 // the moment it answers the identity query its sound processing is stopped and the package of its model is installed.
-// The states reached are the page's: the running firmware's MIDI port, and an OpenPocket update loader left half-done.
+// The states reached are the page's: the running firmware's MIDI port, and a YAFX update loader left half-done.
 async function rescue(args, given, access, t, say) {
   const pkgs = {};
   if (given) pkgs[given.model] = given;
@@ -118,7 +118,7 @@ async function rescue(args, given, access, t, say) {
         const want = pkgs[dev.id.model];
         if (IS_OTA(dev.id)) {
           if (!given) throw refuse(`the pedal is in update mode (${dev.id.text}), which does not tell its model: add --package FILE to finish the update. Nothing was sent.`);
-          if (!OUR_LOADER(dev.id)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes a YAFX / OpenPocket-fork update. Nothing was sent.`);
+          if (!OUR_LOADER(dev.id)) throw refuse(`the pedal is in the update mode of another firmware (${dev.id.text}); a rescue only finishes a YAFX update. Nothing was sent.`);
           say(`it is in update mode (${dev.id.text}); a real rescue would finish the update with ${given.product}.`);
         } else if (!want) throw refuse(`wrong model: the pedal is a ${dev.id.text}, no package given for it. Nothing was sent.`);
         say(`dry run ok: a rescue would install ${want ? want.product : given.product} on ${dev.id.text}. Nothing was written.`);
