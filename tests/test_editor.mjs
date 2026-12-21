@@ -440,7 +440,18 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
   ok(sc.every((p) => p.join() === "10,68,60,50,48"), `and so did the settings of the other scenes: ${sc.map((p) => p.join()).join(" / ")}`);
 }
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
-ok(odd.warn.length === 2 && odd.preset.p[amp][0] === 1, "file: unknown type and block are reported, the rest comes through");
+ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.preset.name === "X", "file: unknown type and block are reported, the rest comes through");
+{ // WP A1: an unknown type leaves the block untouched, on any preset; its settings are never applied to the type already there
+  const bad = { name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [91, 92, 93, 94, 95] }] };
+  const syn = cat.blocks.findIndex((b) => b.label === "SYN");
+  const other = (await ed.slotGet(0)).preset;
+  for (const base of [q, other]) {
+    const r2 = presetFromJSON(bad, cat, base);
+    ok(r2.warn.length === 1 && r2.preset.type[syn] === base.type[syn] && r2.preset.on[syn] === base.on[syn] && r2.preset.p[syn].join() === base.p[syn].join(),
+      "file (A1): an unknown type leaves the block as it was, with a message");
+  }
+  ok(filePresets([]).app === "YAFX", "file (A1): exports carry the YAFX marker");
+}
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);
 await ed.setParam(11, 0, 68);

@@ -427,7 +427,7 @@ export function presetToJSON(q, cat, slot) {
     ...(q.valveOn !== undefined && { valve: { on: q.valveOn, drive: q.valveDrive, level: q.valveLevel } }),
   };
 }
-export function filePresets(presets) { return { format: "openpocket-presets", version: 1, presets }; }
+export function filePresets(presets) { return { format: "openpocket-presets", version: 1, app: "YAFX", presets }; }
 
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
 const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55,   // 0.14.0 (HAMMOND kept its name)
@@ -452,7 +452,6 @@ export function presetFromJSON(o, cat, base) {
     if (ob.block === "SFX" && MOVED.includes(ob.type) && byLabel.has("BST")) ob = { ...ob, block: "BST" };
     const i = byLabel.get(ob.block);
     if (i === undefined) { warn.push(`unknown block ${ob.block}`); continue; }
-    q.on[i] = ob.on ? 1 : 0;
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
     if (ob.block === "SYN" && t < 0) t = RETIRED_SYN[ob.type] ?? t;   // the pedal turns the old id and its settings, scenes too, into the type that replaced it
     if (ob.block === "PIT" && ob.type === "POLY OCTAVE 2") t = cat.blocks[i].types.findIndex((x) => x.name === "POLY OCTAVE");   // its name until 0.15.0
@@ -463,7 +462,9 @@ export function presetFromJSON(o, cat, base) {
       if (rangeMaster >= 0 && ob.type === "RM CAL TEST") t = rangeMaster;
       if (ob.type === "SIXPENCE") t = cat.blocks[i].types.findIndex((x) => x.name === "BMBOOST");   // its name until 0.15.0
     }
-    if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}`); t = q.type[i]; }
+    // an unknown type: the whole block is left as it is. Its settings mean something else on another type, so they are never applied (WP A1)
+    if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}, block left unchanged`); continue; }
+    q.on[i] = ob.on ? 1 : 0;
     q.type[i] = t;
     if (Array.isArray(ob.params)) for (let k = 0; k < q.p[i].length; k++) {
       const v = Number(ob.params[k]);

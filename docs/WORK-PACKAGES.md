@@ -10,7 +10,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 
 | WP | Title | Needs pedal | Depends on | Status |
 |---|---|---|---|---|
-| A1 | Preset import validation | No | none | Open |
+| A1 | Preset import validation | No | none | Done (host), partial: see log |
 | A2 | Parameter migration across versions | No | A1 | Open |
 | A3 | Bank-import confirmation | No | none | Open (reproduce first) |
 | A4 | Documentation cleanup | No | none | Open |
@@ -190,4 +190,5 @@ Add the newest entry at the top.
 
 | Date | WP | Result | Commit | Evidence |
 |---|---|---|---|---|
+| 2026-12-21 | A1 | An unknown type now leaves the whole block unchanged (type, on/off and settings) with a message; exports carry `app: "YAFX"`. Not done: validate-the-whole-file-first and the catalogue/firmware version marker (would let a conversion list be offered; fold into A2). | not committed | `tests/test_editor.mjs` (new A1 cases on two presets), `test_editor_logic.mjs` pass; page test not run (Playwright missing) |
 | 2026-12-21 | none | Document created from the review | not committed | none |
