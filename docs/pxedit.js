@@ -418,7 +418,7 @@ export class Editor {
 export function presetToJSON(q, cat, slot) {
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: 100,                                                      // 100: NOISE SUPPRESSOR without HUM (and, since 0.18.1, FUZZ FACE TONE and HAMMOND RELEASE in place of PICKUP and PERC: PARAM_MIGRATIONS); 100 too: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
+    v: 101,                                                      // 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
     name: q.name,
     patchVolume: q.patchVolume,
     ...(q.sceneData && { sceneData: [...q.sceneData] }),
@@ -432,12 +432,11 @@ export function filePresets(presets) { return { format: "openpocket-presets", ve
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through
 const RETIRED_SYN = { "BANK ORGAN": 34, STRINGS: 35, "CHOIR PAD": 36, BRASS: 37, "PIPE ORGAN": 38, "STRINGS OCTAVE": 48, "CHOIR OCTAVE": 49, "HAMMOND 2": 55,   // 0.14.0 (HAMMOND kept its name)
   "SQ BRASS": 45, "SQ BASS": 46, "SQ FLUTE": 47, "SQUARE SYNTH": 52 };   // MONO SYNTH
-// controls whose number was reused with a new meaning (WP A2). Released 0.18.1 already has the new meanings and still writes v 100, as 0.18.0 did, so a v 100 file is
-// left alone (it cannot be told apart); only a file below 100 is surely older. A file older than `since` holds the old meaning there; it is replaced by `value`, the
+// controls whose number was reused with a new meaning (WP A2). A file older than `since` holds the old meaning there; it is replaced by `value`, the
 // setting that keeps the old sound as nearly as it can (Fuzz Face: the pickup is fixed at P90 and TONE 100 is the circuit unfiltered; Hammond: the old fall of about 15 ms).
 export const PARAM_MIGRATIONS = [
-  { block: "DRV", type: "FUZZ FACE", index: 2, since: 100, value: 100, was: "PICKUP", now: "TONE" },
-  { block: "SYN", type: "HAMMOND", index: 1, since: 100, value: 5, was: "PERC", now: "RELEASE" },
+  { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 100, was: "PICKUP", now: "TONE" },
+  { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
 ];
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];

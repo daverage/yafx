@@ -317,6 +317,30 @@ int main(void)
         CHECK(!memcmp(got.other[0].p[PX_B_SYN], (const uint8_t[]){10, 68, 60, 50, 20}, PX_NPAR) && !memcmp(got.other[1].p[PX_B_SYN], (const uint8_t[]){10, 68, 60, 50, 21}, PX_NPAR), "and so do its other scenes");
         CHECK(!memcmp(got.other[0].p[PX_B_GATE], r.other[0].p[PX_B_GATE], PX_NPAR), "their other blocks untouched");
     }
+    {   /* 0.19 (WP A2): a store from before it holds PICKUP and PERC where TONE and RELEASE are now; the first boot turns them, the preset's and its scenes', once */
+        const uint32_t k = 31;
+        px_preset_t p, g; px_scene_record r = {0}, got;
+        px_preset_base(&p); p.on[PX_B_DRIVE] = p.on[PX_B_SYN] = 1; p.type[PX_B_DRIVE] = PX_DRV_FUZZFACE; p.type[PX_B_SYN] = PX_SYN_HAMMOND2;
+        memcpy(p.p[PX_B_DRIVE], (const uint8_t[]){65, 50, 40, 50, 0}, PX_NPAR); memcpy(p.p[PX_B_SYN], (const uint8_t[]){30, 60, 35, 30, 50}, PX_NPAR);
+        st_pack_preset(k, &p);
+        r.start = 1;
+        for (int i = 0; i < 2; i++) px_scene_capture(&r.other[i], &p);
+        st_scene[k] = r;
+        CHECK(!st_commit(), "A2: written");
+        { st_hdr_t h; memcpy(&h, nor + st_cur, sizeof h); CHECK(h.pad[1] & 4, "A2: a write carries the migrated mark"); h.pad[1] &= (uint8_t)~4u; memcpy(nor + st_cur, &h, sizeof h); }   /* now an old store */
+        reboot();
+        st_get(k, &g); st_scene_of(k, &got);
+        CHECK(g.p[PX_B_DRIVE][2] == 100 && g.p[PX_B_DRIVE][1] == 50 && g.p[PX_B_SYN][1] == 5 && g.p[PX_B_SYN][2] == 35, "A2: an old store's FUZZ FACE TONE and HAMMOND RELEASE are set, the rest kept");
+        CHECK(got.other[0].p[PX_B_DRIVE][2] == 100 && got.other[1].p[PX_B_SYN][1] == 5, "A2: and its scenes'");
+        CHECK(!st_usb && !px_ua_on, "A2: the mark is not a USB setting");
+        st_slot[k][offsetof(px_preset_t, p) + PX_B_DRIVE * PX_NPAR + 2] = 40;   /* the player sets TONE 40 and saves */
+        CHECK(!st_commit(), "A2: saved");
+        reboot();
+        st_get(k, &g);
+        CHECK(g.p[PX_B_DRIVE][2] == 40 && g.p[PX_B_SYN][1] == 5, "A2: after a save the values are the player's and are not turned again");
+        st_get(40, &g);
+        CHECK(!st_saved(40), "A2: a slot never saved stays factory");
+    }
     loader_bytes_clear();
     printf(fails ? "%d FAILED\n" : "store tests passed\n", fails);
     return fails != 0;

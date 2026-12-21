@@ -452,21 +452,21 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   }
   ok(filePresets([]).app === "YAFX", "file (A1): exports carry the YAFX marker");
 }
-{ // WP A2: a file from before 100 holds PICKUP / PERC where TONE / RELEASE are now; the old value is replaced in the preset and in both scenes
+{ // WP A2: a file from before 101 holds PICKUP / PERC where TONE / RELEASE are now; the old value is replaced in the preset and in both scenes
   const drv = cat.blocks.findIndex((b) => b.label === "DRV"), syn = cat.blocks.findIndex((b) => b.label === "SYN"), n = info.nblk * info.npar;
   const rec = new Array(31 + 2 * (6 + n)).fill(0); rec[0] = 1;
   for (let s = 0; s < 2; s++) { rec[31 + s * (6 + n) + 2 + drv * info.npar + 2] = 40; rec[31 + s * (6 + n) + 2 + syn * info.npar + 1] = 60; }
   const mk = (v) => ({ ...(v === undefined ? {} : { v }), name: "OLD", sceneData: rec.slice(), blocks: [
     { block: "DRV", on: true, type: "FUZZ FACE", params: [70, 50, 40, 50, 0] }, { block: "SYN", on: true, type: "HAMMOND", params: [10, 60, 30, 50, 50] }] });
-  for (const v of [undefined, 99]) {
+  for (const v of [undefined, 100]) {
     const m = presetFromJSON(mk(v), cat, q), sd = m.preset.sceneData;
     ok(m.warn.length === 2 && m.preset.p[drv][2] === 100 && m.preset.p[syn][1] === 5 && m.preset.p[drv][1] === 50 && m.preset.p[syn][2] === 30
       && [0, 1].every((s) => sd[31 + s * (6 + n) + 2 + drv * info.npar + 2] === 100 && sd[31 + s * (6 + n) + 2 + syn * info.npar + 1] === 5),
       `file (A2): v ${v} Fuzz Face PICKUP 40 and Hammond PERC 60 become TONE 100 and RELEASE 5, scenes too, and both are listed`);
   }
-  const cur = presetFromJSON(mk(100), cat, q);
-  ok(!cur.warn.length && cur.preset.p[drv][2] === 40 && cur.preset.p[syn][1] === 60, "file (A2): a v 100 file (0.18.0 or 0.18.1: they cannot be told apart) keeps its TONE and RELEASE");
-  ok(presetToJSON(q, cat, 0).v === 100, "file (A2): exports stay marked 100");
+  const cur = presetFromJSON(mk(101), cat, q);
+  ok(!cur.warn.length && cur.preset.p[drv][2] === 40 && cur.preset.p[syn][1] === 60, "file (A2): a current file keeps its TONE and RELEASE");
+  ok(presetToJSON(q, cat, 0).v === 101, "file (A2): exports are marked 101");
 }
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);

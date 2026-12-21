@@ -40,6 +40,10 @@ typedef char st_size_check[(sizeof(px_preset_t) < ST_SLOT && ST_NSLOT == 52u) ? 
  * 13 momentary Whammy, 15 nothing. Earlier saves left it 0xFF (erased): nothing assigned. The format is unchanged.
  * v100: slot byte ST_MODE_OFF holds the footswitch mode the preset was saved in (0 PATCH, 1 STOMP, 2 SCENE); earlier
  * saves, and presets put by the editor, left it 0xFF: loading them keeps the mode the pedal is in. The format is unchanged. */
+/* 0.19 (WP A2): header pad[1] bit 2 says the slots hold FUZZ FACE's TONE and HAMMOND's RELEASE (they were PICKUP and PERC). A store without the bit is older: at boot
+ * every saved slot and its scenes get TONE 100 (the circuit as it was, the pickup fixed at P90) and RELEASE 5 (the old fall), in RAM, and every write sets the bit.
+ * It is never read back as a USB setting; an older firmware ignores it. The format is unchanged. */
+#define ST_MIG 4u
 typedef struct { uint32_t magic, seq; uint16_t crc; uint8_t ver, nslot, last, pad[3]; } st_hdr_t;   /* 16 B */
 static uint8_t st_slot[ST_NSLOT][ST_SLOT] __attribute__((aligned(4)));
 /* Two extension sectors per preset copy, above autosave and below the old preset store. */
@@ -61,7 +65,7 @@ static uint8_t st_booting;
 static uint8_t st_ok;                           /* the store can be written (the flash is the expected part) */
 static uint8_t st_last;                         /* the slot to start on (the last one saved) */
 static uint8_t st_midi;                         /* the MIDI settings byte (header pad[0]) */
-static uint8_t st_usb;                          /* the USB settings byte (header pad[1]) */
+static uint8_t st_usb;                          /* the USB settings byte (header pad[1]; its bit 2 is ST_MIG, not kept here) */
 static uint8_t st_ui;                           /* v48: the pedal settings byte (header pad[2]): bit 0 STOMP */
 
 /* v75: the global settings (px_global_t, and the tuner's reference A): 16 bytes in sector 0's spare gap after its slots (0xEF0 .. 0xEFF, which no format
@@ -173,6 +177,22 @@ enum {
 };
 typedef char st_tail_check[(ST_LEARN_OFF + 7u == ST_FS_OFF && PX_LEARN_N == 2u * ST_NSLOT) ? 1 : -1];
 
+static void st_migrate_one(const uint8_t *type, uint8_t (*p)[PX_NPAR])
+{
+    if (type[PX_B_DRIVE] == PX_DRV_FUZZFACE) p[PX_B_DRIVE][2] = 100;   /* PICKUP became TONE */
+    if (type[PX_B_SYN] == PX_SYN_HAMMOND2) p[PX_B_SYN][1] = 5;         /* PERC became RELEASE */
+}
+static void st_migrate_params(void)
+{
+    for (uint32_t k = 0; k < ST_NSLOT; k++) {
+        if (st_slot[k][ST_MARK_OFF] != ST_MARK) continue;
+        const uint8_t *type = st_slot[k] + offsetof(px_preset_t, type);
+        st_migrate_one(type, (uint8_t (*)[PX_NPAR])(void *)(st_slot[k] + offsetof(px_preset_t, p)));
+        if (px_scene_start_valid(st_scene[k].start) && st_scene[k].start)
+            for (unsigned i = 0; i < PX_SCENES - 1u; i++) st_migrate_one(type, st_scene[k].other[i].p);
+    }
+}
+
 /* boot: the newest valid copy into st_slot (call with the flash readable; it may turn interrupts on) */
 static void st_load(void)
 {
@@ -191,7 +211,7 @@ static void st_load(void)
             bseq = h.seq;
             st_last = h.last;
             st_midi = h.pad[0];
-            st_usb = h.pad[1]; st_ui = h.pad[2];
+            st_usb = h.pad[1] & ~ST_MIG; st_ui = h.pad[2];
             bh = h;
         }
     }
@@ -215,6 +235,7 @@ static void st_load(void)
         st_midi = 0;
         st_usb = 0; st_ui = 0;
     }
+    if (best && !(bh.pad[1] & ST_MIG)) st_migrate_params();   /* a store from before 0.19: its slots in RAM, written with the next save */
     for (i = 0; i < ST_NSLOT; i++) px_learn_unpack((int)i, &st_slot[i][ST_LEARN_OFF]);   /* (an empty store: none) */
     if (st_last >= ST_NSLOT) st_last = 0;
     if (foreign && (!best || (int32_t)(fseq - bseq) > 0)) st_ok = 0;              /* preserve unknown stores, never overwrite them */
@@ -279,7 +300,7 @@ static int st_commit(void)
         crc = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, crc);
         break;
     }
-    h.magic = ST_MAGIC; h.seq = st_seq + 1u; h.crc = (uint16_t)crc; h.ver = (uint8_t)version; h.nslot = ST_NSLOT; h.last = st_last; h.pad[0] = st_midi; h.pad[1] = st_usb; h.pad[2] = st_ui;
+    h.magic = ST_MAGIC; h.seq = st_seq + 1u; h.crc = (uint16_t)crc; h.ver = (uint8_t)version; h.nslot = ST_NSLOT; h.last = st_last; h.pad[0] = st_midi; h.pad[1] = (uint8_t)(st_usb | ST_MIG); h.pad[2] = st_ui;
     st_audio_hold(1);
     if (fl_erase4k(base, &erased) || fl_erase4k(base + 0x1000u, &erased)) rc = -2;
     for (k = ST_S0N; !rc && k < ST_NSLOT; k++)
