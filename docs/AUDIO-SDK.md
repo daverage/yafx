@@ -293,8 +293,8 @@ Driver setup: `iis_open` IIS_PORTA, channel_in = BIT(1), channel_out = BIT(0), m
 ## v40: the audio path in RAM, the delays at half rate (the stock firmware's way)
 - The per-block code runs from RAM, as the stock firmware's per-sample library does (66 KB copied at boot). The 478
   refused calls of the first v37 try came from the RAM code's place: at `0x01C0xxxx` it is just out of the call
-  instruction's +-4 MiB of the flash. `RAMTEXT` now sits at `0x01C5E000..0x01C74000`, within reach of every flash
-  address up to `0x0205E000` (`app.ld` asserts it). So the flash and the audio path call each other directly, and no
+  instruction's +-4 MiB of the flash. `RAMTEXT` now sits at `0x01C5B000..0x01C74000` (it began at `0x01C5E000`; moved down 16 KB when the parallel routing used up its free space), within reach of every flash
+  address up to `0x0205B000` (`app.ld` asserts it; the flash code ended at `0x02053B4D` in 0.18.1, so about 30 KB of flash growth is left before the RAM code must move up again). So the flash and the audio path call each other directly, and no
   pointer is needed.
 - How the code gets there: `px_dsp.c` is compiled with `-ffunction-sections`, then `tools/ramcode.py` renames the listed
   functions' sections (`.text.NAME` to `.ram_text.dsp.NAME`) and px_dsp.o's plain `.text` (the hand-written routines).

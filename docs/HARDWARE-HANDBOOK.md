@@ -112,8 +112,8 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
 | `0x02000120..` | up to ~580 KB (`XIP` in `app.ld`) | flash code, executed in place; **app.bin file offset 0 = 0x02000120** (not 0x02000000: several of our early address readings were off by 0x120 for that reason) | measured |
 | `0x01C00000..0x01C08000` | 32 KB | free since v40 (until v39: `RAMTEXT`, 24 KB) | read (`app.ld`) |
 | `0x01C08000..` | 96 KB | `RAM`: `.data`, `.bss` | read |
-| `0x01C20000..0x01C5E000` | 248 KB | `POOL`: free SRAM, OpenPocket's DSP engine (~246 KB used in v40: the delay at half rate freed 87 KB) | read |
-| `0x01C5E000..0x01C74000` | 88 KB | `RAMTEXT` (v40): code copied to RAM at boot. The flash driver and CPU1's loop (`.ram_text`, run with the flash off), and the audio path (`.ram_text.dsp.*`, about 75 KB, `tools/ramcode.py`). High enough to be within the call range of all the flash code | read (`app.ld`) |
+| `0x01C20000..0x01C5B000` | 236 KB | `POOL`: free SRAM, OpenPocket's DSP engine (~151 KB used in 0.18; 90 KB free before the RAM code) | read |
+| `0x01C5B000..0x01C74000` | 100 KB | `RAMTEXT` (v40, grown downward by 16 KB for D3): code copied to RAM at boot. The flash driver and CPU1's loop (`.ram_text`, run with the flash off), and the audio path (`.ram_text.dsp.*`, about 75 KB, `tools/ramcode.py`). High enough to be within the call range of all the flash code | read (`app.ld`) |
 | `0x01C74000..0x01C7C000` | | user and supervisor stacks with 256-byte guard bands | read |
 | `0x01C7C000..0x01C7FD50` | | `NOINIT`: survives resets (crash records, boot counters) | read |
 | `0x01C7FD50..0x01C7FFFF` | | reserved: boot info, the CPU1 mailbox/entry word (`0x01C7FFF8`), vector table | read |

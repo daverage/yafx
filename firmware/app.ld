@@ -15,8 +15,8 @@ MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
-    POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x3F000   /* DSP engine, including the HQ octave filter state */
-    RAMTEXT (rwx): ORIGIN = 0x01C5F000, LENGTH = 0x15000   /* RAM code, including the audio path */
+    POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x3B000   /* DSP engine, including the HQ octave filter state */
+    RAMTEXT (rwx): ORIGIN = 0x01C5B000, LENGTH = 0x19000   /* RAM code, including the audio path */
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
     LOWRAM (rw)  : ORIGIN = 0x01C00000, LENGTH = 0x6000    /* v40.1: v37's RAM code window, free since v40 (see .bss_lo) */
     CRAM   (rw)  : ORIGIN = 0x01F28000, LENGTH = 0x7000    /* PXC_BEGIN..PXC_END (px_cacheram.h) */
