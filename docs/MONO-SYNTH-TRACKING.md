@@ -73,3 +73,13 @@ The following are proposed targets. Establish baseline measurements first and re
 At `fe936ec`, isolated host trials with `PX_RUNS=1` found a worst single-note acquisition of 41 ms and maximum error of 6.3 cents. Resetting the sweep at sample 440 raised worst acquisition to 44 ms. The nearby octave override failed the 297 Hz overlap test. The 0.55 × peak harmonic guard restored an unpicked synthetic octave but brought back the touched-string beep. Keep both failure cases in the suite.
 
 High-pass envelope detection, second-peak interpolation and widening the major-third range each passed the existing mono tests in isolation. Their benefit on real two-string dropouts remains unproven.
+
+## First overlap baseline — aa50dbd
+
+Run the commands at the top of [mono_overlap.c](../tests/engine/mono_overlap.c). The experiment calls the isolated Lead voice at 44.1 kHz, zero glide, with one continuing synthetic string and one that fades out. Eight ordered pairs × four levels × four delays × two durations give 256 cases. Only complete 10 ms windows **after** the brush ends are scored. Column 6 is the longest consecutive dropout. Columns 7 and 8 count total flagged time with harmonic mute or missing lock, sampled at window ends.
+
+- 34 cases had at least 20 ms below −30 dB relative to the matched control. The longest was 610 ms within the 800 ms render.
+- 24 showed harmonic mute during dropout (20 with 220 Hz surviving a 110 Hz brush, four with 110 Hz surviving 116.54 Hz). The other ten showed missing lock. Inspect acquisition timing separately from latched mute.
+- First reproducible case to trace: 220 Hz with 110 Hz at −12 dB, simultaneous start, 80 ms brush. Compare with the touched-node test before changing harmonic protection.
+
+These are observations from synthetic stimuli, not estimates of how often guitarists will hear silence. This probe does not score pitch accuracy, silence during overlap or full-preset behaviour.
