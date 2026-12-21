@@ -2640,24 +2640,7 @@ PX_AINL static inline float fx_tick(px_fxs *s, float sr, int ty, float x)
         y = px_tanh(y * s->c) * (0.65f / (1.0f + s->c * 0.2f));
         x = x + (y - x) * s->mix;
     } break;
-    default: {                                 /* square synth */
-        float a = px_abs(x);
-        s->env += (a - s->env) * (a > s->env ? s->a : s->b);
-        float b = bq_run(&s->f1, x), v;
-        {
-            const float h = s->env * 0.1f;
-            if (s->prev <= 0.0f && b > h) {
-                s->prev = 1.0f; s->ff = -s->ff;
-            } else if (s->prev > 0.0f && b < -h) s->prev = -1.0f;
-            const float sq = s->prev * s->env, sub = s->ff * s->env;
-            v = sq + sub * s->d;
-        }
-        float t = s->env * (2.0f + s->c * 30.0f); if (t > 1.0f) t = 1.0f;
-        float f = 2.0f * PI_F * (120.0f + t * t * (300.0f + s->c * 3500.0f)) / sr;
-        float hp = v - s->lo - s->qd * s->bp;
-        s->bp += f * hp; s->lo += f * s->bp;
-        x = x * (1.0f - s->mix) + s->lo * 2.0f * s->mix;
-    } break;
+    default: break;                            /* (the square synth that was here belonged to retired SFX types, which never run: px_engine_part bypasses them) */
     }
     return x;
 }

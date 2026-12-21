@@ -223,7 +223,7 @@ static __attribute__((noinline)) void fx_run(px_fxs *state, float sr, int ty, fl
     case PX_SFX_RING: RUN_LOOP(fx_tick(&s, sr, PX_SFX_RING, x)); break;
     case PX_SFX_SLICER: RUN_LOOP(fx_tick(&s, sr, PX_SFX_SLICER, x)); break;
     case PX_SFX_LOFI: RUN_LOOP(fx_tick(&s, sr, PX_SFX_LOFI, x)); break;
-    default: RUN_LOOP(fx_tick(&s, sr, PX_SFX_SYNTH, x)); break;
+    default: break;                                    /* a retired SFX type: not run */
     }
     *state = s;
 }
