@@ -5,7 +5,7 @@
 import { app, $, h, icon, fxChip, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
   fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
 import { applySlotChanges } from "./edslotwrite.js";
-import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, cleanName } from "./pxedit.js";
+import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, planImport, clonePreset, cleanName } from "./pxedit.js";
 
 // ---- reading the pedal ----
 // opt.reset: another sound took the place of this one (the undo steps of edhistory.js no longer fit it)
@@ -237,20 +237,19 @@ export async function importFile(f) {
   try { list = parsePresetFile(await f.text()); } catch (_) { say(`${f.name} is not a recognised preset file.`, "err"); return; }
   if (!list.length) { say(`${f.name} holds no preset.`, "err"); return; }
   if (list.length === 1) return importOne(list[0], f.name);
-  const ok = list.filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= app.slots.length);
-  const mine = ok.filter((o) => !o.factory), lost = mine.filter((o) => app.slots[o.slot - 1].saved);
+  const { ok, mine, lost } = planImport(list, app.slots);
   if (!ok.length) { say(`${f.name}: none of its ${list.length} presets says which number it belongs to.`, "err"); return; }
-  const rows = h("div", { class: "plan" }, mine.slice(0, 60).map((o) => {
+  const rows = h("div", { class: "plan" }, ok.slice(0, 60).map((o) => {
     const s = app.slots[o.slot - 1];
-    return h("div", { class: "plan-row" }, h("span", { class: "n", text: slotName(o.slot - 1) }), h("span", { class: "nm", text: pretty(cleanName(o.name)) }),
-      h("span", { class: s.saved ? "tag warn" : "tag", text: s.saved ? `replaces your ${pretty(s.name)}` : `over factory ${pretty(s.name)}` }));
+    return h("div", { class: "plan-row" }, h("span", { class: "n", text: slotName(o.slot - 1) }), h("span", { class: "nm", text: o.factory ? "factory preset" : pretty(cleanName(o.name)) }),
+      h("span", { class: s.saved ? "tag warn" : "tag", text: o.factory ? (s.saved ? `resets your ${pretty(s.name)} to factory` : "stays factory") : s.saved ? `replaces your ${pretty(s.name)}` : `over factory ${pretty(s.name)}` }));
   }));
   const body = h("div", {},
     h("p", { class: "warn", text: "Only import presets made for the compatible YAFX effect layout. Original OpenPocket presets are not compatible." }),
     h("p", { text: `${f.name} holds ${plural(list.length, "preset")}: ${plural(mine.length, "preset")} of yours` +
       `${ok.length - mine.length ? ` and ${plural(ok.length - mine.length, "factory preset")} (those numbers go back to factory)` : ""}` +
       `${list.length - ok.length ? `; ${list.length - ok.length} without a number are left out` : ""}.` }),
-    lost.length ? h("p", { class: "warn", text: `${plural(lost.length, "preset")} of yours on the pedal ${lost.length === 1 ? "is" : "are"} replaced. Undo brings ${lost.length === 1 ? "it" : "them"} back.` }) : null,
+    lost.length ? h("p", { class: "warn", text: `${plural(lost.length, "preset")} of yours on the pedal ${lost.length === 1 ? "is" : "are"} replaced or reset. Undo brings ${lost.length === 1 ? "it" : "them"} back.` }) : null,
     rows);
   if (!(await confirmDialog({ title: "Import these presets?", body, confirm: `Import ${plural(ok.length, "preset")}`, danger: lost.length > 0 }))) return;
   await task("Importing", async (progress) => {

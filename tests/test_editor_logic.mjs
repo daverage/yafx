@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
-import { sceneSounds, soundOf, clonePreset } from "../docs/pxedit.js";
+import { sceneSounds, soundOf, clonePreset, planImport } from "../docs/pxedit.js";
 import { reading, othersLoad, pct, WARN_AT } from "../docs/edcost.js";
 import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
@@ -325,6 +325,16 @@ await check("slot write: a commit that fails is restored, and an unconfirmed res
   assert.ok(same3(p));
   const q = pedal({ failCommit: 1 }); const fail = q.ed.commit; let n = 0; q.ed.commit = async () => { if (++n > 0) throw new Error("gone"); return fail(); };
   await assert.rejects(applySlotChanges(q.ed, ch3, before3), (e) => e.restored === false && /could not be confirmed/.test(e.message));
+});
+
+// WP A3: a backup with factory entries over customised slots counts them as losses
+await check("bank import: every customised slot that is replaced or reset is counted", () => {
+  const slots = [{ saved: true }, { saved: true }, { saved: false }, { saved: true }];
+  const list = [{ slot: 1, name: "MINE" }, { slot: 2, factory: true }, { slot: 3, name: "NEW" }, { slot: 3, factory: true }, { slot: 9, name: "FAR" }, { name: "NONUM" }];
+  const p = planImport(list, slots);
+  assert.deepEqual(p.ok.map((o) => o.slot), [1, 2, 3, 3]);
+  assert.deepEqual(p.lost.map((o) => o.slot), [1, 2], "slot 1 replaced and slot 2 reset to factory; slot 3 held no saved preset");
+  assert.equal(p.mine.length, 2); assert.equal(p.factory.length, 2);
 });
 
 // WP B1: the editor's warning (the table's costFit summed with the idle load, warned from WARN_AT) against 130 chains measured on a pedal with a guitar playing

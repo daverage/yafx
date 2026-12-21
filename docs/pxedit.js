@@ -498,6 +498,13 @@ export function presetFromJSON(o, cat, base) {
   }
   return { preset: q, warn };
 }
+// what importing a list of presets would do to a bank (WP A3): the entries that name a slot, which are the player's and which go back to factory, and every
+// slot of the pedal's that holds a saved preset of the player's and would be replaced or reset
+export function planImport(list, slots) {
+  const ok = list.filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= slots.length);
+  const mine = ok.filter((o) => !o.factory), factory = ok.filter((o) => o.factory);
+  return { ok, mine, factory, lost: ok.filter((o) => slots[o.slot - 1].saved) };
+}
 export function parsePresetFile(text) {
   const o = JSON.parse(text);
   if (o && o.format === "openpocket-presets" && Array.isArray(o.presets)) return o.presets;
