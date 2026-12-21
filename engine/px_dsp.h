@@ -122,6 +122,10 @@ typedef struct {
     uint8_t p[PX_NBLK][PX_NPAR];   /* 0..100 */
     uint8_t order[PX_NBLK];        /* processing (and display) order: a permutation of the block indices */
     uint8_t valve_on, valve_drive, valve_level, patch_volume;
+    /* D3: parallel routing. The chain splits after order[split-1] and merges before order[merge]; between them a block
+     * on branch B (bit b of rt_b0 | rt_b1 << 7) runs on its own copy of the split signal, the others on branch A (a
+     * branch with no block is the dry signal). split 0 = no routing: the serial chain, exactly as before. All 7-bit. */
+    uint8_t rt_split, rt_merge, rt_ga, rt_gb, rt_b0, rt_b1;
 } px_preset_t;
 #define PX_PRESET_BASE_SIZE (14u + (3u + PX_NPAR) * PX_NBLK)
 #define PX_VALVE_DEFAULT 71u       /* about +12 dB */
@@ -129,6 +133,20 @@ typedef struct {
 #define PX_VALVE_LEVEL_MAX 48u
 #define PX_VALVE_ACTION 10u        /* footswitch action, outside the reorderable blocks */
 int px_valve_drive_db(int control);
+#define PX_RT_UNITY 80u            /* a branch level of 80 is 0 dB; 100 is +6 dB */
+/* 1 = the routing is usable: 1 <= split < merge <= PX_NBLK, levels 0..100, and the GATE (which carries the anti-denormal
+ * offset and the noise detectors) comes before the split. Inline on purpose: the firmware forbids calls between flash
+ * code and the RAM-code engine. Returns 1 for split 0 too (no routing). */
+static inline int px_routing_ok(const px_preset_t *p, const uint8_t *ord)
+{
+    if (!p->rt_split) return 1;
+    if (p->rt_split >= p->rt_merge || p->rt_merge > PX_NBLK || p->rt_ga > 100 || p->rt_gb > 100) return 0;
+    if (p->rt_b0 > 127 || p->rt_b1 > 127) return 0;
+    for (int i = 0; i < p->rt_split; i++) if (ord[i] == PX_B_GATE) return 1;
+    return 0;
+}
+static inline int px_rt_branch_b(const px_preset_t *p, int b) { return (((unsigned)p->rt_b0 | ((unsigned)p->rt_b1 << 7)) >> b) & 1; }
+static inline float px_rt_gain(int v) { return v <= (int)PX_RT_UNITY ? (float)v / (float)PX_RT_UNITY : 1.0f + (float)(v - (int)PX_RT_UNITY) / 20.0f; }
 
 void px_preset_base(px_preset_t *p);        /* v75: the blank sound every factory preset starts from (the gate on, the rest off, LEVEL 0 dB), for tests and tools that need a plain starting point */
 void px_preset_canonical(px_preset_t *p);   /* v75: the three pedals that were SFX types move to the BST block (an SFX type that is a tombstone now), then px_block_canonical for every block */
@@ -468,7 +486,7 @@ typedef struct px_engine_s {
         px_hb up, down;
         float cathode_v, output_dc, cathode_step, dc_step, drive, level, mix;
     } triode;
-    float btr[PX_NBLK], patch_g;                        /* v36: per-block level trims, preset level */
+    float btr[PX_NBLK], patch_g; float rt_g[2];  /* D3: the merge gains now (A, B); < 0 = not set */                        /* v36: per-block level trims, preset level */
     /* v38: changes without clicks. A knob's new values glide there over PX_GLIDE_TICKS blocks (gl_t: where to, gl_left:
      * blocks to go); a block switched on or off fades in or out (bf: its gain now, bfa: at the start of this block, bfd:
      * +1 / -1 while it fades). run: the preset the processing plays, cur with the blocks still fading out kept on. */

@@ -38,7 +38,8 @@ export function decodePreset(b, nblk = 10, npar = 5) {
   const p = []; for (let k = 0; k < nblk; k++) { p.push([...b.slice(i, i + npar)]); i += npar; }
   const order = [...b.slice(i, i + nblk)];
   i += nblk;
-  return { name, on, type, p, order, ...(b.length >= i + 2 && { valveOn: !!b[i], valveDrive: b[i + 1] }),
+  const route = b.length >= i + 10 ? { rtSplit: b[i + 4], rtMerge: b[i + 5], rtGa: b[i + 6], rtGb: b[i + 7], rtB: b[i + 8] | b[i + 9] << 7 } : {};
+  return { name, on, type, p, order, ...route, ...(b.length >= i + 2 && { valveOn: !!b[i], valveDrive: b[i + 1] }),
     ...(b.length >= i + 3 && { valveLevel: b[i + 2] }), ...(b.length >= i + 4 && { patchVolume: b[i + 3] }) };
 }
 export function encodePreset(q, nblk = 10, npar = 5, valveBytes = 0) {
@@ -52,6 +53,10 @@ export function encodePreset(q, nblk = 10, npar = 5, valveBytes = 0) {
   if (valveBytes >= 2) out.push(q.valveOn ? 1 : 0, valveValue(q.valveDrive ?? VALVE_DEFAULT));
   if (valveBytes >= 3) out.push(valveValue(q.valveLevel ?? VALVE_LEVEL_UNITY, VALVE_LEVEL_MAX));
   if (valveBytes >= 4) out.push(valveValue(q.patchVolume ?? 50));
+  if (valveBytes >= 10) {            // protocol 22: parallel routing (split, merge, A level, B level, branch-B mask in two 7-bit bytes; split 0 = serial)
+    const m = q.rtB | 0;
+    out.push(q.rtSplit | 0, q.rtMerge | 0, Math.min(100, q.rtGa ?? 80), Math.min(100, q.rtGb ?? 80), m & 0x7F, m >> 7 & 0x7F);
+  }
   return out;
 }
 export function cleanName(s, max = 13) {
@@ -227,7 +232,7 @@ export class Editor {
   get hasScenes() { return this.info?.proto >= 13; }
   get hasValve() { return this.info?.proto >= 10; }
   get hasValveLevel() { return this.info?.proto >= 11; }
-  get valveBytes() { return this.info?.proto >= 12 ? 4 : this.hasValveLevel ? 3 : this.hasValve ? 2 : 0; }
+  get valveBytes() { return this.info?.proto >= 22 ? 10 : this.info?.proto >= 12 ? 4 : this.hasValveLevel ? 3 : this.hasValve ? 2 : 0; }
   _readPreset(r) {
     const { nblk, npar } = this.info;
     return decodePreset(r.bytes(presetSize(nblk, npar, this.valveBytes)), nblk, npar);

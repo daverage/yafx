@@ -2,7 +2,7 @@
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block
-count from `INFO` before decoding presets. Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
+count from `INFO` before decoding presets. Protocol 22 adds six bytes of parallel routing to the preset (below). Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
 protocols 7–9 use the ten-block preset layout without Valve fields.
 
 ## Framing
@@ -94,6 +94,8 @@ The editor saves presets as JSON: `{"format": "openpocket-presets", "version": 1
 that adds types; a single preset is the same object with one preset in `presets`.
 
 Protocol 12 uses the current 98-byte preset: the 94-byte block layout, Valve on/drive/level, then patch volume (0..100, 50 = 0 dB). Historical wire layouts are rejected rather than guessed.
+
+Protocol 22 appends six routing bytes to the preset (104 bytes): `rt_split`, `rt_merge`, `rt_ga`, `rt_gb`, `rt_b0`, `rt_b1`. `rt_split` 0 means no routing (the serial chain). Otherwise the chain splits after `order[rt_split-1]` and merges before `order[rt_merge]` (`1 <= split < merge <= 10`). Between them a block whose bit is set in the mask (`rt_b0 | rt_b1 << 7`, bit = block id) runs on branch B and the others on branch A; a branch with no running block is the dry signal. The outputs add at their levels `rt_ga` and `rt_gb` (0..100, 80 = 0 dB, 100 = +6 dB). The GATE must come before the split. A preset that breaks these rules is refused by PUT (`rc` 1); one already stored that does so plays serially. In flash the routing rides in spare bits (`on[b]` bit 1 = branch B; the high nibbles of `order[0..5]` hold split, merge and the two levels), so the 112-byte slot and the store version are unchanged. Scenes do not carry routing.
 SET block/action 11, operation 0, parameter 0 edits patch volume independently of the catalogue. It is not a footswitch action.
 JSON presets carry `patchVolume` at patch level. GATE parameters are THRESH and RELEASE for NOISE GATE, THRESH, RELEASE and HUSH for NOISE SUPPRESSOR, THRESH, RANGE and RELEASE for TIGHT GATE. Files with `v` under 100 hold NOISE SUPPRESSOR with HUM as its third setting. GLOBAL's 9th value is reserved.
 

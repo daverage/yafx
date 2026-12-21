@@ -56,7 +56,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 21 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 22 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -401,6 +401,19 @@ a.type[comp] = valvePreset.type[comp]; a.on[comp] = valvePreset.on[comp]; a.p[co
 const oldWire = encodePreset(valvePreset, info.nblk, info.npar, 2);
 ok((await ed.request(C.PUT, oldWire))[0] === 1 && (await ed.state()).preset.valveLevel === 33,
   "PUT: historical wire layouts are rejected without altering the sound");
+// D3 (protocol 22): the parallel routing travels with the preset; an unusable one is refused and changes nothing
+{
+  const gi = valvePreset.order.indexOf(0);              // the GATE
+  const r = clonePreset(valvePreset);
+  Object.assign(r, { rtSplit: gi + 1, rtMerge: 9, rtGa: 77, rtGb: 100, rtB: 0x2A5 });
+  ok((await ed.request(C.PUT, encodePreset(r, info.nblk, info.npar, ed.valveBytes)))[0] === 0, "PUT: a preset with a parallel routing is taken");
+  const back = (await ed.state()).preset;
+  ok(back.rtSplit === gi + 1 && back.rtMerge === 9 && back.rtGa === 77 && back.rtGb === 100 && back.rtB === 0x2A5, "the routing reads back as set");
+  const bad = { ...r, rtMerge: gi + 1 };
+  ok((await ed.request(C.PUT, encodePreset(bad, info.nblk, info.npar, ed.valveBytes)))[0] === 1 && (await ed.state()).preset.rtMerge === 9, "PUT: split >= merge is refused");
+  const none = { ...r, rtSplit: 0, rtMerge: 0, rtB: 0 };
+  ok((await ed.request(C.PUT, encodePreset(none, info.nblk, info.npar, ed.valveBytes)))[0] === 0 && (await ed.state()).preset.rtSplit === 0, "PUT: no routing is the serial chain again");
+}
 const b = clonePreset(g.preset); b.name = "STAGED B"; b.p[amp][0] = 99;
 ok(await ed.slotPut(20, a, false) === 0 && await ed.slotPut(21, b, false) === 0, "SLOT_PUT: two slots staged in memory");
 ok(await ed.commit() === 0, "COMMIT: one flash write");

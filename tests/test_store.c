@@ -86,6 +86,22 @@ int main(void)
     st_get(4, &q); px_preset_factory(&f, 4);
     CHECK(!memcmp(&q, &f, sizeof q), "other slots stay factory");
 
+    /* D3: the parallel routing rides in spare bits, and survives a reboot; an unusable one is dropped */
+    px_preset_t r, x;
+    px_preset_factory(&r, 6);
+    { int gi = 0; while (r.order[gi] != PX_B_GATE) gi++;
+      r.rt_split = (uint8_t)(gi + 1); r.rt_merge = 9; r.rt_ga = 77; r.rt_gb = 100;
+      r.rt_b0 = 0x55; r.rt_b1 = 0x05; }
+    CHECK(px_routing_ok(&r, r.order) && st_save(6, &r) == 0, "save slot 7 with a routing");
+    reboot();
+    st_get(6, &x);
+    CHECK(!memcmp(&x, &r, sizeof x), "after a reboot: the routing (split, merge, levels, branch B) is back");
+    r.rt_merge = r.rt_split;
+    CHECK(st_save(6, &r) == 0, "save an unusable routing");
+    st_get(6, &x);
+    CHECK(!x.rt_split && !x.rt_merge && !x.rt_ga && !x.rt_gb && !x.rt_b0 && !x.rt_b1 && !memcmp(x.on, r.on, PX_NBLK) && !memcmp(x.order, r.order, PX_NBLK), "it is dropped, the sound is not touched");
+    r.rt_split = r.rt_merge = 0; st_save(6, &r);
+
     /* many saves: the copies alternate, the newest wins; the last slot (in sector 1) works too */
     for (int i = 0; i < 25; i++) {
         p.p[PX_B_DRIVE][0] = (uint8_t)i;

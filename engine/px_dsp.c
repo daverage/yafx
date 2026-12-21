@@ -2048,7 +2048,8 @@ int px_engine_change(const px_engine *e, const px_preset_t *p)
     const uint8_t *o = p->order;
     if (!px_order_valid(o)) { px_order_default(od); o = od; }
     if (memcmp(o, e->ord, PX_NBLK)) return PX_CH_FULL;
-    int k = c->valve_on != p->valve_on || c->valve_drive != p->valve_drive || c->valve_level != p->valve_level || c->patch_volume != p->patch_volume;
+    int k = c->valve_on != p->valve_on || c->valve_drive != p->valve_drive || c->valve_level != p->valve_level || c->patch_volume != p->patch_volume ||
+            memcmp(&c->rt_split, &p->rt_split, 6);
     for (int b = 0; b < PX_NBLK; b++) {
         if (c->type[b] != p->type[b]) return PX_CH_FULL;
         if (c->on[b] != p->on[b] || memcmp(c->p[b], p->p[b], PX_NPAR)) k = 1;
@@ -2140,6 +2141,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->run.valve_drive = p->valve_drive;
     e->run.valve_level = p->valve_level;
     e->run.patch_volume = p->patch_volume;
+    memcpy(&e->run.rt_split, &p->rt_split, 6);         /* D3 */
     if (e->lv_ms && memcmp(old.on, p->on, PX_NBLK) | memcmp(old.p, p->p, sizeof p->p) | memcmp(old.order, p->order, PX_NBLK) |
         (old.valve_on != p->valve_on) | (old.valve_drive != p->valve_drive) | (old.valve_level != p->valve_level))
         lv_arm(e, 0);                                  /* v107: a change that is not the patch volume: the leveller measures again from where it is */
@@ -2663,12 +2665,21 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const int flt_t = p->type[PX_B_FILTER] % PX_FLT_COUNT;
     const int syn_t = p->type[PX_B_SYN];               /* (a retired or unknown type is not run: px_syn_runs) */
     /* the blocks to run, in this preset's order (GATE always: it carries the anti-denormal offset) */
-    uint8_t st[PX_NBLK];
-    float tr[PX_NBLK];                                 /* each block's level trim */
+    uint8_t st[PX_NBLK + 3];                           /* (D3: 0xF0 + n marks a split / swap / merge of the parallel routing) */
+    float tr[PX_NBLK + 3];                             /* each block's level trim */
     int ns = 0;
+    const int rt = p->rt_split && px_routing_ok(p, e->ord) ? p->rt_split : 0;
+    const int rt_m = p->rt_merge;
+    if (!rt) e->rt_g[0] = e->rt_g[1] = -1.0f;
     const int sfx_gone = px_type_retired(PX_B_SFX, sfx_t);
+    for (int pass = 0; pass < (rt ? 4 : 1); pass++) {
+    if (pass) st[ns++] = (uint8_t)(0xF0 + pass - 1);
     for (int i = 0; i < PX_NBLK; i++) {
         int b = e->ord[i];
+        if (rt) {                                      /* pass 0: before the split; 1: branch A; 2: branch B; 3: after the merge */
+            const int seg = i < rt ? 0 : i < rt_m ? (px_rt_branch_b(p, b) ? 2 : 1) : 3;
+            if (seg != pass) continue;
+        }
         if (b != PX_B_GATE && !p->on[b]) continue;
         if (b == PX_B_SYN && !px_syn_runs(syn_t)) continue;   /* Synth2: a retired SYNTH type is bypassed (docs/research/synth2/SYNTH2-PLAN.md) */
         if (b == PX_B_PITCH && pit_t == PX_PIT_DROP) continue;
@@ -2696,6 +2707,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         st[ns++] = (uint8_t)b;
     }
+    }
     const float pg = e->patch_g;
     (void)part;
     {
@@ -2717,8 +2729,21 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (e->tg.active && p->on[PX_B_GATE]) tg_detect(e, xb, n, sg);
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     if (px_clock) e->pf[PX_PF_IN] += px_clock() - pi0;
+    static float xs[PX_MAX_BLOCK];                     /* D3: the other branch (static: CPU1's stack is small) */
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
+        if (sblk >= 0xF0) {                            /* the parallel routing */
+            if (sblk == 0xF0) for (int k = 0; k < n; k++) xs[k] = xb[k];                 /* split: branch A starts from the signal */
+            else if (sblk == 0xF1) for (int k = 0; k < n; k++) { const float t = xb[k]; xb[k] = xs[k]; xs[k] = t; }   /* A is parked; B starts from the signal */
+            else {                                     /* merge: A and B, each at its level (ramped over the block) */
+                const float ta = px_rt_gain(p->rt_ga), tb = px_rt_gain(p->rt_gb);
+                float ga = e->rt_g[0] < 0.0f ? ta : e->rt_g[0], gb = e->rt_g[1] < 0.0f ? tb : e->rt_g[1];
+                const float da = (ta - ga) / (float)n, db = (tb - gb) / (float)n;
+                for (int k = 0; k < n; k++) { ga += da; gb += db; xb[k] = xs[k] * ga + xb[k] * gb; }
+                e->rt_g[0] = ta; e->rt_g[1] = tb;
+            }
+            continue;
+        }
         const float strim = tr[s];
         /* v38: a block fading in or out: its output mixed with its input, the mix ramped over the block */
         const uint32_t pt0 = px_clock ? px_clock() : 0u;   /* v38: each block's time (px_clock: the firmware's) */

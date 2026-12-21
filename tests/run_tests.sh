@@ -49,6 +49,7 @@ run_summary() {
   fi
 }
 echo "== engine"
+$CC -O2 -Iengine tests/engine/routing_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/routing_test && build/routing_test
 $CC -O2 -Iengine tests/engine/sweep2.c engine/px_dsp.c firmware/px_math.c -lm -o build/sweep
 run_summary 1 build/sweep
 # v115: PITCH SHIFT / WHAMMY stay clean past 2^24 samples (the shifter's write counter is rebased; it went harsh after 6.3 min)

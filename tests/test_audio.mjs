@@ -128,7 +128,7 @@ check("Synth2: ANALOG and ARCADE play the guitar's note in the WebAssembly engin
 check("a block switched off changes the sound", () => {
   const s = new PxEngine(module);
   s.factory(15);
-  const bytes = new Uint8Array(s.x.memory.buffer, s.x.px_preset(), 98).slice(), amp = 14 + 5;
+  const bytes = new Uint8Array(s.x.memory.buffer, s.x.px_preset(), 104).slice(), amp = 14 + 5;
   const a = run(s, IN);
   bytes[amp] = 0;
   s.preset(bytes);

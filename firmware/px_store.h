@@ -262,7 +262,18 @@ static void st_get(uint32_t k, px_preset_t *p)
         p->valve_drive = st_slot[k][ST_VDRIVE_OFF] <= 100u ? st_slot[k][ST_VDRIVE_OFF] : PX_VALVE_DEFAULT;
         uint8_t level = st_slot[k][ST_VLEVEL_OFF];
         p->valve_level = level <= PX_VALVE_LEVEL_MAX ? level : PX_VALVE_LEVEL_UNITY;
-        if (!px_order_valid(p->order)) px_order_default(p->order);
+        memset(&p->rt_split, 0, 6);                    /* D3: the routing rides in spare bits (st_pack_preset) */
+        {
+            unsigned bm = 0;
+            for (int b = 0; b < PX_NBLK; b++) { bm |= (unsigned)((p->on[b] >> 1) & 1u) << b; p->on[b] &= 1u; }
+            const unsigned sp = p->order[0] >> 4, mg = p->order[1] >> 4;
+            const unsigned ga = ((unsigned)(p->order[2] >> 4) << 4) | (p->order[3] >> 4), gb = ((unsigned)(p->order[4] >> 4) << 4) | (p->order[5] >> 4);
+            for (int i = 0; i < PX_NBLK; i++) p->order[i] &= 0x0Fu;
+            p->rt_split = (uint8_t)sp; p->rt_merge = (uint8_t)mg; p->rt_ga = (uint8_t)ga; p->rt_gb = (uint8_t)gb;
+            p->rt_b0 = (uint8_t)(bm & 127u); p->rt_b1 = (uint8_t)((bm >> 7) & 127u);
+            if (!px_order_valid(p->order)) px_order_default(p->order);
+            if (!sp || !px_routing_ok(p, p->order)) memset(&p->rt_split, 0, 6);
+        }
     }
     else px_preset_factory(p, (int)k);
     px_preset_canonical(p);                            /* v64: every block's retired types; v75: the pedals that moved to BST */
@@ -368,6 +379,14 @@ static void st_pack_preset(uint32_t k, const px_preset_t *p)
     st_slot[k][ST_VDRIVE_OFF] = p->valve_drive;
     st_slot[k][ST_VLEVEL_OFF] = p->valve_level;
     st_slot[k][ST_VOL_OFF] = p->patch_volume;
+    if (p->rt_split && px_routing_ok(p, p->order)) {   /* D3: the routing in the spare bits: on[b] bit 1 = branch B; order[0..5] high nibbles */
+        const unsigned bm = (unsigned)p->rt_b0 | ((unsigned)p->rt_b1 << 7);
+        for (int b = 0; b < PX_NBLK; b++) st_slot[k][offsetof(px_preset_t, on) + b] = (uint8_t)((p->on[b] & 1u) | (((bm >> b) & 1u) << 1));
+        uint8_t *o = st_slot[k] + offsetof(px_preset_t, order);
+        o[0] |= (uint8_t)(p->rt_split << 4); o[1] |= (uint8_t)(p->rt_merge << 4);
+        o[2] |= (uint8_t)((p->rt_ga >> 4) << 4); o[3] |= (uint8_t)((p->rt_ga & 15u) << 4);
+        o[4] |= (uint8_t)((p->rt_gb >> 4) << 4); o[5] |= (uint8_t)((p->rt_gb & 15u) << 4);
+    }
 }
 /* save p, with its footswitch assignment fs and gestures gs (4 bytes, or 0: none), to slot k (becomes the start slot);
  * v100: and its footswitch mode (0 PATCH, 1 STOMP, 2 SCENE, 0xFF none) */
