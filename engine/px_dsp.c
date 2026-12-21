@@ -1039,8 +1039,8 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
     if (blk == PX_B_FILTER && type == PX_FLT_TALKBOX) d[0] = 10;               /* WOW */
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
-    if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[2] = 100; d[4] = 0; } /* FUZZ, VOLUME 50, TONE 100 (flat), BIAS 50, germanium */
-    if (blk == PX_B_DRIVE && type == PX_DRV_OCTFUZZ) d[3] = 90;                     /* TONE 90: almost flat (0.19: TONE only takes treble off) */
+    if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[2] = 50; d[4] = 0; } /* FUZZ, VOLUME 50, TONE 50 (flat), BIAS 50, germanium */
+    if (blk == PX_B_DRIVE && type == PX_DRV_OCTFUZZ) d[3] = 50;                     /* TONE 50: flat */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
     if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 100; d[1] = 0; }     /* v101: all MIC, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
@@ -1517,6 +1517,13 @@ static void rc_mod(px_engine *e)
     }
 }
 
+/* FUZZ FACE and POLY OCT FUZZ: TONE 0..100 as the gain of the treble above 1.5 kHz: 50 = flat (the circuit as it is), 0 = -0.6 (-8 dB), 100 = +0.4 (+3 dB) */
+static float fuzz_tone_a(unsigned v)
+{
+    const float x = f01(v) * 2.0f - 1.0f;
+    return x < 0.0f ? x * 0.6f : x * 0.4f;
+}
+
 /* ---- v99 DRIVE / FUZZ: FUZZ FACE (the circuit, px_pedals.h), POLY OCT FUZZ (the octave bank into the Fuzz Face clipper), ACOUSTIC DRIVE ---- */
 /* RANKED-UPDATES 37: the guitar's volume control. A Fuzz Face loads the pickup, so rolling the guitar's volume off starves the pedal and it cleans up; the engine sees only the signal,
  * so the level stands in for the knob: a peak follower (instant attack, 1.5 s release); above FZ_KNEE (a normal playing level, the bundled loops' median is 0.044) nothing changes,
@@ -1553,12 +1560,12 @@ static void rc_drv(px_engine *e)
     if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); if (t == PX_DRV_CONTINUUM) cn_reset(&e->cn); e->ofz.type = t; }
     switch (t) {
     case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
-        const float a = f01(q[0]), b = f01(q[1]), d = f01(q[3]), f = f01(q[4]);
+        const float a = f01(q[0]), b = f01(q[1]), f = f01(q[4]);
         erb_prepare(e);
         fuzz_setup(&e->ofz.fuzz, sr, PX_OFZ_OS, f01(q[2]));   /* Fuzz Face at noon LEVEL */
         e->ofz.lvl[0] = octave_up_level(b, 1);
         e->ofz.lvl[1] = octave_down_level(a, 1);
-        e->ofz.tone = -(1.0f - d) * 0.6f;                /* 0.19: TONE only takes treble off (100: flat, 0: -8 dB above 1.5 kHz); it used to boost up to +3.5 dB, and the hiss with it */
+        e->ofz.tone = fuzz_tone_a(q[3]);                 /* 0.19: TONE 50 is flat, 0 takes -8 dB off above 1.5 kHz, 100 adds a little (+3 dB) */
         e->ofz.lpk = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
         /* v66: LEVEL 0..100 as the owner asked: 0 silent, rising as the square to 0 dB at noon, then up to +6 dB */
         e->ofz.out = f < 0.5f ? 4.0f * f * f : db2lin(syn_fuzz_level_db(f));
@@ -1567,7 +1574,7 @@ static void rc_drv(px_engine *e)
     case PX_DRV_CONTINUUM: cn_set(&e->cn, sr, q); break;   /* GAIN, BASS, MID, TREBLE, LEVEL */
     default:                                           /* FUZZ, VOLUME, TONE, BIAS, TRANSISTOR */
         pxp_ff_set(&e->ff, (float)q[0], (float)q[1], 50.0f /* the pickup: P90 */, (float)q[3], (float)q[4]);
-        e->fft_a = -(1.0f - f01(q[2])) * 0.6f; e->fft_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
+        e->fft_a = fuzz_tone_a(q[2]); e->fft_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
         break;
     }
 }

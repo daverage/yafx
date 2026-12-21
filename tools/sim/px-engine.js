@@ -25,7 +25,7 @@ export function presetBytes(preset, whammyUnison = false) {
   b[size + 1] = preset.valveDrive ?? 71;
   b[size + 2] = preset.valveLevel ?? 24;
   b[size + 3] = preset.patchVolume ?? 50;
-  b.set([preset.rtSplit | 0, preset.rtMerge | 0, preset.rtGa ?? 80, preset.rtGb ?? 80, (preset.rtB | 0) & 127, ((preset.rtB | 0) >> 7) & 127], size + 4);   // D3: parallel routing
+  b.set([preset.rtSplit | 0, preset.rtMerge | 0, preset.rtGa ?? (preset.rtSplit ? 80 : 0), preset.rtGb ?? (preset.rtSplit ? 80 : 0), (preset.rtB | 0) & 127, ((preset.rtB | 0) >> 7) & 127], size + 4);   // D3: parallel routing
   if (preset.type[1] === 4) {
     b[size] = preset.on[1] ? 1 : 0;
     b[size + 1] = preset.p[1][0];

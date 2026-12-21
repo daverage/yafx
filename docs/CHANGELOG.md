@@ -6,7 +6,7 @@ Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
 ## YAFX 0.18.1
 
-- **Fuzz Face** has a TONE control in place of PICKUP. A saved PICKUP value now reads as TONE. Both fuzzes follow the guitar's level, so rolling back the volume keeps the loudness steady. **Poly Oct Fuzz** TONE only cuts.
+- **Fuzz Face** has a TONE control in place of PICKUP. A saved PICKUP value now reads as TONE. Both fuzzes follow the guitar's level, so rolling back the volume keeps the loudness steady. TONE on both fuzzes is flat at 50 (the circuit as it is), darker below and a little brighter above (up to 3 dB); the default is 50 and a saved PICKUP reads as TONE 50.
 - **Hammond** has RELEASE in place of PERC, and percussion now follows the registration. A saved PERC value now reads as RELEASE. The flute is less breathy at TONE 100.
 - **Mono Synth** no longer makes a high overtone beep on some notes.
 - **Slow Swell** and **Choir** levels are matched to the other pitch effects, and factory preset 5 is quieter.

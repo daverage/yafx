@@ -441,9 +441,9 @@ export function filePresets(presets) { return { format: "openpocket-presets", ve
 // a preset from its JSON; problems (unknown block or type) are listed, the rest still comes through. F1: the pedal converts nothing and files older than 0.18.0 are not
 // supported, so a type that no longer exists is "unknown" and its block is left as it is
 // controls whose number was reused with a new meaning (WP A2). A file older than `since` holds the old meaning there; it is replaced by `value`, the
-// setting that keeps the old sound as nearly as it can (Fuzz Face: the pickup is fixed at P90 and TONE 100 is the circuit unfiltered; Hammond: the old fall of about 15 ms).
+// setting that keeps the old sound as nearly as it can (Fuzz Face: the pickup is fixed at P90 and TONE 50 is the circuit unfiltered; Hammond: the old fall of about 15 ms).
 export const PARAM_MIGRATIONS = [
-  { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 100, was: "PICKUP", now: "TONE" },
+  { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 50, was: "PICKUP", now: "TONE" },
   { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
 ];
 export function presetFromJSON(o, cat, base) {

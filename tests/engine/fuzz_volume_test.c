@@ -55,7 +55,7 @@ int main(void)
         }
             }
     /* TONE and hiss (RANKED-UPDATES 36): a quiet noisy input (-52 dBFS rms, a guitar's noise floor), fuzz at 100: the energy above 4 kHz at TONE 0, 50 and 100.
-     * TONE only takes treble off: the hiss may not rise above that of TONE 100, and TONE 100 is the pedal as it is. */
+     * TONE 50 is the pedal as it is; below it takes treble off, above it adds a little (+3 dB at most). Rising order is all that is required. */
     for (int c = 0; c < 2; c++) {
         const int ty = c ? PX_DRV_OCTFUZZ : PX_DRV_FUZZFACE; double hf[3];
         for (int k = 0; k < 3; k++) {

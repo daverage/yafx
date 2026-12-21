@@ -459,7 +459,7 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
   ok(rangeMaster === 8 && cat.blocks[bst].types[0].name === ""
     && cat.blocks[bst].types[rangeMaster].params[3].name === "GAIN", "Range Master replaces the old type and exposes Gain");
 }
-{ // F1: a store from a 0.18.x pedal is converted by the web app (convertStore): Fuzz Face PICKUP becomes TONE 100 and Hammond PERC becomes RELEASE 5, in the preset and both scenes
+{ // F1: a store from a 0.18.x pedal is converted by the web app (convertStore): Fuzz Face PICKUP becomes TONE 50 and Hammond PERC becomes RELEASE 5, in the preset and both scenes
   const fz = cat.blocks.findIndex((b) => b.label === "DRV"), sy = cat.blocks.findIndex((b) => b.label === "SYN");
   const fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE"), hmT = cat.blocks[sy].types.findIndex((t) => t.name === "HAMMOND");
   const base = clonePreset(q); base.type[fz] = fzT; base.p[fz] = [65, 50, 40, 50, 0]; base.type[sy] = hmT; base.p[sy] = [30, 60, 35, 30, 50];
@@ -469,9 +469,9 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
   const slots = [{ slot: 0, saved: true, preset: base }, { slot: 1, saved: false, preset: null }];
   const cv = convertStore(slots, cat, "0.18.1");
   const sc = (p, s, b, k) => p.sceneData[at + s * (6 + n) + 2 + b * info.npar + k];
-  ok(cv.status === "supported" && cv.changed === 1 && cv.slots[0].preset.p[fz][2] === 100 && cv.slots[0].preset.p[fz][1] === 50 && cv.slots[0].preset.p[sy][1] === 5 && cv.slots[0].preset.p[sy][2] === 35,
+  ok(cv.status === "supported" && cv.changed === 1 && cv.slots[0].preset.p[fz][2] === 50 && cv.slots[0].preset.p[fz][1] === 50 && cv.slots[0].preset.p[sy][1] === 5 && cv.slots[0].preset.p[sy][2] === 35,
     "convertStore: a 0.18.1 pedal's Fuzz Face and Hammond values are converted, the rest kept");
-  ok([0, 1].every((s) => sc(cv.slots[0].preset, s, fz, 2) === 100 && sc(cv.slots[0].preset, s, sy, 1) === 5 && sc(cv.slots[0].preset, s, fz, 1) === 50), "and in both scenes");
+  ok([0, 1].every((s) => sc(cv.slots[0].preset, s, fz, 2) === 50 && sc(cv.slots[0].preset, s, sy, 1) === 5 && sc(cv.slots[0].preset, s, fz, 1) === 50), "and in both scenes");
   ok(base.p[fz][2] === 40 && sc(base, 0, fz, 2) === 40, "the backup's own preset is not changed");
   ok(!cv.slots[1].preset && cv.slots[0].changes.length === 2, "an empty slot stays empty; the changes are listed");
   ok(convertStore(slots, cat, "0.19.0").changed === 0 && convertStore(slots, cat, "0.19.0").status === "current", "a pedal at 0.19.0 or later: nothing to convert");
@@ -499,9 +499,9 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
     { block: "DRV", on: true, type: "FUZZ FACE", params: [70, 50, 40, 50, 0] }, { block: "SYN", on: true, type: "HAMMOND", params: [10, 60, 30, 50, 50] }] });
   for (const v of [undefined, 100]) {
     const m = presetFromJSON(mk(v), cat, q), sd = m.preset.sceneData;
-    ok(m.warn.length === 2 && m.preset.p[drv][2] === 100 && m.preset.p[syn][1] === 5 && m.preset.p[drv][1] === 50 && m.preset.p[syn][2] === 30
-      && [0, 1].every((s) => sd[31 + s * (6 + n) + 2 + drv * info.npar + 2] === 100 && sd[31 + s * (6 + n) + 2 + syn * info.npar + 1] === 5),
-      `file (A2): v ${v} Fuzz Face PICKUP 40 and Hammond PERC 60 become TONE 100 and RELEASE 5, scenes too, and both are listed`);
+    ok(m.warn.length === 2 && m.preset.p[drv][2] === 50 && m.preset.p[syn][1] === 5 && m.preset.p[drv][1] === 50 && m.preset.p[syn][2] === 30
+      && [0, 1].every((s) => sd[31 + s * (6 + n) + 2 + drv * info.npar + 2] === 50 && sd[31 + s * (6 + n) + 2 + syn * info.npar + 1] === 5),
+      `file (A2): v ${v} Fuzz Face PICKUP 40 and Hammond PERC 60 become TONE 50 and RELEASE 5, scenes too, and both are listed`);
   }
   const cur = presetFromJSON(mk(101), cat, q);
   ok(!cur.warn.length && cur.preset.p[drv][2] === 40 && cur.preset.p[syn][1] === 60, "file (A2): a current file keeps its TONE and RELEASE");

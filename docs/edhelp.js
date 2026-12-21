@@ -214,14 +214,14 @@ export const HELP = {
   "DRV:FUZZ FACE": {
     FUZZ: "How much fuzz. Turn down your guitar's volume to clean it up.",
     VOLUME: "Output level of the pedal.",
-    TONE: "Takes treble off the fuzz. 100 leaves it as the circuit sounds; lower is darker. It never adds treble, so it adds no hiss.",
+    TONE: "50 leaves the fuzz as the circuit sounds; lower is darker, higher a little brighter (up to about 3 dB, with the hiss that comes with it).",
     BIAS: "How the transistor is set. Low is starved and spluttering, high is more open and cleaner.",
     TRANSISTOR: "Germanium, as in the first Fuzz Faces, or Silicon, as in the later ones." },
   "DRV:POLY OCT FUZZ": {
     DOWN: "Level of the octave below, going into the fuzz.",
     UP: "Level of the octave above, going into the fuzz.",
     FUZZ: "How much fuzz.",
-    TONE: "Takes treble off the fuzz. 100 leaves it as it is; lower is darker. It never adds treble, so it adds no hiss.",
+    TONE: "50 leaves the fuzz as it is; lower is darker, higher a little brighter (up to about 3 dB, with the hiss that comes with it).",
     LEVEL: "Output level. 0 is silent, the middle is about as loud as your guitar." },
   "DRV:ACOUSTIC DRIVE": {
     DRIVE: "How much the sound breaks up.",
