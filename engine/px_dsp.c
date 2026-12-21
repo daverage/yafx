@@ -2058,14 +2058,37 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         lv_arm(e, 0);                                  /* v107: a change that is not the patch volume: the leveller measures again from where it is */
 }
 /* ---- v75: load shedding ---- */
+/* D4: with parallel routing, a block that is the only one running on its branch is the branch's whole sound: shedding it silences the branch. It is
+ * passed over for the heaviest block that leaves every branch sounding, unless that one saves less than half as much (then the load would stay over
+ * and the BYPASS, which silences everything, would follow). */
+static int sole_on_branch(const px_engine *e, int b)
+{
+    const px_preset_t *r = &e->run;
+    if (!r->rt_split || r->rt_split >= r->rt_merge || r->rt_merge > PX_NBLK) return 0;
+    int pos = -1, same = 0;
+    const int bb = px_rt_branch_b(r, b);
+    for (int i = (int)r->rt_split; i < (int)r->rt_merge; i++) {
+        const int k = e->ord[i];
+        if (k == b) pos = i;
+        if (px_rt_branch_b(r, k) == bb && r->on[k] && !(e->shed >> k & 1)) same++;
+    }
+    return pos >= 0 && same == 1;
+}
 int px_engine_heaviest(const px_engine *e)
 {
-    int best = -1; float bv = 0.5f;
+    int best = -1, alt = -1; float bv = 0.5f, av = 0.5f;
     for (int b = 0; b < PX_NBLK; b++) {
         if (b == PX_B_GATE || !e->run.on[b] || (e->shed >> b & 1) || e->bf[b] < 1.0f) continue;
         if (e->pfs[b] > bv) { bv = e->pfs[b]; best = b; }
+        if (e->pfs[b] > av && !sole_on_branch(e, b)) { av = e->pfs[b]; alt = b; }
     }
-    return best;
+    return (best >= 0 && alt >= 0 && alt != best && sole_on_branch(e, best) && av >= 0.5f * bv) ? alt : best;
+}
+void px_engine_unshed1(px_engine *e, int b)               /* D4: one block back (the judge's automatic restore) */
+{
+    if (b < 0 || b >= PX_NBLK || !(e->shed >> b & 1)) return;
+    e->shed &= (uint16_t)~(1u << b);
+    px_engine_knobs(e, &e->cur);
 }
 void px_engine_shed(px_engine *e, int b)
 {

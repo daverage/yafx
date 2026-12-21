@@ -67,6 +67,37 @@ int main(void)
     for (int i = 0; i < 4; i++) block(95);
     { px_preset_t p; px_preset_factory(&p, 3); px_engine_set(&e, &p); px_shed_reset(&sh); }
     CHECK(e.shed == 0 && sh.npre == 0, "a new preset: nothing shed, the count starts again");
+    /* D4: a shed block comes back by itself when the load plus its cost stays low for about 2 s, and cannot flap */
+    setup(); e.pfs[PX_B_BST] = 10.0f; e.pfs[PX_B_MOD] = 40.0f; e.pfs[PX_B_EQ] = 30.0f;
+    for (int i = 0; i < 4; i++) block(86);
+    CHECK(e.shed == (1u << PX_B_MOD), "back: MOD (the heaviest) is shed (mask %x)", e.shed);
+    CHECK(sh.cost[PX_B_MOD] >= 40 && sh.cost[PX_B_MOD] <= 50, "back: its cost is remembered (%u %%)", sh.cost[PX_B_MOD]);
+    for (int i = 0; i < 12 + 600; i++) block(20);
+    CHECK(e.shed == (1u << PX_B_MOD), "back: after 600 calm blocks it is still off");
+    int back = 0; for (int i = 0; i < 200; i++) if (block(20) == PX_SHED_BACK) back++;
+    CHECK(back == 1 && e.shed == 0 && sh.npre == 0, "back: after about 700 calm blocks it returns once (%d, mask %x)", back, e.shed);
+    for (int i = 0; i < 12; i++) block(60);
+    for (int i = 0; i < 4; i++) block(95);
+    CHECK(e.shed != 0 && (sh.locked >> PX_B_MOD & 1 || sh.locked >> PX_B_EQ & 1), "back: shed again soon after: locked off (locked %x, mask %x)", sh.locked, e.shed);
+    for (int i = 0; i < 3000; i++) block(10);
+    CHECK(e.shed != 0, "back: a locked block does not come back by itself (mask %x)", e.shed);
+    px_engine_unshed(&e); px_shed_reset(&sh);
+    CHECK(sh.locked == 0 && e.shed == 0, "back: the player's Bring back clears the lock");
+
+    setup();                                                                              /* too costly to come back: the load would be over 70 % */
+    for (int i = 0; i < 4; i++) block(95);
+    for (int i = 0; i < 2000; i++) block(40);
+    CHECK(e.shed == (1u << PX_B_BST), "back: a block that would bring the load over 70 %% stays off (mask %x)", e.shed);
+
+    /* D4: parallel routing: the only block on a branch is passed over for one that leaves both branches sounding, if that saves enough */
+    for (int pass = 0; pass < 2; pass++) {
+        setup();
+        { px_preset_t p = e.cur; p.rt_split = 1; p.rt_merge = PX_NBLK; p.rt_ga = p.rt_gb = 80; p.rt_b0 = (uint8_t)((1u << PX_B_BST) & 127u); p.rt_b1 = (uint8_t)((1u << PX_B_BST) >> 7);
+          for (int i = 0; i < PX_NBLK; i++) p.order[i] = (uint8_t)i;
+          px_engine_set(&e, &p); for (int i = 0; i < 20; i++) { px_engine_process(&e, in, out, 64); px_engine_process(&e, in + 64, out + 64, 64); } }
+        e.pfs[PX_B_GATE] = 900.0f; e.pfs[PX_B_BST] = 90.0f; e.pfs[PX_B_MOD] = pass ? 30.0f : 60.0f; e.pfs[PX_B_EQ] = 10.0f;
+        CHECK(px_engine_heaviest(&e) == (pass ? PX_B_BST : PX_B_MOD), "routing %d: %s is shed (got %d)", pass, pass ? "BST, alone on B, because MOD saves under half as much" : "MOD, so that B still sounds", px_engine_heaviest(&e));
+    }
     if (bad) { printf("%d problems\n", bad); return 1; }
     printf("LOAD SHEDDING (policy) ok: 0 problems\n"); return 0;
 }

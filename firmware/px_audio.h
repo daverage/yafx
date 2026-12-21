@@ -272,7 +272,7 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
             pct = (a_pair_dt + dt) * 100u / (2u * A_BUDGET);
 #endif
             const int r = px_shed_judge(&a_sh, &g_eng, pct, lim);
-            if (r == PX_SHED_DID) a_shed = g_eng.shed;
+            if (r == PX_SHED_DID || r == PX_SHED_BACK) a_shed = g_eng.shed;
             else if (r == PX_SHED_BYPASS) a_bypass = 1;
 #if OP_IOQ != 128
         }

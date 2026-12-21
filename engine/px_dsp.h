@@ -548,6 +548,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p);
 int  px_engine_heaviest(const px_engine *e);
 void px_engine_shed(px_engine *e, int b);
 void px_engine_unshed(px_engine *e);
+void px_engine_unshed1(px_engine *e, int b);          /* D4: one shed block back */
 void px_engine_prepare(const px_engine *e, const px_preset_t *p);
 void px_engine_process(px_engine *e, const float *in, float *out, int n);
 enum { PX_PART_ALL };                  /* px_engine_part: the whole chain (the NAM stages are gone) */
