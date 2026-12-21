@@ -4,7 +4,10 @@
 // figure (docs/pxcost.js). An estimate, to mark a choice: it never stops one.
 import { costPct, costFit } from "./pxcost.js";
 
-export const LOAD_LIMIT = 85;
+export const LOAD_LIMIT = 85;          // where the pedal sheds a block
+// where the editor says "may not fit": the estimate can sit up to 6 points over the real load, so it warns below the limit (WP B1: of 130 measured chains the pedal
+// shed 14, and the estimate put the lowest at 79; at 75 none is missed and 6 of the 116 that were not shed are warned)
+export const WARN_AT = 75;
 
 // a reading to judge by: the PING, and the sound it was taken with. shed: the blocks the pedal had switched off for the load
 export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], shed: [...shed] });

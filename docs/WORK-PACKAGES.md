@@ -14,7 +14,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | A2 | Parameter migration across versions | No | A1 | Done (host), files only; pedal store open |
 | A3 | Bank-import confirmation | No | none | Open (reproduce first) |
 | A4 | Documentation cleanup | No | none | Open |
-| B1 | Cost-prediction check against measured chains | No | none | Open |
+| B1 | Cost-prediction check against measured chains | No | none | Done (host) |
 | B2 | Worst-case effect costs | Yes | none | Open |
 | B3 | Full audio-deadline timing (ticket 26) | Yes | none | Open |
 | C1 | Idle skipping in the other banks | Yes (validate) | B1 | Open |
@@ -110,6 +110,17 @@ Order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D
 
 **Done when.** A table in this file lists the three counts, and a test fails if a measured shedding chain is not warned.
 
+**Result (2026-12-21).** The editor's real estimate (`costFit` summed with the idle load) over the 130 chains measured on 2026-12-19 (kept in `tests/data/cost_chains.json`; 14 were shed):
+
+| Warn from | Warned correctly | Missed | False alarms |
+|---|---|---|---|
+| 85 (the old warning) | 10 | 4 | 1 |
+| 80 | 13 | 1 | 2 |
+| 78 | 14 | 0 | 4 |
+| **75 (now `WARN_AT`)** | 14 | 0 | 6 |
+
+The earlier note ("no chain the pedal sheds is missed") was wrong for the warning: the missed chains had estimates of 79, 81, 81 and 83 (Hammond and Poly Octave at the table's mid-range figure, which was over the real load in the chain, and the load shown is after shedding). The estimate runs up to a few points off, so the warning now starts at 75 while the pedal still sheds at 85 (`LOAD_LIMIT`). A new test in `tests/test_editor_logic.mjs` fails if a measured shed chain is not warned. Not done: a "switching X to Y saves about N %" suggestion line; the data is from a single pedal and 130 chains, so remeasure after engine cost changes.
+
 ### B2 · Worst-case effect costs (board)
 
 Measure the top effects (POG, Poly Octave, Lowest Octave HQ, Smart Harmony, Hammond, Mono Synth, Ensemble) at extreme settings, with hard attacks and in mixed chains. Ticket 27 only covers default settings. Record the readings here.
@@ -190,6 +201,7 @@ Add the newest entry at the top.
 
 | Date | WP | Result | Commit | Evidence |
 |---|---|---|---|---|
+| 2026-12-21 | B1 | Warning moved from 85 to 75 (`WARN_AT` in `docs/edcost.js`, used in `edsound.js`): 14 of 14 shed chains warned, 6 false alarms, against 10 of 14 and 1 before. Measured chains stored in `tests/data/cost_chains.json`. | see git log | `tests/test_editor_logic.mjs` |
 | 2026-12-21 | A2 | `PARAM_MIGRATIONS` in `docs/pxedit.js`: files older than v101 get Fuzz Face TONE 100 (was PICKUP) and Hammond RELEASE 5 (was PERC), in the preset and both scenes; each is listed in the import notes; exports are v101. Not done: the pedal's own store has no per-preset version, so saved presets still read old PICKUP/PERC as TONE/RELEASE. Fixing that needs a store version and a firmware migration (board-validated, owner's decision). | see git log | `tests/test_editor.mjs` A2 cases pass |
 | 2026-12-21 | A1 | An unknown type now leaves the whole block unchanged (type, on/off and settings) with a message; exports carry `app: "YAFX"`. Not done: validate-the-whole-file-first and the catalogue/firmware version marker (would let a conversion list be offered; fold into A2). | not committed | `tests/test_editor.mjs` (new A1 cases on two presets), `test_editor_logic.mjs` pass; page test not run (Playwright missing) |
 | 2026-12-21 | none | Document created from the review | not committed | none |

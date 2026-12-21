@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
 import { sceneSounds, soundOf, clonePreset } from "../docs/pxedit.js";
-import { reading, othersLoad, pct } from "../docs/edcost.js";
+import { reading, othersLoad, pct, WARN_AT } from "../docs/edcost.js";
 import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
 import { createGlobalSync } from "../docs/edglobalsync.js";
@@ -325,6 +325,18 @@ await check("slot write: a commit that fails is restored, and an unconfirmed res
   assert.ok(same3(p));
   const q = pedal({ failCommit: 1 }); const fail = q.ed.commit; let n = 0; q.ed.commit = async () => { if (++n > 0) throw new Error("gone"); return fail(); };
   await assert.rejects(applySlotChanges(q.ed, ch3, before3), (e) => e.restored === false && /could not be confirmed/.test(e.message));
+});
+
+// WP B1: the editor's warning (the table's costFit summed with the idle load, warned from WARN_AT) against 130 chains measured on a pedal with a guitar playing
+await check("the may-not-fit warning covers every measured chain that the pedal shed", () => {
+  const { chains } = JSON.parse(readFileSync(`${ROOT}tests/data/cost_chains.json`, "utf8"));
+  const est = (c) => c.idle + c.blocks.reduce((s, b) => s + costFit(...b.split(/:(.*)/s).slice(0, 2)), 0);
+  const shed = chains.filter((c) => c.shed), warned = chains.filter((c) => est(c) >= WARN_AT);
+  const missed = shed.filter((c) => est(c) < WARN_AT), alarms = warned.filter((c) => !c.shed);
+  console.log(`   ${chains.length} chains, ${shed.length} shed: ${shed.length - missed.length} warned, ${missed.length} missed; ${alarms.length} false alarms (warning from ${WARN_AT}%)`);
+  assert.equal(chains.length, 130);
+  assert.deepEqual(missed.map((c) => [Math.round(est(c)), c.blocks.join(" ")]), [], "a chain the pedal shed is not warned");
+  assert.ok(alarms.length <= 10, `too many false alarms: ${alarms.length}`);
 });
 
 console.log("editor logic test passed");

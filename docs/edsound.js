@@ -4,7 +4,7 @@
 
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
 import { costPct, costMax, costFit } from "./pxcost.js";
-import { LOAD_LIMIT, reading, othersLoad, ownCost, pct } from "./edcost.js";
+import { LOAD_LIMIT, WARN_AT, reading, othersLoad, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
@@ -215,7 +215,7 @@ function renderCosts(opening) {
   const cost = (t) => costPct(B.label, B.types[t]?.name), fit = (t) => costFit(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
-    const tight = c && !running && others !== null && others + fit(t) >= LOAD_LIMIT;
+    const tight = c && !running && others !== null && others + fit(t) >= WARN_AT;
     const m = costMax(B.label, B.types[t]?.name), fig = c < 1 ? "<1%" : m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : pct(c);                // (every type shows a figure: one without took the bar out of line)
     const text = `${B.types[t].title} · ${fig}${tight ? " · may not fit" : ""}`;
     if (o.textContent === text) continue;
@@ -225,7 +225,7 @@ function renderCosts(opening) {
     o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }
   const line = $("typecost"), c = is ? ownCost(judged, app.cat.blocks, p, b) : cost(now), shed = !!app.shed?.blocks.includes(b);
-  const cf = is ? c : fit(now), tight = !shed && others !== null && others + cf >= LOAD_LIMIT && (!is || app.ping.load >= LOAD_LIMIT);
+  const cf = is ? c : fit(now), tight = !shed && others !== null && others + cf >= WARN_AT && (!is || app.ping.load >= LOAD_LIMIT);
   line.hidden = c < 0.5 && !shed && !tight;
   line.classList.toggle("warn", shed || tight);
   line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
@@ -239,7 +239,7 @@ function fitCheck(b, before, after) {
   if (others === null || !B) return;
   const cost = (s) => (s.on ? costFit(B.label, B.types[s.type] && B.types[s.type].name) : 0);
   const was = cost(before), will = cost(after), pred = Math.round(others + will);
-  if (will > was && pred >= LOAD_LIMIT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
+  if (will > was && pred >= WARN_AT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
 }
 export function setOn(b, v) {
   if (comparing()) return undefined;
