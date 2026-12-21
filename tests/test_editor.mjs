@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
 import { storePlan, readStore, backupText, restoreStore } from "../docs/pxstore.js";
 import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus } from "../docs/pxedit.js";
 
@@ -463,6 +464,27 @@ ok((await ed.request(C.PUT, oldWire))[0] === 1 && (await ed.state()).preset.valv
   ok((await ed.request(C.PUT, encodePreset(bad, info.nblk, info.npar, ed.valveBytes)))[0] === 1 && (await ed.state()).preset.rtMerge === 9, "PUT: split >= merge is refused");
   const none = { ...r, rtSplit: 0, rtMerge: 0, rtB: 0 };
   ok((await ed.request(C.PUT, encodePreset(none, info.nblk, info.npar, ed.valveBytes)))[0] === 0 && (await ed.state()).preset.rtSplit === 0, "PUT: no routing is the serial chain again");
+}
+{ // D5: the editor's routing rules, their cost, and the file round trip
+  const gi = valvePreset.order.indexOf(0), p = clonePreset(valvePreset);
+  ok(branchOf(p, 0) === null && routingProblem(p) === "", "Routing: none means no branches");
+  Object.assign(p, routingOn(p));
+  ok(p.rtSplit === gi + 1 && p.rtMerge === 10 && p.rtGa === 80 && p.rtGb === 80 && p.rtB === 0 && routingProblem(p) === "", "Routing: switching it on splits after the gate, merges at the end, 0 dB each");
+  const order = p.order, mid = order[gi + 1], last = order[9];
+  p.rtB = 1 << mid;
+  ok(branchOf(p, 0) === "pre" && branchOf(p, mid) === "B" && branchOf(p, order[gi + 2]) === "A", "Routing: a block's branch follows the split, the merge and the mask");
+  p.rtMerge = 9;
+  ok(branchOf(p, last) === "post" && routingProblem(p) === "", "Routing: after the merge is the common path");
+  ok(routingProblem({ ...p, rtMerge: p.rtSplit }) !== "" && routingProblem({ ...p, order: [...order.filter((x) => x), 0], rtSplit: 1, rtMerge: 9 }) !== "", "Routing: split >= merge and a split before the gate are refused");
+  const bb = cat.blocks.map((x) => x.label), on = new Array(10).fill(0), c = routeCost({ ...p, on: on.map(() => 1) }, cat.blocks);
+  ok(c.pre >= 0 && c.A + c.B > 0 && Math.abs(c.pre + c.A + c.B + c.post - routeCost({ ...routingOff(), order: p.order, on: on.map(() => 1), type: p.type }, cat.blocks).pre) < 1e-9, "Routing: the cost is split between the parts and adds up to the serial chain's");
+  ok(levelText(80) === "0.0 dB" && levelText(100) === "6.0 dB" && levelText(0) === "Off", "Routing: level texts, 80 is 0 dB and 100 is +6 dB");
+  const file = presetToJSON(p, cat, 3), back2 = presetFromJSON(JSON.parse(JSON.stringify(file)), cat, clonePreset(valvePreset)).preset;
+  ok(file.routing.branchB.length === 1 && back2.rtSplit === p.rtSplit && back2.rtMerge === 9 && back2.rtB === p.rtB && back2.rtGa === 80, "Routing: a preset file keeps the routing and reads it back");
+  const noRoute = presetFromJSON({ ...JSON.parse(JSON.stringify(file)), routing: undefined }, cat, p);
+  ok(noRoute.preset.rtSplit === 0 && noRoute.warn.length === 0, "Routing: a file without it is the serial chain, whatever the base was");
+  const badFile = presetFromJSON({ ...JSON.parse(JSON.stringify(file)), routing: { ...file.routing, split: 0 } }, cat, valvePreset);
+  ok(badFile.preset.rtSplit === 0 && badFile.warn.some((w) => /routing/.test(w)), "Routing: an unusable one in a file is dropped with a note");
 }
 const b = clonePreset(g.preset); b.name = "STAGED B"; b.p[amp][0] = 99;
 ok(await ed.slotPut(20, a, false) === 0 && await ed.slotPut(21, b, false) === 0, "SLOT_PUT: two slots staged in memory");

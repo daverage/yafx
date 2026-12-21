@@ -434,7 +434,19 @@ export function presetToJSON(q, cat, slot) {
     blocks: cat.blocks.map((b, i) => ({ block: b.label, on: !!q.on[i], type: b.types[q.type[i]] ? b.types[q.type[i]].name : q.type[i], params: [...q.p[i]] })),
     order: q.order.map((i) => cat.blocks[i] ? cat.blocks[i].label : i),
     ...(q.valveOn !== undefined && { valve: { on: q.valveOn, drive: q.valveDrive, level: q.valveLevel } }),
+    ...(q.rtSplit && { routing: routingToJSON(q, cat) }),       // D5: parallel routing (absent: the serial chain)
   };
+}
+// parallel routing in a file: the split after chain position `split`, the merge before position `merge` (1..10), the two levels and the blocks on branch B by label
+export function routingToJSON(q, cat) {
+  return { split: q.rtSplit, merge: q.rtMerge, levelA: q.rtGa, levelB: q.rtGb, branchB: cat.blocks.filter((_, i) => (q.rtB >> i) & 1).map((b) => b.label) };
+}
+export function routingFromJSON(r, q, byLabel) {
+  const n = q.order.length, ok = r && Number.isInteger(r.split) && Number.isInteger(r.merge) && r.split >= 1 && r.split < r.merge && r.merge <= n && Array.isArray(r.branchB) &&
+    [r.levelA, r.levelB].every((v) => Number.isInteger(v) && v >= 0 && v <= 100) && r.branchB.every((l) => byLabel.has(l)) && q.order.slice(0, r.split).includes(0);
+  if (!ok) return false;
+  q.rtSplit = r.split; q.rtMerge = r.merge; q.rtGa = r.levelA; q.rtGb = r.levelB; q.rtB = r.branchB.reduce((m, l) => m | 1 << byLabel.get(l), 0);
+  return true;
 }
 export function filePresets(presets) { return { format: "openpocket-presets", version: 1, app: "YAFX", presets }; }
 
@@ -493,6 +505,10 @@ export function presetFromJSON(o, cat, base) {
       for (let m = 0; m < q.order.length; m++) if (!ord.includes(m)) { const g = cat.blocks[m].label === "BST" ? ord.indexOf(byLabel.get("GT")) : -1; ord.splice(g >= 0 ? g + 1 : ord.length, 0, m); }
       q.order = ord;
     } else warn.push("block order not usable: default order kept");
+  }
+  if (q.rtSplit !== undefined) {                                  // (the base's routing is not the file's)
+    Object.assign(q, { rtSplit: 0, rtMerge: 0, rtB: 0 });
+    if (o.routing !== undefined && !routingFromJSON(o.routing, q, byLabel)) warn.push("routing could not be used: the serial chain kept");
   }
   return { preset: q, warn };
 }

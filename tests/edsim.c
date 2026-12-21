@@ -348,7 +348,8 @@ static void command(const char *l)
         for (i = 0; i < PX_NBLK; i++) printf("%d%s", PRESET.on[i], i < PX_NBLK - 1 ? "," : "|");
         for (i = 0; i < PX_NBLK; i++) printf("%d%s", PRESET.type[i], i < PX_NBLK - 1 ? "," : "|");
         for (i = 0; i < PX_NPAR; i++) printf("%d%s", PRESET.p[PX_B_SYN][i], i < PX_NPAR - 1 ? "," : "|");
-        for (i = 0; i < PX_NBLK; i++) printf("%d%s", PRESET.order[i], i < PX_NBLK - 1 ? "," : "\n");
+        for (i = 0; i < PX_NBLK; i++) printf("%d%s", PRESET.order[i], i < PX_NBLK - 1 ? "," : "|");
+        printf("%u,%u,%u,%u,%u,%u\n", PRESET.rt_split, PRESET.rt_merge, PRESET.rt_ga, PRESET.rt_gb, PRESET.rt_b0, PRESET.rt_b1);   /* D5: the parallel routing */
         fflush(stdout);
     } else if (sscanf(l, "#press %31s", name) == 1) {
         const char *err = press(name);

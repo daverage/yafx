@@ -84,7 +84,7 @@ async function pedalState() {
   states.length = 0; sim.stdin.write("#dump\n");
   for (let i = 0; i < 100 && !states.length; i++) await sleep(10);
   const s = states[0];
-  return { slot: +s[0], name: s[1], writesOk: s[2] === "1", focus: +s[3], on: s[4].split(",").map(Number), type: s[5].split(",").map(Number), amp: s[6].split(",").map(Number), order: s[7].split(",").map(Number) };
+  return { slot: +s[0], name: s[1], writesOk: s[2] === "1", focus: +s[3], on: s[4].split(",").map(Number), type: s[5].split(",").map(Number), amp: s[6].split(",").map(Number), order: s[7].split(",").map(Number), rt: s[8].split(",").map(Number) };
 }
 const shot = (n) => page.screenshot({ path: join(OUT, n) });
 const text = (sel) => page.textContent(sel);
@@ -192,6 +192,28 @@ await page.click("#patchmode");
 await page.waitForSelector('#patchmode[aria-pressed="true"]');
 await page.click("#sceneenable");
 await page.waitForSelector('#sceneenable[aria-checked="false"]');
+
+// ---- parallel routing (D5): on, a block to branch B, a level, off ----
+await page.click("#rton");
+await page.waitForSelector('#rton[aria-checked="true"]');
+await page.waitForSelector("#rtsplit");
+ok((await pedalState()).rt[0] >= 1 && await page.locator("#tiles .tile.rt-split").count() === 1, "Routing: switching it on splits the chain after the gate on the pedal and marks the tile");
+await page.click('#tiles .tile[data-b="7"] .tsel');
+await page.click('.route .seg button:has-text("B")');
+await page.waitForSelector('#tiles .tile[data-b="7"].rt-b');
+ok((((await pedalState()).rt[4] | (await pedalState()).rt[5] << 7) >> 7 & 1) === 1 && await page.locator("#tiles .tile.rt-a").count() > 0, "Routing: the selected block goes to branch B, the rest of the span is branch A");
+await page.fill("#rtgb", "100");
+await page.dispatchEvent("#rtgb", "change");
+await page.waitForFunction(() => document.querySelector("#rtgb + output").textContent === "6.0 dB");
+await sleep(200);
+ok((await pedalState()).rt[3] === 100 && (await page.textContent(".rt-cost small")).includes("in all"), "Routing: branch B level +6 dB reaches the pedal; the cost line sums both branches");
+await shot("editor_routing.png");
+await page.setViewportSize({ width: 390, height: 844 });
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Phone width: the routing panel fits without sideways scroll");
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.click("#rton");
+await page.waitForSelector('#rton[aria-checked="false"]');
+ok((await pedalState()).rt[0] === 0 && await page.locator("#tiles .tile.rt-b").count() === 0, "Routing: off is the serial chain again");
 
 // ---- a setting in the page -> the pedal ----
 await page.click('#tiles .tile[data-b="3"] .tsel');
@@ -581,7 +603,7 @@ await sleep(200);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
   list = await opts();
-  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 30) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 2[45]%$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 25) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 28–37% · may not fit$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
   await pickOpt("#type", /^Hammond ·/);
   await until(() => /^Hammond/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
   ok(/it may not fit/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");

@@ -12,6 +12,7 @@ import { initMidi } from "./edmidi.js";
 import { initGlobal } from "./edglobal.js";
 import { initStage } from "./edstage.js";
 import { initScenes } from "./edscenes.js";
+import { initRoute } from "./edroute.js";
 import { initHistory, stepHistory } from "./edhistory.js";
 
 let pingTimer = null, connecting = false, progress = 0;
@@ -319,7 +320,7 @@ $("scenecopy").onchange = (e) => {
 $("scenename").onchange = (e) => changeScene(5, +e.target.dataset.scene,
   ...[...e.target.value.replace(/[^ -~]/g, "?")].map((c) => c.charCodeAt(0)));
 
-initPresets(); initScenes(); initSound(); initHistory(); initMidi(); initGlobal(); initStage();
+initPresets(); initScenes(); initSound(); initRoute(); initHistory(); initMidi(); initGlobal(); initStage();
 on("view-go", (v) => setView(v));
 // the preset list beside the sound: shown or hidden, as it was left
 function setSide(open) {

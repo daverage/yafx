@@ -8,6 +8,7 @@ import { LOAD_LIMIT, WARN_AT, reading, othersLoad, ownCost, pct } from "./edcost
 import { sceneDiff, mark } from "./edscenes.js";
 import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
+import { badgeTiles, renderRoute } from "./edroute.js";
 import { HELP, helpFor, helpButton, hideHelp } from "./edhelp.js";
 import { save, saveAs, typedName, revert, exportOne, setCompare, comparing, duplicate, moveTo, restoreFactory } from "./edpresets.js";
 
@@ -194,7 +195,7 @@ async function flushParam() {
 async function sync() { app.st = await app.ed.state(); renderHeader(); emit("state", { own: true }); }
 
 export function setFocus(b, tell = true) {
-  app.focus = b; renderTiles(); renderPage();
+  app.focus = b; renderTiles(); renderPage(); renderRoute();
   if (tell) act(() => app.ed.focus(b));
 }
 // ---- what the types cost (docs/edcost.js: an estimate) ----
@@ -317,6 +318,7 @@ function renderTiles() {
   });
   if (had) box.querySelector(".tile.sel .tsel")?.focus();
   renderShares();
+  badgeTiles();
 }
 // ---- the dots: what differs between the scenes ----
 function renderDots() {
