@@ -43,7 +43,7 @@ export const costPct = (blockLabel, typeName) => COST[\`\${blockLabel}:\${typeNa
   console.log(`docs/pxcost.js: ${m.types.length} types`);
   process.exit(0);
 }
-const out = arg("--out");
+const out = arg("--out"), only = arg("--only") ? arg("--only").split(",") : null;   // --only PIT:POLY,SYN:HAMMOND: measure just the types whose "BLOCK:TYPE" contains one of these (A/B runs while optimising an effect; not for --write)
 if (!out) { console.error("usage: cost_table.mjs --out FILE.json | --write FILE.json"); process.exit(64); }
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
 const { Editor, clonePreset } = await import("../docs/pxedit.js");
@@ -75,6 +75,7 @@ try {
     const B = cat.blocks[b];
     for (let t = 0; t < B.types.length; t++) {
       if (!B.types[t].name) continue;
+      if (only && !only.some((s) => `${B.label}:${B.types[t].name}`.includes(s))) continue;
       await ed.setType(b, t); await ed.setOn(b, true);
       const r = await read();
       types.push({ block: B.label, type: B.types[t].name, cost: Math.max(0, r.load - idle0.load, r.prof[b] || 0), load: r.load, prof: r.prof[b], peak: r.peak, cores: r.cores, shed: r.shed, bypass: r.bypass });
