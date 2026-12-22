@@ -40,8 +40,42 @@ static double magnitude(int sr, double hz)
     return hypot(re, im)*4/sr;
 }
 
+/* Bundled mono 16-bit PCM fixture. Measure the shifted note, since
+ * sympathetic ringing can leave substantial output even when it vanishes. */
+static void check_lead(void)
+{
+    FILE *f = fopen("assets/loops/lead.wav", "rb");
+    assert(f);
+    unsigned char header[44], pcm[4410*2];
+    size_t n = fread(header, 1, sizeof header, f);
+    assert(n == sizeof header && !memcmp(header+36, "data", 4));
+    reset(1, 44100);
+    for (int frame=0; frame<=59; ++frame) {
+        n = fread(pcm, 1, sizeof pcm, f);
+        assert(n == sizeof pcm);
+        for (int i=0; i<4410; ++i) {
+            int sample = pcm[2*i] + 256*pcm[2*i+1];
+            x[i] = (sample >= 32768 ? sample-65536 : sample) * (0.15f/32768);
+        }
+        process(1, x, 4410);
+        if (frame != 34 && frame != 46 && frame != 59) continue;
+        double hz = frame == 46 ? 219 : 246, re = 0, im = 0;
+        for (int i=0; i<4410; ++i) {
+            double phase = 6.283185307179586*i/4410;
+            double v = x[i]*(1-cos(phase));
+            re += v*cos(phase*hz/10);
+            im += v*sin(phase*hz/10);
+        }
+        double db = 20*log10(hypot(re,im)/4410);
+        printf("lead %.1fs %.0f Hz %.1f dBFS\n", frame/10.0, hz, db);
+        assert(db > -65);
+    }
+    fclose(f);
+}
+
 int main(void)
 {
+    check_lead();
     printf("ERB %zu B, SOLA %zu B\n", sizeof erb, sizeof sola);
     for (int sr=44100; sr<=48000; sr+=3900) for (int path=0; path<4; path++) {
         reset(path, sr);

@@ -65,6 +65,7 @@ static inline void op_bass_erb_init(op_bass_erb *s, float sr)
     opv_pick_init(&s->pick, sr);
     op_lowest_octave_hq_init(&s->low, sr);
     s->low.count = OPV_BANDS;
+    s->low.lead_recovery = 1;
     op_lowest_octave_hq_set(&s->low, 0, 55, 0, 0);
     op_bass_erb_set(s, 0, 100, 50, 50, 50);
 }

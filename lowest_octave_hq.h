@@ -48,6 +48,7 @@ typedef struct {
 typedef struct {
     opl_px_erb_band bands[opl_ERB_O_BANDS];
     float hb[8], dry, down, up, range;
+    int lead_recovery;
     float open_k, close_k, dc_k, dc;
     int count;   /* active bands, limited to the low register in virtual_bass.h */
     op_low_state state;
@@ -112,10 +113,10 @@ static inline float opl_excite(float x, float drive, float amount, float k, floa
 
 static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, float x)
 {
-    const float range = e->range, sel = opl_LOW_SEL_MIN;
+    const float range = e->range;
     const opl_px_erb_band *bands = e->bands;
     float raised = 0, lowered = 0;
-    float below = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
+    float below = 0.0f, strongest = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
     for (int i = 0; i < e->count; ++i) {
         const opl_px_erb_band *b = &bands[i];
         const opl_px_erb_complex z = opl_filter(state, b, i, x);
@@ -130,8 +131,15 @@ static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, fl
             float *env = &state->low_env[i];
             const float lvl = power * inv;             /* |z| */
             *env += (lvl - *env) * (lvl > *env ? opl_LOW_ATTACK : opl_LOW_RELEASE);
+            /* In the lead register, a low string ringing sympathetically and
+             * filter skirts can add up to a false bass note. A single strong
+             * lower band still wins. Keep the tight original gate on low strings. */
+            const int lead = e->lead_recovery && i >= 6;
+            const float sel = lead ? 0.28f : opl_LOW_SEL_MIN;
             const float den = *env + 1e-12f, se = sel * den;
-            const float lower = below + 0.25f * neighbour;
+            const float adjacent = 0.25f * neighbour;
+            const float lower = lead ? (strongest > adjacent ? strongest : adjacent)
+                                     : below + adjacent;
             if (lvl < 1e-8f) g = 0.0f;
             else if (lower < 0.5f * se) g = 1.0f;          /* Skip the division well outside the ramp. */
             else if (lower > 4.0f * se) g = 0.0f;
@@ -139,6 +147,7 @@ static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, fl
                 const float r = lower / den;
                 g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
             }
+            if (neighbour > strongest) strongest = neighbour;
             below += neighbour; neighbour = *env;
         }
         /* Don't pre-open on silence. Close promptly when a lower string rings. */
