@@ -253,7 +253,10 @@ function placeLoadPop() {
   const pop = $("loadpop"), side = document.querySelector(".sound-settings")?.getBoundingClientRect();
   const beside = app.view === "sound" && side?.width > 0 && side.left > innerWidth / 2;
   pop.classList.toggle("beside", beside);
-  pop.style.top = beside ? `${Math.max(8, Math.min(side.top, innerHeight - 420))}px` : "";
+  /* high on the page, just under the DSP button, so the whole list shows (it used to start at the settings column and ran off the bottom) */
+  const top = beside ? Math.max(8, Math.round($("load").getBoundingClientRect().bottom + 8)) : 0;
+  pop.style.top = beside ? `${top}px` : "";
+  pop.style.maxBlockSize = beside ? `${Math.max(240, innerHeight - top - 8)}px` : "";
 }
 
 // ---- start ----
