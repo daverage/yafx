@@ -42,14 +42,41 @@ static void check(int sr, double low, double high, int compact)
     assert(root > 0.004 && leak < 0.1*root && next > 0.02);
 }
 
+/* Force a handoff while two steady tones are ringing. Check the slope
+ * change at the bank rate, before interpolation can hide a sharp attack. */
+static void check_handoff(int sr)
+{
+    op_lowest_octave_hq fx;
+    op_lowest_octave_hq_init(&fx, sr);
+    op_lowest_octave_hq_set(&fx, 0, 55, 0, 0);
+    const int rate = sr/4;
+    double worst = 0, peak = 0;
+    for (int i = 0; i < rate; ++i) {
+        double t = (double)i/rate;
+        float x = (float)(0.06*sin(tau*110*t) + 0.08*sin(tau*220*t));
+        /* Keep the automatic selector from overriding this stress sequence. */
+        fx.state.ticks = 0;
+        fx.state.locked = (i/317)%2 ? 2 : 5;
+        out[i] = opl_erb_bank(&fx, &fx.state, x);
+        if (i < rate/10) continue;
+        double d = fabs(out[i] - 2.0*out[i-1] + out[i-2]);
+        if (d > worst) worst = d;
+        if (fabs(out[i]) > peak) peak = fabs(out[i]);
+    }
+    printf("%d Hz handoff: peak second difference %.5f of peak output\n", sr, worst/peak);
+    assert(peak > 0.01 && worst/peak < 0.01);
+}
+
 int main(void)
 {
-    for (int sr = 44100; sr <= 48000; sr += 3900)
+    for (int sr = 44100; sr <= 48000; sr += 3900) {
+        check_handoff(sr);
         for (int compact = 0; compact <= 1; ++compact) {
             check(sr, 82.41, 123.47, compact);
             check(sr, 110, 164.81, compact);
             check(sr, 110, 293.66, compact);
             check(sr, 196, 293.66, compact);
         }
+    }
     return 0;
 }

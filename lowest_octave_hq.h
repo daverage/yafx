@@ -45,7 +45,8 @@ typedef struct {
     opl_px_erb_complex previous[opl_PHASE_BANDS];
     float drift[opl_PHASE_BANDS];
     int locked, pending, age, ticks;
-    float gate[opl_ERB_O_BANDS];
+    /* Three cascaded stages round both ends of each band fade. */
+    float gate[opl_ERB_O_BANDS][3];
     unsigned pos, pos2, idle;
 } op_low_state;
 
@@ -209,8 +210,17 @@ static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, fl
         const float level = power * inv;
         *env += (level - *env) * (level > *env ? opl_LOW_ATTACK : e->env_k);
         const float g = state->locked == i+1 ? 1.0f : 0.0f;
-        float *gate = &state->gate[i];
-        *gate += (g - *gate) * (g > *gate ? e->open_k : e->close_k);
+        float *gate = state->gate[i];
+        /* Preserve the fade trajectory even if a second selection interrupts
+         * the first. Stage 0 handles attack/release, the following stages
+         * keep the output slope smooth when the target changes. */
+        if (g || gate[2] > 1e-8f || gate[0] > 0.0f) {
+            gate[0] += (g - gate[0]) * (g ? e->open_k : e->close_k);
+            gate[1] += (gate[0] - gate[1]) * e->close_k;
+            gate[2] += (gate[1] - gate[2]) * e->close_k;
+            if (!g && gate[2] < 1e-8f)
+                gate[0] = gate[1] = gate[2] = 0.0f;
+        }
 
         const unsigned negative = imag < 0.0f;
         unsigned phase = state->half_phase[i];
@@ -220,7 +230,7 @@ static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, fl
          * Keep phase history for every band while the dial moves. */
         float weight = range + 0.5f - (float)i;
         if (weight > 1.0f) weight = 1.0f;
-        weight *= *gate;
+        weight *= gate[2];
         if (e->down != 0.0f && weight > 1e-6f) {
             /* |z| cos(arg(z)/2), evaluated without a per-band division. */
             const float half_cosine_squared = 0.5f + 0.5f * real * inv;
@@ -295,8 +305,8 @@ static inline void op_lowest_octave_hq_init(op_lowest_octave_hq *s, float sample
     s->count = opl_ERB_O_BANDS;
     s->period = (int)(rate * 0.001f + 0.5f);
     s->env_k = 1.0f - expf(-1.0f / (rate * 0.012f));
-    s->open_k = 1.0f - expf(-1.0f / (rate * 0.007f));
-    s->close_k = 1.0f - expf(-1.0f / (rate * 0.002f));
+    s->open_k = 1.0f - expf(-1.0f / (rate * 0.0045f));
+    s->close_k = 1.0f - expf(-1.0f / (rate * 0.0012f));
     s->dc_k = 1.0f - expf(-2.0f * opl_PI_F * 12.0f / rate);
     const float s0 = opl_ERB_L_S0, sc = opl_ERB_L_SC, width = opl_ERB_L_WIDTH;
     float center = opl_ERB_LOW;
