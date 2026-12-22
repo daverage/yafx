@@ -2,8 +2,8 @@
 // The canonical Markdown is fetched from this same site, including offline localhost.
 // Showdown is vendored; no external script or service is required.
 const repo="https://github.com/daverage/yafx";
-const allowedDocs=new Set(["SOUNDS-AND-CONTROLS","PEDALS","DIFFERENCES-FROM-UPSTREAM","BUILDING","RESCUE","CHANGELOG","MIDI","USB-AUDIO","SIMULATOR","HARDWARE-HANDBOOK","EDITOR-PROTOCOL","AUDIO-SDK","STOCK-FIRMWARE","NAM"]);
-const current=new URLSearchParams(location.search).get("doc")||"SOUNDS-AND-CONTROLS";
+const allowedDocs=new Set(["MANUAL","SOUNDS-AND-CONTROLS","PEDALS","DIFFERENCES-FROM-UPSTREAM","BUILDING","RESCUE","CHANGELOG","MIDI","USB-AUDIO","SIMULATOR","HARDWARE-HANDBOOK","EDITOR-PROTOCOL","AUDIO-SDK","STOCK-FIRMWARE","NAM"]);
+const current=new URLSearchParams(location.search).get("doc")||"MANUAL";
 const content=document.querySelector("#doc-content"),source=document.querySelector("#source-link"),toc=document.querySelector("#toc"),list=document.querySelector("#toc-list");
 const base=new URL(".",location.href);
 const githubSlug=text=>text.trim().toLowerCase().replace(/[^\p{L}\p{N}\p{M}_\-\s]/gu,"").replace(/\s/g,"-");

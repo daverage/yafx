@@ -759,15 +759,16 @@ static void draw_edit(void)
     if (uc.status_kind == UI_ST_BYPASS) b_str(s, "OVERLOAD: SWITCH OFF");
     else { char q[41]; ft_pretty(UI_BN[b], q); b_str(s, q); b_str(s, UI_DOT); b_num(s, (uint32_t)pos + 1u); b_str(s, " of "); b_num(s, PX_NBLK); }
     if (ui_head(ui_type_label(b, t), s, ui_mode == M_BLOCK && !item, item == 1 ? (on ? HD_ON : HD_OFF) : on ? HD_DOT : HD_NONE)) ui_status_draw();
-    ui_rows((uint32_t)(np + hp), item >= 2 ? (uint32_t)item - 2u : 0u);
+    const uint32_t top = ui_rows((uint32_t)(np + hp), item >= 2 ? (uint32_t)item - 2u : 0u);   /* (6 rows with PATH: the page scrolls) */
     for (int i = 0; i < np; i++) {
+        if ((uint32_t)i < top || (uint32_t)i >= top + PG_ROWS) continue;
         const int v = PRESET.p[b][i] > 100u ? 100 : PRESET.p[b][i];
         char x[16];
         if (!px_param_text(b, t, i, v, x)) num3(x, (uint32_t)v);   /* "+5TH", "440 MS"... */
-        ui_row((uint32_t)i, px_param_name(b, t, i), x, v, item != i + 2 ? RW_PLAIN : ui_mode == M_EDIT ? RW_EDIT : RW_SEL, 0);
+        ui_row((uint32_t)i - top, px_param_name(b, t, i), x, v, item != i + 2 ? RW_PLAIN : ui_mode == M_EDIT ? RW_EDIT : RW_SEL, 0);
     }
-    if (hp) ui_row((uint32_t)np, "PATH", pb ? "B" : "A", -1, item != np + 2 ? RW_PLAIN : RW_SEL, 0);
-    ui_rows_end((uint32_t)(np + hp));
+    if (hp && (uint32_t)np >= top && (uint32_t)np < top + PG_ROWS) ui_row((uint32_t)np - top, "PATH", pb ? "B" : "A", -1, item != np + 2 ? RW_PLAIN : RW_SEL, 0);
+    ui_rows_end((uint32_t)(np + hp) - top);
 }
 
 static void ui_page_header(const char *title)   /* the diagnostics: cleared, its title */

@@ -4,6 +4,11 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.2
+
+- **PATH row reachable.** On the pedal, an effect between the split and the merge of parallel routing has a PATH row after its settings. With five settings that made six rows on a five-row screen, and the page drew the sixth below the screen instead of scrolling. The page now scrolls to it, as the type list and the other long pages do.
+- **User manual.** [MANUAL.md](MANUAL.md), also in the Docs section of the site, with screenshots of the pedal's screen, the buttons and their shortcuts, every page, and a list of the effects.
+
 ## YAFX 0.19.1
 
 - **Fewer clicks on heavy presets.** The overload guard used to judge the average of two audio blocks and wait for four in a row over 85 %, so a preset whose heavy blocks come in bursts (Bass Sim with Mono Synth and a drive) clicked 7 to 24 times before an effect was switched off. A block that runs late now counts at once: three within about a second switch off the heaviest effect. In a test on a BlackBox the clicks before the guard acted fell from 24, 7 and 14 to 3.

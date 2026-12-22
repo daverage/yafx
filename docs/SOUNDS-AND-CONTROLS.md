@@ -3,6 +3,8 @@
 OpenPocket is built for guitar pitch effects, synth voices and boosts, with scenes and footswitch gestures
 for live switching. [Live controls](#controls) · [Footswitch gestures](#footswitch-gestures) · [Global settings](#global-settings)
 
+New to the pedal? Start with the [user manual](MANUAL.md) (buttons, pages, screenshots).
+
 ## Signal chain
 
 The default chain is **Gate → Boost / Preamp → Dynamics → Pitch → Synth → Filter → Drive / Fuzz → Special FX → EQ → Modulation**.
@@ -11,6 +13,9 @@ double-click PUSH to grab the selected block, turn PARA to move it, then press P
 
 Each block stores its effect model, on/off state and up to five parameters. The display shows values such as
 semitones, gain in dB, frequency or an effect-specific setting.
+
+### Parallel paths (v0.19.0)
+**Patch settings → Paths** switches parallel routing on: ROUTING, the level of PATH A and PATH B, SPLIT (after which block the chain divides) and MERGE (where the paths join). An effect between them has a PATH row after its settings (A or B). A footswitch gesture can mute path A or B, or swap them. Factory presets 27 to 29 use it. See the [manual](MANUAL.md#6-scenes-paths-and-patch-volume).
 
 ### SYN — waveform-following synths
 Play these voices from a normal guitar. The bank synths shape the guitar’s harmonics to follow picks,
