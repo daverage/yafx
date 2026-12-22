@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.0
+
+- **Parallel routing.** The editor has two effect paths, and the pedal has a PATHS page and a PATH row. A footswitch can mute path A or B, or swap them. Three new factory presets (27 to 29) use it: PAD + CLEAN, PARALLEL FUZZ and GUITAR + OCT. A scene may now change the effect type within a block.
+- **Mono Synth** keeps its lock when a second string rings over the first or fades away from it. In the host tests, post-brush dropouts of 20 ms or more fell from 34 to 2 of 256 cases. Its CPU cost on a BlackBox is unchanged.
+- **Load shedding** picks the block to drop with the parallel paths in mind, and restores it by itself after about 2 seconds of calm load. It will not restore a block that was shed again within about 10 seconds.
+- **Processing time.** Poly Octave and POG Octave HQ use about 1 point less of the audio block (36.5 and 39.2, from 37.8 and 40.2), and the five bank synths about 1 point less. The sound is bit-for-bit the same.
+- **Editor and installer.** Preset conversion now happens in the web app, from 0.18.0 and later. The may-not-fit warning starts at 75 % load, from 130 measured chains.
+
 ## YAFX 0.18.1
 
 - **Fuzz Face** has a TONE control in place of PICKUP. A saved PICKUP value now reads as TONE. Both fuzzes follow the guitar's level, so rolling back the volume keeps the loudness steady. TONE on both fuzzes is flat at 50 (the circuit as it is), darker below and a little brighter above (up to 3 dB); the default is 50 and a saved PICKUP reads as TONE 50.
