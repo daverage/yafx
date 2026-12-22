@@ -61,14 +61,13 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.19.0">
-    <h2>What’s new in 0.19.0</h2>
+  <section class="card" id="whatsnew" data-version="0.19.1">
+    <h2>What’s new in 0.19.1</h2>
     <ul>
-      <li>Parallel routing: run two effect paths side by side, switch or swap them from a footswitch, and try the three new factory presets (PAD + CLEAN, PARALLEL FUZZ, GUITAR + OCT).</li>
-      <li>Mono Synth keeps tracking when a second string rings over, or fades from, the first.</li>
-      <li>When the pedal sheds effects to stay in time, it brings them back by itself once the load is calm.</li>
-      <li>Poly Octave, POG Octave and the synths use a little less processing time.</li>
-      <li>The editor converts your presets when you update from 0.18.0 or later.</li>
+      <li>Clicks from heavy presets are cut short: when audio blocks run late, the pedal now switches off the heaviest effect after about three clicks, not after a dozen.</li>
+      <li>The editor’s DSP meter turns red when late blocks have happened in the last 10 seconds, whatever the average load says.</li>
+      <li>The DSP details open higher on the page, so the whole list fits.</li>
+      <li>0.19.0 added parallel routing, better Mono Synth tracking and lower load on the octave and synth effects.</li>
     </ul>
     <div class="row links"><a href="guide.html?doc=CHANGELOG">Release notes</a><a href="guide.html?doc=USB-AUDIO#reamp-mode-v110">Reamp guide</a><a href="guide.html?doc=SOUNDS-AND-CONTROLS">Pedal controls guide</a></div>
   </section>
@@ -199,7 +198,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.19.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.19.1") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

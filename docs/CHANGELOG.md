@@ -4,6 +4,11 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.1
+
+- **Fewer clicks on heavy presets.** The overload guard used to judge the average of two audio blocks and wait for four in a row over 85 %, so a preset whose heavy blocks come in bursts (Bass Sim with Mono Synth and a drive) clicked 7 to 24 times before an effect was switched off. A block that runs late now counts at once: three within about a second switch off the heaviest effect. In a test on a BlackBox the clicks before the guard acted fell from 24, 7 and 14 to 3.
+- **Editor.** The DSP meter turns red when late audio blocks happened in the last 10 seconds, and the details say so. The details popup opens just under the meter, so the whole list is in view.
+
 ## YAFX 0.19.0
 
 - **Parallel routing.** The editor has two effect paths, and the pedal has a PATHS page and a PATH row. A footswitch can mute path A or B, or swap them. Three new factory presets (27 to 29) use it: PAD + CLEAN, PARALLEL FUZZ and GUITAR + OCT. A scene may now change the effect type within a block.
