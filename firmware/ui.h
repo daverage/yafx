@@ -506,9 +506,11 @@ static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION 
 static void ui_path_mute(unsigned which) { if (PRESET.rt_split) ui_pmute ^= (uint8_t)(1u << which); }
 static void ui_path_swap(void) { if (PRESET.rt_split) ui_pmute = (uint8_t)(ui_pmute == 2u ? 1u : 2u); }
 static uint32_t ui_fs_get(int i) { uint32_t t = (uint32_t)(ui_fs >> (4 * i)) & 15u; return ui_fs_valid(t) ? t : UI_FS_NONE; }   /* (v75: 10 blocks, 0..9, 9 BST; 10 is PX_VALVE_ACTION; 11 means nothing) */
+static int ui_whammy_pitch(void) { return PRESET.on[PX_B_PITCH] && PRESET.type[PX_B_PITCH] == PX_PIT_WHAMMY; }
+static int ui_feedback_sfx(void) { return PRESET.on[PX_B_SFX] && PRESET.type[PX_B_SFX] == PX_SFX_FEEDBACK; }   /* 0.19.3: SFX FEEDBACK takes the momentary footswitch as WHAMMY does: its LEVEL is 0 until the switch is held */
 static int ui_whammy_enabled(void)
 {
-    return ui_stomp && PRESET.on[PX_B_PITCH] && PRESET.type[PX_B_PITCH] == PX_PIT_WHAMMY
+    return ui_stomp && (ui_whammy_pitch() || ui_feedback_sfx())
         && (ui_fs_get(0) == UI_FS_WHAMMY || ui_fs_get(1) == UI_FS_WHAMMY);
 }
 static int ui_whammy_unison(void)
@@ -576,7 +578,7 @@ static void ui_status(const char *s, int kind)
     if (uc.screen == SCR_PLAY || uc.screen == SCR_EDIT) ui_status_draw();
 }
 static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL", "EQ", "MOD", "DRIVE", "FILTER", "BOOST"};   /* the editor's names, docs/edicons.js */
-static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? "WHAMMY" : t == UI_FS_PA ? "PATH A" : t == UI_FS_PB ? "PATH B" : "--"; }
+static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? (ui_feedback_sfx() && !ui_whammy_pitch() ? "FEEDBACK" : "WHAMMY") : t == UI_FS_PA ? "PATH A" : t == UI_FS_PB ? "PATH B" : "--"; }
 
 /* ===================================================== PLAY ======== */
 static const char *ui_type_label(int b, int t)   /* (v75: a retired type never reaches the screen: px_preset_sanitize turns it into a live type, off) */

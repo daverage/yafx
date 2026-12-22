@@ -26,7 +26,8 @@ function gestOptions(sel, v) {
   for (const [value, text] of opts) sel.append(h("option", { value, text }));
   sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
 }
-const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, "Whammy (momentary)"]] : [];
+export const feedbackSelected = () => app.cat.blocks[4]?.types[app.st?.preset?.type?.[4]]?.name === "FEEDBACK" && !!app.st.preset.on?.[4];
+const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, feedbackSelected() ? "Feedback (momentary)" : "Whammy (momentary)"]] : [];
 const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
   || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) || (app.ed?.hasPathActions && (v === 11 || v === 14)) ? v : FS_NONE);
 async function refreshFs() {
@@ -65,7 +66,7 @@ function renderFs() {
   help.textContent = scenes ? (app.st.scenes.count === 2 ? "Either footswitch toggles between A and B." : "Left selects the previous scene. Right selects the next scene.") : fs.stomp ? (app.st?.scenes?.start ? "Footswitches use their stomp assignments. Pick scenes above." : "Footswitches use their stomp assignments.")
     : "The footswitches change the preset. The assignments are kept for Stomp mode.";
   if (fs.stomp && [fs.left, fs.right].includes(WHAMMY_ACTION))
-    help.textContent = "Choose Whammy in Pitch. Hold its footswitch to glide to Shift, then release to return to unison.";
+    help.textContent = feedbackSelected() ? "Hold the switch to bring in Feedback (Special) and release to fade it. It is off until you press." : "Choose Whammy in Pitch. Hold its footswitch to glide to Shift, then release to return to unison.";
   row.inert = cmp;
 }
 function setFs(set) {

@@ -1,10 +1,19 @@
-# OpenPocket
+# YAFX
 
 <!-- codebase-memory-mcp:start -->
 For structural codebase exploration, use the installed `codebase-memory` skill.
 <!-- codebase-memory-mcp:end -->
 
-OpenPocket is firmware for the Donner Pocket X and M-VAVE BlackBox. See the [README layout](README.md#build-and-test) for the firmware, DSP engine, update loader, web installer, and host tools.
+YAFX (Yet Another FX, a fork of OpenPocket) is firmware for the Donner Pocket X and M-VAVE BlackBox. See the [README layout](README.md#build-and-test) for the firmware, DSP engine, update loader, web installer, and host tools.
+
+## Documentation rule
+
+Any change to an effect, a new effect, a new or changed menu item, page or setting, or any other user-facing feature must update the manuals in the same change:
+- `docs/MANUAL.md` (the user manual; the website shows it at `guide.html?doc=MANUAL`) and `docs/SOUNDS-AND-CONTROLS.md`; also `docs/PEDALS.md`, `docs/MIDI.md` or `docs/EDITOR-PROTOCOL.md` when the change touches them.
+- the web editor's `docs/edabout.js`, `docs/edhelp.js` and `docs/pxcost.js` for a new or renamed type or setting.
+- the screenshots in `docs/manual/` when a page they show changes, taken from the simulator (`make sim`, `GET /api/screen.png?scale=2`; 480 x 480).
+
+Use the name YAFX in everything a user sees (USB/MIDI port names, page titles, file names, messages). "OpenPocket" stays only in attribution, history and upstream comparisons, and in the fixed protocol identities (`ota-OpenPocket_900`, the preset file `format`, stored settings keys).
 
 ## Build and verify
 

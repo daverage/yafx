@@ -39,6 +39,7 @@ export const ABOUT = {
   "SFX:BITCRUSHER": "Lowers the digital quality of the sound, from a little grit to broken-computer noise.",
   "SFX:SLICER": "Chops held chords into a rhythm, with eight patterns to choose from.",
   "SFX:LO-FI RADIO": "Makes the guitar sound as if it comes from a small, worn-out radio.",
+  "SFX:FEEDBACK": "Amp feedback on one note: the string's own harmonic swells and sings, hopping in Auto. Best on a momentary footswitch.",
   "SFX:ACOUSTIC SIM": "Makes an electric guitar sound like a steel-string acoustic. Best with Valve off and a full-range speaker.",
 
   // ---- EQ ----

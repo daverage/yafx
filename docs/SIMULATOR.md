@@ -185,7 +185,7 @@ before it is answered, so a state read right after a press shows the press.
 ```
 
 `slot` is 0..51 (the pedal shows 1..52); `dirty`: the sound differs from its slot (the pedal's "EDITED"); `saved`: the
-slot holds a saved preset (0: factory); `mode`: the page, one of `chain` `block` `edit` `tuner` `save` `move` `midi` `list` `diag` `valve` `global` `patch` `scenes` `footswitch`; `block`:
+slot holds a saved preset (0: factory); `mode`: the page, one of `chain` `block` `edit` `tuner` `save` `move` `midi` `list` `diag` `valve` `global` `patch` `scenes` `footswitch` `paths`; `block`:
 the focused block (0 GATE, 1 DYNAMICS, 2 PITCH, 3 SYNTH, 4 SFX, 5 EQ, 6 MOD, 7 DRIVE, 8 FILTER, 9 BST);
 `writes_ok` is 0 once the firmware tried to write outside the preset area of the flash; `frame` counts the drawing
 calls: it changes when the screen does; `knob`: the detents PARA has turned since the start; `held`: the buttons that are

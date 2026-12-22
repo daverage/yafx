@@ -297,6 +297,7 @@ static const tdef T_COMP[PX_CMP_COUNT] = {
 static int cmp_type(uint8_t t) { return t % PX_CMP_VALVE; }
 
 static const char *const PN_OCT[] = {"DRY", "SUB -1", "SUB -2", "UP +1", "TONE"};
+static const char *const PN_LOW_HQ[] = {"DRY", "OCT -1", "OCT +1", "RANGE", "SHAPE"};   /* 0.19.3: SHAPE 0 = off; up it takes the sub rumble out (high-pass 20 Hz .. 120 Hz, 4th order) and rounds the top (low-pass 2.5 kHz .. 300 Hz, 4th order) of the added octaves */
 static const char *const PN_POLY_HQ[] = {"DRY", "OCT -1", "OCT +1", "RANGE", "OCT -2"};   /* v64: OCT -2 (PX_SUB2_TEST) */
 static const char *const PN_WHAM[] = {"SHIFT", "MIX", "GLIDE"};
 static const char *const PN_HARM[] = {"INTERVAL", "MIX"};
@@ -309,7 +310,7 @@ static const tdef T_PITCH[PX_PIT_COUNT] = {
     {"OCTAVER", 5, PN_OCT},
     {"WHAMMY", 3, PN_WHAM}, {"", 0, 0},   /* 0.17.1: the 10-interval HARMONIZER, retired (the web app's conversion moves a saved one to HARMONIZER with 7ths, same interval) */
     {"DETUNE", 2, PN_DET}, {"POLY OCTAVE", 5, PN_POLY_HQ},   /* v105: type 4 now runs the POLY OCTAVE voicing (POG's +1/-1, RANGE taper, OCT -2); the v73..v104 POLY OCTAVE HQ is gone */
-    {"LOWEST OCTAVE HQ", 4, PN_POLY_HQ},   /* DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ) */
+    {"LOWEST OCTAVE HQ", 5, PN_LOW_HQ},   /* 0.19.3: DRY, OCT -1, OCT +1, RANGE (the same note cut as POLY OCTAVE HQ), SHAPE */
     {"", 0, 0},                            /* POLY SHIFTER: retired in v106 (a saved one becomes PITCH SHIFT, same SHIFT, FINE, MIX: the web app's conversion) */
     {"", 0, 0},                          /* retired Drop Tune ID */
     {"POG OCTAVE HQ", 5, PN_POG},          /* v98: POLY OCTAVE HQ with a POG-inspired CHARACTER (0: POLY OCTAVE HQ itself) */
@@ -338,12 +339,14 @@ static const char *const PN_AP[] = {"LOW CUT", "DEQUACK", "BODY", "NOTCH", "LEVE
 static const char *const PN_SIGNATURE[] = {"BODY", "FOCUS", "RICHNESS", "PUNCH", "LEVEL"};
 static const char *const PN_AD[] = {"DRIVE", "BLEND", "PIEZO", "TONE", "LEVEL"};   /* SFX ACOUSTIC DRIVE (v76): the clipper, the dry blend, the pre-clip shaping for a piezo (high-pass, low-pass, dip), the post low-pass, -12..+12 dB */
 static const char *const PN_ENH[] = {"BETTER", "LOUDER"};
+static const char *const PN_FBK[] = {"LEVEL", "BLOOM", "HARMONIC", "TOLERANCE", "RELEASE"};   /* 0.19.3 SFX FEEDBACK: the loop's level, the time it takes to build, which harmonic of the note (AUTO: natural, hopping), how wide the resonators are (tight .. forgiving of bends), how long it holds after the string is gone */
 static const char *const PN_ASIM[] = {"BLEND", "MODEL", "BODY", "TOP", "LEVEL"};   /* v101 SFX ACOUSTIC SIM: PIEZO .. MIC, DREAD / ORCH / JUMBO, the body's share, attack and air, -12..+12 dB */   /* ENHANCE v4: amount (harmonics + compression), clean boost 0..+12 dB: engine/px_enhance.h */
 static const tdef T_SFX[PX_SFX_COUNT] = {
     {"", 0, 0}, {"", 0, 0}, {"RING MOD", 3, PN_RING}, {"BITCRUSHER", 3, PN_CRUSH},   /* (v99: the wahs in FILTER) */
     {"SLICER", 3, PN_SLICE}, {"LO-FI RADIO", 3, PN_LOFI}, {"", 0, 0},              /* (v99: SQUARE SYNTH in SYNTH) */
     {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* (v99: ACOUSTIC DRIVE in DRIVE) */ {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0}, {"", 0, 0},   /* CROSS OSC: retired 2026-11-27 (the owner prefers SQUARE) */
-    {"ACOUSTIC SIM", 5, PN_ASIM}};   /* v101 */
+    {"ACOUSTIC SIM", 5, PN_ASIM},   /* v101 */
+    {"FEEDBACK", 5, PN_FBK}};        /* 0.19.3 */
 
 /* SYNTH block (Synth2): POLY OCT FUZZ, and the tombstones of every retired v29..v73 type ("" name: the UI skips it, the
  * engine bypasses it, its stored settings are kept; px_dsp.h) */
@@ -580,6 +583,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_SFX_CRUSH && k == 1) { put_int(buf, 1 + (int)(x * 39.0f + 0.5f), 0); return 1; }
         if (t == PX_SFX_RING && k == 0) { put_int(buf, (int)(20.0f * powf(100.0f, x) + 0.5f), 0); return 1; }
         if (t == PX_SFX_SLICER && k == 2) { buf[0] = 'P'; put_int(buf + 1, 1 + (int)(x * 7.99f), 0); return 1; }
+        if (t == PX_SFX_FEEDBACK && k == 2) { static const char *const modes[] = {"AUTO", "ROOT", "2ND", "3RD", "4TH"}; put_str(buf, modes[(v > 100 ? 100 : v + 12) / 25]); return 1; }   /* HARMONIC */
         if (t == PX_SFX_ACSIM && k == 0) { const int v2 = (int)(x * 100.0f + 0.5f); if (v2 == 0 || v2 == 100) { put_str(buf, v2 ? "MIC" : "PIEZO"); return 1; } }   /* BLEND: the ends named, a number between */
         if (t == PX_SFX_ACSIM && k == 1) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "DREAD" : v2 < 67 ? "ORCH" : "JUMBO"); return 1; }   /* MODEL */
         if (t == PX_SFX_ACSIM && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
@@ -820,6 +824,7 @@ static void rc_dyn(px_engine *e)
 #include "px_banksyn.h"                                 /* the waveform-following synths */
 #include "px_mono.h"                                    /* MONO SYNTH */
 #include "px_sharm.h"                                   /* 0.17.1 PITCH SMART HARMONY (its tracker is MONO SYNTH's) */
+#include "px_feedback.h"                                /* 0.19.3 SFX FEEDBACK (a loop; its own copy of the tracker) */
 #include "px_talkbox.h"                                 /* FILTER TALK BOX */
 
 #ifndef PX_UP_STAB_POLY
@@ -937,6 +942,10 @@ static void rc_pitch(px_engine *e)
             const int v = q[3] > 100 ? 100 : q[3];
             const float rboost = v == 0 ? 1.0f : 1.0f + LOW_RANGE_BOOST * (1.0f - (float)(v - 1) / 99.0f);
             e->ps_lvl[0] *= LOW_MAKEUP * PX_LOWEST_HQ_GAIN * rboost; e->erb_pitch.down2 *= LOW_MAKEUP;
+            const float sh_ = f01(q[4]), mk = 1.0f + 1.4f * sh_ * sh_;        /* the make-up for what the sub carried: +3.5 dB at 60, +7.6 dB at 100 */
+            e->ps_lvl[0] *= mk; e->ps_lvl[1] *= mk;
+            const float hpf = 20.0f * powf(6.0f, f01(q[4])), lpf = 2500.0f * powf(0.12f, f01(q[4]));   /* 0.19.3 SHAPE */
+            bq_highpass(&e->lw_hp1, sr, hpf, 0.5411961f); bq_highpass(&e->lw_hp2, sr, hpf, 1.3065630f); bq_lowpass(&e->lw_lp1, sr, lpf, 0.5411961f); bq_lowpass(&e->lw_lp2, sr, lpf, 1.3065630f);
         }
         if (t == PX_PIT_POLYOCT_HQ && raw == t && q[3] >= 1 && q[3] < 100 && !neu) {   /* (POLY OCTAVE: no make-up or lift: they made its OCT -1 boom at RANGE 50..90) */
             /* RANGE engaged: the -1 gets (a) the make-up for what RANGE thins out, (100 / RANGE)^0.196 (a single low E was -7 dB at RANGE 1, -2.7 dB at 25; a chord -13 dB at 1), and (b) the volume LOWEST OCTAVE HQ
@@ -1041,6 +1050,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     }
     if (blk == PX_B_PITCH && type == PX_PIT_PROPITCH) { d[0] = 100; d[1] = 50; d[2] = 100; }  /* +12 semitones (octave up), no fine, fully wet */
     if (blk == PX_B_PITCH && type == PX_PIT_BASS) { d[0] = 0; d[1] = 100; }
+    if (blk == PX_B_PITCH && type == PX_PIT_LOWEST_HQ) { d[4] = 60; }   /* 0.19.3: SHAPE: high-pass about 58 Hz, low-pass about 700 Hz (both 4th order) */
     if (blk == PX_B_PITCH && type == PX_PIT_SMARTHARM) { d[0] = 0; d[1] = 0; d[2] = 55; d[3] = 70; d[4] = 0; }   /* C MAJOR, +3RD, MIX 70, no glide */
     if (blk == PX_B_SFX && type == PX_SFX_LOFI) d[2] = 25;                    /* keep the pick present at the stock mix */
     if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
@@ -1050,6 +1060,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[2] = 50; d[4] = 0; } /* FUZZ, VOLUME 50, TONE 50 (flat), BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_OCTFUZZ) d[3] = 50;                     /* TONE 50: flat */
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
+    if (blk == PX_B_SFX && type == PX_SFX_FEEDBACK) { d[0] = 70; d[1] = 45; d[2] = 0; d[3] = 40; d[4] = 40; }   /* 0.19.3: AUTO harmonic */
     if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 100; d[1] = 0; }     /* v101: all MIC, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
     case PX_SYN_MONO: d[0] = 10; d[1] = 55; d[2] = 20; d[3] = 15; break;       /* LEAD, a little sub and glide */
@@ -1287,6 +1298,7 @@ static void rc_sfx(px_engine *e)
         e->crush_k = 1 + (int)(f01(q[1]) * 39.0f + 0.5f);
         e->sfx.mix = f01(q[2]);
     } else if (t == PX_SFX_ACSIM) as_set(&e->as, e->sr, q);
+    else if (t == PX_SFX_FEEDBACK) fbk_set(e, e->sr, q);
     else if (!px_type_retired(PX_B_SFX, t)) fx_set(&e->sfx, e->sr, t, q);
 }
 /* v99 FILTER: FIXED WAH (the circuit, px_pedals.h), ENVELOPE WAH and AUTO WAH (the SFX wahs, on their own state) */
@@ -1335,7 +1347,8 @@ static void lowest_pitch_reset(px_engine *e)
 static inline float lowest_pitch_run(px_engine *e, float x)
 {
     /* v73: the bank's octave-down of the lowest sounding band (was px_lowest_sub.h's tracked sub) */
-    return x * e->ps_dry + erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
+    const float w = erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
+    return x * e->ps_dry + bq_run(&e->lw_lp2, bq_run(&e->lw_lp1, bq_run(&e->lw_hp2, bq_run(&e->lw_hp1, w))));   /* 0.19.3: LOW CUT and TOP CUT shape only the added octaves */
 }
 
 /* v75 HUM FILTER (a global setting since the gates lost theirs), AUTO: which mains is in the signal. Six resonators (Goertzel: 50 / 100 / 150 Hz and 60 / 120 / 180 Hz) run over the block's input
@@ -2035,6 +2048,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
             if (b == PX_B_SYN && p->type[b] == PX_SYN_HAMMOND2) { memset(&e->erb_syn, 0, sizeof e->erb_syn); e->syn_lp = 0.0f; }
             if (b == PX_B_DRIVE && p->type[b] == PX_DRV_OCTFUZZ) ofz_reset(e);
             if (b == PX_B_DRIVE && (p->type[b]) == PX_DRV_CONTINUUM) { cn_reset(&e->cn); cn_set(&e->cn, e->sr, p->p[b]); }   /* from silence */
+            if (b == PX_B_SFX && p->type[b] == PX_SFX_FEEDBACK) { memset(&e->fbk, 0, sizeof e->fbk); fbk_set(e, e->sr, p->p[b]); }   /* 0.19.3: from silence */
             if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
             if (b == PX_B_SYN && p->type[b] == PX_SYN_MONO) { memset(&e->mono, 0, sizeof e->mono); mo_set(&e->mono, &e->classic, e->sr, p->p[b]); }
             if (b == PX_B_FILTER && p->type[b] == PX_FLT_TALKBOX) { memset(&e->tb, 0, sizeof e->tb); tb_set(&e->tb, e->sr, p->p[b]); }

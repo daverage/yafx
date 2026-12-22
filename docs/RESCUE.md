@@ -37,7 +37,7 @@ make rescue                              # = sudo python3 tools/uboot_rescue.py
 ```
 
 It checks that the pedal answers INQUIRY as `WL82 UBOOT1.00`, loads the loader, reads the chip key (must be `0x980F`) and
-the flash id (must be a 1 MiB flash), saves a backup of the whole flash to `~/OpenPocket-rescue/blackbox-<time>.dump.bin`,
+the flash id (must be a 1 MiB flash), saves a backup of the whole flash to `~/YAFX-rescue/blackbox-<time>.dump.bin`,
 compares the pedal's head `[0, 0x4000)` with the image's, reports how many sectors differ, and sends run-app. Keep this
 backup: it is the only copy of what the pedal held before the rescue.
 
@@ -78,7 +78,7 @@ The installer can enter recovery mode over MIDI, and the Terminal tool handles t
 
 2. When Terminal is waiting for UBOOT, click **Enter BlackBox USB recovery** under step 3
    in the installer. The tool checks the complete installed V21 firmware against the download,
-   saves a flash backup in `~/OpenPocket-rescue`, and reboots the pedal.
+   saves a flash backup in `~/YAFX-rescue`, and reboots the pedal.
 3. Once the read-only check passes, run the same command with `--write` and click the
    recovery button again when Terminal is ready. This replaces the 20 factory amps,
    20 cabs and 80 presets. The tool checks the entire flash after writing. It only

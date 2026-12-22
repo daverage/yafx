@@ -9,7 +9,7 @@ rewrites the app area of the flash from the official package. See docs/RESCUE.md
   tools/uboot_rescue.py                      read-only: steps 1 to 4 below, nothing is ever written to the flash
   tools/uboot_rescue.py --write              the rescue (needs the read-only run to have passed)
   options: --package FILE.fwsc (default ~/Documents/BlackBox (2).fwsc, BlackBox_016)  |  --image flash.bin
-           --loader FILE  --backup-dir DIR (default ~/OpenPocket-rescue)  --attempts N (default 10)
+           --loader FILE  --backup-dir DIR (default ~/YAFX-rescue)  --attempts N (default 10)
 
 One-time install (macOS): `brew install libusb`. Nothing else: Python 3 and its standard library only (libusb is called
 through ctypes; no pip packages). macOS keeps its own mass-storage driver on the pedal, so libusb needs root to take the
@@ -69,7 +69,7 @@ def make_dir(path):
 
 
 DEFAULT_PACKAGE = user_home() / "Documents" / "BlackBox (2).fwsc"
-DEFAULT_BACKUPS = user_home() / "OpenPocket-rescue"
+DEFAULT_BACKUPS = user_home() / "YAFX-rescue"
 LOADER_CACHE = ROOT / "build" / "cache" / "wl82loader.bin"
 
 # the commands of the mask ROM and of the RAM loader (kagaimiq/jl-uboot-tool docs, fm1buddy), and the only ones this
@@ -585,7 +585,7 @@ def main(argv=None):
     src.add_argument("--package", help="official .fwsc package (default ~/Documents/BlackBox (2).fwsc)")
     src.add_argument("--image", help="raw flash image (flash.bin) instead of a package")
     ap.add_argument("--loader", help="wl82loader.bin (default: download once into build/cache/)")
-    ap.add_argument("--backup-dir", default=str(DEFAULT_BACKUPS), help="where the flash backup goes (default ~/OpenPocket-rescue)")
+    ap.add_argument("--backup-dir", default=str(DEFAULT_BACKUPS), help="where the flash backup goes (default ~/YAFX-rescue)")
     ap.add_argument("--attempts", type=int, default=10, help="UBOOT windows to try before giving up (default 10)")
     a = ap.parse_args(argv)
     if a.check:

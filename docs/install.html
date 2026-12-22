@@ -61,11 +61,12 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.19.2">
-    <h2>What’s new in 0.19.2</h2>
+  <section class="card" id="whatsnew" data-version="0.19.3">
+    <h2>What’s new in 0.19.3</h2>
     <ul>
-      <li>On the pedal’s effect pages, the PATH row below a fifth setting can now be reached: the page scrolls.</li>
-      <li>New user manual with screenshots, in the Docs section.</li>
+      <li>New FEEDBACK effect in SFX: amp-style feedback on the note you play. It swells in smoothly, may hop between harmonics in Auto, and lets go smoothly. Assign Feedback (momentary) to a footswitch in Stomp mode.</li>
+      <li>LOWEST OCTAVE HQ has a SHAPE control that takes the sub rumble and the harsh top out of the added octaves, so the bass sits better in a mix.</li>
+      <li>0.19.2 made the PATH row reachable and added the user manual.</li>
       <li>0.19.1 cut clicks from heavy presets: the pedal switches off the heaviest effect after about three late blocks, and the editor’s DSP meter turns red when late blocks happen.</li>
       <li>0.19.0 added parallel routing, better Mono Synth tracking and lower load on the octave and synth effects.</li>
     </ul>
@@ -198,7 +199,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.19.2") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.19.3") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

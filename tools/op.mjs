@@ -131,7 +131,7 @@ const commands = {
     if (!input) fail("usage: render in.wav [out.wav] [preset 1..52]");
     const rel = inside(input);
     if (!existsSync(resolve(root, rel))) fail(`${input} not found.`);
-    const out = output ? inside(output) : rel.replace(/\.[^./]*$/, "") + "_OpenPocket.wav";
+    const out = output ? inside(output) : rel.replace(/\.[^./]*$/, "") + "_YAFX.wav";
     return inContainer(["bash", "engine/render.sh", rel, out, preset || "1"]);
   },
   appimage([dump]) {

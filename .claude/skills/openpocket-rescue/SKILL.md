@@ -19,7 +19,7 @@ the official package. Full walkthrough and the record of the first real run: `do
 ## Rules (read first)
 
 1. **Read-only first.** `make rescue` writes nothing to the flash (the loader goes to RAM only) and saves a backup of the whole flash
-   to `~/OpenPocket-rescue`. Read its output before anything else.
+   to `~/YAFX-rescue`. Read its output before anything else.
 2. **The captain runs the write.** `make rescue-write` and every `sudo` command need the captain's password and instruction. An
    agent runs neither: prepare the exact command and give it with the `!` prefix.
 3. The write range is only whole 4 KiB sectors in `[0x4000, end of the package)`, `[0x4000, 0xA3000)` for BlackBox. Never write

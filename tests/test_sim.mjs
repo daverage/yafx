@@ -397,6 +397,22 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
   const tuner = await state();
   await act("/api/up/fs_dn"); await act("/api/up/fs_up");
   ok(tuner.mode === "tuner" && tuner.whammyUnison, "momentary Whammy: the two-switch tuner shortcut cancels a hold");
+  await act("/api/down/fs_up"); await act("/api/up/fs_up");   // leave the tuner
+  {   // 0.19.3: SFX FEEDBACK takes the same footswitch: its LEVEL is silent until the switch is held
+    const sfx = cat.blocks.findIndex((block) => block.label === "SFX");
+    for (let b = 0; b < cat.blocks.length; b++) await ed.setOn(b, b === sfx);
+    await ed.setType(sfx, cat.blocks[sfx].types.findIndex((t) => t.name === "FEEDBACK"));
+    await ed.setParam(sfx, 0, 78);
+    await ed.footswitch({ left: 15, right: WHAMMY_ACTION, stomp: true });
+    const fbIdle = await state();
+    await act("/api/down/fs_up");
+    const fbHeld = await state();
+    await act("/api/up/fs_up");
+    const fbEnd = await state();
+    const level = (s) => presetBytes(s.preset, s.whammyUnison)[14 + 20 + sfx * 5];
+    ok(level(fbIdle) === 0 && level(fbHeld) === 78 && level(fbEnd) === 0 && fbEnd.preset.p[sfx][0] === 78,
+      "momentary Feedback: the switch gates only the live LEVEL");
+  }
 }
 ed.close();
 

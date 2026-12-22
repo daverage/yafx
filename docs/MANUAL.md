@@ -131,7 +131,26 @@ Press **FX** until the Patch page (after Valve), or press FX from the preset lis
 - **Volume:** balances this preset against the others, -15 to +15 dB in 0.3 dB steps (50 = 0 dB). It is independent of any effect.
 - **Scenes:** turn them on in the web editor's Sound page (it copies the current sound to A, B and C). A scene has its own on/off states, settings, Valve level and patch volume; models and routing are shared (a scene may change the effect type within a block since 0.19.0). Set **Scene Count** to 2 to use only A and B. A, B and C can always be recalled from the editor; on the pedal use SCENE mode.
 - **Footswitches:** the double-tap and hold actions described above.
-- **Paths (0.19.0):** parallel routing. The last row of the Patch page, **Paths**, opens the PATHS page: **ROUTING** on or off, the level of **PATH A** and **PATH B** (OFF to +6 dB, 80 is 0 dB), **SPLIT** (the point after which the chain divides, after the gate or later) and **MERGE** (where the two paths join again). An effect between the split and the merge has a **PATH** row after its settings (A or B; PUSH switches it). A footswitch gesture can mute path A or B (**PATH A**, **PATH B**) or swap them (**A/B SWAP**). Presets 27 to 29 are examples.
+- **Paths (0.19.0):** parallel routing, described in the next section.
+
+### Parallel paths
+
+Normally the chain is one line: every effect feeds the next. With paths switched on, the chain **splits** in two after one effect, runs **path A** and **path B** side by side, and **merges** them again further on. Use it to blend a clean signal with a pad or a fuzz, or to run an octave beside the dry guitar. Factory presets **27 Pad + clean**, **28 Parallel fuzz** and **29 Guitar + oct** are ready-made examples to start from.
+
+![The PATHS page](manual/13-paths.png)
+
+**Setting it up on the pedal:**
+
+1. Press **FX** until the Patch page, turn PARA to **Paths** (the row shows ON or OFF) and press PARA. The PATHS page opens.
+2. On **Routing**, press PARA to switch paths on. The pedal splits after the gate and merges at the end of the chain. When you switch routing off and on again, the last layout comes back. A red dot in the header shows that routing is on.
+3. Turn to **Path A** or **Path B** and press PARA to edit its level: OFF to +6 dB (0 dB is unity). Press again to keep it, or HOME to undo.
+4. Edit **Split** to choose the effect after which the chain divides (AFTER GT, AFTER DYN, ...). Edit **Merge** to choose where the paths join (BEFORE an effect, or BEFORE END). Effects before the split and after the merge stay in the single chain.
+5. Open any effect between the split and the merge (its block button, or PUSH on the chain). The last row of its page is **Path**, showing A or B. Select it and press PARA to move the effect to the other path. Effects outside the paths have no Path row.
+6. Hold PARA to save the preset. Routing, levels and each effect's path are saved with it.
+
+![An effect's PATH row](manual/14-path-row.png)
+
+**While playing:** on the Footswitches page, give a double tap or a hold the action **PATH A** or **PATH B** (mutes that path until you press again or change preset), or **A/B SWAP**. In the web editor, the Sound page draws the two paths as two rows of tiles. Drag the SPLIT and MERGE markers, and drag a tile into the other row (or press Alt+up / Alt+down) to move it to the other path.
 
 ## 7 Valve input
 
@@ -243,7 +262,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | SMART HARMONY | A harmonizer that knows the key: it follows your note and keeps the added 3rd, 6th or 7th in the scale. Single notes. |
 | DETUNE | Adds two slightly out-of-tune copies for a wide, thick sound without a chorus's sweep. |
 | POLY OCTAVE | Clean octaves above and below that work on chords. You can keep the low octave to your low notes. |
-| LOWEST OCTAVE HQ | Adds a bass line under your chords by following only the lowest note you play. |
+| LOWEST OCTAVE HQ | Adds a bass line under your chords by following only the lowest note you play. SHAPE takes out the sub rumble and the harsh top so it sits like a bass in a mix. |
 | POG OCTAVE HQ | Octaves for chords in the style of the POG, up to two octaves above. Good for organ and 12-string sounds. |
 | PITCH SHIFT | Retunes the whole guitar, chords too, without touching the strings. Good for drop tunings. |
 | BASS SIM | Turns your guitar into an electric bass, an octave down, with a choice of three basses. |
@@ -284,6 +303,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | BITCRUSHER | Lowers the digital quality of the sound, from a little grit to broken-computer noise. |
 | SLICER | Chops held chords into a rhythm, with eight patterns to choose from. |
 | LO-FI RADIO | Makes the guitar sound as if it comes from a small, worn-out radio. |
+| FEEDBACK | Amp-style feedback on the note you play: its own harmonic swells in and sings, and in AUTO may hop to another. Best on a momentary footswitch. |
 | ACOUSTIC SIM | Makes an electric guitar sound like a steel-string acoustic. Best with Valve off and a full-range speaker. |
 
 ### EQ (EQ)

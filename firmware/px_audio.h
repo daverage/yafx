@@ -472,10 +472,14 @@ extern void isr_alnk0(void);
 
 /* ===================== UI -> engine: same structure (px_preset_t), plain copy ===================== */
 static int ui_whammy_unison(void);
+static int ui_whammy_pitch(void), ui_feedback_sfx(void);
 static void ui_to_px(px_preset_t *pp)
 {
     *pp = PRESET;
-    if (ui_whammy_unison()) pp->p[PX_B_PITCH][0] = 50;
+    if (ui_whammy_unison()) {
+        if (ui_whammy_pitch()) pp->p[PX_B_PITCH][0] = 50;
+        if (ui_feedback_sfx()) pp->p[PX_B_SFX][0] = 0;   /* 0.19.3: FEEDBACK is silent (and its tracker idle) until the momentary switch is held */
+    }
 }
 static uint32_t ui_hash(void)                          /* hash of the whole preset (volume handled separately) */
 {

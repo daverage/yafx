@@ -32,7 +32,7 @@ $browsers = @(
 if ($browsers) { Start-Process -FilePath @($browsers)[0] -ArgumentList $url } else { Start-Process $url }
 
 Write-Host ""
-Write-Host "  OpenPocket offline installer: $url"
+Write-Host "  YAFX offline installer: $url"
 Write-Host "  Web editor:                   http://localhost:$Port/editor.html"
 Write-Host "  (Chrome or Edge; this window must stay open while you install. Close it when you are done.)"
 Write-Host ""

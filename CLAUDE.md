@@ -48,6 +48,15 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 
 **Host tooling (`tools/`)** — `op.mjs` (entry point for everything), `sim.mjs` + `tools/sim/` (hosted simulator), `uboot_rescue.py` (BlackBox rescue over the chip's UBOOT mode), `cost_table.mjs` (writes `docs/pxcost.js` from a pedal), `reamp/`, and the generators `gen_triode.py`, `mk_pa_ir.py` and `mkfont.py`.
 
+## Documentation rule
+
+Any change to an effect, a new effect, a new or changed menu item, page or setting, or any other user-facing feature must update the manuals in the same change:
+- `docs/MANUAL.md` (the user manual; the website shows it at `guide.html?doc=MANUAL`) and `docs/SOUNDS-AND-CONTROLS.md`; also `docs/PEDALS.md`, `docs/MIDI.md` or `docs/EDITOR-PROTOCOL.md` when the change touches them.
+- the web editor's `docs/edabout.js`, `docs/edhelp.js` and `docs/pxcost.js` for a new or renamed type or setting.
+- the screenshots in `docs/manual/` when a page they show changes, taken from the simulator (`make sim`, `GET /api/screen.png?scale=2`; 480 x 480).
+
+Use the name YAFX in everything a user sees (USB/MIDI port names, page titles, file names, messages). "OpenPocket" stays only in attribution, history and upstream comparisons, and in the fixed protocol identities (`ota-OpenPocket_900`, the preset file `format`, stored settings keys).
+
 ## Conventions
 
 - Firmware versions (`vNN`) are documented in `docs/CHANGELOG.md`; code comments tag changes with the version that introduced them. User-facing model/control docs live in `docs/SOUNDS-AND-CONTROLS.md`; chip knowledge in `docs/HARDWARE-HANDBOOK.md`.

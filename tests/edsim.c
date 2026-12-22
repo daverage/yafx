@@ -287,7 +287,8 @@ static void json_list(const uint8_t *a, int n)
 }
 static void status(void)
 {
-    static const char *const MODE[] = {"chain", "block", "edit", "tuner", "save", "move", "midi", "list", "diag", "valve", "global", "patch", "scenes", "footswitch"};
+    static const char *const MODE[] = {"chain", "block", "edit", "tuner", "save", "move", "midi", "list", "diag", "valve", "global", "patch", "scenes", "footswitch", "paths"};
+    _Static_assert(sizeof MODE / sizeof *MODE == M_PATHS + 1, "edsim: a ui_mode without a name in MODE[]");
     frame_draw();
     printf("#status {\"slot\":%u,\"name\":", cur_preset);
     json_str(PRESET.name);

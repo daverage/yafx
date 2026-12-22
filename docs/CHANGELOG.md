@@ -4,6 +4,11 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.3
+
+- **FEEDBACK** is new in SFX: amp feedback on the note you play, for single notes. Four narrow resonators on the first four harmonics are fed by the guitar and by their own clipped sum, so the sound is the string's own partial boosted, never a generated tone. Its level swells in steadily (rising in dB) over BLOOM, 50 ms to 4 s, to a top that follows how hard you played, and fades out smoothly; a new note takes over in 40 ms. In AUTO the harmonics compete and drift, so the note can hop to another, as real feedback does; ROOT, 2ND, 3RD and 4TH pin one. TOLERANCE sets how wide the filters are (tight follows the string exactly, wide forgives bends), RELEASE how long it holds after the string is gone. The tracker sleeps once the note is locked. Assign **Feedback (momentary)** to a footswitch in STOMP mode: the effect, and its tracker, are off until you hold the switch. About 25 % of the DSP while a guitar plays continuously.
+- **LOWEST OCTAVE HQ** gets a fifth control, SHAPE. It is a 4th-order high-pass (20 to 120 Hz) and a 4th-order low-pass (2.5 kHz to 300 Hz) on the added octaves, with make-up gain for what the sub carried (up to +7.6 dB), so the bass loses its sub-sonic boom and the bleed in the high end and sits like a bass in a mix. Default 60; 0 is off. A saved preset keeps the value that was in its fifth slot. The tracker is the 0.18.0 one.
+
 ## YAFX 0.19.2
 
 - **PATH row reachable.** On the pedal, an effect between the split and the merge of parallel routing has a PATH row after its settings. With five settings that made six rows on a five-row screen, and the page drew the sixth below the screen instead of scrolling. The page now scrolls to it, as the type list and the other long pages do.

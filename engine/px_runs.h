@@ -244,6 +244,8 @@ static __attribute__((noinline)) void sfx_run(px_engine *e, int type, float *res
             xb[k] = (x + (held - x) * mix) * strim;
         }
         e->crush_v = held; e->crush_n = c;
+    } else if (type == PX_SFX_FEEDBACK) {
+        fbk_run(e, xb, n, strim);
     } else if (type == PX_SFX_ACSIM) {
         as_block(&e->as, xb, n, px_os_u, px_os_t);
         for (int k = 0; k < n; k++) xb[k] *= strim;

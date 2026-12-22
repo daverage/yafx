@@ -90,8 +90,10 @@ static int hwf_irfft128(const float *xr, const float *xi, float *x)
 #define HWC_NL 66u                                     /* bins a vector loop: 65, rounded up to even (an odd length leaves the
                                                          * last imaginary part unwritten, measured); bin 65 is the zero padding */
 #define HWV_CMAC 0x8A82u                               /* VEC_MAC32 | z, y, x 32-bit | complex multiply */
-static int32_t hwc_x[2 * HWC_K][HWC_W] __attribute__((aligned(32)));
-static int32_t hwc_h[HWC_K][HWC_W] __attribute__((aligned(32)));
+/* 0.19.3: the vector unit's inputs (the ring of spectra and the IR's) sit in the data-cache ways used as RAM (app.ld .cram, 13 KB of 28 KB,
+ * as the handbook always intended), 13 KB off the main RAM. Only valid when pxc_init succeeded: hwfft_check leaves the vector path off otherwise. */
+static int32_t hwc_x[2 * HWC_K][HWC_W] __attribute__((aligned(32), section(".cram.hwc_x")));
+static int32_t hwc_h[HWC_K][HWC_W] __attribute__((aligned(32), section(".cram.hwc_h")));
 static int32_t hwc_y[HWC_W] __attribute__((aligned(32)));
 static volatile uint32_t hwv_ctx[8] __attribute__((aligned(32)));
 static int hwc_xk;
@@ -254,7 +256,7 @@ static void hwfft_check(void)
     if (!(worst < 1e-4f) || !(worst_q < 1e-4f)) { hwf_state = 2; return; }
     hwf_state = 1;
     {   /* the vector unit: exact on the known pattern, the whole block runs on the unit, else only the FFTs */
-        hwc_diff = hwc_check(0u);
+        hwc_diff = pxc_status == PXC_READY ? hwc_check(0u) : -3;   /* no cache RAM: the inputs have no memory, only the FFTs run on the unit */
         if (hwf_state != 1) return;                    /* timed out */
         if (hwc_diff == 0) { px_hw_cab_load = hwc_load; px_hw_cab128 = hwc_block; }
     }

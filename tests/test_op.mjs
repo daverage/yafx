@@ -88,7 +88,7 @@ assert.deepEqual(r.calls, [["info"], BUILD], "image");
 
 touch("guitar.wav");
 r = op(["render", "guitar.wav"]);
-assert.deepEqual(r.calls.at(-1), base(["bash", "engine/render.sh", "guitar.wav", "guitar_OpenPocket.wav", "1"]), "render defaults");
+assert.deepEqual(r.calls.at(-1), base(["bash", "engine/render.sh", "guitar.wav", "guitar_YAFX.wav", "1"]), "render defaults");
 r = op(["render", "guitar.wav", "o.wav", "7"]);
 assert.deepEqual(r.calls.at(-1), base(["bash", "engine/render.sh", "guitar.wav", "o.wav", "7"]), "render args");
 r = op(["render", "../elsewhere.wav"]);

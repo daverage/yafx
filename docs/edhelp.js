@@ -66,7 +66,8 @@ export const HELP = {
     DRY: "Level of your own guitar.",
     "OCT -1": "Level of the octave below. It follows the lowest note you play, like a bass player under your chord.",
     "OCT +1": "Level of the octave above.",
-    RANGE: "The highest note that gets the octave below. Lower it to keep the bass to the low strings. 0 is every note." },
+    RANGE: "The highest note that gets the octave below. Lower it to keep the bass to the low strings. 0 is every note.",
+    SHAPE: "Tidies the added octaves. Up, it cuts the sub rumble and rolls off the top, so the bass is less heavy and muddy. 0 is off." },
   "PIT:POG OCTAVE HQ": {
     DRY: "Level of your own guitar.",
     "OCT -1": "Level of the octave below. Chords work.",
@@ -139,6 +140,12 @@ export const HELP = {
     TONE: "Moves the narrow radio sound from dull to bright.",
     DRIVE: "How much the little speaker breaks up.",
     MIX: "Blends the radio sound with your guitar. 100 is radio only." },
+  "SFX:FEEDBACK": {
+    LEVEL: "Volume of the feedback. Your dry guitar stays at full level. With a momentary footswitch the effect is off until you hold it.",
+    BLOOM: "How long the feedback takes to swell in once the note is held, from 50 ms to 4 seconds.",
+    HARMONIC: "Which harmonic sings. Auto is natural: it picks one and may hop to another. Root is the note, 2nd the octave, 3rd the 12th, 4th two octaves.",
+    TOLERANCE: "How wide the feedback's filter is. Low follows the string exactly and loses a bend. High forgives bends and vibrato.",
+    RELEASE: "How long the feedback carries on after the string has gone quiet, from 0.3 to 6 seconds." },
   "SFX:ACOUSTIC SIM": {
     BLEND: "From the sound of a bridge pickup at 0 to a microphone in front of the body at 100.",
     MODEL: "The acoustic guitar's body: Dreadnought, Orchestra or Jumbo.",

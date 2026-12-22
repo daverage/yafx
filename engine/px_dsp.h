@@ -77,6 +77,7 @@ enum { PX_SFX_AUTOWAH, PX_SFX_LFOWAH,                /* reserved (v99: FILTER) *
        PX_SFX_ACOUSTIC,                                /* reserved (v99: DRIVE) */
        PX_SFX_PULSE, PX_SFX_CHIP, PX_SFX_CROSS, PX_SFX_FORMANT, PX_SFX_CROSS_SAW, PX_SFX_CROSS_TRI, PX_SFX_CROSS_OSC,   /* reserved */
        PX_SFX_ACSIM,                                   /* v101: ACOUSTIC SIM, an electric guitar as a miked steel-string acoustic (engine/px_acsim.h, docs/ACOUSTIC_SIM.md) */
+       PX_SFX_FEEDBACK,                                /* 0.19.3: FEEDBACK, a real feedback loop on the played note (engine/px_feedback.h, docs/research/FEEDBACK-LOOP-PROTOTYPE.md) */
        PX_SFX_COUNT };
 /* SYNTH block type ids: 0..15 and 17..33 are the reserved catalogue of the removed tracker synths (v29..v97); 16 (POLY OCT FUZZ) is reserved since v99 (DRIVE) */
 enum { PX_SYN_X_ORGAN, PX_SYN_X_CHURCH, PX_SYN_X_STRINGS, PX_SYN_X_CHOIR, PX_SYN_X_MONO, PX_SYN_X_PWM,
@@ -300,6 +301,15 @@ typedef struct {                                      /* PITCH SMART HARMONY (en
     int note, pend, wait, init;                        /* the played note (MIDI, -1 none), waiting for a new pitch after a pick */
     uint8_t key, scale; int8_t steps;
 } px_sharm;
+typedef struct {                                      /* SFX FEEDBACK (engine/px_feedback.h) */
+    px_mono m;                                         /* the tracker (MONO SYNTH's, as SMART HARMONY uses it) */
+    float sr, level, ru, rd, rdf, rp, lref, tone, hold_s, hold;
+    int mode, init, snap, ctr, dn;
+    float f0s, G, T0, s;
+    unsigned rng, tk;
+    float fa[4], b0[4], a1[4], a2[4], z1[4], z2[4], wt[4], dr[4];   /* the four resonators (harmonics 1..4): tuned frequency, coefficients, state, coupling, its drift */
+    uint8_t on[4];
+} px_fbk;
 typedef struct {                                      /* TALK BOX (engine/px_talkbox.h) */
     uint8_t word, say, last;
     float sens, ka, kb, km, kl, kd, kp, buzz, bz, lvl, lvl_t, w;
@@ -433,10 +443,12 @@ typedef struct px_engine_s {
     float erb_pitch_range;
     int erb_pitch_active;
     px_bq oct_lp, oct_lp2, oct_sublp, oct_sublp2, oct_bp, oct_uphp;
+    px_bq lw_hp1, lw_hp2, lw_lp1, lw_lp2;                       /* 0.19.3 LOWEST OCTAVE HQ: SHAPE (a 4th-order high-pass and a low-pass) on the added octaves */
     float oct_env, oct_ff, oct_ff2, oct_prev, oct_dry, oct_s1, oct_s2, oct_up;
     /* special fx (v99: FILTER's wahs and SYNTH's SQUARE SYNTH have their own copy) */
     px_fxs sfx, flt;
     px_mono mono; px_classic classic; px_tb tb;
+    px_fbk fbk;                                        /* SFX FEEDBACK */
     px_sharm sh;                                       /* PITCH SMART HARMONY */
     int   crush_n, crush_k; float crush_v, crush_q;
     uint8_t ord[PX_NBLK];

@@ -1,4 +1,4 @@
-# Building OpenPocket
+# Building YAFX
 
 One container, one set of commands, on macOS (Apple silicon and Intel), Linux and Windows.
 

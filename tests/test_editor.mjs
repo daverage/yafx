@@ -85,6 +85,10 @@ ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") && cat.blocks[2].ty
   const syn = cat.blocks[3].types.map((t) => t.name).filter(Boolean);
   ok(syn.join() === "ARCADE,ENSEMBLE,CHOIR,HAMMOND,MONO SYNTH", `Catalogue: the SYNTH types (${syn.join(", ")})`);
 }
+{
+  const fb = cat.blocks[4].types.find((t) => t.name === "FEEDBACK");
+  ok(fb && fb.params.map((p) => p.name).join() === "LEVEL,BLOOM,HARMONIC,TOLERANCE,RELEASE" && [...new Set(fb.params[2].texts)].join() === "AUTO,ROOT,2ND,3RD,4TH", "Catalogue: SFX FEEDBACK controls and harmonic choices");
+}
 const withTexts = cat.blocks.flatMap((b) => b.types.flatMap((t) => t.params.filter((p) => p.texts))).length;
 ok(withTexts > 0 && cat.blocks.some((b) => b.types.some((t) => t.params.some((p) => p.texts && p.texts.some((x) => /ms|\d/.test(x))))), `catalogue: value texts for ${withTexts} parameters (a time, a frequency...)`);
 let st = await ed.state();

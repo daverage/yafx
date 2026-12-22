@@ -61,6 +61,22 @@ static float mo_energy(const float *x, int n, float w)
     return a * a + b * b - k * a * b;
 }
 
+/* Three bins in one pass over the window (each chain is exactly mo_energy's, so the results are bit-identical): x is read once and the
+ * three independent recurrences overlap in the FPU's pipeline. Used where the judge needs several bins at once (a burst, once a sweep). */
+static void mo_energy3(const float *x, int n, float w0, float w1, float w2, float *e)
+{
+    const float k0 = 2.0f * cosf(w0), k1 = 2.0f * cosf(w1), k2 = 2.0f * cosf(w2);
+    float a0 = 0, b0 = 0, a1 = 0, b1 = 0, a2 = 0, b2 = 0;
+    for (int i = 0; i < n; i++) {
+        const float v = x[i];
+        const float y0 = v + k0 * a0 - b0, y1 = v + k1 * a1 - b1, y2 = v + k2 * a2 - b2;
+        b0 = a0; a0 = y0; b1 = a1; a1 = y1; b2 = a2; a2 = y2;
+    }
+    e[0] = a0 * a0 + b0 * b0 - k0 * a0 * b0;
+    e[1] = a1 * a1 + b1 * b1 - k1 * a1 * b1;
+    e[2] = a2 * a2 + b2 * b2 - k2 * a2 * b2;
+}
+
 static __attribute__((noinline)) float mo_hybrid(px_mono *m, float T)
 {
     /* On a sustained high bend, a ringing string can double the period.
@@ -94,9 +110,9 @@ static __attribute__((noinline)) float mo_hybrid(px_mono *m, float T)
     }
     const int n = (int)(2 * T + 0.5f);
     const float w = 2 * PI_F / T;
-    float p[9];
-    for (int h = 1; h <= 8; h++)
-        if (h != 5 && h != 7) p[h] = mo_energy(m->s, n, w * h);
+    float p[9], q[3];
+    mo_energy3(m->s, n, w * 1, w * 2, w * 3, q); p[1] = q[0]; p[2] = q[1]; p[3] = q[2];
+    mo_energy3(m->s, n, w * 4, w * 6, w * 8, q); p[4] = q[0]; p[6] = q[1]; p[8] = q[2];
 
     /* Keep real bass notes, including those with a strong second harmonic.
      * Require evidence for both upper notes before overriding the period. */

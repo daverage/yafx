@@ -4,7 +4,7 @@
 // previous preset, a tuner (the pedal's own: it hears the guitar, the editor draws the note), a screen lock and three looks. Everything here is the pedal's
 // own state, read through the editor protocol; nothing is kept in the page except the look.
 import { app, $, h, icon, pretty, on } from "./edcore.js";
-import { setOn, setValveOn } from "./edsound.js";
+import { feedbackSelected, setOn, setValveOn } from "./edsound.js";
 import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
 import { createTunerPoll } from "./edtunerpoll.js";
@@ -55,7 +55,7 @@ function render() {
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
     const momentary = t === WHAMMY_ACTION;
     const on_ = valve ? !!p.valveOn : b !== null && !!p.on[b];
-    const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : t === 11 ? "Path A" : t === 14 ? "Path B" : momentary ? "Whammy (momentary)" : "Nothing";
+    const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : t === 11 ? "Path A" : t === 14 ? "Path B" : momentary ? (feedbackSelected() ? "Feedback (momentary)" : "Whammy (momentary)") : "Nothing";
     return h("button", { type: "button", class: `st-fs${on_ ? " on" : ""}${t === 12 && fs.bypass ? " on" : ""}`, disabled: locked || (!valve && b === null), style: b !== null ? `--c:${blockName(b).color}` : "", onclick: () => valve ? setValveOn(!on_) : setOn(b, !on_) },
       h("small", { text: name }), h("b", { text: what }),
       h("span", { text: fs.stomp ? (valve || b !== null ? (on_ ? "On" : "Off") : t === 12 ? (fs.bypass ? "Bypassed" : "") : "") : "Changes the preset" }),

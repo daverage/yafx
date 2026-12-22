@@ -19,7 +19,10 @@ export function presetBytes(preset, whammyUnison = false) {
   b.set(preset.on, NAME);
   b.set(preset.type, NAME + NBLK);
   b.set(preset.p.flat(), NAME + 2 * NBLK);
-  if (whammyUnison) b[NAME + 2 * NBLK + 2 * NPAR] = 50; // PITCH SHIFT
+  if (whammyUnison) {                                   // the momentary footswitch not held: PITCH WHAMMY at unison, SFX FEEDBACK silent (0.19.3)
+    if (preset.on[2] && preset.type[2] === 1) b[NAME + 2 * NBLK + 2 * NPAR] = 50;   // PITCH SHIFT
+    if (preset.on[4] && preset.type[4] === 22) b[NAME + 2 * NBLK + 4 * NPAR] = 0;    // SFX FEEDBACK LEVEL
+  }
   b.set(preset.order, NAME + 2 * NBLK + NBLK * NPAR);
   b[size] = preset.valveOn ? 1 : 0;
   b[size + 1] = preset.valveDrive ?? 71;

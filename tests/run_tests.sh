@@ -136,6 +136,8 @@ done
 for runs in 1 0; do
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/sharm_test.c firmware/px_math.c -lm -o build/sharm_test_$runs
   run_summary 1 build/sharm_test_$runs
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/feedback_test.c firmware/px_math.c -lm -o build/feedback_test_$runs
+  run_summary 3 build/feedback_test_$runs
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/fixed_pitch_test.c firmware/px_math.c -lm -o build/fixed_pitch_test_$runs
   run_summary 1 build/fixed_pitch_test_$runs
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/detune_centre_test.c firmware/px_math.c -lm -o build/detune_centre_test_$runs

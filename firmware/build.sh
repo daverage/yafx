@@ -52,7 +52,7 @@ $CC -Os -c -x ir "$HERE/sdk/iis.bc" -o "$O/iis.o"
 # linker puts them in the RAM code window (firmware/app.ld). --plain: px_dsp.o's hand-written routines (NAM, filters).
 RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_block rv_front
   bq_block bq_block2 drive_buffer pitch_run erb_bank pxt_run pxt_layer_run
-  gate_run comp_run bq_chain lowest_pitch_run pxl_run pxr_advance lf_run lf_pick
+  gate_run comp_run bq_chain lowest_pitch_run opl_erb_octaves opl_erb_bank opl_select pxl_run pxr_advance lf_run lf_pick
   bs_run bs_bank bs_band bs_mix bs_tick bs_chain organ_run organ_pick hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
   td_run td_whammy_run td_bass_run bg_run td_sample td_start td_job_run td_ujob_run td_corr td_align
