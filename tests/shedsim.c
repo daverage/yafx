@@ -98,6 +98,20 @@ int main(void)
         e.pfs[PX_B_GATE] = 900.0f; e.pfs[PX_B_BST] = 90.0f; e.pfs[PX_B_MOD] = pass ? 30.0f : 60.0f; e.pfs[PX_B_EQ] = 10.0f;
         CHECK(px_engine_heaviest(&e) == (pass ? PX_B_BST : PX_B_MOD), "routing %d: %s is shed (got %d)", pass, pass ? "BST, alone on B, because MOD saves under half as much" : "MOD, so that B still sounds", px_engine_heaviest(&e));
     }
+    /* 0.19.1: late calls (a click each) count at once: 3 within about 1 s shed the heaviest block, though the load's average is low */
+    setup();
+    CHECK(px_shed_late(&sh, &e, 70) == PX_SHED_NONE && px_shed_late(&sh, &e, 70) == PX_SHED_NONE && e.shed == 0, "late: two late calls: nothing yet");
+    CHECK(px_shed_late(&sh, &e, 70) == PX_SHED_DID && e.shed == (1u << PX_B_BST), "late: the third: the heaviest (BST) is shed (mask %x)", e.shed);
+    CHECK(sh.cost[PX_B_BST] > 0, "late: its cost is remembered for the way back (%u)", sh.cost[PX_B_BST]);
+    for (int i = 0; i < 6; i++) CHECK(px_shed_late(&sh, &e, 70) == PX_SHED_NONE, "late: in the grace after a shed nothing more is shed");
+    setup();
+    px_shed_late(&sh, &e, 70); for (int i = 0; i < 400; i++) block(40);
+    CHECK(px_shed_late(&sh, &e, 70) == PX_SHED_NONE && px_shed_late(&sh, &e, 70) == PX_SHED_NONE && e.shed == 0, "late: late calls more than a second apart do not add up");
+    setup();
+    for (int i = 0; i < 4; i++) { for (int k = 0; k < 400; k++) block(40); px_shed_late(&sh, &e, 70); }
+    CHECK(e.shed == 0, "late: one a second for a long time: nothing shed");
+    setup(); px_shed_late(&sh, &e, 70); px_shed_late(&sh, &e, 70); block(60); block(60);
+    CHECK(px_shed_late(&sh, &e, 70) == PX_SHED_DID, "late: the window is counted in blocks (calls in between do not reset it)");
     if (bad) { printf("%d problems\n", bad); return 1; }
     printf("LOAD SHEDDING (policy) ok: 0 problems\n"); return 0;
 }

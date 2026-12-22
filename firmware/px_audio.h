@@ -253,7 +253,10 @@ static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the 
     a_load = a_lds / (8u * A_QX);
     if (pct > a_peak) a_peak = pct;
     if (pct > a_peak_all) a_peak_all = pct;
-    if (pct >= 100u && !a_hold) { a_xrun++; a_xrun_at = a_blocks; }
+    if (pct >= 100u && !a_hold) {
+        a_xrun++; a_xrun_at = a_blocks;
+        if (!a_bypass && px_shed_late(&a_sh, &g_eng, a_load) == PX_SHED_DID) a_shed = g_eng.shed;   /* 0.19.1: a late call counts at once, not only in the pair's average */
+    }
     a_shed = g_eng.shed;
     {
         int open = 0;

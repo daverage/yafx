@@ -97,7 +97,7 @@ async function ping() {
     const gap = Date.now() - pinged;
     pinged = Date.now();
     if (gap > 4000 && app.conn === "ready") { await app.ed.watch(true); if (!comparing()) { app.st = await app.ed.state(); app.focus = app.st.focus; emit("state", { push: true }); } }
-    app.ping = await app.ed.ping(); await readShed(); renderLoad(); emit("ping");
+    app.ping = await app.ed.ping(); noteLate(app.ping); await readShed(); renderLoad(); emit("ping");
   } catch (_) { }
 }
 
@@ -195,7 +195,16 @@ async function readShed() {
   }
 }
 async function restoreShed() { try { app.shed = null; await app.ed.shed(true); } catch (_) { } ping(); }
-function loadLevel(p) { return p.bypass ? "over" : p.shed ? "high" : p.load >= 85 ? "high" : p.load >= 70 ? "warm" : "ok"; }
+// 0.19.1: the meter is an average of about 8 blocks, but one call over its time is a click: late blocks in the last 10 s turn the meter red whatever the average says
+function noteLate(p) {
+  const now = Date.now(), log = (app.lateLog ||= []);
+  if (p.xrun === undefined) { app.lateRecent = 0; return; }
+  if (log.length && p.xrun < log.at(-1).n) log.length = 0;      // the pedal restarted
+  log.push({ t: now, n: p.xrun });
+  while (log.length > 1 && now - log[0].t > 10000) log.shift();
+  app.lateRecent = log.at(-1).n - log[0].n;
+}
+function loadLevel(p) { return p.bypass ? "over" : p.shed ? "high" : p.load >= 85 || app.lateRecent > 0 ? "high" : p.load >= 70 ? "warm" : "ok"; }
 function renderLoad() {
   const p = app.ping;
   if (!p) return;
@@ -213,6 +222,7 @@ function renderLoadPop() {
   const words = { ok: "Room to spare.", warm: "Getting full: another heavy effect may not fit.", high: "Near the limit. One more effect can push the pedal into its overload guard.",
     over: "Overload guard: the pedal passes the guitar through without effects. Switch an effect off, or choose a lighter type." };
   if (p.shed && app.shed && app.st) words.high = `Overload: ${app.shed.blocks.map((b) => app.cat.blocks[b].title).join(", ")} ${app.shed.blocks.length > 1 ? "are" : "is"} switched off to keep the sound going. Choose a lighter type, switch another effect off, or bring it back.`;
+  if (app.lateRecent > 0 && !p.bypass && !(p.shed && app.shed)) words.high = `Clicking: ${app.lateRecent} late audio block${app.lateRecent > 1 ? "s" : ""} in the last 10 seconds, though the average load is ${p.load}%. Peaks of one block are what click. Switch an effect off or choose a lighter type.`;
   pop.textContent = "";
   pop.append(popHead(`DSP ${p.load}%`, words[lv]),
     h("dl", { class: "facts" },
