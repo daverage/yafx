@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * cc -std=c99 -O2 tests/engine/lowest_tracker_test.c -lm -o build/lowest_tracker_test
  * Measure just the octave down. No shifter, bass EQ, dry or octave up. */
-#include "../../lowest_octave_hq.h"
+#include "../../exports/lowest_octave_hq.h"
 #include <assert.h>
 #include <stdio.h>
 

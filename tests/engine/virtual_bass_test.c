@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * cc -std=c99 -O2 tests/engine/virtual_bass_test.c -lm -o build/vbass && build/vbass */
-#include "../../virtual_bass.h"
+#include "../../exports/virtual_bass.h"
 #include <stdio.h>
 #include <assert.h>
 

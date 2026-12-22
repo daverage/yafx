@@ -1,6 +1,6 @@
 # YAFX work packages
 
-Design spec and progress record for the next stretch of work after 0.18.1 (`0b481b0`). Derived from the review in [REVIEWS.md](REVIEWS.md), checked against the source, [RANKED-UPDATES.md](RANKED-UPDATES.md) (tickets 1 to 41) and the hardware findings recorded so far.
+Design spec and progress record for the next stretch of work after 0.18.1 (`0b481b0`). Derived from the review in [REVIEWS.md](research/REVIEWS.md), checked against the source, [RANKED-UPDATES.md](RANKED-UPDATES.md) (tickets 1 to 41) and the hardware findings recorded so far.
 
 **How to use this file.** Take one WP at a time. Set its status when work starts and when it ends, and add a line to the [progress log](#progress-log) with the date, commit and evidence (test name, board result, listening note). A WP is only Done when its "Done when" line is met. Host results and board results are recorded separately; a host pass never closes a board item.
 

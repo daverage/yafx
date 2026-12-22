@@ -4,6 +4,12 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.4
+
+- **No change to the sound or the firmware's behaviour.** The version label moves on so the release, the installer and the website agree with the source.
+- **Demos** on the Sounds page: a new one for FEEDBACK and a new one for LOWEST OCTAVE HQ (the old one pre-dated the 0.18 tracker and SHAPE). Rendered by `tools/research/demo_render.c` from the Guitar-TECHS loops, at the type defaults, cab off.
+- **Repository tidy-up.** The standalone single-header exports (`lowest_octave_hq.h`, `lowest_note_2.h`, `mono_synth.h`, `bass_sim.h`, `virtual_bass.h`) moved from the repository root to `exports/`; superseded notes are in `docs/archive/`, research in `docs/research/`, and `docs/README.md` indexes the guides.
+
 ## YAFX 0.19.3
 
 - **FEEDBACK** is new in SFX: amp feedback on the note you play, for single notes. Four narrow resonators on the first four harmonics are fed by the guitar and by their own clipped sum, so the sound is the string's own partial boosted, never a generated tone. Its level swells in steadily (rising in dB) over BLOOM, 50 ms to 4 s, to a top that follows how hard you played, and fades out smoothly; a new note takes over in 40 ms. In AUTO the harmonics compete and drift, so the note can hop to another, as real feedback does; ROOT, 2ND, 3RD and 4TH pin one. TOLERANCE sets how wide the filters are (tight follows the string exactly, wide forgives bends), RELEASE how long it holds after the string is gone. The tracker sleeps once the note is locked. Assign **Feedback (momentary)** to a footswitch in STOMP mode: the effect, and its tracker, are off until you hold the switch. About 25 % of the DSP while a guitar plays continuously.

@@ -48,6 +48,12 @@ Numerical rule: the pedal has no hardware sqrt and does not fuse multiply-add. T
 
 **Host tooling (`tools/`)** — `op.mjs` (entry point for everything), `sim.mjs` + `tools/sim/` (hosted simulator), `uboot_rescue.py` (BlackBox rescue over the chip's UBOOT mode), `cost_table.mjs` (writes `docs/pxcost.js` from a pedal), `reamp/`, and the generators `gen_triode.py`, `mk_pa_ir.py` and `mkfont.py`.
 
+## Layout notes
+
+- `exports/` holds the standalone single-header exports of single effects or engines (`lowest_octave_hq.h`, `lowest_note_2.h`, `mono_synth.h`, `bass_sim.h`, `virtual_bass.h`). They are not the firmware engine and are not compiled into it; only a few tests in `tests/engine/` include them.
+- `docs/README.md` indexes the Markdown guides; `docs/research/` and `docs/archive/` hold research and superseded notes. Do not move the `docs/*.html|js` files (GitHub Pages).
+- Test output (screens as .ppm) goes under `build/`, never the repository root.
+
 ## Documentation rule
 
 Any change to an effect, a new effect, a new or changed menu item, page or setting, or any other user-facing feature must update the manuals in the same change:
