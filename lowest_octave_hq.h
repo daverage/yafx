@@ -27,28 +27,36 @@ static inline float opl_f01(uint8_t v) { return (float)(v > 100 ? 100 : v) * 0.0
 #define opl_ERB_L_SC    0.06f
 #define opl_ERB_L_WIDTH 1.0f
 #define opl_ERB_FULL  ((float)opl_ERB_O_BANDS)
-#define opl_LOW_SEL_MIN 0.2f
+#define opl_PHASE_BANDS 5  /* resolve overlapping low-string peaks up through the open G */
 #define opl_LOW_MAKEUP 2.8f                                /* v73: +9 dB at RANGE 1 */
 #define opl_PX_LOWEST_HQ_GAIN 1.4f                         /* Synth2: LOWEST OCTAVE HQ's own octave-down gain, on top of opl_LOW_MAKEUP (not shared with POLY OCTAVE HQ) */
 #define opl_LOW_RANGE_BOOST 0.7f                           /* Synth2: LOWEST OCTAVE HQ extra make-up at RANGE 1 (x1.7, +4.6 dB) */
 #define opl_LOW_ATTACK  0.06f                              /* v73: 1.5 ms at 11.025 kHz */
-#define opl_LOW_RELEASE 0.0018f                            /* v73: 50 ms */
 typedef struct { float r, i; } opl_px_erb_complex;
 typedef struct { float b0; opl_px_erb_complex b1, b2, a1, a2; } opl_px_erb_band;
 typedef struct {
     opl_px_erb_complex z1[opl_ERB_O_BANDS], z2[opl_ERB_O_BANDS];
+    opl_px_erb_complex a[opl_ERB_O_BANDS], b[opl_ERB_O_BANDS];
     float input[32], up[32];                           /* 44.1 kHz in; 22.05 kHz out (its odd slots stay zero) */
     float in2[32], up2[32];                            /* v49: 22.05 kHz in; 11.025 kHz out (the voices, mixed) */
     uint8_t half_phase[opl_ERB_O_BANDS];
     float low_env[opl_ERB_O_BANDS];                       /* v73: each band's level, for the lowest-note selection */
+    /* Band indices are stored plus one so a reset starts unlocked. */
+    opl_px_erb_complex previous[opl_PHASE_BANDS];
+    float drift[opl_PHASE_BANDS];
+    int locked, pending, age, ticks;
     float gate[opl_ERB_O_BANDS];
     unsigned pos, pos2, idle;
 } op_low_state;
 
 typedef struct {
     opl_px_erb_band bands[opl_ERB_O_BANDS];
+    opl_px_erb_band focus[opl_ERB_O_BANDS];
+    float edge[opl_PHASE_BANDS];
     float hb[8], dry, down, up, range;
-    int lead_recovery;
+    int lead_recovery;  /* compact bank can follow upper notes without a long onset wait */
+    float env_k;
+    int period;
     float open_k, close_k, dc_k, dc;
     int count;   /* active bands, limited to the low register in virtual_bass.h */
     op_low_state state;
@@ -111,49 +119,99 @@ static inline float opl_excite(float x, float drive, float amount, float k, floa
     return x + amount * (delta - *dc);
 }
 
+/* Choose one low peak, never the sum of several open gates. Compare with
+ * the strongest band inside RANGE. A held note gets a lower threshold so
+ * a louder upper string cannot steal it during a short amplitude dip. */
+static inline void opl_select(const op_lowest_octave_hq *e, op_low_state *s)
+{
+    const float *v = s->low_env;
+    float peak = 0;
+    int n = 0;
+    while (n < e->count && n < e->range + 0.5f) {
+        if (v[n] > peak) peak = v[n];
+        ++n;
+    }
+    int next = 0;
+    const int old = s->locked - 1;
+    if (peak > 0.0004f) {
+        for (int i = 0; i < n; ++i) {
+            if (v[i] < peak * 0.105f || v[i] < 0.0004f) continue;
+            if (i && v[i] < v[i-1]) continue;
+            if (i+1 < e->count && v[i] < v[i+1] && (i >= opl_PHASE_BANDS || s->drift[i] > 0)) continue;
+            next = i+1;
+            break;
+        }
+        if (old >= 0 && old < n && next) {
+            int delta = next - s->locked;
+            const int lower_string = delta < 0 && next <= opl_PHASE_BANDS && s->drift[next-1] <= 0;
+            if ((delta == 1 || delta == -1) && !lower_string && v[old] > 0.75f * v[next-1])
+                next = s->locked;
+            if (delta > 1 && v[old] > 0.065f * peak && v[old] > 0.00035f &&
+                (!old || v[old] >= v[old-1]) && v[old] >= v[old+1])
+                next = s->locked;
+        }
+    }
+    /* A ringing upper string can outlast the root. Keep the original
+     * voice until it has actually decayed or a new upper attack dominates. */
+    if (old >= 0 && old < n && next > s->locked + 1 && v[old] > 0.00025f &&
+        v[old] > peak * 0.04f && old < opl_PHASE_BANDS && s->drift[old] <= 0)
+        next = s->locked;
+    if (next != s->pending) { s->pending = next; s->age = 0; }
+    if (next == s->locked) return;
+    /* Each decision spans about 1 ms. Give low fundamentals time to
+     * establish on a pick, and wait longer before following an upper note. */
+    int wait;
+    if (!next) wait = 6;
+    else if (!s->locked) wait = (!e->lead_recovery && next > 12) ? 15 : 7;
+    else if (next > s->locked) wait = 24;
+    else wait = 7;
+    if (++s->age >= wait) s->locked = next;
+}
+
 static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, float x)
 {
     const float range = e->range;
     const opl_px_erb_band *bands = e->bands;
     float raised = 0, lowered = 0;
-    float below = 0.0f, strongest = 0.0f, neighbour = 0.0f;              /* v73: the level of the bands under this one (bar the next) */
+    if (++state->ticks >= e->period) { state->ticks = 0; opl_select(e, state); }
     for (int i = 0; i < e->count; ++i) {
         const opl_px_erb_band *b = &bands[i];
         const opl_px_erb_complex z = opl_filter(state, b, i, x);
-        const float real = z.r, imag = z.i;
+        if (e->up != 0.0f) {
+            float rr = z.r*z.r, ii = z.i*z.i;
+            raised += (rr - ii) * opl_erb_inverse_root(rr + ii + 1e-24f);
+        }
+        /* A second complex section on the down path attenuates neighbours
+         * before phase halving. The octave-up voice keeps its original filter. */
+        b = &e->focus[i];
+        const float real = b->b0*z.r + state->a[i].r;
+        const float imag = b->b0*z.i + state->a[i].i;
+        state->a[i].r = b->b1.r*z.r - b->b1.i*z.i - (b->a1.r*real - b->a1.i*imag) + state->b[i].r;
+        state->a[i].i = b->b1.i*z.r + b->b1.r*z.i - (b->a1.r*imag + b->a1.i*real) + state->b[i].i;
+        state->b[i].r = b->b2.r*z.r - b->b2.i*z.i - (b->a2.r*real - b->a2.i*imag);
+        state->b[i].i = b->b2.i*z.r + b->b2.r*z.i - (b->a2.r*imag + b->a2.i*real);
 
         /* Phase doubling is Re(z² / |z|). For phase halving, track the
          * square root's sign across each crossing of the negative real axis. */
         const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
-        const float inv = opl_erb_inverse_root(power);
-        float g = 1.0f;
-        {   /* Compare lower bands (see EP3929910B1), weighting the neighbour at 25%. */
-            float *env = &state->low_env[i];
-            const float lvl = power * inv;             /* |z| */
-            *env += (lvl - *env) * (lvl > *env ? opl_LOW_ATTACK : opl_LOW_RELEASE);
-            /* In the lead register, a low string ringing sympathetically and
-             * filter skirts can add up to a false bass note. A single strong
-             * lower band still wins. Keep the tight original gate on low strings. */
-            const int lead = e->lead_recovery && i >= 6;
-            const float sel = lead ? 0.28f : opl_LOW_SEL_MIN;
-            const float den = *env + 1e-12f, se = sel * den;
-            const float adjacent = 0.25f * neighbour;
-            const float lower = lead ? (strongest > adjacent ? strongest : adjacent)
-                                     : below + adjacent;
-            if (lvl < 1e-8f) g = 0.0f;
-            else if (lower < 0.5f * se) g = 1.0f;          /* Skip the division well outside the ramp. */
-            else if (lower > 4.0f * se) g = 0.0f;
-            else {
-                const float r = lower / den;
-                g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
-            }
-            if (neighbour > strongest) strongest = neighbour;
-            below += neighbour; neighbour = *env;
+        /* A weak low string may be a shoulder rather than a local peak.
+         * Compare its phase advance with the upper edge of this band. A
+         * higher string leaking through the filter rotates too quickly. */
+        if (i < opl_PHASE_BANDS) {
+            const opl_px_erb_complex prev = state->previous[i];
+            float cross = prev.r*imag - prev.i*real;
+            float dot = prev.r*real + prev.i*imag;
+            state->drift[i] += 0.008f * (cross - e->edge[i]*dot - state->drift[i]);
+            state->previous[i] = (opl_px_erb_complex){real,imag};
         }
-        /* Don't pre-open on silence. Close promptly when a lower string rings. */
+        const float inv = opl_erb_inverse_root(power);
+        float *env = &state->low_env[i];
+        const float level = power * inv;
+        *env += (level - *env) * (level > *env ? opl_LOW_ATTACK : e->env_k);
+        const float g = state->locked == i+1 ? 1.0f : 0.0f;
         float *gate = &state->gate[i];
         *gate += (g - *gate) * (g > *gate ? e->open_k : e->close_k);
-        if (e->up != 0.0f) raised += (rr - ii) * inv;
+
         const unsigned negative = imag < 0.0f;
         unsigned phase = state->half_phase[i];
         if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
@@ -163,7 +221,7 @@ static inline float opl_erb_bank(op_lowest_octave_hq *e, op_low_state *state, fl
         float weight = range + 0.5f - (float)i;
         if (weight > 1.0f) weight = 1.0f;
         weight *= *gate;
-        if (e->down != 0.0f && weight > 0.0f) {
+        if (e->down != 0.0f && weight > 1e-6f) {
             /* |z| cos(arg(z)/2), evaluated without a per-band division. */
             const float half_cosine_squared = 0.5f + 0.5f * real * inv;
             const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
@@ -216,27 +274,39 @@ static inline void op_lowest_octave_hq_set(op_lowest_octave_hq *s, uint8_t dry,
     s->range = opl_erb_range_band(v, opl_ERB_L_S0, opl_ERB_L_SC);
 }
 
+static inline opl_px_erb_band opl_band(float center, float bandwidth, float rate)
+{
+    const float omega = opl_PI_F * bandwidth / rate;
+    const float a0 = 1.0f / (1.0f + 0.70710678f * sinf(omega));
+    const float half_sine = sinf(0.5f * omega);
+    const float b0 = a0 * half_sine * half_sine;
+    const float a1 = -2.0f * cosf(omega) * a0, a2 = 2.0f * a0 - 1.0f;
+    const float phase = 2.0f * opl_PI_F * center / rate;
+    const float c = cosf(phase), sn = sinf(phase);
+    const float c2 = c * c - sn * sn, s2 = 2.0f * c * sn;
+    return (opl_px_erb_band){ b0, {2.0f * b0 * c, 2.0f * b0 * sn},
+                             {b0 * c2, b0 * s2}, {a1 * c, a1 * sn}, {a2 * c2, a2 * s2} };
+}
+
 static inline void op_lowest_octave_hq_init(op_lowest_octave_hq *s, float sample_rate)
 {
     memset(s, 0, sizeof *s);
     const float rate = sample_rate * 0.25f;
     s->count = opl_ERB_O_BANDS;
+    s->period = (int)(rate * 0.001f + 0.5f);
+    s->env_k = 1.0f - expf(-1.0f / (rate * 0.012f));
     s->open_k = 1.0f - expf(-1.0f / (rate * 0.007f));
     s->close_k = 1.0f - expf(-1.0f / (rate * 0.002f));
     s->dc_k = 1.0f - expf(-2.0f * opl_PI_F * 12.0f / rate);
     const float s0 = opl_ERB_L_S0, sc = opl_ERB_L_SC, width = opl_ERB_L_WIDTH;
     float center = opl_ERB_LOW;
     for (int i = 0; i < opl_ERB_O_BANDS; ++i, center += s0 + sc * center) {
-        const float omega = opl_PI_F * width * (s0 + sc * center) / rate;
-        const float a0 = 1.0f / (1.0f + 0.70710678f * sinf(omega));
-        const float half_sine = sinf(0.5f * omega);
-        const float b0 = a0 * half_sine * half_sine;
-        const float a1 = -2.0f * cosf(omega) * a0, a2 = 2.0f * a0 - 1.0f;
-        const float phase = 2.0f * opl_PI_F * center / rate;
-        const float c = cosf(phase), sn = sinf(phase);
-        const float c2 = c * c - sn * sn, s2 = 2.0f * c * sn;
-        s->bands[i] = (opl_px_erb_band){ b0, {2.0f * b0 * c, 2.0f * b0 * sn},
-                                 {b0 * c2, b0 * s2}, {a1 * c, a1 * sn}, {a2 * c2, a2 * s2} };
+        float spacing = s0 + sc * center;
+        if (i < opl_PHASE_BANDS) s->edge[i] = tanf(2.0f * opl_PI_F * (center + 0.75f*spacing) / rate);
+        s->bands[i] = opl_band(center, width * spacing, rate);
+        /* Offset the second pass toward the gap above each centre. This
+         * avoids losing notes that land halfway between two filters. */
+        s->focus[i] = opl_band(center + 0.405f * spacing, 0.78f * spacing, rate);
     }
     for (int i = 0; i < 8; ++i) {
         const float offset = (float)(2 * i + 1);
