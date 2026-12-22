@@ -4,6 +4,10 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.5
+
+- **Web editor: update link.** When the pedal's firmware is older than the newest release, the editor's header shows "Update to X.Y.Z", a link to the installer, on every connection. Until now it said so once, in a toast, per release and per browser. The toast stays. No change to the sound or the firmware's behaviour.
+
 ## YAFX 0.19.4
 
 - **No change to the sound or the firmware's behaviour.** The version label moves on so the release, the installer and the website agree with the source.

@@ -61,7 +61,9 @@ async function connect() {
     pinged = Date.now();
     ping();
     loadBank();
-    if (was !== "lost") checkFirmware(info.identity, {          // a newer firmware? offered once per release, quietly (RANKED-UPDATES 41)
+    if (was !== "lost") $("fwnew").hidden = true;
+    if (was !== "lost") checkFirmware(info.identity, {
+      badge: (v) => { $("fwnewv").textContent = `Update to ${v}`; $("fwnew").title = `Firmware ${v} is available; this pedal has ${info.identity.replace(/^.*_/, "")}. Open the installer.`; $("fwnew").hidden = false; },          // a newer firmware? offered once per release, quietly (RANKED-UPDATES 41)
       fetchJson: async (u) => { const r = await fetch(u, { cache: "no-store" }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); },
       store: { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } } },
       offer: (v) => toast(`A newer firmware is available: ${v} (this pedal has ${info.identity.replace(/^.*_/, "")}).`, { kind: "info", action: { label: "Open the installer", run: () => { location.href = "install.html"; } } }),

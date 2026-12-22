@@ -329,9 +329,10 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(firmwareStatus("PocketX_1015", "0.18.0") === "newer" && firmwareStatus("PocketX_016", "0.18.0") === "official", "firmware check: a legacy YAFX identity is behind; the official firmware (a number under 900) is left alone");
   ok(firmwareStatus("", "0.18.0") === "unknown" && firmwareStatus("BlackBox_0.18.0", "garbage") === "unknown" && firmwareStatus("BlackBox_0.18.0", undefined) === "unknown", "firmware check: an unreadable identity or manifest is unknown");
   const kv = new Map(), store = { get: (k) => kv.get(k) ?? null, set: (k, v) => kv.set(k, v) }, offered = [];
-  const run = (identity, fetchJson) => checkFirmware(identity, { fetchJson, store, offer: (v) => offered.push(v) });
+  const badged = [], run = (identity, fetchJson) => checkFirmware(identity, { fetchJson, store, offer: (v) => offered.push(v), badge: (v) => badged.push(v) });
   ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.0" })) === "offered" && offered.join() === "0.18.0", "firmware check: a newer release is offered");
   ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.0" })) === "seen" && offered.length === 1, "firmware check: the same release is not offered twice");
+  ok(badged.join() === "0.18.0,0.18.0", "firmware check: the header badge is set on every connect, not once per release");
   ok(await run("BlackBox_0.17.0", async () => ({ version: "0.18.1" })) === "offered" && offered.length === 2, "firmware check: the next release is offered again");
   ok(await run("BlackBox_0.18.1", async () => ({ version: "0.18.1" })) === "none" && await run("PocketX_016", async () => ({ version: "9.0.0" })) === "none", "firmware check: current and official firmware get no message");
   ok(await run("BlackBox_0.1.0", async () => { throw new Error("offline"); }) === "none" && await run("BlackBox_0.1.0", async () => ({ nope: 1 })) === "none" && offered.length === 2, "firmware check: offline or an unreadable manifest is silent");

@@ -183,6 +183,7 @@ button.chip.link { color: var(--acc); border-color: color-mix(in oklch, var(--ac
 @media (hover: hover) and (pointer: fine) { .tabs button:hover { color: var(--ink); } }
 .bar-end { margin-inline-start: auto; display: flex; align-items: center; gap: 2px; }
 .conn { display: inline-flex; align-items: center; gap: 8px; min-block-size: 38px; padding-inline: 10px; border: 1px solid transparent; border-radius: var(--r); background: transparent; font-size: 0.875rem; font-weight: 600; color: var(--dim); max-inline-size: 34ch; }
+.fwnew { color: var(--ink); border-color: currentColor; text-decoration: none; }
 .conn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 900px) { .tabs .ic, .bar-end .conn .ic { display: none; } }
 .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--ok); flex: none; }
