@@ -16,6 +16,10 @@ The editor also runs on a phone, can be installed as an app, and connects over U
 
 ![The editor on a phone](docs/screenshots/editor-mobile.png)
 
+Parallel routing splits the chain into two paths, A and B, that run side by side and merge again:
+
+![The editor with parallel routing: two paths between SPLIT and MERGE](docs/screenshots/editor-parallel.png)
+
 ## A different kind of multi-effects
 
 | Capability | What YAFX offers |

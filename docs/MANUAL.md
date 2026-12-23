@@ -152,6 +152,10 @@ Normally the chain is one line: every effect feeds the next. With paths switched
 
 **While playing:** on the Footswitches page, give a double tap or a hold the action **PATH A** or **PATH B** (mutes that path until you press again or change preset), or **A/B SWAP**. In the web editor, the Sound page draws the two paths as two rows of tiles. Drag the SPLIT and MERGE markers, and drag a tile into the other row (or press Alt+up / Alt+down) to move it to the other path.
 
+![The web editor with parallel routing on: path A above, path B below, between SPLIT and MERGE](screenshots/editor-parallel.png)
+
+The **Parallel routing** switch and the **Path A** and **Path B** levels (with each path's share of the DSP) are beside the chain, under Patch volume.
+
 ## 7 Valve input
 
 ![The Valve page](manual/07-valve.png)
@@ -197,6 +201,8 @@ Details of the leveller and level training are in [SOUNDS-AND-CONTROLS.md](SOUND
 ## 11 Web editor
 
 Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge on a computer, or Chrome on an Android phone, and press **Connect**. It shows the pedal's sound live and everything you change appears on the pedal.
+
+![The web editor: preset list, scenes, the signal chain and the Fuzz Face settings](screenshots/editor-scenes.png)
 
 **Over USB** (the reference way): connect the pedal with a USB-C cable that carries data.
 
