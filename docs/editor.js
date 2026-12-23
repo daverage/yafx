@@ -56,7 +56,7 @@ async function connect(how) {
     app.access.onstatechange = onPorts;
     const e = new Editor(app.access, app.access.bluetooth ? { timeout: 5000, infoTimeout: 5000 } : {});   // (a radio link is slower: the first catalogue read takes a while)
     const info = await e.connect();
-    if (!info) { setConn(was === "lost" ? "lost" : "notfound"); return; }
+    if (!info) { if (app.access.bluetooth) { app.access.close(); app.access = null; } setConn(was === "lost" ? "lost" : auto ? "idle" : "notfound"); return; }   // (a radio link that got no answer is let go: the pedal takes one link at a time)
     app.ed = e; app.info = info;
     e.onLost = lost;
     if (was !== "lost") { progress = 0; setConn("loading"); }
@@ -87,8 +87,9 @@ async function connect(how) {
   } catch (e) {
     if (app.ed) app.ed.close();
     app.ed = null;
-    setConn(was === "lost" ? "lost" : "notfound");
-    if (was !== "lost") say(`The pedal stopped answering while it was read (${e.message}). Check the cable and try again.`, "err");
+    if (app.access && app.access.bluetooth) { app.access.close(); app.access = null; }
+    setConn(was === "lost" ? "lost" : auto ? "idle" : "notfound");
+    if (was !== "lost" && !auto) say(`The pedal stopped answering while it was read (${e.message}). Check the cable and try again.`, "err");
   } finally { connecting = false; }
 }
 function lost() {
@@ -400,8 +401,8 @@ async function knownBle() {
   return d;
 }
 let lastLink = null; try { lastLink = localStorage.getItem("yafx-last"); } catch (_) { }
-if (lastLink === "ble" && navigator.bluetooth && navigator.bluetooth.getDevices) connect("ble-auto");
+// (the automatic Bluetooth reconnect on load is switched off: after 0.19.8 the chooser stopped finding the pedal; connect("ble-auto") is kept for when that is understood)
 // a pedal this page was already allowed to use: no need to press Connect again
-if (lastLink !== "ble" && navigator.permissions && navigator.requestMIDIAccess) {
+if (navigator.permissions && navigator.requestMIDIAccess) {
   navigator.permissions.query({ name: "midi", sysex: true }).then((s) => { if (s.state === "granted" && app.conn === "idle") connect(); }, () => { });
 }
