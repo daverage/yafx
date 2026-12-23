@@ -55,7 +55,23 @@ static void ed_str(const char *s, uint32_t max)
     for (uint32_t i = 0; s && s[i] && i < max; i++) ed_b((uint8_t)s[i]);
     ed_b(0);
 }
-static void ed_send(void) { ed_out[ed_n++] = 0xF7; ota_wire_send(ed_out, ed_n); }
+#ifndef OP_BLE_ED
+#define OP_BLE_ED OP_BLE                               /* the editor also answers over Bluetooth LE MIDI (px_ble_ed.h) */
+#endif
+#if OP_BLE_ED
+static int bed_send(const uint8_t *p, uint32_t n);      /* px_ble_ed.h (included after this file on the pedal) */
+static int bed_get(const uint8_t **p, uint32_t *n);
+static void bed_done(void);
+static uint8_t ed_ble;                                 /* the last frame came over Bluetooth: replies and pushes go back that way */
+#endif
+static void ed_send(void)
+{
+    ed_out[ed_n++] = 0xF7;
+#if OP_BLE_ED
+    if (ed_ble) { bed_send(ed_out, ed_n); return; }
+#endif
+    ota_wire_send(ed_out, ed_n);
+}
 static void ed_preset(const px_preset_t *p)
 {
     const uint8_t *b = (const uint8_t *)p;
@@ -584,12 +600,23 @@ static void ed_service(uint32_t now)
         uint32_t h = ed_state_hash();
         if (h != ed_w.hash) { ed_w.hash = h; ed_w.push_ms = now; ed_state_frame(); ed_send(); }
     }
-    if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_H0 || p[1] != ED_H1 || p[2] != ED_H2)
+    int via_ble = 0;
+    if (!ota_frame_get(&p, &n)) {
+#if OP_BLE_ED
+        via_ble = bed_get(&p, &n);                     /* Bluetooth: only the editor's own frames get this far */
+#endif
+        if (!via_ble) return;
+    }
+    if (n < 4u || p[0] != ED_H0 || p[1] != ED_H1 || p[2] != ED_H2)
         return;
     {
         static uint8_t f[4u + 2u + sizeof(px_preset_t) + ED_SCENE_WIRE]; /* SLOT_PUT with scenes */
         uint32_t k = n > sizeof f ? 0u : n, i;   /* a frame too long for any command: dropped, no reply (no diag counter) */
         for (i = 0; i < k; i++) f[i] = p[i];
+#if OP_BLE_ED
+        ed_ble = (uint8_t)via_ble;
+        if (via_ble) bed_done(); else
+#endif
         ota_frame_done();                              /* free the frame buffer before replying */
         ed_w.last_ms = now;
         if (k) ed_handle(f + 4, k - 4u);

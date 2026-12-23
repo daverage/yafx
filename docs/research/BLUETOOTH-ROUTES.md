@@ -69,6 +69,10 @@ Licence: the stack is `GPL-3.0-only OR MPL-2.0`, the captured RF table Apache-2.
 
 The standard package includes Bluetooth MIDI input in alpha. The radio starts off unless enabled in the MIDI menu and saved before reboot. Mac-to-BlackBox Program Change and Control Change worked on hardware.
 
+### 0.19.7 status
+
+The editor's SysEx now runs both ways over the BLE-MIDI link (`firmware/px_ble_ed.h`; web side `docs/pxble.js`, Web Bluetooth). Host tests cover the codec round trip and the editor against a simulated pedal; it has not been run on a pedal. The update protocol is excluded from the radio path by design.
+
 ### Step 3, as built (2026-12-11)
 
 `OP_BLE=1 sh firmware/build.sh` (in the container) makes `firmware/openpocket-ble.bin` and `build/ble/*.fwsc`; the release

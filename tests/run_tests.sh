@@ -304,6 +304,10 @@ node tests/test_audio.mjs
 echo "== editor"
 $CC -O1 -Wall -Wno-unused-function -o build/edsim tests/edsim.c engine/px_dsp.c firmware/px_math.c -lm
 node tests/test_editor.mjs
+echo "== editor over Bluetooth LE MIDI (px_ble_ed.h, pxble.js)"
+$CC -O1 -Wall -Wno-unused-function tests/test_ble_ed.c -o build/test_ble_ed && build/test_ble_ed
+node tests/test_ble_ed.mjs
+node tests/test_pwa.mjs
 node tests/test_ping.mjs
 node tests/test_editor_logic.mjs
 node tests/test_look.mjs

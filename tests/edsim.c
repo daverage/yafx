@@ -188,7 +188,45 @@ static int ota_wire_send(const uint8_t *p, uint32_t n)
 #include "../firmware/px_store.h"
 #include "../firmware/px_level.h"
 #include "../firmware/ui_global.h"
+/* the editor over Bluetooth LE MIDI: the pedal's own px_ble_ed.h behind the pinned stack's BLE-MIDI codec (stdin "ble <hex>": one notification in; stdout "ble <hex>": one out) */
+#define OP_BLE_ED 1
+static uint8_t bed_conn_v = 1;
+#define bed_conn bed_conn_v
+#define BED_NOW() ms_now()
+#include "../firmware/px_ble_ed.h"
+#include "../third_party/optimist_ble/firmware/src/ble/ble_midi.c"
 #include "../firmware/px_editor.h"
+
+static struct ble_midi_dec ble_dec;
+static uint32_t ble_cap = 20;                          /* ATT MTU - 3 (--ble-cap N) */
+static void ble_sink(void *ctx, uint32_t pkt, uint16_t ts) { (void)ctx; (void)ts; bed_in(pkt); }
+static void ble_flush(const struct ble_midi_enc *e, const uint8_t *buf)
+{
+    uint16_t n = ble_midi_enc_len(e);
+    if (!n) return;
+    printf("ble ");
+    for (uint16_t i = 0; i < n; i++) printf("%02x", buf[i]);
+    printf("\n");
+    fflush(stdout);
+}
+static void ble_drain(void)
+{
+    uint8_t buf[512];
+    struct ble_midi_enc e;
+    uint32_t pkt, t;
+    ble_midi_enc_begin(&e, buf, (uint16_t)ble_cap);
+    while (bed_peek(&pkt, &t)) {
+        int r = ble_midi_enc_add(&e, pkt, t);
+        if (!r) {
+            if (!ble_midi_enc_len(&e)) break;
+            ble_flush(&e, buf);
+            ble_midi_enc_begin(&e, buf, (uint16_t)ble_cap);
+            continue;
+        }
+        bed_pop();
+    }
+    ble_flush(&e, buf);
+}
 
 static int hexv(int c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; }
 static int closed;
@@ -416,7 +454,7 @@ static void poll_in(uint32_t ms)
     static size_t ll;
     fd_set fs;
     struct timeval tv = {0, (long)ms * 1000};
-    if (frame_full || closed) return;
+    if (frame_full || bed_ready || closed) return;
     FD_ZERO(&fs);
     FD_SET(0, &fs);
     if (select(1, &fs, 0, 0, &tv) <= 0) return;
@@ -430,6 +468,13 @@ static void poll_in(uint32_t ms)
     line[ll] = 0;
     ll = 0;
     if (line[0] == '#') { command(line); return; }
+    if (!strncmp(line, "ble ", 4)) {
+        uint32_t n = 0, i;
+        uint8_t m[512];
+        for (i = 4; line[i] && line[i + 1] && n < sizeof m; i += 2) m[n++] = (uint8_t)(hexv(line[i]) << 4 | hexv(line[i + 1]));
+        ble_midi_dec(&ble_dec, m, (uint16_t)n, ble_sink, 0);
+        return;
+    }
     {
         uint32_t n = 0, i;
         uint8_t m[4096];
@@ -448,6 +493,7 @@ int main(int argc, char **argv)
     memset(nor, 0xFF, sizeof nor);
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
+        else if (!strcmp(argv[i], "--ble-cap") && i + 1 < argc) ble_cap = (uint32_t)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--persist") && i + 1 < argc) persist = argv[++i];
         else { FILE *f = fopen(argv[i], "rb"); if (f) { if (fread(nor, 1, sizeof nor, f)) { } fclose(f); } }
     }
@@ -467,6 +513,7 @@ int main(int argc, char **argv)
         poll_in(5);
         train_play();
         ed_service(ms_now());
+        ble_drain();
         buttons_service(ms_now());
         frame_draw();
         if (persist && flash_dirty) { flash_dirty = 0; if (write_flash(persist)) fprintf(stderr, "edsim: cannot write %s\n", persist); }

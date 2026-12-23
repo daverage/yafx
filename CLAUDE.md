@@ -77,7 +77,8 @@ Versions are major.minor.patch from 0.9.0 (it was v115 / build 1015). The pedal 
 3. `docs/install.html`: the "What's new" card (`id="whatsnew" data-version="X.Y.Z"`, heading `What’s new in X.Y.Z`, bullets) and its gate `cmpVersion(m.version, "X.Y.Z") < 0`.
 4. Baseline labels in `docs/compare.html`, `docs/sounds.html`, `docs/DIFFERENCES-FROM-UPSTREAM.md`, and the file name in `docs/firmware/README.md`.
 5. `tests/browser/test_page.mjs`: the manifest fixture (`version: "X.Y.Z"`, `_X.Y.Z`, notes text).
-6. Rebuild: `make package` regenerates `manifest.json` and the `.fwsc` names; publish to gh-pages and the release only when asked (the tag is `vX.Y.Z`).
+6. `docs/sw.js`: `CACHE` = `yafx-editor-X.Y.Z` (`tests/test_pwa.mjs` checks).
+7. Rebuild: `make package` regenerates `manifest.json` and the `.fwsc` names; publish to gh-pages and the release only when asked (the tag is `vX.Y.Z`).
 Never change the loader identity `ota-OpenPocket_900` or the SysEx/VID/PID for a version bump.
 
 ## Build and verify

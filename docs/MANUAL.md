@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.2). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.7). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -196,7 +196,17 @@ Details of the leveller and level training are in [SOUNDS-AND-CONTROLS.md](SOUND
 
 ## 11 Web editor
 
-Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge with the pedal connected by USB-C. It shows the pedal's sound live and everything you change appears on the pedal.
+Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge on a computer, or Chrome on an Android phone, and press **Connect**. It shows the pedal's sound live and everything you change appears on the pedal.
+
+**Over USB** (the reference way): connect the pedal with a USB-C cable that carries data.
+
+**Over Bluetooth** (alpha, since 0.19.7): set **BLUETOOTH** to ON on the pedal's MIDI page, save and power-cycle, then press **Connect over Bluetooth** in the editor and pick YAFX. On a Mac you can also pair the pedal in Audio MIDI Setup and use the ordinary Connect. Bluetooth has no pairing, so anyone in range could change your presets while it is on: turn it off when you are done. The firmware cannot be updated over Bluetooth, and the first read of the effects takes several seconds. Details: [MIDI.md](MIDI.md#web-editor-over-bluetooth-0197-untested-on-hardware).
+
+**As an app:** Chrome and Edge offer **Install app** in the editor's header. Installed, the editor opens full screen from your home screen or Start menu, and loads without a network (it still needs the pedal to show anything).
+
+**On a phone:** the editor has a bottom bar (Presets, Sound, MIDI). The signal chain, the preset list and the Stage view fit the screen; with parallel routing on, the chain scrolls sideways. Every control is at least 44 px high under a finger. Screen readers are supported: the tiles, switches and sliders are named, and the preset list works with the arrow keys (the Menu key or Shift+F10 opens the preset's actions).
+
+![The editor on a phone](screenshots/editor-mobile.png)
 
 - **Type a value:** click the number beside a slider and type, for example `400 ms`, `1.5 kHz` or `-6`.
 - **Undo and redo:** the arrows beside Compare, or Ctrl / ⌘ + Z and Ctrl / ⌘ + Shift + Z (last 100 changes).
@@ -204,7 +214,7 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 - **DSP meter:** the processor load, with a warning when a chain may not fit.
 - **Scene dots:** mark settings that differ between scenes.
 - **Stage:** a big second display for the pedalboard (preset, blocks, footswitches, tuner and screen lock).
-- **Global:** the global settings from section 9.
+- **Global:** the global settings from section 9; the on/off settings there are switches.
 - Presets can be exported, imported and converted from 0.18.0 and later firmware.
 
 ## 12 Installing and updating
@@ -219,6 +229,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | Sound is quiet or loud after loading a preset | Patch volume (Patch page), or the Leveller in Global |
 | Hiss between notes | Gate block: NOISE SUPPRESSOR or TIGHT GATE; Global → Hum filter |
 | The pedal does not appear in the editor or installer | Use Chrome or Edge, close other tabs using it, replug the USB-C cable |
+| The editor does not find the pedal over Bluetooth | BLUETOOTH must be ON on the MIDI page and the pedal power-cycled; use Chrome or Edge (not Safari or an iPhone); the pedal may need to be unpaired in the computer's Bluetooth settings first |
 | The pedal will not start after an update | Follow [RESCUE.md](RESCUE.md) |
 
 ## Effects reference

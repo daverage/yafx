@@ -86,6 +86,17 @@ The 20 counts, since the pedal started (they wrap at 2^28), in this order (a cli
 
 The Bluetooth test image has no USB audio: it answers `0, 1, 0, 0`.
 
+## Over Bluetooth
+
+Since 0.19.7 the same frames also travel over Bluetooth LE MIDI (`firmware/px_ble_ed.h`, `docs/pxble.js`). There is no service of its own: a frame is a SysEx message on the pedal's standard BLE-MIDI characteristic (service `03B80E5A-EDE8-4B33-A751-6CE34EC4C700`, characteristic `7772E5DB-3868-4112-A1A9-F2669D106BF3`), cut into notifications and writes by the BLE-MIDI packet format. Rules:
+
+- The pedal answers on the link a frame came in on: a frame from USB is answered on USB, one from Bluetooth on Bluetooth, and state pushes go the way of the last request. Nothing is sent over Bluetooth until a central is connected and has sent an editor frame.
+- Only frames beginning `7D 4F 50` are taken. The update protocol (`ota-` frames) is dropped on the Bluetooth path: the firmware cannot be updated over the air.
+- A frame is at most 640 bytes in. Replies wait in a ring of 1024 event packets (3 KB); a reply that does not fit is dropped whole and the editor asks again (its one retry).
+- Web Bluetooth hides the ATT MTU, so `pxble.js` writes 20-byte notifications; the first catalogue read takes a few seconds longer than over USB, and the Editor waits up to 5 s for INFO and for replies on this link.
+- There is no pairing (the stack runs without SMP): anyone in range can connect while BLUETOOTH is ON and edit the presets. Turn the setting off when done.
+- Browsers: Chrome and Edge (computer, Android) through Web Bluetooth; on a Mac, pairing in Audio MIDI Setup also makes the pedal a Web MIDI port that the editor finds as it finds the USB one. Safari and iOS have neither.
+
 ## Preset files
 
 The editor saves presets as JSON: `{"format": "openpocket-presets", "version": 1, "presets": [...]}`, each preset

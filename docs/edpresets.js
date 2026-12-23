@@ -323,7 +323,7 @@ export function renderList() {
       h("span", { class: "nm", text: name }),
       cur && app.st.dirty ? h("span", { class: "tag edited", text: "Edited" }) : s.saved && h("span", { class: "tag", text: "Yours" }),
       h("span", { class: "sum" }, h("span", { class: "vh", text: fx.map((b) => blk(b).title).join(", ") }), fx.slice(0, 5).map((b) => fxChip(b))),
-      h("button", { type: "button", class: "more", tabIndex: -1, "aria-label": `Actions for ${slotName(s.slot)} ${name}`, "aria-haspopup": "menu",
+      h("button", { type: "button", class: "more", tabIndex: -1, "aria-hidden": "true", "aria-label": `Actions for ${slotName(s.slot)} ${name}`, "aria-haspopup": "menu",
         onclick: (ev) => { ev.stopPropagation(); rowMenu(s.slot, ev.currentTarget); } }, icon("more")));
     row.onclick = () => { active = s.slot; selectPreset(s.slot); };
     box.append(row);

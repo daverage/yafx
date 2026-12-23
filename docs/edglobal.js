@@ -2,7 +2,7 @@
 // OpenPocket editor: the global settings (v75, protocol 9): what is set once for the pedal and the room, outside the presets.
 // A popover from the header: the tuner's reference A, the input high-pass, the output EQ, the limiter, the PA output, the lights.
 // Changes go to the pedal at once (it plays them), and are written to its flash a moment after the last one (COMMIT: the presets are written with them).
-import { app, $, h, icon, on, popHead, toast } from "./edcore.js";
+import { app, $, h, icon, on, popHead, toast, toggle } from "./edcore.js";
 import { createGlobalSync } from "./edglobalsync.js";
 
 const HPF = [0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140];
@@ -84,7 +84,7 @@ function slider(min, max, step, val, label, fmt, set) {
   return h("div", { class: "gl-range" }, inp, out);
 }
 const check = (label, cur, set, help) => h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: label }),
-  h("input", { type: "checkbox", checked: cur, onchange: (e) => set(e.target.checked) }), help ? h("small", { class: "dim", text: help }) : "");
+  toggle(cur, set, label), help ? h("small", { class: "dim", text: help }) : "");
 const pct = (label, cur, set) => h("label", { class: "gl-band" }, h("span", { text: label }), slider(0, 100, 5, cur, label, (x) => `${x}`, set));
 const sel = (label, opts, cur, fmt, set, help) => h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: label }),
   h("select", { onchange: (e) => set(opts[+e.target.value]) }, opts.map((o, i) => h("option", { value: i, text: fmt(o), selected: o === cur }))),
@@ -130,7 +130,7 @@ function render() {
     h("h3", { text: "Tuner" }),
     sel("Reference A", refs, v.tuner, (x) => `${x} Hz`, (x) => change({ tuner: x }), "Turn PARA on the pedal’s tuner page to adjust this on the pedal."),
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
-    h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), h("input", { type: "checkbox", checked: v.lightsOff, onchange: (e) => change({ lightsOff: e.target.checked }) }),
+    h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), toggle(v.lightsOff, (x) => change({ lightsOff: x }), "Lights off"),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
     h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }) }; sync.replace(v); render(); } }),
       sync.failed ? h("span", { class: "dim" }, "Not saved on the pedal. ", h("button", { type: "button", class: "btn small", text: "Retry", onclick: () => sync.retry() }))

@@ -229,12 +229,12 @@ function renderCosts(opening) {
   }
   const line = $("typecost"), c = is ? ownCost(judged, app.cat.blocks, p, b) : cost(now), shed = !!app.shed?.blocks.includes(b);
   const cf = is ? c : fit(now), tight = !shed && others !== null && others + cf >= WARN_AT && (!is || app.ping.load >= LOAD_LIMIT);
-  line.hidden = c < 0.5 && !shed && !tight;
+  line.classList.toggle("off", c < 0.5 && !shed && !tight);   // (kept in the layout, only unseen: its words change length as the load moves, and the page must not jump)
   line.classList.toggle("warn", shed || tight);
   line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
     : is ? `About ${pct(c)} DSP${tight ? `. The sound uses ${app.ping.load}%: the limit is ${LOAD_LIMIT}%` : ""}`
     : others === null ? `About ${pct(c)} DSP when on`
-    : `About ${pct(c)} DSP when on, ${pct(others + cf)} in all${tight ? `: it may not fit (the limit is ${LOAD_LIMIT}%)` : ""}`;
+    : `About ${pct(c)} DSP when on, ${pct(others + cf)} in all${tight ? `: may not fit (limit ${LOAD_LIMIT}%)` : ""}`;
 }
 // v75: a block switched on, or another type chosen: will it fit?
 function fitCheck(b, before, after) {
@@ -355,8 +355,8 @@ function renderTiles() {
   p.order.forEach((b, i) => {
     const B = blk(b), is = !!p.on[b], sel = b === app.focus;
     const tsel = h("button", { type: "button", class: "tsel", tabIndex: sel ? 0 : -1, "aria-pressed": sel ? "true" : "false",
-      "aria-label": `${B.title}, ${typeOf(p, b).title}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
-      h("span", { class: "tl", text: B.label }), h("span", { class: "tn", text: typeOf(p, b).title }));
+      "aria-label": `${B.label} ${typeOf(p, b).title}, ${B.title}, ${is ? "on" : "off"}, ${i + 1} of ${p.order.length}`, "aria-keyshortcuts": "Space Alt+ArrowLeft Alt+ArrowRight" },
+      h("span", { class: "tl", text: B.label }), " ", h("span", { class: "tn", text: typeOf(p, b).title }));
     const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
       h("i"), h("span", { text: is ? "On" : "Off" }));
     const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)

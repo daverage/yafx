@@ -39,6 +39,18 @@ export function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
 }
+// an on/off setting as a switch (the same one the parallel routing uses): a button, so it is as easy to hit with a finger as with a pointer.
+// "label" is its spoken name; set(on) is called with the new state
+export function toggle(cur, set, label, id) {
+  const b = h("button", { type: "button", class: "switch", role: "switch", id, "aria-checked": cur ? "true" : "false", "aria-label": label }, h("i"), h("span", { text: cur ? "On" : "Off" }));
+  b.addEventListener("click", () => {
+    const on = b.getAttribute("aria-checked") !== "true";
+    b.setAttribute("aria-checked", on ? "true" : "false");
+    b.lastChild.textContent = on ? "On" : "Off";
+    set(on);
+  });
+  return b;
+}
 // children as h() takes them (null, undefined and false are left out), onto an element that is already there
 export function fill(el, ...kids) {
   el.textContent = "";

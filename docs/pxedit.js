@@ -87,6 +87,7 @@ export class Editor {
   constructor(access, opts = {}) {
     this.access = access;
     this.timeout = opts.timeout || 1500;
+    this.infoTimeout = opts.infoTimeout || 600;     // (a Bluetooth link is slower to the first answer: docs/pxble.js)
     this.onState = null;          // (state) => {}: pushed by the pedal
     this.onLost = null;           // () => {}: the pedal stopped answering
     this.onMidi = null;           // (bytes) => {}: a musical message the pedal sent (docs/MIDI.md), not SysEx
@@ -147,7 +148,7 @@ export class Editor {
       this.link = { input, output };
       input.onmidimessage = (ev) => this._onMessage(ev.data);
       try {
-        const r = new Reader(await this.request(C.INFO, [], 600));
+        const r = new Reader(await this.request(C.INFO, [], this.infoTimeout));
         const info = { proto: r.b(), version: r.s(), identity: r.s(), nblk: r.b(), npar: r.b(), nslot: r.b(), nameMax: r.b(), port: input.name };
         if (info.proto >= 1) { this.info = info; return info; }
       } catch (_) { }

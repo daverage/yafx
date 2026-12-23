@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * YAFX — Bluetooth LE MIDI in (OP_BLE alpha; docs/research/BLUETOOTH-ROUTES.md).
+ * YAFX — Bluetooth LE MIDI (OP_BLE alpha; docs/research/BLUETOOTH-ROUTES.md): Program / Control Change in, and the web editor's SysEx both ways (px_ble_ed.h).
  *
  * The stack is Optimist's, pinned with a YAFX Device Information extension in third_party/optimist_ble (its README: the commit, the rules). This file is
  * the glue, after Optimist's io/midi/midi_ble.c, cut to what the first milestone needs:
- *   - BLE MIDI in only: Program Change and Control Change reach px_midi_in exactly as USB's do (px_midi_io.h). Nothing
- *     is sent (ble_app_midi_peek has nothing), no pairing (BLE_SMP_LEGACY 0), no central role.
+ *   - Program Change and Control Change reach px_midi_in exactly as USB's do (px_midi_io.h). The only thing sent is the editor's
+ *     replies (px_ble_ed.h, from px_editor.h); no pairing (BLE_SMP_LEGACY 0), no central role.
  *   - The radio's calibration: stock's VM records 106 / 107 / 108 / 187, read in place (ble_vm.c, flash reads only).
  *     Optimist's candidates are the FM-1's (0x0E8000); on our pedals that offset is the update loader's staging area,
  *     so the reader answers only for the first candidate and reads our pedals' stock VM there (BT_VM_AREA, from the
@@ -28,14 +28,19 @@
 enum { BT_OFF, BT_ON, BT_NO_CAL, BT_SKIPPED };     /* bt_state: what this boot did */
 static uint8_t bt_state, bt_conn;
 #include "px_ble_q.h"                             /* the input queue: one producer (the BLE interrupts), one consumer (the main loop); drops are counted */
+#define bed_conn bt_conn
+#define BED_NOW() ms_now()
+#include "px_ble_ed.h"                             /* the web editor's SysEx over this link (both ways) */
 
-BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) { (void)pkt; (void)t_ms; return 0; }
-BLE_API void ble_app_midi_pop(void) {}
-BLE_API void ble_app_state(void) { bt_conn = (uint8_t)ble_connected(); }
+/* out: the editor's replies and pushes (px_ble_ed.h); nothing else is sent */
+BLE_API int ble_app_midi_peek(uint32_t *pkt, uint32_t *t_ms) { return bed_peek(pkt, t_ms); }
+BLE_API void ble_app_midi_pop(void) { bed_pop(); }
+BLE_API void ble_app_state(void) { bt_conn = (uint8_t)ble_connected(); if (!bt_conn) bed_reset(); }
 BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
 {
     (void)ts; (void)last_ts;
     const uint32_t cin = pkt & 15u;
+    if (cin >= 4u && cin <= 7u) { bed_in(pkt); return; }   /* SysEx: the editor's frames only (px_ble_ed.h drops anything else) */
     if (cin != 0xBu && cin != 0xCu) return;       /* Control Change, Program Change: what the pedal answers */
     px_ble_push(pkt);
 }

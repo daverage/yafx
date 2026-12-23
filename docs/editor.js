@@ -4,6 +4,8 @@
 
 import { app, $, h, icon, on, emit, popHead, say, busy, toast, act } from "./edcore.js";
 import { Editor } from "./pxedit.js";
+import { connectBle } from "./pxble.js";
+import { initPwa } from "./edpwa.js";
 import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
@@ -30,17 +32,29 @@ function setConn(c) {
   renderGate();
   emit("conn");
 }
-async function connect() {
+// connect("ble"): over Bluetooth LE MIDI with Web Bluetooth (pxble.js; its chooser must be the first thing a click does).
+// A link that was Bluetooth and is lost is looked for again the same way, without the chooser.
+async function connect(how) {
   if (connecting || app.conn === "ready") return;
-  if (!navigator.requestMIDIAccess) { setConn("unsupported"); return; }
+  const ble = how === "ble", was = app.conn;
+  if (app.access && app.access.bluetooth && !ble && was !== "lost") { app.access.close(); app.access = null; }   // USB asked for: let go of the radio link
+  const again = !ble && app.access && app.access.bluetooth;
+  if (ble ? !navigator.bluetooth : !again && !navigator.requestMIDIAccess) { setConn("unsupported"); return; }
   connecting = true;
-  const was = app.conn;
   try {
     if (was !== "lost") setConn("searching");
-    try { app.access = app.access || await navigator.requestMIDIAccess({ sysex: true }); }
-    catch (_) { setConn("denied"); return; }
+    if (ble) {
+      if (app.access && app.access.bluetooth) app.access.close();
+      try { app.access = await connectBle(); }
+      catch (err) { app.access = null; setConn(err && err.name === "NotFoundError" ? (was === "lost" ? "lost" : "idle") : was === "lost" ? "lost" : "notfound"); return; }   // (NotFoundError: the chooser was closed)
+    } else if (again) {
+      try { await app.access.reopen(); } catch (_) { setConn("lost"); return; }
+    } else {
+      try { app.access = app.access || await navigator.requestMIDIAccess({ sysex: true }); }
+      catch (_) { setConn("denied"); return; }
+    }
     app.access.onstatechange = onPorts;
-    const e = new Editor(app.access);
+    const e = new Editor(app.access, app.access.bluetooth ? { timeout: 5000, infoTimeout: 5000 } : {});   // (a radio link is slower: the first catalogue read takes a while)
     const info = await e.connect();
     if (!info) { setConn(was === "lost" ? "lost" : "notfound"); return; }
     app.ed = e; app.info = info;
@@ -121,7 +135,8 @@ const GATE = {
       h("li", {}, h("b", { text: "Plug it in. " }), "Pocket X or BlackBox, with a USB-C cable that carries data."),
       h("li", {}, h("b", { text: "Press Connect. " }), "The browser asks to use MIDI devices: allow it."),
       h("li", {}, h("b", { text: "Play. " }), "Every change here sounds at once, and what you change on the pedal shows here.")),
-    connectBtn("Connect"),
+    h("div", { class: "gate-btns" }, usbBtn("Connect"), bleBtn("Connect over Bluetooth", !navigator.requestMIDIAccess)),
+    bleNote(),
     h("p", { class: "dim" }, "Use YAFX firmware for the intended effects and preset layout. ", h("a", { href: "install.html", text: "Install or update it" }), " if needed."),
     h("ul", { class: "what" },
       h("li", {}, h("b", { text: "Presets" }), "Browse, rename, reorder, copy and back up the 52 presets."),
@@ -130,8 +145,8 @@ const GATE = {
   ],
   unsupported: () => [
     h("h1", { text: "This browser cannot reach the pedal" }),
-    h("p", {}, "The editor talks to the pedal over Web MIDI, which this browser does not have. Open this page in ", h("b", { text: "Chrome or Edge" }), " on a computer or an Android phone."),
-    h("p", { class: "dim" }, "Safari and browsers on iPhone and iPad have no Web MIDI. ", h("a", { href: "install.html", text: "Back to the installer" })),
+    h("p", {}, "The editor talks to the pedal over Web MIDI or Web Bluetooth, and this browser has neither. Open this page in ", h("b", { text: "Chrome or Edge" }), " on a computer or an Android phone."),
+    h("p", { class: "dim" }, "Safari and browsers on iPhone and iPad have neither. ", h("a", { href: "install.html", text: "Back to the installer" })),
   ],
   denied: () => [
     h("h1", { text: "MIDI access was refused" }),
@@ -153,7 +168,7 @@ const GATE = {
         h("li", { text: "Does the cable carry data? Many USB-C cables only charge." }),
         h("li", {}, "Is YAFX firmware installed on your BlackBox or Pocket X? ", h("a", { href: "install.html", text: "Open the YAFX installer" }), "."),
         h("li", { text: "Is another tab or program using it (the installer, a DAW)? Close that first." })),
-      connectBtn("Try again"),
+      h("div", { class: "gate-btns" }, usbBtn("Try again"), bleBtn("Try Bluetooth")),
       h("p", { class: "dim", text: "YAFX Editor automatically retries when you plug in a MIDI device. You can also select Try again." }),
     ];
   },
@@ -163,7 +178,11 @@ const GATE = {
     h("div", { class: "gate-bar" }, h("i", { id: "gatebar", style: `width:${Math.round(progress * 100)}%` })),
   ],
 };
-function connectBtn(text) { return h("button", { type: "button", class: "btn primary big", id: "connect", onclick: connect }, icon("usb"), ` ${text}`); }
+function connectBtn(text) { return h("button", { type: "button", class: "btn primary big", id: "connect", onclick: () => connect() }, icon("usb"), ` ${text}`); }
+// Bluetooth LE MIDI: the pedal's BLUETOOTH setting (MIDI page) on, then restart it; Web Bluetooth is Chrome and Edge, and Android
+function bleBtn(text, primary) { return navigator.bluetooth ? h("button", { type: "button", class: `btn ${primary ? "primary " : ""}big`, id: "connect-ble", onclick: () => connect("ble") }, icon("bluetooth"), ` ${text}`) : ""; }
+const bleNote = () => navigator.bluetooth ? h("p", { class: "dim" }, "Over Bluetooth: set ", h("b", { text: "BLUETOOTH" }), " on the pedal's MIDI page to ON and switch the pedal off and on, then press Connect over Bluetooth and pick YAFX. Anyone in range could then change the sounds, so turn it off again when you are done. Updating the firmware is USB only.") : "";
+function usbBtn(text) { return navigator.requestMIDIAccess ? connectBtn(text) : ""; }
 function renderGate() {
   const g = $("gate"), build = GATE[app.conn];
   g.hidden = !build;
@@ -177,6 +196,7 @@ function setView(v, push = true) {
   if (!VIEWS.includes(v)) v = "sound";
   app.view = v;
   document.body.dataset.view = v;
+  $("presets-h").setAttribute("aria-level", v === "presets" ? "1" : "2");   // (on a phone the preset list is the whole page, and has no other heading)
   for (const b of $("tabs").children) { if (b.dataset.go === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   if (push && location.hash.slice(1) !== v) history.replaceState(null, "", `#${v}`);
   emit("view");
@@ -213,6 +233,7 @@ function renderLoad() {
   const lv = loadLevel(p), el = $("load");
   el.dataset.level = lv;
   $("loadv").textContent = p.bypass ? "Bypassed" : p.shed ? "Effect off" : `${p.load}%`;
+  el.setAttribute("aria-label", `DSP ${$("loadv").textContent}, load details`);   // (it starts with the visible words)
   $("loadbar").style.width = `${Math.min(100, p.load)}%`;
   $("loadpeak").style.left = `${Math.min(100, p.peak ?? p.load)}%`;
   $("loadpeak").hidden = p.peak === undefined;
@@ -368,7 +389,8 @@ addEventListener("keydown", (e) => {
   else if (e.key === "]") stepPreset(1);
 });
 setView(location.hash.slice(1) || "sound", false);
-setConn(navigator.requestMIDIAccess ? "idle" : "unsupported");
+setConn(navigator.requestMIDIAccess || navigator.bluetooth ? "idle" : "unsupported");
+initPwa();
 // a pedal this page was already allowed to use: no need to press Connect again
 if (navigator.permissions && navigator.requestMIDIAccess) {
   navigator.permissions.query({ name: "midi", sysex: true }).then((s) => { if (s.state === "granted" && app.conn === "idle") connect(); }, () => { });

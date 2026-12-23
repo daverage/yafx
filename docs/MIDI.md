@@ -4,7 +4,7 @@ OpenPocket answers MIDI Program Change and Control Change from a computer, a DAW
 and tells the computer when you change the sound on the pedal. This page is the design and the reference. The hardware
 checklist for the first test is in the release notes.
 
-**Status.** USB MIDI ships in the normal firmware and has run on real pedals. The standard firmware also includes opt-in Bluetooth MIDI input in alpha.
+**Status.** USB MIDI ships in the normal firmware and has run on real pedals. The standard firmware also includes opt-in Bluetooth MIDI in alpha: Program Change and Control Change in, and (since 0.19.7) the web editor.
 
 ## What the pedal does
 
@@ -162,7 +162,15 @@ and the pedal's state; `firmware/ui.h` has the MIDI page; `firmware/px_store.h` 
 2. On macOS, open Audio MIDI Setup, show MIDI Studio, and open Bluetooth Configuration. Connect to **YAFX-XXXX**. The suffix distinguishes pedals.
 3. Select the Bluetooth MIDI output in your DAW or MIDI utility. Set the pedal to **OMNI** or match the sender's channel. Return to the preset screen and send Program Change or Control Change using the map above.
 
-Program Change and Control Change reception was tested on a BlackBox with a Mac. The pedal advertises as a BLE MIDI peripheral. A foot controller that also acts as a peripheral requires a host to connect and route MIDI between them. Direct controller compatibility and Pocket X operation are unverified. Bluetooth audio, MIDI transmission and the editor's two-way SysEx are outside the alpha. The USB connection continues to support the editor and USB MIDI.
+Program Change and Control Change reception was tested on a BlackBox with a Mac. The pedal advertises as a BLE MIDI peripheral. A foot controller that also acts as a peripheral requires a host to connect and route MIDI between them. Direct controller compatibility and Pocket X operation are unverified. Bluetooth audio and MIDI transmission to other devices are outside the alpha. The USB connection continues to support the editor, USB MIDI and firmware updates.
+
+### Web editor over Bluetooth (0.19.7, untested on hardware)
+
+1. Set **BLUETOOTH** to **ON** on the MIDI page, save and power-cycle, as above.
+2. Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge on a computer or an Android phone and press **Connect over Bluetooth**; pick **YAFX-XXXX**. (On a Mac you can instead pair the pedal in Audio MIDI Setup and press **Connect**.)
+3. It works as over USB, only slower to start (the first read of the effects takes several seconds, then they are remembered). Updating the firmware is not possible over Bluetooth.
+
+There is no pairing: anyone in range can connect and change the presets while BLUETOOTH is ON. Turn it off when you do not need it. Safari and iPhone browsers cannot use it. See [the protocol](EDITOR-PROTOCOL.md#over-bluetooth).
 
 Turn **BLUETOOTH** off, save and power-cycle to disable the radio. The alpha needs the pedal's factory radio calibration. If the MIDI menu reports missing calibration, the radio stays off.
 

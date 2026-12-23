@@ -3,7 +3,7 @@
 // current preset; controls learned from another MIDI device (a foot controller on this computer), which this page
 // passes on to the pedal as editor commands while it is open; and a monitor of what arrives. docs/MIDI.md, docs/pxmidi.js.
 
-import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog, toggle } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
 import { selectPreset, stepPreset } from "./edpresets.js";
 import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR } from "./pxmidi.js";
@@ -260,7 +260,7 @@ function renderMap() {
   const sc = h("select", { id: "midiscope", "aria-label": "Where a learned control works", onchange: () => { scope = sc.value; } },
     h("option", { value: "all", text: "in every preset" }), h("option", { value: "preset", text: `only in ${cur}` }));
   sc.value = scope;
-  const pc = h("input", { type: "checkbox", id: "midipc", checked: cfg.pc, onchange: () => { cfg.pc = pc.checked; saveCfg(); } });
+  const pc = toggle(cfg.pc, (x) => { cfg.pc = x; saveCfg(); }, "Program Change loads presets", "midipc");
   const stepBtn = (step) => {
     const tgt = { kind: "preset", step }, on_ = learning && sameTgt(learning, tgt), got = learnedFor(tgt);
     return h("button", { type: "button", class: `btn small${on_ ? " learning" : ""}`, "data-t": `preset:${step}`, "aria-pressed": on_ ? "true" : "false", onclick: () => startLearn(tgt) },
@@ -286,7 +286,7 @@ function renderMap() {
       h("label", {}, "A control I teach works ", sc),
       h("span", { class: "grow" }),
       stepBtn(-1), stepBtn(1),
-      h("label", { class: "check" }, pc, " Program Change loads presets")),
+      h("div", { class: "togrow" }, pc, h("label", { for: "midipc", text: "Program Change loads presets" }))),
     h("p", { class: `learnstate${learning ? " on" : ""}`, id: "learnstate", role: "status", text: learning
       ? `Waiting for a control for ${tgtName(learning)}: move a knob or press a switch on your controller${heard.size ? "" : " (none is connected yet)"}. Esc stops.` : learnt }),
     h("div", { class: "cc-wrap" }, h("table", { class: "cc" },
