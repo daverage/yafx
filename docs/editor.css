@@ -381,6 +381,9 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 @media (max-width: 460px) {
   .scene-choices { order: 1; flex: 1 0 100%; }
   .scene-choices button { flex: 1 1 0; padding-inline: 6px; }
+  /* the scene settings: two to a row, each as wide as its half, not a tall stack of short fields */
+  .scene-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  .scene-fields select, #scenename { inline-size: 100%; box-sizing: border-box; }
 }
 .fshead { display: grid; gap: 8px; }
 .fshelp { margin: 0; font-size: 0.8125rem; color: var(--faint); }
@@ -498,6 +501,7 @@ input[type="range"]:focus-visible { outline: none; }
 .block.off .prm:not(:focus-within) input[type="range"] { color: var(--c); }
 @container (max-width: 560px) {
   .ident { flex-basis: 100%; }
+  .typecost { min-block-size: 1.4em; }   /* (a phone: one line reserved, not two) */
   .type select { flex: 0 1 auto; padding-inline-end: 28px; font-size: 1.875rem; }
   .type > button { flex: none; }
   .block-acts { inline-size: 100%; justify-content: space-between; }

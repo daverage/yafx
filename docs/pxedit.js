@@ -188,7 +188,7 @@ export class Editor {
     })) {
       // v98: and a type can gain a parameter (POG OCTAVE HQ's OCT +2): check each type's name and parameters too
       let same = true;
-      for (let b = 0; b < blocks.length && same; b++) for (let t = 0; t < blocks[b].types.length && same; t++) {
+      for (let b = 0; b < blocks.length && same; b++) { progress(b / blocks.length); for (let t = 0; t < blocks[b].types.length && same; t++) {
         const r = new Reader(await this.request(C.CAT_TYPE, [b, t]));
         r.b(); r.b();
         const name = r.s(), np = r.b(), mask = r.b();
@@ -203,7 +203,8 @@ export class Editor {
           same = texts.every((x) => x === q.s());
         }
       }
-      if (same) { this.cat = cached; return cached; }
+      }
+      if (same) { progress(1); this.cat = cached; return cached; }
     }
     const total = blocks.reduce((s, b) => s + b.types.length, 0);
     let done = 0;

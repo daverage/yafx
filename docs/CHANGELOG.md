@@ -6,7 +6,7 @@ Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
 ## YAFX 0.19.8
 
-- **No change to the sound.** Web editor fixes: the footswitch list now shows "Feedback (momentary)" as soon as you choose the FEEDBACK effect (it used to keep the Whammy label until a refresh); swiping over the routed signal path on a touch screen scrolls it instead of dragging a tile (hold a tile to lift it); a reopened editor reconnects over Bluetooth by itself to the pedal it used last, without the chooser (Chrome 122+; USB already did).
+- **No change to the sound.** Web editor fixes: the footswitch list now shows "Feedback (momentary)" as soon as you choose the FEEDBACK effect (it used to keep the Whammy label until a refresh); swiping over the routed signal path on a touch screen scrolls it instead of dragging a tile (hold a tile to lift it); a reopened editor reconnects over Bluetooth by itself to the pedal it used last, without the chooser (Chrome 122+; USB already did). *Editor-only update after the release:* the automatic Bluetooth reconnect on load is switched off again (on a phone the chooser then stopped finding the pedal; a failed radio link is now let go); the loading bar fills while a known pedal's effect list is checked; on a phone the scene settings sit two to a row and the effect panel wastes less height.
 
 ## YAFX 0.19.7
 
