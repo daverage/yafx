@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.7). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.8). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 

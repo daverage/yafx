@@ -70,9 +70,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Ask the browser for the pedal (this must be the first thing a click handler does: Web Bluetooth wants the user's gesture),
 // connect, and give back an object shaped like Web MIDI's access with the one port. Rejects if the user cancels the chooser.
-export async function connectBle(nav = globalThis.navigator, now = () => Date.now()) {
+// known: a device the page was allowed before (navigator.bluetooth.getDevices()): no chooser, so no click is needed (a reopened page)
+export async function connectBle(nav = globalThis.navigator, now = () => Date.now(), known = null) {
   if (!nav || !nav.bluetooth) throw Object.assign(new Error("this browser has no Web Bluetooth"), { code: "unsupported" });
-  const dev = await nav.bluetooth.requestDevice({
+  const dev = known || await nav.bluetooth.requestDevice({
     filters: [{ services: [MIDI_SERVICE] }, { namePrefix: "YAFX" }],
     optionalServices: [MIDI_SERVICE],
   });

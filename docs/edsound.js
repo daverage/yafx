@@ -449,7 +449,9 @@ function startDrag(e, el, b) {
     dragging = { b }; order = [...app.st.preset.order];
     ghost = el.cloneNode(true); ghost.classList.add("ghost"); ghost.style.width = `${el.getBoundingClientRect().width}px`;
     document.body.append(ghost); renderTiles(); place(ev);
+    if (touch) addEventListener("touchmove", noScroll, { passive: false });   // the lifted tile follows the finger; the page stays
   };
+  const noScroll = (ev) => ev.preventDefault();
   const place = (ev) => { ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`; };
   // a finger holds still first, so that a swipe over the chain still scrolls the page
   const hold = touch ? setTimeout(() => { armed = true; lift(e); }, 280) : 0;
@@ -477,6 +479,7 @@ function startDrag(e, el, b) {
   };
   const end = () => {
     clearTimeout(hold);
+    removeEventListener("touchmove", noScroll);
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
   };
   const up = () => {
@@ -604,7 +607,7 @@ export function initSound() {
   document.addEventListener("visibilitychange", runMeter);
   for (const ev of ["pointerdown", "keydown"]) $("type").addEventListener(ev, () => renderCosts(true));
   $("type").addEventListener("blur", renderCosts);
-  on("state", (o) => { if (!app.st) return; noteSound(); renderHeader(); renderValve(); if (!o.own) { renderTiles(); renderPage(o.push); } if (!o.own) refreshFs(); });
+  on("state", (o) => { if (!app.st) return; noteSound(); renderHeader(); renderValve(); if (!o.own) { renderTiles(); renderPage(o.push); } renderFs(); if (!o.own) refreshFs(); });
   on("compare", () => { renderHeader(); renderTiles(); renderPage(); renderFs(); renderValve(); });
   $("valveon").onclick = () => setValveOn(!app.st.preset.valveOn);
   $("valvedrive").oninput = (e) => { sendParam(VALVE_ACTION, 0, +e.target.value); renderValve(); };

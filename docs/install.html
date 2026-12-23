@@ -61,10 +61,11 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.19.7">
-    <h2>What’s new in 0.19.7</h2>
+  <section class="card" id="whatsnew" data-version="0.19.8">
+    <h2>What’s new in 0.19.8</h2>
     <ul>
-      <li>The web editor can now connect over Bluetooth (alpha): turn BLUETOOTH on in the pedal's MIDI page, then use Connect over Bluetooth in Chrome or Edge on a computer or an Android phone. Not tested on a pedal yet; USB stays the way to update the firmware.</li>
+      <li>Web editor fixes: the Feedback (momentary) footswitch option shows at once, swiping the signal path on a touch screen scrolls it, and a reopened editor reconnects over Bluetooth by itself. The sound is unchanged.</li>
+      <li>0.19.7:       <li>The web editor can now connect over Bluetooth (alpha): turn BLUETOOTH on in the pedal's MIDI page, then use Connect over Bluetooth in Chrome or Edge on a computer or an Android phone. Not tested on a pedal yet; USB stays the way to update the firmware.</li>
       <li>The web editor can be installed as an app (Install app, in Chrome and Edge) and is easier to use on a phone and with a screen reader.</li>
       <li>The sound is unchanged.</li>
       <li>0.19.5: the web editor now shows an “Update to …” link in its header when the pedal’s firmware is older than the newest release.</li>
@@ -204,7 +205,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.19.7") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.19.8") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

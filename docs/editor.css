@@ -299,7 +299,7 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .chain-wrap { container-type: inline-size; padding: 18px var(--pad) 26px; }
 .chain { position: relative; display: grid; grid-template-columns: repeat(var(--n, 10), minmax(0, 1fr)); gap: 14px; }
 .chain[inert], .block[inert] { opacity: 0.55; }
-.tile { position: relative; block-size: 88px; border-radius: var(--r-card); background: var(--surface); color: var(--c); touch-action: pan-y; }
+.tile { position: relative; block-size: 88px; border-radius: var(--r-card); background: var(--surface); color: var(--c); touch-action: pan-x pan-y; }   /* a swipe over a tile scrolls (the chain sideways when it is wider than the screen); a held finger lifts it */
 .tile::before { content: ""; position: absolute; z-index: -1; inset-inline: calc(-1 * var(--pad)); inset-block-start: 43px; block-size: 2px; background: var(--wire); }
 .chain { isolation: isolate; }
 .chain-wrap { overflow-x: clip; }

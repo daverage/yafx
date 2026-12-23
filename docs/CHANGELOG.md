@@ -4,6 +4,10 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.8
+
+- **No change to the sound.** Web editor fixes: the footswitch list now shows "Feedback (momentary)" as soon as you choose the FEEDBACK effect (it used to keep the Whammy label until a refresh); swiping over the routed signal path on a touch screen scrolls it instead of dragging a tile (hold a tile to lift it); a reopened editor reconnects over Bluetooth by itself to the pedal it used last, without the chooser (Chrome 122+; USB already did).
+
 ## YAFX 0.19.7
 
 - **Web editor over Bluetooth (alpha, not yet tried on a pedal).** The editor's SysEx frames now also travel over the pedal's Bluetooth LE MIDI link when BLUETOOTH is ON (MIDI page): `firmware/px_ble_ed.h` collects the frames the radio stack hands over and queues the replies, `px_editor.h` answers on the link a request came in on. The page has a **Connect over Bluetooth** button (Web Bluetooth, `docs/pxble.js`: Chrome and Edge on a computer or an Android phone); a Mac can also pair the pedal in Audio MIDI Setup and use the ordinary Connect. The firmware update protocol is not reachable over Bluetooth, and there is no pairing, so anyone in range can edit presets while the setting is on. Costs about 4.7 KB of RAM (23.5 KB left). Tests: `tests/test_ble_ed.c`, `tests/test_ble_ed.mjs` (the editor through the real BLE-MIDI codec against the simulated pedal, at 20 and 244-byte notifications). No change to the sound.

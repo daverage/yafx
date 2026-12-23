@@ -36,7 +36,7 @@ function setConn(c) {
 // A link that was Bluetooth and is lost is looked for again the same way, without the chooser.
 async function connect(how) {
   if (connecting || app.conn === "ready") return;
-  const ble = how === "ble", was = app.conn;
+  const auto = how === "ble-auto", ble = how === "ble" || auto, was = app.conn;
   if (app.access && app.access.bluetooth && !ble && was !== "lost") { app.access.close(); app.access = null; }   // USB asked for: let go of the radio link
   const again = !ble && app.access && app.access.bluetooth;
   if (ble ? !navigator.bluetooth : !again && !navigator.requestMIDIAccess) { setConn("unsupported"); return; }
@@ -45,8 +45,8 @@ async function connect(how) {
     if (was !== "lost") setConn("searching");
     if (ble) {
       if (app.access && app.access.bluetooth) app.access.close();
-      try { app.access = await connectBle(); }
-      catch (err) { app.access = null; setConn(err && err.name === "NotFoundError" ? (was === "lost" ? "lost" : "idle") : was === "lost" ? "lost" : "notfound"); return; }   // (NotFoundError: the chooser was closed)
+      try { app.access = await connectBle(undefined, undefined, auto ? await knownBle() : null); }
+      catch (err) { app.access = null; if (auto) { setConn("idle"); return; } setConn(err && err.name === "NotFoundError" ? (was === "lost" ? "lost" : "idle") : was === "lost" ? "lost" : "notfound"); return; }   // (NotFoundError: the chooser was closed)
     } else if (again) {
       try { await app.access.reopen(); } catch (_) { setConn("lost"); return; }
     } else {
@@ -69,6 +69,7 @@ async function connect(how) {
     await e.watch(true);
     $("status").textContent = `${info.identity.replace(/_\d.*$/, "")} · Firmware ${info.version}`;
     setConn("ready");
+    try { localStorage.setItem("yafx-last", app.access.bluetooth ? "ble" : "usb"); } catch (_) { }
     emit("slots"); emit("state", {});
     clearInterval(pingTimer);
     pingTimer = setInterval(ping, 1000);
@@ -391,7 +392,16 @@ addEventListener("keydown", (e) => {
 setView(location.hash.slice(1) || "sound", false);
 setConn(navigator.requestMIDIAccess || navigator.bluetooth ? "idle" : "unsupported");
 initPwa();
+// the pedal's Bluetooth link the page used last time and the browser still allows: reconnect without the chooser (needs getDevices, Chrome 122+)
+async function knownBle() {
+  const list = navigator.bluetooth && navigator.bluetooth.getDevices ? await navigator.bluetooth.getDevices() : [];
+  const d = list.find((x) => /yafx/i.test(x.name || "")) || list[0];
+  if (!d) throw new Error("no remembered device");
+  return d;
+}
+let lastLink = null; try { lastLink = localStorage.getItem("yafx-last"); } catch (_) { }
+if (lastLink === "ble" && navigator.bluetooth && navigator.bluetooth.getDevices) connect("ble-auto");
 // a pedal this page was already allowed to use: no need to press Connect again
-if (navigator.permissions && navigator.requestMIDIAccess) {
+if (lastLink !== "ble" && navigator.permissions && navigator.requestMIDIAccess) {
   navigator.permissions.query({ name: "midi", sysex: true }).then((s) => { if (s.state === "granted" && app.conn === "idle") connect(); }, () => { });
 }
