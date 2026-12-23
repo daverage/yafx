@@ -44,9 +44,17 @@ run_summary() {
   if "$@" > build/test-summary.log 2>&1; then
     tail -n "$lines" build/test-summary.log
   else
+    rc=$?
     cat build/test-summary.log
+    echo "FAIL (exit $rc): $*"
     status=1
   fi
+}
+# ThreadSanitizer cannot start in every environment (the emulated amd64 container: "unexpected memory mapping", exit 66). That is not a test failure.
+run_tsan() {
+  if "$@" > build/test-tsan.log 2>&1; then tail -n 1 build/test-tsan.log
+  elif grep -q "unexpected memory mapping" build/test-tsan.log; then echo "(ThreadSanitizer cannot run here: $* skipped)"
+  else rc=$?; cat build/test-tsan.log; echo "FAIL (exit $rc): $*"; status=1; fi
 }
 echo "== engine"
 $CC -O2 -Iengine tests/engine/routing_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/routing_test && build/routing_test
@@ -220,7 +228,7 @@ echo "== WP4 design B (flag PX_WP4_ERB): POLY OCTAVES' bank on two cores is bit 
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_test
 run_summary 1 build/wp4_erb_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_tsan 2>/dev/null \
-  && run_summary 1 build/wp4_erb_tsan
+  && run_tsan build/wp4_erb_tsan
 echo "== v107: the bank synths' and OCT FUZZ's banks on two cores, bit for bit the single-core chain"
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/leveller_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/leveller_test
 run_summary 1 build/leveller_test
@@ -231,7 +239,7 @@ run_summary 1 build/bs_par_test
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/detune_par_test.c firmware/px_math.c -lm -o build/detune_par_test
 run_summary 4 build/detune_par_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
-  && run_summary 1 build/bs_par_tsan
+  && run_tsan build/bs_par_tsan
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
 $CC $UAF tests/test_usb_audio.c -lm -o build/test_usb_audio

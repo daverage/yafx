@@ -4,6 +4,12 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.6
+
+- **No change to the sound or the firmware's behaviour.** `make test` no longer ends with "Error 1" when nothing failed: ThreadSanitizer cannot start in the emulated amd64 container, and those two runs are now skipped there (and reported) instead of counted as failures. A failing test now prints its command and exit code.
+- The simulator's source hash (`px_engine.wasm.sources`) and the cost table's stamp covered two superseded lowest-note headers that were never committed; a fresh clone failed `tests/test_audio.mjs`. Both are stamped again against the committed engine, with the engine and its cost figures unchanged.
+- Superseded lowest-note experiments moved to `exports/archive/`.
+
 ## YAFX 0.19.5
 
 - **Web editor: update link.** When the pedal's firmware is older than the newest release, the editor's header shows "Update to X.Y.Z", a link to the installer, on every connection. Until now it said so once, in a toast, per release and per browser. The toast stays. No change to the sound or the firmware's behaviour.
