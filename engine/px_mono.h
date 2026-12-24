@@ -265,6 +265,7 @@ typedef struct {
     int judge_k;                                       /* the sample a new sweep starts at, or -1 */
     int do_judge;                                      /* the sweep that ends there was a whole one */
     int nitems;
+    int dec0;                                          /* m->dec when the block began: the kept samples are the k with (dec0 + k + 1) % 4 == 0 */
     uint8_t lag[MO_PAR_ITEMS], fresh[MO_PAR_ITEMS];    /* the lag, and 1: on the new sweep's snapshot */
 } mo_plan;
 typedef struct { const mo_plan *pl; float *s, *e, *nc, *s2, *e2, *nc2; } mo_pctx;
@@ -283,6 +284,13 @@ static void mo_item(void *ctx, unsigned i, int helper)
     for (; k < win; k++) c += a[k] * b[k];
     const float en = e[win] + e[l + win] - e[l];
     nc[l] = px_nsdf(c, en);
+}
+/* at the kept sample a sweep ends: the judge, and the new sweep's snapshot and correlations in (what mo_track does there) */
+static inline void mo_par_judge(px_mono *m, const mo_plan *pl, const mo_pctx *px, int hybrid)
+{
+    if (pl->do_judge) mo_judge(m, hybrid);
+    memcpy(m->s, px->s2, sizeof m->s); memcpy(m->e, px->e2, sizeof m->e);
+    for (int i = 0; i < pl->nitems; i++) if (pl->fresh[i]) m->nc[pl->lag[i]] = px->nc2[pl->lag[i]];
 }
 #endif
 static inline float mo_saw(float p, float inc)         /* 1 .. -1 falling, its step rounded (polyBLEP) */
@@ -334,11 +342,7 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
         const float x = xb[k], a = px_abs(x);
 #if PX_WP4_ERB
         if (pl) {                                      /* the tracker's lags are done (mo_run_par): only the judge and the new snapshot are left to do here */
-            if (k == pl->judge_k) {
-                if (pl->do_judge) mo_judge(m, MO_SYNTH_TRACK);
-                memcpy(m->s, px->s2, sizeof m->s); memcpy(m->e, px->e2, sizeof m->e);
-                for (int i = 0; i < pl->nitems; i++) if (pl->fresh[i]) m->nc[pl->lag[i]] = px->nc2[pl->lag[i]];
-            }
+            if (k == pl->judge_k) mo_par_judge(m, pl, px, MO_SYNTH_TRACK);
         } else
 #endif
         {
@@ -467,8 +471,9 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
 }
 
 #if PX_WP4_ERB
-/* the plan and the lags of one block; 0 if the single-core loop must take it (nothing is touched then) */
-static __attribute__((noinline)) int mo_run_par(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
+/* the plan and the lags of one block (the filters and the ring included: the caller's loop does not run them); 0 if the single-core loop must take it (nothing is
+ * touched then). The caller's loop then does, at the kept samples, mo_par_judge at pl->judge_k where it called mo_track. */
+static __attribute__((noinline)) const mo_plan *mo_par_begin(px_mono *m, float *restrict xb, int n, mo_pctx *pxo)
 {
     if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK) return 0;
     {                                                  /* a dry run of the schedule: at most one new sweep, and the lags fit */
@@ -487,7 +492,8 @@ static __attribute__((noinline)) int mo_run_par(px_mono *m, px_classic *c, float
     static mo_plan pl;
     float *const sc = &px_wp4_job.bst[0][0][0];        /* the new sweep's snapshot and correlations, until the judge has read the old ones */
     mo_pctx px = { &pl, m->s, m->e, m->nc, sc, sc + 368, sc + 368 + 369 };
-    pl.judge_k = -1; pl.do_judge = 0; pl.nitems = 0;
+    *pxo = px;
+    pl.dec0 = m->dec; pl.judge_k = -1; pl.do_judge = 0; pl.nitems = 0;
     for (int k = 0; k < n; k++) {
         const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, xb[k])));
         if (++m->dec < 4) continue;
@@ -511,7 +517,13 @@ static __attribute__((noinline)) int mo_run_par(px_mono *m, px_classic *c, float
     px_par_pass(mo_item, &px, nb, mm, &px_mo_ad);
     px_par_adapt(&px_mo_ad, nb, mm);
     px_mo_par_blocks++;
-    mo_run_t(m, c, sr, xb, n, strim, &pl, &px);
+    return &pl;
+}
+static inline int mo_run_par(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
+{
+    mo_pctx px; const mo_plan *pl = mo_par_begin(m, xb, n, &px);
+    if (!pl) return 0;
+    mo_run_t(m, c, sr, xb, n, strim, pl, &px);
     return 1;
 }
 static inline void mo_run(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)

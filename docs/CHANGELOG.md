@@ -4,6 +4,12 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.9
+
+- **Lower load, same sound.** The note tracker (the McLeod pitch follower) of **MONO SYNTH**, **SMART HARMONY** and **FEEDBACK** now runs on both of the pedal's cores: its lag correlations are shared between the cores while the filters, the pick and the voice stay in order on the first. Measured on a BlackBox (cost of the effect alone, in % of an audio block, two runs each): MONO SYNTH 30.0 -> 25.3, SMART HARMONY 32.0 -> 27.6, FEEDBACK 24.1 -> 20.1. The output is bit for bit what it was (host test for every split, two threads and a helper that stops part way; `tests/equiv.sh` identical).
+- **LOWEST OCTAVE HQ** runs its bank on two cores: 30.1 -> 21.0 % of a block (peak 51 -> 39).
+- OCT FUZZ and LOWEST OCTAVE HQ share one two-core primitive (`engine/px_par.h`); 428 bytes of RAM code back. The editor's cost table (`docs/pxcost.js`) has the new figures.
+
 ## YAFX 0.19.8
 
 - **No change to the sound.** Web editor fixes: the footswitch list now shows "Feedback (momentary)" as soon as you choose the FEEDBACK effect (it used to keep the Whammy label until a refresh); swiping over the routed signal path on a touch screen scrolls it instead of dragging a tile (hold a tile to lift it); a reopened editor reconnects over Bluetooth by itself to the pedal it used last, without the chooser (Chrome 122+; USB already did). *Editor-only update after the release:* the automatic Bluetooth reconnect on load is switched off again (on a phone the chooser then stopped finding the pedal; a failed radio link is now let go); the loading bar fills while a known pedal's effect list is checked; on a phone the scene settings sit two to a row and the effect panel wastes less height.

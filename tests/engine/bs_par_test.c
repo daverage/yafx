@@ -68,7 +68,7 @@ static uint64_t run(int blk, int type, const uint8_t q[5], int on, int *wants)
         if (wants && b == 100) *wants = px_engine_wp4_wants(&e);
         px_engine_process(&e, sig + b * 64, out, 64);
         h = mix(h, out, sizeof out);
-        h = mix(h, &e.erb_syn, sizeof e.erb_syn); h = mix(h, &e.ofz.erb, sizeof e.ofz.erb); h = mix(h, &e.erb_pitch, sizeof e.erb_pitch); h = mix(h, &e.mono, sizeof e.mono); h = mix(h, &e.classic, sizeof e.classic);
+        h = mix(h, &e.erb_syn, sizeof e.erb_syn); h = mix(h, &e.ofz.erb, sizeof e.ofz.erb); h = mix(h, &e.erb_pitch, sizeof e.erb_pitch); h = mix(h, &e.mono, sizeof e.mono); h = mix(h, &e.classic, sizeof e.classic); h = mix(h, &e.sh, sizeof e.sh); h = mix(h, &e.fbk, sizeof e.fbk);
     }
     return h;
 }
@@ -88,6 +88,8 @@ int main(void)
         {"LOWEST OCTAVE HQ", PX_PIT_LOWEST_HQ, {50, 60, 50, 100, 0}, 1, PX_B_PITCH}, {"LOWEST OCTAVE HQ RANGE 30 SHAPE 60", PX_PIT_LOWEST_HQ, {40, 70, 40, 30, 60}, 1, PX_B_PITCH},
         {"LOWEST OCTAVE HQ RANGE 1", PX_PIT_LOWEST_HQ, {0, 100, 0, 1, 20}, 1, PX_B_PITCH}, {"LOWEST OCTAVE HQ down only", PX_PIT_LOWEST_HQ, {30, 80, 0, 60, 0}, 1, PX_B_PITCH},
         {"LOWEST OCTAVE HQ up only", PX_PIT_LOWEST_HQ, {30, 0, 80, 100, 0}, 1, PX_B_PITCH},
+        {"SMART HARMONY", PX_PIT_SMARTHARM, {0, 0, 55, 70, 0}, 1, PX_B_PITCH}, {"SMART HARMONY minor 5th glide", PX_PIT_SMARTHARM, {30, 25, 80, 100, 60}, 1, PX_B_PITCH}, {"SMART HARMONY down octave", PX_PIT_SMARTHARM, {60, 50, 0, 50, 20}, 1, PX_B_PITCH},
+        {"FEEDBACK", PX_SFX_FEEDBACK, {70, 45, 0, 40, 40}, 1, PX_B_SFX}, {"FEEDBACK 3RD", PX_SFX_FEEDBACK, {100, 20, 75, 80, 70}, 1, PX_B_SFX},
         {"OCT FUZZ", PX_DRV_OCTFUZZ, {50, 50, 50, 50, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ down only", PX_DRV_OCTFUZZ, {80, 0, 70, 30, 50}, 1, PX_B_DRIVE},
         {"OCT FUZZ up only", PX_DRV_OCTFUZZ, {0, 90, 20, 70, 50}, 1, PX_B_DRIVE}, {"OCT FUZZ no octaves, then DOWN up (taken from then on)", PX_DRV_OCTFUZZ, {0, 0, 50, 50, 50}, 0, PX_B_DRIVE},
     };
@@ -108,7 +110,7 @@ int main(void)
                 px_bs_job.e = 0; px_eo_job.st = 0; px_lw_job.st = 0; px_mo_par_blocks = 0;
                 CHECK(run(T[a].blk, T[a].type, T[a].q, 1, 0) == ref, w);
                 snprintf(w, sizeof w, "%s: the split path is %s", T[a].name, T[a].eligible ? "taken" : "not taken");
-                CHECK(((strstr(T[a].name, "MONO") ? (void *)(uintptr_t)px_mo_par_blocks : T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == (T[a].eligible || strstr(T[a].name, "then DOWN up") != 0), w);
+                CHECK((((strstr(T[a].name, "MONO") || strstr(T[a].name, "SMART") || strstr(T[a].name, "FEEDBACK")) ? (void *)(uintptr_t)px_mo_par_blocks : T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == (T[a].eligible || strstr(T[a].name, "then DOWN up") != 0), w);
             }
             for (unsigned k = 0; k <= 2; k++) {
                 mode = 3; kill_after = k * 5u; px_wp4_fork = h_fork; px_wp4_join = h_join;

@@ -55,11 +55,21 @@ static __attribute__((noinline)) void fbk_run(px_engine *e, float *xb, int n, fl
 {
     px_fbk *f = &e->fbk; px_mono *m = &f->m;
     if (f->level <= 0.0f) { f->G = 0.0f; f->hold = 0.0f; f->ctr = 0; return; }   /* the stomp not held, or LEVEL 0: no work, the guitar passes */
+#if PX_WP4_ERB
+    /* 0.19.9: the tracker's lags on two cores (px_mono.h) in a block where its gate (below) is open at every kept sample: since only falls (to 1, at a pick) or grows by one a sample */
+    mo_pctx px; const mo_plan *pl = n >= 16 && m->since + (unsigned)n + 1u < 22050u ? mo_par_begin(m, xb, n, &px) : 0;
+#endif
     for (int k = 0; k < n; ++k) {
         const float x = xb[k], a = px_abs(x);
         {   /* the tracker, as sh_track's (without the note) */
+#if PX_WP4_ERB
+            if (pl) { if (((pl->dec0 + k + 1) & 3) == 0 && k == pl->judge_k) mo_par_judge(m, pl, &px, 1); }
+            else
+#endif
+            {
             const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
-            if (++m->dec >= 4) { m->dec = 0; if (!m->ok || m->since < 22050) mo_track(m, d, 1); }   /* once locked, the tracker sleeps from 0.5 s after the note: the loop holds its note, as the FB-2 does (a new pick wakes it) */
+            if (++m->dec >= 4) { m->dec = 0; if (!m->ok || m->since < 22050) mo_track(m, d, 1); }
+            }   /* once locked, the tracker sleeps from 0.5 s after the note: the loop holds its note, as the FB-2 does (a new pick wakes it) */
             m->fast += (a - m->fast) * 0.0224f;
             m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;
             m->pk = a > m->pk ? a : m->pk * 0.9995f;

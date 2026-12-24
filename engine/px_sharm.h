@@ -46,13 +46,10 @@ static void sh_set(px_sharm *h, float sr, const uint8_t *q)   /* KEY, SCALE, INT
     if (h->note >= 0) h->rt = expf((float)sh_shift(h->note, h->key, h->scale, h->steps) * 0.05776227f);
 }
 /* the tracker and the note: called for every sample; returns the added note's gain target (0 while a new note is not known yet) */
-static inline float sh_track(px_sharm *h, float x)
+static inline void sh_note(px_sharm *h, const float T0)   /* after a kept sample's tracker step: the note it names (T0: the period before the step) */
 {
     px_mono *m = &h->m;
-    const float a = px_abs(x);
-    const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
-    if (++m->dec >= 4) {
-        m->dec = 0; const float T0 = m->T; mo_track(m, d, 1);  /* Same hybrid corrections as MONO SYNTH. */
+    {
         if (m->ok && m->T > 0.0f && (m->T != T0 || h->note < 0 || h->pend)) {
             const float midi = 69.0f + 17.3123405f * logf(h->sr / (4.0f * m->T * 440.0f));   /* 12 / ln 2 */
             const int n = (int)(midi + 0.5f);
@@ -62,6 +59,11 @@ static inline float sh_track(px_sharm *h, float x)
             if (h->pend && m->T != h->T0) h->pend = 0;
         }
     }
+}
+/* the envelopes, the pick and the gate of one sample (a is |x|) */
+static inline float sh_env(px_sharm *h, const float a)
+{
+    px_mono *m = &h->m;
     m->fast += (a - m->fast) * 0.0224f;                /* the pick (as MONO SYNTH's) */
     m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;
     m->pk = a > m->pk ? a : m->pk * 0.9995f;
@@ -75,6 +77,16 @@ static inline float sh_track(px_sharm *h, float x)
     if (h->pend && ++h->wait > 1400) h->pend = 0;     /* ~30 ms: the same note picked again */
     return h->pend || h->note < 0 ? 0.0f : 1.0f;
 }
+static inline float sh_track(px_sharm *h, float x)
+{
+    px_mono *m = &h->m;
+    const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
+    if (++m->dec >= 4) {
+        m->dec = 0; const float T0 = m->T; mo_track(m, d, 1);  /* Same hybrid corrections as MONO SYNTH. */
+        sh_note(h, T0);
+    }
+    return sh_env(h, px_abs(x));
+}
 /* one block: the guitar at full level plus the added note at MIX */
 static __attribute__((noinline)) void sh_run(px_engine *e, float *xb, int n, float strim)
 {
@@ -85,8 +97,23 @@ static __attribute__((noinline)) void sh_run(px_engine *e, float *xb, int n, flo
         if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; } }
         else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
     }
+#if PX_WP4_ERB
+    mo_pctx px; const mo_plan *pl = n >= 16 ? mo_par_begin(&h->m, xb, n, &px) : 0;   /* 0.19.9: the tracker's lags on two cores (px_mono.h) */
+#endif
     for (int k = 0; k < n; ++k) {
-        const float x = xb[k], gt = sh_track(h, x);
+        const float x = xb[k];
+        float gt;
+#if PX_WP4_ERB
+        if (pl) {
+            if (((pl->dec0 + k + 1) & 3) == 0) {
+                const float T0 = h->m.T;
+                if (k == pl->judge_k) mo_par_judge(&h->m, pl, &px, 1);
+                sh_note(h, T0);
+            }
+            gt = sh_env(h, px_abs(x));
+        } else
+#endif
+        gt = sh_track(h, x);
         h->g += (gt - h->g) * (gt > h->g ? 0.01f : 0.03f);   /* in over ~2 ms, out over ~0.7 ms */
         r += (h->rt - r) * (h->g < 0.05f ? 1.0f : h->glk);   /* while it is silent the voice jumps to the new interval */
         td_set_ratio(&e->dt, r);
