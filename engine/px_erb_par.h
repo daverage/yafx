@@ -72,6 +72,7 @@ uint32_t px_wp4_m = PX_WP4_M;
 #define PX_WP4_ON_DEFAULT 0                              /* (a host build can run every harness in the two-range mode: -DPX_WP4_ON_DEFAULT=1) */
 #endif
 int px_wp4_on = PX_WP4_ON_DEFAULT;                       /* set by the caller that runs the engine as the master (the firmware, a block at a time; the host test) */
+#include "px_par.h"                                     /* 0.19.9: the shared two-core band loop (fork, join, fallback, split adaptation) */
 
 /* B1: bands [lo, hi) over all the call's steps. helper = 1: the second core's (counts its finished bands in j->done) */
 static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsigned hi, const int helper)
@@ -325,60 +326,49 @@ typedef struct {
     int nsteps, use_down;
     float range, bx[ERB_L_STEPS], bout[ERB_L_STEPS];
     uint32_t hp[ERB_O_BANDS], qt[ERB_O_BANDS];
-    volatile uint32_t lo, hi, done, tb1;
 } eo_l_job;
 static eo_l_job px_eo_job;
 #ifndef PX_EO_M
 #define PX_EO_M 13u
 #endif
-uint32_t px_eo_m = PX_EO_M;
-static uint32_t eo_l_dsum, eo_l_csum, eo_l_nblk;
-static __attribute__((noinline)) void eo_l_bands(eo_l_job *j, unsigned lo, unsigned hi, const int helper)
+px_par_ad_t px_eo_ad = PX_PAR_AD(PX_EO_M);
+static void eo_l_band(void *ctx, unsigned i, int helper)
 {
+    eo_l_job *const j = ctx;
     px_erb_octave *const s = j->st;
     float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
     const int n = j->nsteps, use_down = j->use_down;
-    const float range = j->range;
-    for (unsigned i = lo; i < hi; ++i) {
-        const px_erb_band *b = &erb_oband[i];
-        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i;
-        unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
-        const float weight = range + 0.5f - (float)i;
-        for (int k = 0; k < n; ++k) {
-            const float x = j->bx[k];
-            const float real = b->b0 * x + z1r;
-            const float imag = z1i;
-            z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
-            z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
-            z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
-            z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
-            const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
-            const float inv = erb_inverse_root(power);
-            t[EO_T_UP][i][k] = (rr - ii) * inv;
-            t[EO_T_M8][i][k] = real;
-            const unsigned negative = imag < 0.0f;
-            if (real < 0.0f && (phase & 1) != negative) quarter = (quarter + (negative ? 1 : 3)) & 3;
-            if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
-            phase = (phase & 2) | negative;
-            if (use_down && weight > 0.0f) {
-                const float half_cosine_squared = 0.5f + 0.5f * real * inv;
-                const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
-                float sample = squared * erb_inverse_root(squared);
-                if (weight < 1.0f) sample *= weight;
-                t[EO_T_DN][i][k] = (phase & 2) ? -sample : sample;
-            }
+    const px_erb_band *b = &erb_oband[i];
+    float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i;
+    unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
+    const float weight = j->range + 0.5f - (float)i;
+    for (int k = 0; k < n; ++k) {
+        const float x = j->bx[k];
+        const float real = b->b0 * x + z1r;
+        const float imag = z1i;
+        z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
+        z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
+        z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
+        z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
+        const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
+        const float inv = erb_inverse_root(power);
+        t[EO_T_UP][i][k] = (rr - ii) * inv;
+        t[EO_T_M8][i][k] = real;
+        const unsigned negative = imag < 0.0f;
+        if (real < 0.0f && (phase & 1) != negative) quarter = (quarter + (negative ? 1 : 3)) & 3;
+        if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
+        phase = (phase & 2) | negative;
+        if (use_down && weight > 0.0f) {
+            const float half_cosine_squared = 0.5f + 0.5f * real * inv;
+            const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
+            float sample = squared * erb_inverse_root(squared);
+            if (weight < 1.0f) sample *= weight;
+            t[EO_T_DN][i][k] = (phase & 2) ? -sample : sample;
         }
-        s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i;
-        if (helper) { j->hp[i] = phase; j->qt[i] = quarter; j->done = i + 1u - j->lo; }
-        else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
     }
-}
-void px_eo_lane_b(uint32_t arg)
-{
-    (void)arg;
-    eo_l_job *const j = &px_eo_job;
-    eo_l_bands(j, j->lo, j->hi, 1);
-    j->tb1 = px_clock ? px_clock() : 0u;
+    s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i;
+    if (helper) { j->hp[i] = phase; j->qt[i] = quarter; }
+    else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
 }
 static int eo_l_eligible(const px_erb_octave *s, float up, float down)
 {
@@ -409,37 +399,11 @@ static __attribute__((noinline)) int eo_octaves_par(px_erb_octave *s, const floa
         s->pos = pos; s->pos2 = pos2;
         j->nsteps = st;
     }
-    const unsigned nb = ERB_O_BANDS;
-    uint32_t m = px_eo_m;
-    if (m > nb) m = nb;
-    const uint32_t a0 = px_clock ? px_clock() : 0u;
-    int forked = 0;
-    if (m < nb) {
-        for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
-        j->lo = m; j->hi = nb; j->done = 0; j->tb1 = 0;
-        if (px_wp4_fork && px_wp4_fork(px_eo_lane_b, 0u)) forked = 1;
-    }
-    eo_l_bands(j, 0, m, 0);
-    const uint32_t a1 = px_clock ? px_clock() : 0u;
-    if (m < nb) {
-        unsigned fin = 0;
-        if (forked) fin = px_wp4_join() < 0 ? j->done : nb - m;
-        if (fin < nb - m) eo_l_bands(j, m + fin, nb, 1);
-        for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
-        if (forked && fin == nb - m && px_clock && j->tb1) {   /* the split's adaptation (px_audio.h wp4_after's rule) */
-            const uint32_t tm = a1 - a0, th = j->tb1 - a0;
-            eo_l_dsum += th - tm;
-            eo_l_csum += tm / (m ? m : 1u) + th / (nb - m);
-            if (++eo_l_nblk >= 16u) {
-                int32_t step = (int32_t)eo_l_dsum / (int32_t)(eo_l_csum ? eo_l_csum : 1u);
-                if (step > 3) step = 3; else if (step < -3) step = -3;
-                int32_t nm = (int32_t)m + step;
-                if (nm < 2) nm = 2; else if (nm > (int32_t)nb - 2) nm = (int32_t)nb - 2;
-                px_eo_m = (uint32_t)nm;
-                eo_l_dsum = eo_l_csum = eo_l_nblk = 0;
-            }
-        }
-    }
+    const unsigned nb = ERB_O_BANDS, m = px_par_split(&px_eo_ad, nb);
+    for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
+    px_par_pass(eo_l_band, j, nb, m, &px_eo_ad);
+    for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
+    px_par_adapt(&px_eo_ad, nb, m);
     {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */
         const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
         const float up2 = 0.0f, raised2 = 0.0f, lowered2 = 0.0f, raised3 = 0.0f, down2 = s->down2, up3 = s->up3, mid8w = s->mid8;
@@ -485,51 +449,48 @@ enum { LW_R, LW_I, LW_PW, LW_IV, LW_G, LW_UP, LW_DN };
 _Static_assert(LW_DN < ERB_BS_NT, "LOWEST OCTAVE HQ's planes fit the scratch");
 typedef struct {
     px_erb_octave *st;
-    int nsteps, use_down, stab, pass;
+    int nsteps, use_down, stab;
     float range, sel, bx[ERB_L_STEPS], bout[ERB_L_STEPS];
     uint32_t hp[ERB_O_BANDS], qt[ERB_O_BANDS];
-    volatile uint32_t lo, hi, done, tb1;
 } lw_l_job;
 static lw_l_job px_lw_job;
 #ifndef PX_LW_M
 #define PX_LW_M 13u
 #endif
-uint32_t px_lw_m = PX_LW_M;
-static uint32_t lw_l_dsum, lw_l_csum, lw_l_nblk;
-static __attribute__((noinline)) void lw_b1(lw_l_job *j, unsigned lo, unsigned hi, const int helper)
+px_par_ad_t px_lw_ad = PX_PAR_AD(PX_LW_M);
+static void lw_b1(void *ctx, unsigned i, int helper)
 {
+    (void)helper;
+    lw_l_job *const j = ctx;
     px_erb_octave *const s = j->st;
     float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
     const int n = j->nsteps, stab = j->stab;
-    for (unsigned i = lo; i < hi; ++i) {
-        const px_erb_band *b = &erb_lband[i];
-        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, env = s->low_env[i], ue = s->up_env[i];
-        for (int k = 0; k < n; ++k) {
-            const float x = j->bx[k];
-            const float real = b->b0 * x + z1r;
-            const float imag = z1i;
-            z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
-            z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
-            z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
-            z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
-            const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
-            const float inv = erb_inverse_root(power);
-            const float lvl = power * inv;
-            env += (lvl - env) * (lvl > env ? LOW_ATTACK : LOW_RELEASE);
-            float tu;
-            if (stab) {
-                const float prev = ue;
-                ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
-                float w = ue * ERB_UP_TRIM;
-                if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;
-                const float c2 = (rr - ii) * inv * inv;
-                tu = w * c2;
-            } else tu = (rr - ii) * inv;
-            t[LW_R][i][k] = real; t[LW_I][i][k] = imag; t[LW_PW][i][k] = power; t[LW_IV][i][k] = inv; t[LW_G][i][k] = env; t[LW_UP][i][k] = tu;
-        }
-        s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->low_env[i] = env; s->up_env[i] = ue;
-        if (helper) j->done = i + 1u - j->lo;
+    const px_erb_band *b = &erb_lband[i];
+    float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, env = s->low_env[i], ue = s->up_env[i];
+    for (int k = 0; k < n; ++k) {
+        const float x = j->bx[k];
+        const float real = b->b0 * x + z1r;
+        const float imag = z1i;
+        z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
+        z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
+        z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
+        z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
+        const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
+        const float inv = erb_inverse_root(power);
+        const float lvl = power * inv;
+        env += (lvl - env) * (lvl > env ? LOW_ATTACK : LOW_RELEASE);
+        float tu;
+        if (stab) {
+            const float prev = ue;
+            ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
+            float w = ue * ERB_UP_TRIM;
+            if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;
+            const float c2 = (rr - ii) * inv * inv;
+            tu = w * c2;
+        } else tu = (rr - ii) * inv;
+        t[LW_R][i][k] = real; t[LW_I][i][k] = imag; t[LW_PW][i][k] = power; t[LW_IV][i][k] = inv; t[LW_G][i][k] = env; t[LW_UP][i][k] = tu;
     }
+    s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->low_env[i] = env; s->up_env[i] = ue;
 }
 static __attribute__((noinline)) void lw_prefix(lw_l_job *j)
 {
@@ -553,69 +514,37 @@ static __attribute__((noinline)) void lw_prefix(lw_l_job *j)
         }
     }
 }
-static __attribute__((noinline)) void lw_b2(lw_l_job *j, unsigned lo, unsigned hi, const int helper)
+static void lw_b2(void *ctx, unsigned i, int helper)
 {
+    lw_l_job *const j = ctx;
     px_erb_octave *const s = j->st;
     float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
     const int n = j->nsteps, use_down = j->use_down;
-    for (unsigned i = lo; i < hi; ++i) {
-        const float weight0 = j->range + 0.5f - (float)i;
-        unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
-        for (int k = 0; k < n; ++k) {
-            const float real = t[LW_R][i][k];
-            const unsigned negative = t[LW_I][i][k] < 0.0f;
-            if (real < 0.0f && (phase & 1) != negative) { quarter = (quarter + (negative ? 1 : 3)) & 3; phase ^= 2; }
-            phase = (phase & 2) | negative;
-            if (use_down) {
-                float weight = weight0;
-                const float g = t[LW_G][i][k];
-                if (g < 1.0f) weight = weight < g ? weight : g;
-                float d = 0.0f;
-                if (weight > 0.0f) {
-                    const float inv = t[LW_IV][i][k];
-                    const float half_cosine_squared = 0.5f + 0.5f * real * inv;
-                    const float squared = half_cosine_squared > 0.0f ? t[LW_PW][i][k] * half_cosine_squared + 1e-30f : 1e-30f;
-                    float sample = squared * erb_inverse_root(squared);
-                    if (weight < 1.0f) sample *= weight;
-                    d = (phase & 2) ? -sample : sample;
-                }
-                t[LW_DN][i][k] = d;
+    const float weight0 = j->range + 0.5f - (float)i;
+    unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
+    for (int k = 0; k < n; ++k) {
+        const float real = t[LW_R][i][k];
+        const unsigned negative = t[LW_I][i][k] < 0.0f;
+        if (real < 0.0f && (phase & 1) != negative) { quarter = (quarter + (negative ? 1 : 3)) & 3; phase ^= 2; }
+        phase = (phase & 2) | negative;
+        if (use_down) {
+            float weight = weight0;
+            const float g = t[LW_G][i][k];
+            if (g < 1.0f) weight = weight < g ? weight : g;
+            float d = 0.0f;
+            if (weight > 0.0f) {
+                const float inv = t[LW_IV][i][k];
+                const float half_cosine_squared = 0.5f + 0.5f * real * inv;
+                const float squared = half_cosine_squared > 0.0f ? t[LW_PW][i][k] * half_cosine_squared + 1e-30f : 1e-30f;
+                float sample = squared * erb_inverse_root(squared);
+                if (weight < 1.0f) sample *= weight;
+                d = (phase & 2) ? -sample : sample;
             }
-        }
-        if (helper) { j->hp[i] = phase; j->qt[i] = quarter; j->done = i + 1u - j->lo; }
-        else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
-    }
-}
-void px_lw_lane_b(uint32_t arg)
-{
-    (void)arg;
-    lw_l_job *const j = &px_lw_job;
-    if (j->pass == 0) lw_b1(j, j->lo, j->hi, 1); else lw_b2(j, j->lo, j->hi, 1);
-    j->tb1 = px_clock ? px_clock() : 0u;
-}
-/* one pass: the master's bands [0, m), the helper's [m, nb), the join, what the helper did not finish; the split's adaptation sums (px_audio.h wp4_after's rule) */
-static __attribute__((noinline)) void lw_pass(lw_l_job *j, unsigned m, const int pass)
-{
-    const unsigned nb = ERB_O_BANDS;
-    j->pass = pass;
-    const uint32_t a0 = px_clock ? px_clock() : 0u;
-    int forked = 0;
-    if (m < nb) {
-        j->lo = m; j->hi = nb; j->done = 0; j->tb1 = 0;
-        if (px_wp4_fork && px_wp4_fork(px_lw_lane_b, 0u)) forked = 1;
-    }
-    if (pass == 0) lw_b1(j, 0, m, 0); else lw_b2(j, 0, m, 0);
-    const uint32_t a1 = px_clock ? px_clock() : 0u;
-    if (m < nb) {
-        unsigned fin = 0;
-        if (forked) fin = px_wp4_join() < 0 ? j->done : nb - m;
-        if (fin < nb - m) { if (pass == 0) lw_b1(j, m + fin, nb, 0); else lw_b2(j, m + fin, nb, 1); }
-        if (forked && fin == nb - m && px_clock && j->tb1) {
-            const uint32_t tm = a1 - a0, th = j->tb1 - a0;
-            lw_l_dsum += th - tm;
-            lw_l_csum += tm / (m ? m : 1u) + th / (nb - m);
+            t[LW_DN][i][k] = d;
         }
     }
+    if (helper) { j->hp[i] = phase; j->qt[i] = quarter; }
+    else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
 }
 static int lw_l_eligible(const px_engine *e, const px_erb_octave *s, float up, float down)
 {
@@ -647,22 +576,13 @@ static __attribute__((noinline)) int lw_octaves_par(const px_engine *e, px_erb_o
         s->pos = pos; s->pos2 = pos2;
         j->nsteps = st;
     }
-    const unsigned nb = ERB_O_BANDS;
-    uint32_t m = px_lw_m;
-    if (m > nb) m = nb;
-    lw_pass(j, m, 0);
+    const unsigned nb = ERB_O_BANDS, m = px_par_split(&px_lw_ad, nb);
+    px_par_pass(lw_b1, j, nb, m, &px_lw_ad);
     lw_prefix(j);
     for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
-    lw_pass(j, m, 1);
+    px_par_pass(lw_b2, j, nb, m, &px_lw_ad);
     for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
-    if (m < nb && ++lw_l_nblk >= 16u) {                 /* the adaptation, every 16 blocks (both passes' sums) */
-        int32_t step = (int32_t)lw_l_dsum / (int32_t)(lw_l_csum ? lw_l_csum : 1u);
-        if (step > 3) step = 3; else if (step < -3) step = -3;
-        int32_t nm = (int32_t)m + step;
-        if (nm < 2) nm = 2; else if (nm > (int32_t)nb - 2) nm = (int32_t)nb - 2;
-        px_lw_m = (uint32_t)nm;
-        lw_l_dsum = lw_l_csum = lw_l_nblk = 0;
-    }
+    px_par_adapt(&px_lw_ad, nb, m);
     {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */
         const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
         const float up2 = 0.0f, raised2 = 0.0f, lowered2 = 0.0f, raised3 = 0.0f, down2 = s->down2, up3 = s->up3, mid8w = s->mid8;

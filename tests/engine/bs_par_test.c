@@ -38,7 +38,7 @@ static void *helper(void *arg)
 static int h_fork(void (*fn)(uint32_t), uint32_t arg)
 {
     if (mode == 1 || mode == 3) {
-        volatile uint32_t *lo = fn == px_bs_lane_b ? &px_bs_job.lo : fn == px_lw_lane_b ? &px_lw_job.lo : &px_eo_job.lo, *hi = fn == px_bs_lane_b ? &px_bs_job.hi : fn == px_lw_lane_b ? &px_lw_job.hi : &px_eo_job.hi;
+        volatile uint32_t *lo = fn == px_bs_lane_b ? &px_bs_job.lo : &px_par_job.lo, *hi = fn == px_bs_lane_b ? &px_bs_job.hi : &px_par_job.hi;
         if (mode == 3) *hi = *lo + (kill_after < *hi - *lo ? kill_after : *hi - *lo);
         fn(arg); return 1;
     }
@@ -100,7 +100,7 @@ int main(void)
         snprintf(w, sizeof w, "%s: px_engine_wp4_wants %d", T[a].name, T[a].eligible);
         CHECK(wants == T[a].eligible, w);
         for (unsigned si = 0; si < sizeof splits / sizeof splits[0]; si++) {
-            px_bs_m = px_eo_m = px_lw_m = splits[si];
+            px_bs_m = px_eo_ad.m = px_lw_ad.m = splits[si];
             for (int md = 0; md <= 2; md++) {
                 mode = md; px_wp4_fork = md ? h_fork : 0; px_wp4_join = md ? h_join : 0;
                 snprintf(w, sizeof w, "%s m %u mode %d == single core", T[a].name, splits[si], md);
