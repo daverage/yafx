@@ -35,7 +35,9 @@ export async function readStore(ed, progress = () => {}) {
     slots.push({ slot: e.slot, saved: true, name: e.name, preset: g.preset });
     progress(slots.length / list.length);
   }
-  return { version: ed.info.version, identity: ed.info.identity, slots, cat };
+  // the pedal says "v0.18.1"; the conversion rules compare plain "X.Y.Z" (the identity, "BlackBox_0.18.1", is the fallback)
+  const version = String(ed.info.version).replace(/^v/i, ""), fromId = /_(\d+\.\d+\.\d+)$/.exec(String(ed.info.identity));
+  return { version: /^\d+\.\d+\.\d+$/.test(version) || !fromId ? version : fromId[1], identity: ed.info.identity, slots, cat };
 }
 
 // the backup file's text: the player's presets as the pedal held them, importable by the editor. For a store that will be converted the file says so (v 100), so that

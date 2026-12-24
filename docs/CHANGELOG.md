@@ -4,6 +4,10 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.13
+
+- **The installer's preset conversion now runs on a real pedal; no change to the sound or the firmware.** A real pedal reports its version as `v0.18.1`, and `readStore` (`docs/pxstore.js`) passed that on, so the conversion rules (which compare `0.18.1`) judged every store "unsupported" and neither backed up as an old store nor converted anything. The simulator reports the bare number, which is why the tests did not see it. Found by running the installer's round trip on a BlackBox: 0.18.1 flashed, its bank read, 0.19.12 flashed, the converted presets written back (2 of 2 written, 0 failed) and the whole bank compared with its state before (identical in all 52 slots). The version is now read as `X.Y.Z` (the identity is the fallback), with a test.
+
 ## YAFX 0.19.12
 
 - **About 4 points less load on every preset; no change to the sound.** 0.19.3 moved the FFT unit's convolution buffers (`hwc_x`, `hwc_h`, 13 KB, `firmware/px_hwfft.h`) into the cache-way RAM to save main RAM, and every preset has cost 4 points more since, with nothing running: bisected on a BlackBox by building and flashing 0.18.0, 0.18.1, 0.19.0, 0.19.2, 0.19.3, 0.19.6 and 0.19.8 and reading the load of an empty preset with a guitar playing (12, 13, 13, 13, 17, 17 and 17 %), then 0.19.3 and 0.19.11 with only that change reverted (13 % each). The buffers are in the main RAM again (9.5 KB of it free). The effects' own costs did not move (PITCH SHIFT 23 to 24 %, FUZZ FACE 15 to 16 % from 0.18.0 to now).

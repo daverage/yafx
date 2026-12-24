@@ -216,6 +216,11 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   const fz = cat.blocks.findIndex((b) => b.label === "DRV"), fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE");
   ok(storePlan("0.18.1", "0.19.0") === "convert" && storePlan("0.19.0", "0.19.1") === "none" && storePlan("0.18.1", "0.18.2") === "none" && storePlan("0.17.9", "0.19.0") === "unsupported",
     "Store plan: converts 0.18.x to 0.19 and up only; nothing for a current store; nothing below 0.18.0 is converted");
+  {   // the pedal reports "v0.18.1" (the simulator's own reports bare): the store's version must still be the plain release the conversion rules compare
+    const stub = (v, id) => ({ info: { version: v, identity: id }, catalog: async () => ({}), list: async () => [] });
+    const a = await readStore(stub("v0.18.1", "BlackBox_0.18.1")), b = await readStore(stub("0.18.1", "BlackBox_0.18.1")), c = await readStore(stub("unknown", "BlackBox_0.18.1"));
+    ok(a.version === "0.18.1" && b.version === "0.18.1" && c.version === "0.18.1" && storePlan(a.version, "0.19.12") === "convert", "Store: a real pedal's \"v0.18.1\" is read as release 0.18.1, and plans a conversion");
+  }
   await ed.select(slot);
   const p = clonePreset((await ed.slotGet(slot)).preset);
   p.name = "OLD FUZZ"; p.type[fz] = fzT; p.on[fz] = 1; p.p[fz] = [65, 50, 40, 50, 0];
