@@ -18,7 +18,13 @@
  *   px_par_adapt(&ad, nb, m);                   // once a block
  */
 #pragma once
-typedef void (*px_par_item_fn)(void *ctx, unsigned item, int helper);
+typedef void (*px_par_item_fn)(void *ctx, unsigned lo, unsigned hi, int helper, volatile uint32_t *done);   /* a range of items: see PX_PAR_RANGE */
+/* An effect writes its item function as `static inline __attribute__((always_inline)) void item(void *ctx, unsigned i, int helper)` and makes the range function
+ * the passes call with PX_PAR_RANGE(name, item): the loop over the items is then in one function and the per-item call is gone (0.19.10; it cost 0.3 to 0.8 points).
+ * done (the helper's count of finished items, relative to lo) is 0 on the master. */
+#define PX_PAR_RANGE(name, item) \
+    static void name(void *ctx, unsigned lo, unsigned hi, int helper, volatile uint32_t *done) \
+    { for (unsigned i = lo; i < hi; ++i) { item(ctx, i, helper); if (done) *done = i + 1u - lo; } }
 typedef struct { uint32_t m, dsum, csum, nblk; } px_par_ad_t;   /* the split point, and what the last blocks' timings add up to */
 #define PX_PAR_AD(m0) { (m0), 0u, 0u, 0u }
 static struct {
@@ -28,7 +34,7 @@ static struct {
 void px_par_lane(uint32_t arg)                          /* on the second core */
 {
     (void)arg;
-    for (unsigned i = px_par_job.lo; i < px_par_job.hi; ++i) { px_par_job.fn(px_par_job.ctx, i, 1); px_par_job.done = i + 1u - px_par_job.lo; }
+    px_par_job.fn(px_par_job.ctx, px_par_job.lo, px_par_job.hi, 1, &px_par_job.done);
     px_par_job.tb1 = px_clock ? px_clock() : 0u;
 }
 static inline unsigned px_par_split(const px_par_ad_t *ad, unsigned nb) { return ad->m > nb ? nb : ad->m; }
@@ -41,12 +47,12 @@ static __attribute__((noinline)) void px_par_pass(px_par_item_fn fn, void *ctx, 
         px_par_job.lo = m; px_par_job.hi = nb; px_par_job.done = 0; px_par_job.tb1 = 0;
         if (px_wp4_fork && px_wp4_fork(px_par_lane, 0u)) forked = 1;
     }
-    for (unsigned i = 0; i < m; ++i) fn(ctx, i, 0);
+    fn(ctx, 0u, m, 0, 0);
     const uint32_t a1 = px_clock ? px_clock() : 0u;
     if (m < nb) {
         unsigned fin = 0;
         if (forked) fin = px_wp4_join() < 0 ? px_par_job.done : nb - m;
-        for (unsigned i = m + fin; i < nb; ++i) fn(ctx, i, 1);
+        fn(ctx, m + fin, nb, 1, 0);
         if (forked && fin == nb - m && px_clock && px_par_job.tb1) {
             const uint32_t tm = a1 - a0, th = px_par_job.tb1 - a0;
             ad->dsum += th - tm;

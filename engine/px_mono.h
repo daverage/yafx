@@ -271,7 +271,7 @@ typedef struct {
 typedef struct { const mo_plan *pl; float *s, *e, *nc, *s2, *e2, *nc2; } mo_pctx;
 px_par_ad_t px_mo_ad = PX_PAR_AD(24u);
 uint32_t px_mo_par_blocks;
-static void mo_item(void *ctx, unsigned i, int helper)
+static inline __attribute__((always_inline)) void mo_item(void *ctx, unsigned i, int helper)
 {
     (void)helper;
     const mo_pctx *const x = ctx;
@@ -285,6 +285,7 @@ static void mo_item(void *ctx, unsigned i, int helper)
     const float en = e[win] + e[l + win] - e[l];
     nc[l] = px_nsdf(c, en);
 }
+PX_PAR_RANGE(mo_range, mo_item)
 /* at the kept sample a sweep ends: the judge, and the new sweep's snapshot and correlations in (what mo_track does there) */
 static inline void mo_par_judge(px_mono *m, const mo_plan *pl, const mo_pctx *px, int hybrid)
 {
@@ -514,7 +515,7 @@ static __attribute__((noinline)) const mo_plan *mo_par_begin(px_mono *m, float *
         }
     }
     const unsigned nb = (unsigned)pl.nitems, mm = px_par_split(&px_mo_ad, nb);
-    px_par_pass(mo_item, &px, nb, mm, &px_mo_ad);
+    px_par_pass(mo_range, &px, nb, mm, &px_mo_ad);
     px_par_adapt(&px_mo_ad, nb, mm);
     px_mo_par_blocks++;
     return &pl;

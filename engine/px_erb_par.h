@@ -332,7 +332,7 @@ static eo_l_job px_eo_job;
 #define PX_EO_M 13u
 #endif
 px_par_ad_t px_eo_ad = PX_PAR_AD(PX_EO_M);
-static void eo_l_band(void *ctx, unsigned i, int helper)
+static inline __attribute__((always_inline)) void eo_l_band(void *ctx, unsigned i, int helper)
 {
     eo_l_job *const j = ctx;
     px_erb_octave *const s = j->st;
@@ -370,6 +370,7 @@ static void eo_l_band(void *ctx, unsigned i, int helper)
     if (helper) { j->hp[i] = phase; j->qt[i] = quarter; }
     else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
 }
+PX_PAR_RANGE(eo_range, eo_l_band)
 static int eo_l_eligible(const px_erb_octave *s, float up, float down)
 {
     if (s->low_sel != 0.0f || s->up3 != 0.0f || s->down2 != 0.0f || s->mid8 != 0.0f || s->pog_o2 != 0.0f) return 0;
@@ -401,7 +402,7 @@ static __attribute__((noinline)) int eo_octaves_par(px_erb_octave *s, const floa
     }
     const unsigned nb = ERB_O_BANDS, m = px_par_split(&px_eo_ad, nb);
     for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
-    px_par_pass(eo_l_band, j, nb, m, &px_eo_ad);
+    px_par_pass(eo_range, j, nb, m, &px_eo_ad);
     for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
     px_par_adapt(&px_eo_ad, nb, m);
     {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */
@@ -458,7 +459,7 @@ static lw_l_job px_lw_job;
 #define PX_LW_M 13u
 #endif
 px_par_ad_t px_lw_ad = PX_PAR_AD(PX_LW_M);
-static void lw_b1(void *ctx, unsigned i, int helper)
+static inline __attribute__((always_inline)) void lw_b1(void *ctx, unsigned i, int helper)
 {
     (void)helper;
     lw_l_job *const j = ctx;
@@ -492,6 +493,7 @@ static void lw_b1(void *ctx, unsigned i, int helper)
     }
     s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->low_env[i] = env; s->up_env[i] = ue;
 }
+PX_PAR_RANGE(lw_r1, lw_b1)
 static __attribute__((noinline)) void lw_prefix(lw_l_job *j)
 {
     float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
@@ -514,7 +516,7 @@ static __attribute__((noinline)) void lw_prefix(lw_l_job *j)
         }
     }
 }
-static void lw_b2(void *ctx, unsigned i, int helper)
+static inline __attribute__((always_inline)) void lw_b2(void *ctx, unsigned i, int helper)
 {
     lw_l_job *const j = ctx;
     px_erb_octave *const s = j->st;
@@ -546,6 +548,7 @@ static void lw_b2(void *ctx, unsigned i, int helper)
     if (helper) { j->hp[i] = phase; j->qt[i] = quarter; }
     else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
 }
+PX_PAR_RANGE(lw_r2, lw_b2)
 static int lw_l_eligible(const px_engine *e, const px_erb_octave *s, float up, float down)
 {
     if (e->pog.on || s != &e->erb_pitch || s->low_sel <= 0.0f || s->up3 != 0.0f || s->down2 != 0.0f || s->mid8 != 0.0f || s->pog_o2 != 0.0f) return 0;
@@ -577,10 +580,10 @@ static __attribute__((noinline)) int lw_octaves_par(const px_engine *e, px_erb_o
         j->nsteps = st;
     }
     const unsigned nb = ERB_O_BANDS, m = px_par_split(&px_lw_ad, nb);
-    px_par_pass(lw_b1, j, nb, m, &px_lw_ad);
+    px_par_pass(lw_r1, j, nb, m, &px_lw_ad);
     lw_prefix(j);
     for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
-    px_par_pass(lw_b2, j, nb, m, &px_lw_ad);
+    px_par_pass(lw_r2, j, nb, m, &px_lw_ad);
     for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
     px_par_adapt(&px_lw_ad, nb, m);
     {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */

@@ -4,6 +4,11 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.10
+
+- **No change to the sound.** The two-core passes (OCT FUZZ, LOWEST OCTAVE HQ, the note tracker of MONO SYNTH, SMART HARMONY and FEEDBACK) run a whole range of bands or lags in one function instead of calling the item function once per item. Measured on a BlackBox: OCT FUZZ 24.9 -> 24.3 %, SMART HARMONY 27.6 -> 26.6 %, MONO SYNTH 25.3 -> 25.0 %, LOWEST OCTAVE HQ unchanged at 21.0 %. Bit for bit as before (host tests, ThreadSanitizer, `tests/equiv.sh`).
+- The editor's worst-case load figures (`docs/pxcost.js`, the dearest setting of each effect) were measured again on 0.19.10: SMART HARMONY 44.4 -> 38.6 %, MONO SYNTH 38.0 -> 33.0 %, FEEDBACK 25.0 -> 23.8 %.
+
 ## YAFX 0.19.9
 
 - **Lower load, same sound.** The note tracker (the McLeod pitch follower) of **MONO SYNTH**, **SMART HARMONY** and **FEEDBACK** now runs on both of the pedal's cores: its lag correlations are shared between the cores while the filters, the pick and the voice stay in order on the first. Measured on a BlackBox (cost of the effect alone, in % of an audio block, two runs each): MONO SYNTH 30.0 -> 25.3, SMART HARMONY 32.0 -> 27.6, FEEDBACK 24.1 -> 20.1. The output is bit for bit what it was (host test for every split, two threads and a helper that stops part way; `tests/equiv.sh` identical).
