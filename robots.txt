@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://daverage.github.io/yafx/sitemap.xml

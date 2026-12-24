@@ -1,0 +1,252 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     YAFX web editor: the pedal's presets, its current sound and MIDI control,
+     live over USB-MIDI (Chrome / Edge). Protocol: EDITOR-PROTOCOL.md; transport: pxedit.js. No library, no build step:
+     editor.css, editor.js (start, connection, sections) and one module per section (edsound.js, edpresets.js,
+     edmidi.js) on edcore.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#101418">
+<title>YAFX Editor | Yet Another FX</title>
+<link rel="icon" href="yafx-mark.svg" type="image/svg+xml">
+<link rel="manifest" href="editor.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YAFX">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Edit presets for the M-VAVE BlackBox and Donner Pocket X running Yet Another FX, live in your browser over USB or Bluetooth. Installable as an app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="editor.css?v=yafx-7">
+<link rel="canonical" href="https://daverage.github.io/yafx/editor.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Yet Another FX"><meta property="og:locale" content="en">
+<meta property="og:title" content="YAFX Editor | Yet Another FX"><meta property="og:description" content="Edit presets for the M-VAVE BlackBox and Donner Pocket X running Yet Another FX, live in your browser over USB or Bluetooth. Installable as an app."><meta property="og:url" content="https://daverage.github.io/yafx/editor.html">
+<meta property="og:image" content="https://daverage.github.io/yafx/og-card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="YAFX, Yet Another FX: guitar synths, octaves and odd noises for the BlackBox, with the web editor showing parallel routing">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="YAFX Editor | Yet Another FX"><meta name="twitter:description" content="Edit presets for the M-VAVE BlackBox and Donner Pocket X running Yet Another FX, live in your browser over USB or Bluetooth. Installable as an app."><meta name="twitter:image" content="https://daverage.github.io/yafx/og-card.png">
+</head>
+<body data-conn="idle" data-view="sound">
+<a class="skip" href="#main">Skip to the editor</a>
+
+<header class="bar">
+  <a class="brand" href="./" title="Yet Another FX home — editor built on OpenPocket">YA<b>FX</b></a>
+  <button type="button" class="conn sidebtn" id="sidebtn" aria-label="Preset list" aria-controls="presets" aria-expanded="true" title="Show or hide the preset list"><svg class="ic"><use href="#i-side"/></svg></button>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <button type="button" data-go="presets" class="narrow-only"><svg class="ic"><use href="#i-list"/></svg><span>Presets</span></button>
+    <button type="button" data-go="sound"><svg class="ic"><use href="#i-sliders"/></svg><span>Sound</span></button>
+    <button type="button" data-go="midi"><svg class="ic"><use href="#i-midi"/></svg><span>MIDI</span></button>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="meter" id="load" popovertarget="loadpop" hidden aria-label="DSP load">
+      <span class="meter-l">DSP</span><span class="meter-bar"><i id="loadbar"></i><b id="loadpeak"></b></span><span class="meter-v" id="loadv">–</span>
+    </button>
+    <button type="button" class="conn" id="stagebtn" hidden aria-label="Stage view: a big display for playing live"><svg class="ic"><use href="#i-stage"/></svg><span>Stage</span></button>
+    <button type="button" class="conn" id="glob" popovertarget="globpop" hidden aria-label="Global settings"><svg class="ic"><use href="#i-globe"/></svg><span>Global</span></button>
+    <button type="button" class="conn" id="keysbtn" popovertarget="keyspop" hidden aria-label="Keys, keyboard shortcuts"><svg class="ic"><use href="#i-keys"/></svg><span>Keys</span></button>
+    <button type="button" class="conn" id="installbtn" hidden><svg class="ic"><use href="#i-download"/></svg><span>Install app</span></button>
+    <a class="conn fwnew" id="fwnew" href="install.html" hidden><svg class="ic"><use href="#i-download"/></svg><span id="fwnewv">Update available</span></a>
+    <button type="button" class="conn" id="conn" popovertarget="connpop" hidden><i class="dot"></i><span id="status">Not connected</span></button>
+  </div>
+</header>
+
+<div class="pop" id="loadpop" popover aria-label="DSP load details"></div>
+<div class="pop" id="connpop" popover aria-label="Connection"></div>
+<div class="pop" id="keyspop" popover aria-label="Keyboard shortcuts"></div>
+<div class="pop gl" id="globpop" popover aria-label="Global settings"></div>
+<div class="pop menu" id="menu" popover role="menu"></div>
+
+<section class="stage" id="stage" hidden tabindex="-1" aria-label="YAFX Stage"></section>
+
+<div class="lostbar" id="lostbar" hidden role="alert">
+  <svg class="ic"><use href="#i-alert"/></svg>
+  <span>The pedal stopped answering. Plug it back in: the editor reconnects by itself.</span>
+  <button type="button" class="btn small" id="reconnect">Reconnect now</button>
+</div>
+
+<div class="shell" id="shell">
+  <aside class="presets" id="presets" aria-labelledby="presets-h">
+    <h2 class="vh" id="presets-h">Presets</h2>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <label class="search"><svg class="ic"><use href="#i-search"/></svg>
+      <input type="search" id="psearch" placeholder="Search presets" autocomplete="off" spellcheck="false" aria-label="Search presets" aria-keyshortcuts="/"></label>
+    <div class="chips" id="pfilter" role="group" aria-label="Show">
+      <button type="button" data-f="all" aria-pressed="true">All</button>
+      <button type="button" data-f="user" aria-pressed="false">Yours</button>
+      <button type="button" data-f="factory" aria-pressed="false">Factory</button>
+    </div>
+    <div class="list" id="list" role="listbox" aria-label="Presets" tabindex="0"></div>
+    <p class="list-empty" id="listempty" hidden></p>
+    <div class="presets-foot">
+      <button type="button" class="btn ghost small" id="imp" title="Import presets from a file">Import</button>
+      <button type="button" class="btn ghost small" id="expall" title="Save all 52 presets in one file">Back up all</button>
+    </div>
+  </aside>
+
+  <main id="main" tabindex="-1">
+    <!-- before a pedal answers: first run and every way it can fail -->
+    <section class="gate" id="gate" aria-live="polite"></section>
+
+    <section class="view" id="view-sound" aria-labelledby="sound-h">
+      <h1 class="vh" id="sound-h">Sound</h1>
+      <p class="vh" id="histsaid" role="status"></p>
+      <div class="phead">
+        <span class="num" id="num" aria-hidden="true">01</span>
+        <div class="pname">
+          <input id="name" maxlength="13" spellcheck="false" autocomplete="off" aria-label="Preset name">
+          <span class="state" id="star"></span>
+        </div>
+        <div class="pacts">
+          <button type="button" class="btn ghost" id="compare" aria-pressed="false" title="Hear the saved preset, then come back to your changes">Compare</button>
+          <button type="button" class="btn ghost" id="revert" title="Drop the changes and load the saved preset again">Revert</button>
+          <button type="button" class="btn ghost icon" id="undo" aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z" disabled><svg class="ic"><use href="#i-undo"/></svg></button>
+          <button type="button" class="btn ghost icon" id="redo" aria-label="Redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" disabled><svg class="ic"><use href="#i-redo"/></svg></button>
+          <button type="button" class="btn" id="saveas">Save as…</button>
+          <button type="button" class="btn primary" id="save" aria-keyshortcuts="Control+S Meta+S">Save</button>
+          <button type="button" class="btn ghost icon" id="pmore" aria-label="More for this preset" aria-haspopup="menu"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <section class="scene-strip" id="scenerow" aria-label="Scenes" hidden>
+        <div class="scene-bar">
+          <span class="scene-label">Scenes</span>
+          <button type="button" class="switch" id="sceneenable" role="switch" aria-label="Enable scenes" aria-checked="false"><i></i><span>Off</span></button>
+          <div class="seg scene-choices" id="sceneactive" role="group" aria-label="Active scene" hidden>
+            <button type="button" value="0" aria-pressed="false">A</button>
+            <button type="button" value="1" aria-pressed="false">B</button>
+            <button type="button" value="2" aria-pressed="false">C</button>
+          </div>
+          <span class="scene-diff" id="scenediff" hidden><i class="sdot"></i>differs between scenes</span>
+          <button type="button" class="btn ghost small" id="scenetune" aria-controls="scenecontrols" aria-expanded="false" hidden>Edit scenes</button>
+        </div>
+        <div id="scenecontrols" class="scene-fields" hidden>
+          <label id="scenecountrow" hidden>Scene count <select id="scenecount"><option value="2">2 · A/B</option><option value="3">3 · A/B/C</option></select></label>
+          <label>Scene name <input id="scenename" maxlength="9" placeholder="Unnamed"></label>
+          <label>Default scene <select id="scenedefault"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></label>
+          <label>Copy active scene to <select id="scenecopy"><option value="">Choose scene</option><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></label>
+        </div>
+      </section>
+      <div class="chain-wrap">
+        <div class="chain" id="tiles" role="group" aria-label="Signal chain, in the order the sound passes through"></div>
+      </div>
+      <p class="hint" id="hint" hidden></p>
+
+      <div class="sound-edit-grid">
+        <div class="block" id="block">
+          <div class="block-head">
+            <div class="ident">
+              <div class="type">
+                <select id="type" aria-label="Type"><button type="button"><selectedcontent></selectedcontent></button></select>
+                <button type="button" class="btn ghost icon" id="tprev" aria-label="Previous type"><svg class="ic"><use href="#i-left"/></svg></button>
+                <button type="button" class="btn ghost icon" id="tnext" aria-label="Next type"><svg class="ic"><use href="#i-right"/></svg></button>
+              </div>
+              <div class="ident-sub"><h2 id="bname">Synth</h2><p class="typecost off" id="typecost"></p></div>
+            </div>
+            <div class="block-acts">
+              <span class="mv">
+                <button type="button" class="btn ghost icon small" id="mvl" aria-label="Move this effect earlier in the chain" title="Earlier in the chain"><svg class="ic"><use href="#i-left"/></svg></button>
+                <span class="pos" id="bpos"></span>
+                <button type="button" class="btn ghost icon small" id="mvr" aria-label="Move this effect later in the chain" title="Later in the chain"><svg class="ic"><use href="#i-right"/></svg></button>
+              </span>
+              <button type="button" class="switch" id="onoff" role="switch" aria-checked="false"><i></i><span>Off</span></button>
+            </div>
+          </div>
+          <p class="about" id="about" hidden></p>
+          <div class="params" id="params"></div>
+          <div class="blocknote" id="blocknote" hidden></div>
+        </div>
+        <aside class="sound-settings" aria-label="Patch controls">
+          <section class="pset" id="patchrow" hidden>
+            <h3 class="vh" id="patchtitle">Patch settings</h3>
+            <div class="valve-param"><label id="patchname" for="patchvolume">Patch volume</label><output id="patchdb" for="patchvolume">0 dB</output><input id="patchvolume" type="range" min="0" max="100" step="1" value="50"></div>
+          </section>
+          <section class="pset route" id="routing" aria-label="Parallel routing" hidden></section>
+          <section class="pset" id="valverow" hidden>
+            <div class="valve-controls" id="valvecontrols">
+              <div class="pset-head"><h3 id="valvetitle">Valve</h3>
+                <button type="button" class="switch" id="valveon" role="switch" aria-label="Valve on" aria-checked="false"><i></i><span>Off</span></button></div>
+              <div class="valve-param" id="valvedriverow"><label id="drivename" for="valvedrive">Drive</label><input id="valvedrive" type="range" min="0" max="100" step="1" value="71"><output id="valvedb" for="valvedrive">+12 dB</output></div>
+              <div class="valve-param" id="valvelevelrow" hidden><label id="levelname" for="valvelevel">Level</label><input id="valvelevel" type="range" min="-12" max="12" step="0.5" value="0"><output id="valveleveldb" for="valvelevel">0 dB</output></div>
+            </div>
+          </section>
+          <section class="pset" id="fsrow" hidden>
+            <header class="fshead">
+              <div class="pset-head"><h3>Footswitches</h3><span class="fsstate" id="fsstate" role="status"></span></div>
+              <div class="seg fs-modes" role="group" aria-label="Footswitch mode">
+                <button type="button" id="patchmode" aria-pressed="false">Patch</button>
+                <button type="button" id="stomp" aria-pressed="false">Stomp</button>
+                <button type="button" id="scenemode" aria-pressed="false" hidden>Scene</button>
+              </div>
+              <p class="fshelp" id="fshelp"></p>
+            </header>
+            <div class="fsgrid" id="fsassignments">
+              <div class="fscol">
+                <h4>Left</h4>
+                <label class="fsel"><span>Press</span><select id="fsl"></select></label>
+                <label class="fsel" data-gest><span>Double tap</span><select id="ldbl"></select></label>
+                <label class="fsel" data-gest><span>Hold</span><select id="lhold"></select></label>
+              </div>
+              <div class="fscol">
+                <h4>Right</h4>
+                <label class="fsel"><span>Press</span><select id="fsr"></select></label>
+                <label class="fsel" data-gest><span>Double tap</span><select id="rdbl"></select></label>
+                <label class="fsel" data-gest><span>Hold</span><select id="rhold"></select></label>
+              </div>
+            </div>
+            <details class="fsmore" id="fsgest">
+              <summary>How the footswitches work</summary>
+              <p>Press both in Stomp or Patch mode to open the tuner. A hold (0.7 s) reverses the press before running its action. In Scene mode, a double tap returns to the scene you started on before running its action. Save the patch to keep its assignments and footswitch mode.</p>
+            </details>
+          </section>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-midi" aria-labelledby="midi-h">
+      <h1 class="vh" id="midi-h">MIDI</h1>
+      <div class="midigrid">
+        <section class="card" id="midiconn" aria-labelledby="midiconn-h"></section>
+        <section class="card" id="midimon" aria-labelledby="midimon-h"></section>
+        <section class="card wide" id="midiaudio" aria-labelledby="midiaudio-h" hidden></section>
+        <section class="card wide" id="midimap" aria-labelledby="midimap-h"></section>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<dialog class="dlg" id="dlg" aria-labelledby="dlg-h"></dialog>
+
+<svg hidden>
+  <defs>
+    <symbol id="i-keys" viewBox="0 0 20 20"><rect x="2.25" y="5" width="15.5" height="10" rx="2"/><path d="M5.5 8.3h.01M8.500 8.3h.01M11.500 8.3h.01M14.500 8.3h.01M7 11.7h6"/></symbol>
+    <symbol id="i-side" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M8 3.75v12.5"/></symbol>
+    <symbol id="i-stage" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="9.5" rx="2"/><path d="M7 16.5h6"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c4.5 4.5 4.5 10 0 14.5M10 2.75c-4.5 4.5-4.5 10 0 14.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3.25 5h.5M3.25 10h.5M3.25 15h.5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 20 20"><path d="M5 3v5M5 12v5M10 3v2M10 9v8M15 3v8M15 15v2"/><circle cx="5" cy="10" r="2"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="13" r="2"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 20 20"><path d="M2 10h2.5l2-6 3.5 12 3-9 1.5 3H18"/></symbol>
+    <symbol id="i-midi" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M6 9.25h.01M14 9.25h.01M7.5 12.75h.01M12.5 12.75h.01M10 13.75h.01"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="M13 13l4 4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7.5 4.5l-4 4 4 4M4 8.5h7.5a4 4 0 0 1 0 8H8"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 20 20"><path d="M12.5 4.5l4 4-4 4M16 8.5H8.5a4 4 0 0 0 0 8H12"/></symbol>
+    <symbol id="i-left" viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></symbol>
+    <symbol id="i-right" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 20 20"><path d="M10 3.5l7.5 13h-15zM10 8.5v3.5M10 14.5h.01"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.5v11M4.5 10h11"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 20 20"><path d="M4.5 10h11"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 20 20"><path d="M8 4.5H4.5v11h11V12M11 4.5h4.5V9M15.5 4.5L9 11"/></symbol>
+    <symbol id="i-download" viewBox="0 0 20 20"><path d="M10 3.5v9M6.5 9.5l3.5 3.5 3.5-3.5M4 16.5h12"/></symbol>
+    <symbol id="i-bluetooth" viewBox="0 0 20 20"><path d="M5.5 6.5l9 7-4.5 3.5V3l4.5 3.5-9 7"/></symbol>
+    <symbol id="i-usb" viewBox="0 0 20 20"><path d="M10 17V5M10 5L7.5 7.5M10 5l2.5 2.5M5.5 9v2.5L10 14M14.5 8v2.5L10 12.5"/></symbol>
+  </defs>
+</svg>
+
+<script type="module" src="editor.js?v=yafx-7"></script>
+</body>
+</html>
