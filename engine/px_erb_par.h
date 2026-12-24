@@ -19,7 +19,7 @@
  * Supported: POLY OCTAVE / POLYOCT HQ, and (after v0.11.0) POG OCTAVE HQ with its upper voices (the 2', 2 2/3' and 8' shares and OCT +2: B2's
  * XV = 1; its onset path is pitch_run's own, outside the bank). XV's three more terms per band go in planes a POG call leaves free: an extra history plane, the -24 terms,
  * and the power's, which XV's B2 works out again from real and imag (so a range can be done twice).
- * No lowest-note selection. Anything else takes the single-core path.
+ * No lowest-note selection here (LOWEST OCTAVE HQ has its own pair of passes, lw_octaves_par below). Anything else takes the single-core path.
  */
 #pragma once
 #if !PX_WP4_ERB
@@ -449,6 +449,229 @@ static __attribute__((noinline)) int eo_octaves_par(px_erb_octave *s, const floa
                 raised += t[EO_T_UP][i][k];
                 mid8 += t[EO_T_M8][i][k];
                 if (j->use_down && range + 0.5f - (float)i > 0.0f) lowered += t[EO_T_DN][i][k];
+            }
+            j->bout[k] = up * raised * ERB_GAIN_UP + down * lowered * ERB_GAIN_DOWN + up2 * raised2 * ERB_GAIN_UP2
+                       + down2 * lowered2 * ERB_GAIN_DOWN2 + up3 * raised3 * 0.55f + mid8w * mid8;
+        }
+    }
+    {
+        unsigned pos = pos0, pos2 = pos20;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                if ((p2 & 1) == 0) s->up2[p2] = j->bout[st++];
+                s->up[pos] = (p2 & 1) ? s->up2[(p2 - 15) & 31] : 2.0f * erb_halfband(s->up2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            out[k] = (pos & 1) ? s->up[(pos - 15) & 31] : 2.0f * erb_halfband(s->up, pos, erb_hb);
+            pos = (pos + 1) & 31;
+        }
+    }
+    return 1;
+}
+
+/* LOWEST OCTAVE HQ's bank (0.19.9): the 26-band layout with the lowest-note selection (erb_bank_t, SPLIT = 0, low_sel > 0, no 2' / -24 / 2 2/3' / 8')
+ * on two cores. The selection is the only thing that crosses bands, and it crosses them only in the -1's weight: g(i) comes from the smoothed levels
+ * (low_env) of the bands under band i at the same step, summed in band order. Each band's level follows that band alone, so the bank runs in two
+ * parallel passes with one short serial step between them:
+ *   P1  (bands split)  filter; store real, imag, power, inverse root, low_env and the +1's term; the band's state is written back when it is finished.
+ *   --  (master)       g(i, k) from the stored levels, in erb_bank_t's order (below, neighbour), written over them.
+ *   P2  (bands split)  phase and quarter, the -1's term with weight min(RANGE taper, g). The helper works on private copies of the byte state.
+ *   --  (master)       the sums in band order, then erb_bank_t's closing expression. A skipped term is +0.0f here: the sums start at +0.0f, so adding
+ *                      it changes no bit.
+ * Bit for bit the single-core erb_octaves (tests/engine/bs_par_test.c). Its scratch is the bank synths' and POLY OCTAVE's (px_wp4_job.bst). */
+enum { LW_R, LW_I, LW_PW, LW_IV, LW_G, LW_UP, LW_DN };
+_Static_assert(LW_DN < ERB_BS_NT, "LOWEST OCTAVE HQ's planes fit the scratch");
+typedef struct {
+    px_erb_octave *st;
+    int nsteps, use_down, stab, pass;
+    float range, sel, bx[ERB_L_STEPS], bout[ERB_L_STEPS];
+    uint32_t hp[ERB_O_BANDS], qt[ERB_O_BANDS];
+    volatile uint32_t lo, hi, done, tb1;
+} lw_l_job;
+static lw_l_job px_lw_job;
+#ifndef PX_LW_M
+#define PX_LW_M 13u
+#endif
+uint32_t px_lw_m = PX_LW_M;
+static uint32_t lw_l_dsum, lw_l_csum, lw_l_nblk;
+static __attribute__((noinline)) void lw_b1(lw_l_job *j, unsigned lo, unsigned hi, const int helper)
+{
+    px_erb_octave *const s = j->st;
+    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
+    const int n = j->nsteps, stab = j->stab;
+    for (unsigned i = lo; i < hi; ++i) {
+        const px_erb_band *b = &erb_lband[i];
+        float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, env = s->low_env[i], ue = s->up_env[i];
+        for (int k = 0; k < n; ++k) {
+            const float x = j->bx[k];
+            const float real = b->b0 * x + z1r;
+            const float imag = z1i;
+            z1r = b->b1.r * x - (b->a1.r * real - b->a1.i * imag) + z2r;
+            z1i = b->b1.i * x - (b->a1.r * imag + b->a1.i * real) + z2i;
+            z2r = b->b2.r * x - (b->a2.r * real - b->a2.i * imag);
+            z2i = b->b2.i * x - (b->a2.r * imag + b->a2.i * real);
+            const float rr = real * real, ii = imag * imag, power = rr + ii + 1e-24f;
+            const float inv = erb_inverse_root(power);
+            const float lvl = power * inv;
+            env += (lvl - env) * (lvl > env ? LOW_ATTACK : LOW_RELEASE);
+            float tu;
+            if (stab) {
+                const float prev = ue;
+                ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
+                float w = ue * ERB_UP_TRIM;
+                if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;
+                const float c2 = (rr - ii) * inv * inv;
+                tu = w * c2;
+            } else tu = (rr - ii) * inv;
+            t[LW_R][i][k] = real; t[LW_I][i][k] = imag; t[LW_PW][i][k] = power; t[LW_IV][i][k] = inv; t[LW_G][i][k] = env; t[LW_UP][i][k] = tu;
+        }
+        s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->low_env[i] = env; s->up_env[i] = ue;
+        if (helper) j->done = i + 1u - j->lo;
+    }
+}
+static __attribute__((noinline)) void lw_prefix(lw_l_job *j)
+{
+    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
+    const float sel = j->sel;
+    for (int k = 0; k < j->nsteps; ++k) {
+        float below = 0.0f, neighbour = 0.0f;
+        for (unsigned i = 0; i < ERB_O_BANDS; ++i) {
+            const float env = t[LW_G][i][k];
+            const float den = env + 1e-12f, se = sel * den;
+            const float lower = below + 0.25f * neighbour;
+            float g;
+            if (lower < 0.5f * se) g = 1.0f;
+            else if (lower > 4.0f * se) g = 0.0f;
+            else {
+                const float r = lower / den;
+                g = r < sel ? 1.0f : (r > 2.0f * sel ? 0.0f : 2.0f - r / sel);
+            }
+            below += neighbour; neighbour = env;
+            t[LW_G][i][k] = g;
+        }
+    }
+}
+static __attribute__((noinline)) void lw_b2(lw_l_job *j, unsigned lo, unsigned hi, const int helper)
+{
+    px_erb_octave *const s = j->st;
+    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
+    const int n = j->nsteps, use_down = j->use_down;
+    for (unsigned i = lo; i < hi; ++i) {
+        const float weight0 = j->range + 0.5f - (float)i;
+        unsigned phase = helper ? j->hp[i] : s->half_phase[i], quarter = helper ? j->qt[i] : s->quarter[i];
+        for (int k = 0; k < n; ++k) {
+            const float real = t[LW_R][i][k];
+            const unsigned negative = t[LW_I][i][k] < 0.0f;
+            if (real < 0.0f && (phase & 1) != negative) { quarter = (quarter + (negative ? 1 : 3)) & 3; phase ^= 2; }
+            phase = (phase & 2) | negative;
+            if (use_down) {
+                float weight = weight0;
+                const float g = t[LW_G][i][k];
+                if (g < 1.0f) weight = weight < g ? weight : g;
+                float d = 0.0f;
+                if (weight > 0.0f) {
+                    const float inv = t[LW_IV][i][k];
+                    const float half_cosine_squared = 0.5f + 0.5f * real * inv;
+                    const float squared = half_cosine_squared > 0.0f ? t[LW_PW][i][k] * half_cosine_squared + 1e-30f : 1e-30f;
+                    float sample = squared * erb_inverse_root(squared);
+                    if (weight < 1.0f) sample *= weight;
+                    d = (phase & 2) ? -sample : sample;
+                }
+                t[LW_DN][i][k] = d;
+            }
+        }
+        if (helper) { j->hp[i] = phase; j->qt[i] = quarter; j->done = i + 1u - j->lo; }
+        else { s->half_phase[i] = (uint8_t)phase; s->quarter[i] = (uint8_t)quarter; }
+    }
+}
+void px_lw_lane_b(uint32_t arg)
+{
+    (void)arg;
+    lw_l_job *const j = &px_lw_job;
+    if (j->pass == 0) lw_b1(j, j->lo, j->hi, 1); else lw_b2(j, j->lo, j->hi, 1);
+    j->tb1 = px_clock ? px_clock() : 0u;
+}
+/* one pass: the master's bands [0, m), the helper's [m, nb), the join, what the helper did not finish; the split's adaptation sums (px_audio.h wp4_after's rule) */
+static __attribute__((noinline)) void lw_pass(lw_l_job *j, unsigned m, const int pass)
+{
+    const unsigned nb = ERB_O_BANDS;
+    j->pass = pass;
+    const uint32_t a0 = px_clock ? px_clock() : 0u;
+    int forked = 0;
+    if (m < nb) {
+        j->lo = m; j->hi = nb; j->done = 0; j->tb1 = 0;
+        if (px_wp4_fork && px_wp4_fork(px_lw_lane_b, 0u)) forked = 1;
+    }
+    if (pass == 0) lw_b1(j, 0, m, 0); else lw_b2(j, 0, m, 0);
+    const uint32_t a1 = px_clock ? px_clock() : 0u;
+    if (m < nb) {
+        unsigned fin = 0;
+        if (forked) fin = px_wp4_join() < 0 ? j->done : nb - m;
+        if (fin < nb - m) { if (pass == 0) lw_b1(j, m + fin, nb, 0); else lw_b2(j, m + fin, nb, 1); }
+        if (forked && fin == nb - m && px_clock && j->tb1) {
+            const uint32_t tm = a1 - a0, th = j->tb1 - a0;
+            lw_l_dsum += th - tm;
+            lw_l_csum += tm / (m ? m : 1u) + th / (nb - m);
+        }
+    }
+}
+static int lw_l_eligible(const px_engine *e, const px_erb_octave *s, float up, float down)
+{
+    if (e->pog.on || s != &e->erb_pitch || s->low_sel <= 0.0f || s->up3 != 0.0f || s->down2 != 0.0f || s->mid8 != 0.0f || s->pog_o2 != 0.0f) return 0;
+    return up != 0.0f || down != 0.0f;                   /* (else erb_octaves2's idle path) */
+}
+/* out[k] = erb_octaves(e, s, in[k], up, down, range) for k < n (s: e->erb_pitch with the lowest-note selection), or 0 for the single-core path */
+static __attribute__((noinline)) int lw_octaves_par(const px_engine *e, px_erb_octave *s, const float *in, float *out, int n, float up, float down, float range)
+{
+    if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK || !lw_l_eligible(e, s, up, down)) return 0;
+    lw_l_job *const j = &px_lw_job;
+    const unsigned pos0 = s->pos, pos20 = s->pos2;
+    s->idle = 0;
+    j->st = s; j->range = range; j->use_down = down != 0.0f; j->sel = s->low_sel;
+    j->stab = up != 0.0f ? (int)e->up_stab : 0;
+    {
+        unsigned pos = s->pos, pos2 = s->pos2;
+        int st = 0;
+        for (int k = 0; k < n; ++k) {
+            s->input[pos] = in[k];
+            if ((pos & 1) == 0) {
+                const unsigned p2 = pos2;
+                s->in2[p2] = erb_halfband(s->input, pos, erb_hb);
+                if ((p2 & 1) == 0) j->bx[st++] = erb_halfband(s->in2, p2, erb_hb);
+                pos2 = (p2 + 1) & 31;
+            }
+            pos = (pos + 1) & 31;
+        }
+        s->pos = pos; s->pos2 = pos2;
+        j->nsteps = st;
+    }
+    const unsigned nb = ERB_O_BANDS;
+    uint32_t m = px_lw_m;
+    if (m > nb) m = nb;
+    lw_pass(j, m, 0);
+    lw_prefix(j);
+    for (unsigned i = m; i < nb; ++i) { j->hp[i] = s->half_phase[i]; j->qt[i] = s->quarter[i]; }
+    lw_pass(j, m, 1);
+    for (unsigned i = m; i < nb; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
+    if (m < nb && ++lw_l_nblk >= 16u) {                 /* the adaptation, every 16 blocks (both passes' sums) */
+        int32_t step = (int32_t)lw_l_dsum / (int32_t)(lw_l_csum ? lw_l_csum : 1u);
+        if (step > 3) step = 3; else if (step < -3) step = -3;
+        int32_t nm = (int32_t)m + step;
+        if (nm < 2) nm = 2; else if (nm > (int32_t)nb - 2) nm = (int32_t)nb - 2;
+        px_lw_m = (uint32_t)nm;
+        lw_l_dsum = lw_l_csum = lw_l_nblk = 0;
+    }
+    {                                                     /* the sums in erb_bank_t's order, then its closing expression (FULL = 0) */
+        const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
+        const float up2 = 0.0f, raised2 = 0.0f, lowered2 = 0.0f, raised3 = 0.0f, down2 = s->down2, up3 = s->up3, mid8w = s->mid8;
+        for (int k = 0; k < j->nsteps; ++k) {
+            float raised = 0.0f, lowered = 0.0f, mid8 = 0.0f;
+            for (unsigned i = 0; i < nb; ++i) {
+                raised += t[LW_UP][i][k];
+                mid8 += t[LW_R][i][k];
+                if (j->use_down) lowered += t[LW_DN][i][k];
             }
             j->bout[k] = up * raised * ERB_GAIN_UP + down * lowered * ERB_GAIN_DOWN + up2 * raised2 * ERB_GAIN_UP2
                        + down2 * lowered2 * ERB_GAIN_DOWN2 + up3 * raised3 * 0.55f + mid8w * mid8;

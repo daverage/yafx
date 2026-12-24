@@ -1344,11 +1344,15 @@ static void lowest_pitch_reset(px_engine *e)
     e->erb_pitch.low_sel = sel; e->erb_pitch.down2 = down2;
 }
 
+static inline float lowest_shape(px_engine *e, float x, float w)
+{
+    return x * e->ps_dry + bq_run(&e->lw_lp2, bq_run(&e->lw_lp1, bq_run(&e->lw_hp2, bq_run(&e->lw_hp1, w))));   /* 0.19.3: LOW CUT and TOP CUT shape only the added octaves */
+}
+
 static inline float lowest_pitch_run(px_engine *e, float x)
 {
     /* v73: the bank's octave-down of the lowest sounding band (was px_lowest_sub.h's tracked sub) */
-    const float w = erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range);
-    return x * e->ps_dry + bq_run(&e->lw_lp2, bq_run(&e->lw_lp1, bq_run(&e->lw_hp2, bq_run(&e->lw_hp1, w))));   /* 0.19.3: LOW CUT and TOP CUT shape only the added octaves */
+    return lowest_shape(e, x, erb_octaves(e, &e->erb_pitch, x, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range));
 }
 
 /* v75 HUM FILTER (a global setting since the gates lost theirs), AUTO: which mains is in the signal. Six resonators (Goertzel: 50 / 100 / 150 Hz and 60 / 120 / 180 Hz) run over the block's input
@@ -2418,6 +2422,14 @@ static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *x
     if ((1u << type) & ((1u << PX_PIT_HARMONY2) | (1u << PX_PIT_DETUNE) | (1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS) | (1u << PX_PIT_SMARTHARM)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
         { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
     if (type == PX_PIT_LOWEST_HQ) {
+#if PX_WP4_ERB
+        static float lo_[PX_MAX_BLOCK];                /* 0.19.9: the bank's bands on two cores (bit-identical to the loop below; static: not on CPU1's 2.8 KB stack) */
+        if (lw_octaves_par(e, &e->erb_pitch, xb, lo_, n0, e->ps_lvl[1], e->ps_lvl[0], e->erb_pitch_range)) {
+            for (int k = 0; k < n0; ++k) xb[k] = lowest_shape(e, xb[k], lo_[k]) * strim;
+            e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
+            return;
+        }
+#endif
         for (int k = 0; k < n0; ++k) xb[k] = lowest_pitch_run(e, xb[k]) * strim;
         e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
         return;
@@ -2904,6 +2916,7 @@ int px_engine_wp4_wants(const px_engine *e)
     if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
     const int pt = (p->type[PX_B_PITCH] % PX_PIT_COUNT);
     if (PX_RUNS && p->on[PX_B_PITCH] && pt == PX_PIT_DETUNE && e->dt_on && e->dt_type == PX_PIT_DETUNE && e->ps_lvl[1] != 0.0f) return 1;   /* 0.18.0: DETUNE's lower voice on the second core (detune_par) */
+    if (p->on[PX_B_PITCH] && pt == PX_PIT_LOWEST_HQ) return lw_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);   /* 0.19.9: LOWEST OCTAVE HQ's bank */
     if (!p->on[PX_B_PITCH] || (pt != PX_PIT_POLYOCT_HQ && pt != PX_PIT_POG_HQ)) return 0;   /* (POG OCTAVE HQ after v0.11.0) */
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);
 }
