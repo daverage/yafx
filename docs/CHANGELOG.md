@@ -4,6 +4,10 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.12
+
+- **About 4 points less load on every preset; no change to the sound.** 0.19.3 moved the FFT unit's convolution buffers (`hwc_x`, `hwc_h`, 13 KB, `firmware/px_hwfft.h`) into the cache-way RAM to save main RAM, and every preset has cost 4 points more since, with nothing running: bisected on a BlackBox by building and flashing 0.18.0, 0.18.1, 0.19.0, 0.19.2, 0.19.3, 0.19.6 and 0.19.8 and reading the load of an empty preset with a guitar playing (12, 13, 13, 13, 17, 17 and 17 %), then 0.19.3 and 0.19.11 with only that change reverted (13 % each). The buffers are in the main RAM again (9.5 KB of it free). The effects' own costs did not move (PITCH SHIFT 23 to 24 %, FUZZ FACE 15 to 16 % from 0.18.0 to now).
+
 ## YAFX 0.19.11
 
 - **No change to the sound.** The editor's DSP estimates (`docs/pxcost.js`: the cost shown beside each effect type, and its dearest setting, which the "may not fit" warning uses) were measured again on a BlackBox running 0.19.10, all 57 types alone with a guitar playing, plus the dearest setting of each heavy type. Several moved with this series' two-core work: SMART HARMONY 31.3 -> 26.7 %, FEEDBACK 25.0 -> 19.2, MONO SYNTH 30.3 -> 25.0, LOWEST OCTAVE HQ 21.2, ENSEMBLE 29.0 -> 27.7, CHOIR 29.0 -> 28.3; PITCH SHIFT measures 23.7 (was 20.3) and FUZZ FACE 15.5 (was 14.0). The page tests (Playwright) now run on a host with Playwright installed; three expectations in `tests/browser/test_editor_page.mjs` that had gone stale (the cost list and the may-not-fit wording) were corrected.

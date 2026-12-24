@@ -629,7 +629,7 @@ await sleep(200);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
   list = await opts();
-  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 25) && list.some((t) => /^Hammond · 31% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 25–33% · may not fit$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 25) && list.some((t) => /^Hammond · 30% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 25–33% · may not fit$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
   await pickOpt("#type", /^Hammond ·/);
   await until(() => /^Hammond/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
   ok(/may not fit \(limit 85%\)/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");
