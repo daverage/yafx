@@ -4,6 +4,10 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.11
+
+- **No change to the sound.** The editor's DSP estimates (`docs/pxcost.js`: the cost shown beside each effect type, and its dearest setting, which the "may not fit" warning uses) were measured again on a BlackBox running 0.19.10, all 57 types alone with a guitar playing, plus the dearest setting of each heavy type. Several moved with this series' two-core work: SMART HARMONY 31.3 -> 26.7 %, FEEDBACK 25.0 -> 19.2, MONO SYNTH 30.3 -> 25.0, LOWEST OCTAVE HQ 21.2, ENSEMBLE 29.0 -> 27.7, CHOIR 29.0 -> 28.3; PITCH SHIFT measures 23.7 (was 20.3) and FUZZ FACE 15.5 (was 14.0). The page tests (Playwright) now run on a host with Playwright installed; three expectations in `tests/browser/test_editor_page.mjs` that had gone stale (the cost list and the may-not-fit wording) were corrected.
+
 ## YAFX 0.19.10
 
 - **No change to the sound.** The two-core passes (OCT FUZZ, LOWEST OCTAVE HQ, the note tracker of MONO SYNTH, SMART HARMONY and FEEDBACK) run a whole range of bands or lags in one function instead of calling the item function once per item. Measured on a BlackBox: OCT FUZZ 24.9 -> 24.3 %, SMART HARMONY 27.6 -> 26.6 %, MONO SYNTH 25.3 -> 25.0 %, LOWEST OCTAVE HQ unchanged at 21.0 %. Bit for bit as before (host tests, ThreadSanitizer, `tests/equiv.sh`).
