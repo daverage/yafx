@@ -2916,6 +2916,7 @@ int px_engine_wp4_wants(const px_engine *e)
     if (p->on[PX_B_DRIVE] && p->type[PX_B_DRIVE] % PX_DRV_COUNT == PX_DRV_OCTFUZZ && eo_l_eligible(&e->ofz.erb, e->ofz.lvl[0], e->ofz.lvl[1])) return 1;   /* v107: OCT FUZZ's bank */
     const int pt = (p->type[PX_B_PITCH] % PX_PIT_COUNT);
     if (PX_RUNS && p->on[PX_B_PITCH] && pt == PX_PIT_DETUNE && e->dt_on && e->dt_type == PX_PIT_DETUNE && e->ps_lvl[1] != 0.0f) return 1;   /* 0.18.0: DETUNE's lower voice on the second core (detune_par) */
+    if (p->on[PX_B_SYN] && p->type[PX_B_SYN] == PX_SYN_MONO) return 1;   /* 0.19.9: MONO SYNTH's tracker (px_mono.h mo_run_par) */
     if (p->on[PX_B_PITCH] && pt == PX_PIT_LOWEST_HQ) return lw_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);   /* 0.19.9: LOWEST OCTAVE HQ's bank */
     if (!p->on[PX_B_PITCH] || (pt != PX_PIT_POLYOCT_HQ && pt != PX_PIT_POG_HQ)) return 0;   /* (POG OCTAVE HQ after v0.11.0) */
     return erb_l_eligible(e, &e->erb_pitch, e->ps_lvl[1], e->ps_lvl[0]);

@@ -68,7 +68,7 @@ static uint64_t run(int blk, int type, const uint8_t q[5], int on, int *wants)
         if (wants && b == 100) *wants = px_engine_wp4_wants(&e);
         px_engine_process(&e, sig + b * 64, out, 64);
         h = mix(h, out, sizeof out);
-        h = mix(h, &e.erb_syn, sizeof e.erb_syn); h = mix(h, &e.ofz.erb, sizeof e.ofz.erb); h = mix(h, &e.erb_pitch, sizeof e.erb_pitch);
+        h = mix(h, &e.erb_syn, sizeof e.erb_syn); h = mix(h, &e.ofz.erb, sizeof e.ofz.erb); h = mix(h, &e.erb_pitch, sizeof e.erb_pitch); h = mix(h, &e.mono, sizeof e.mono); h = mix(h, &e.classic, sizeof e.classic);
     }
     return h;
 }
@@ -83,7 +83,8 @@ int main(void)
         {"ARCADE", PX_SYN_BS_ARCADE, {40, 0, 30, 50, 50}, 1},
         {"ARCADE ARP", PX_SYN_BS_ARCADE, {40, 60, 30, 50, 50}, 1}, {"ENSEMBLE strings", PX_SYN_ENSEMBLE, {10, 35, 35, 50, 50}, 1}, {"ENSEMBLE brass", PX_SYN_ENSEMBLE, {30, 35, 35, 70, 50}, 1},
         {"ENSEMBLE mixture", PX_SYN_ENSEMBLE, {70, 35, 35, 50, 50}, 1}, {"ENSEMBLE bagpipes", PX_SYN_ENSEMBLE, {90, 35, 35, 50, 50}, 1},
-        {"CHOIR", PX_SYN_CHOIR, {30, 35, 35, 50, 50}, 1}, {"HAMMOND", PX_SYN_HAMMOND2, {60, 80, 35, 70, 50}, 1}, {"MONO SYNTH", PX_SYN_MONO, {10, 55, 20, 15, 50}, 0},
+        {"CHOIR", PX_SYN_CHOIR, {30, 35, 35, 50, 50}, 1}, {"HAMMOND", PX_SYN_HAMMOND2, {60, 80, 35, 70, 50}, 1}, {"MONO SYNTH", PX_SYN_MONO, {10, 55, 20, 15, 50}, 1}, {"MONO SYNTH square", PX_SYN_MONO, {30, 40, 60, 5, 70}, 1}, {"MONO SYNTH pulse", PX_SYN_MONO, {50, 80, 0, 40, 30}, 1},
+        {"MONO SYNTH bass", PX_SYN_MONO, {70, 20, 90, 60, 50}, 1}, {"MONO SYNTH flute", PX_SYN_MONO, {95, 60, 30, 20, 90}, 1},
         {"LOWEST OCTAVE HQ", PX_PIT_LOWEST_HQ, {50, 60, 50, 100, 0}, 1, PX_B_PITCH}, {"LOWEST OCTAVE HQ RANGE 30 SHAPE 60", PX_PIT_LOWEST_HQ, {40, 70, 40, 30, 60}, 1, PX_B_PITCH},
         {"LOWEST OCTAVE HQ RANGE 1", PX_PIT_LOWEST_HQ, {0, 100, 0, 1, 20}, 1, PX_B_PITCH}, {"LOWEST OCTAVE HQ down only", PX_PIT_LOWEST_HQ, {30, 80, 0, 60, 0}, 1, PX_B_PITCH},
         {"LOWEST OCTAVE HQ up only", PX_PIT_LOWEST_HQ, {30, 0, 80, 100, 0}, 1, PX_B_PITCH},
@@ -104,10 +105,10 @@ int main(void)
             for (int md = 0; md <= 2; md++) {
                 mode = md; px_wp4_fork = md ? h_fork : 0; px_wp4_join = md ? h_join : 0;
                 snprintf(w, sizeof w, "%s m %u mode %d == single core", T[a].name, splits[si], md);
-                px_bs_job.e = 0; px_eo_job.st = 0; px_lw_job.st = 0;
+                px_bs_job.e = 0; px_eo_job.st = 0; px_lw_job.st = 0; px_mo_par_blocks = 0;
                 CHECK(run(T[a].blk, T[a].type, T[a].q, 1, 0) == ref, w);
                 snprintf(w, sizeof w, "%s: the split path is %s", T[a].name, T[a].eligible ? "taken" : "not taken");
-                CHECK(((T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == (T[a].eligible || strstr(T[a].name, "then DOWN up") != 0), w);
+                CHECK(((strstr(T[a].name, "MONO") ? (void *)(uintptr_t)px_mo_par_blocks : T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == (T[a].eligible || strstr(T[a].name, "then DOWN up") != 0), w);
             }
             for (unsigned k = 0; k <= 2; k++) {
                 mode = 3; kill_after = k * 5u; px_wp4_fork = h_fork; px_wp4_join = h_join;

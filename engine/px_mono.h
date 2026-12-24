@@ -253,6 +253,38 @@ static __attribute__((noinline)) void mo_track(px_mono *m, float x, int hybrid)
         m->credit -= win;
     }
 }
+#if PX_WP4_ERB
+/* 0.19.9: the tracker on two cores. Each lag's correlation reads the sweep's snapshot of the input (m->s, m->e) and writes its own m->nc[l], so a block's lags are
+ * independent items (px_par.h); what the pick, the envelopes and the voice see of the tracker is mo_judge, called at the kept sample a sweep ends, and that stays
+ * in the sample loop where it was. Per block, in the master: the filters and the ring, and the credit's schedule (which lag is worked on at which kept sample, and
+ * where a new sweep starts: the plan); then the lags on both cores; then mo_run's loop, which takes the judge (and the new snapshot, kept apart until then:
+ * the judge reads the old one) where mo_track used to be. Bit for bit the single-core loop (tests/engine/bs_par_test.c). A block with two sweep ends, or more
+ * lags than the plan holds, takes the single-core loop. */
+#define MO_PAR_ITEMS 128
+typedef struct {
+    int judge_k;                                       /* the sample a new sweep starts at, or -1 */
+    int do_judge;                                      /* the sweep that ends there was a whole one */
+    int nitems;
+    uint8_t lag[MO_PAR_ITEMS], fresh[MO_PAR_ITEMS];    /* the lag, and 1: on the new sweep's snapshot */
+} mo_plan;
+typedef struct { const mo_plan *pl; float *s, *e, *nc, *s2, *e2, *nc2; } mo_pctx;
+px_par_ad_t px_mo_ad = PX_PAR_AD(24u);
+uint32_t px_mo_par_blocks;
+static void mo_item(void *ctx, unsigned i, int helper)
+{
+    (void)helper;
+    const mo_pctx *const x = ctx;
+    const int l = x->pl->lag[i], win = l > MO_WIN ? l : MO_WIN, fresh = x->pl->fresh[i];
+    const float *const s = fresh ? x->s2 : x->s, *const e = fresh ? x->e2 : x->e;
+    float *const nc = fresh ? x->nc2 : x->nc;
+    const float *const a = s, *const b = s + l; float c = 0.0f;
+    int k = 0;
+    for (; k + 4 <= win; k += 4) c += a[k] * b[k] + a[k + 1] * b[k + 1] + a[k + 2] * b[k + 2] + a[k + 3] * b[k + 3];
+    for (; k < win; k++) c += a[k] * b[k];
+    const float en = e[win] + e[l + win] - e[l];
+    nc[l] = px_nsdf(c, en);
+}
+#endif
 static inline float mo_saw(float p, float inc)         /* 1 .. -1 falling, its step rounded (polyBLEP) */
 {
     float v = 1.0f - 2.0f * p;
@@ -289,14 +321,30 @@ static inline float mo_soft(float x)
     return x * (135135 + t*(17325 + t*(378 + t))) / (135135 + t*(62370 + t*(3150 + 28*t)));
 }
 
-static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
+#if PX_WP4_ERB
+#define MO_PLAN_ARG , const mo_plan *pl, mo_pctx *px
+#else
+#define MO_PLAN_ARG
+#endif
+static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim MO_PLAN_ARG)
 {
     const mo_voice *const v = &MO_V[m->voice];
     const float isr = 1.0f / sr;
     for (int k = 0; k < n; k++) {
         const float x = xb[k], a = px_abs(x);
+#if PX_WP4_ERB
+        if (pl) {                                      /* the tracker's lags are done (mo_run_par): only the judge and the new snapshot are left to do here */
+            if (k == pl->judge_k) {
+                if (pl->do_judge) mo_judge(m, MO_SYNTH_TRACK);
+                memcpy(m->s, px->s2, sizeof m->s); memcpy(m->e, px->e2, sizeof m->e);
+                for (int i = 0; i < pl->nitems; i++) if (pl->fresh[i]) m->nc[pl->lag[i]] = px->nc2[pl->lag[i]];
+            }
+        } else
+#endif
+        {
         const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, x)));
         if (++m->dec >= 4) { m->dec = 0; mo_track(m, d, MO_SYNTH_TRACK); }
+        }
         /* the guitar's envelopes and the pick (px_banksyn.h's) */
         m->fast += (a - m->fast) * 0.0224f;
         m->peak = m->fast > m->peak ? m->fast : m->peak * 0.99995f;
@@ -417,3 +465,60 @@ static __attribute__((noinline)) void mo_run(px_mono *m, px_classic *c, float sr
         xb[k] = (y - c->dc)*c->amp*v->gain*m->lvl*strim;
     }
 }
+
+#if PX_WP4_ERB
+/* the plan and the lags of one block; 0 if the single-core loop must take it (nothing is touched then) */
+static __attribute__((noinline)) int mo_run_par(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
+{
+    if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK) return 0;
+    {                                                  /* a dry run of the schedule: at most one new sweep, and the lags fit */
+        int lag = m->lag, credit = m->credit, dec = m->dec, bounds = 0, items = 0;
+        for (int k = 0; k < n; k++) {
+            if (++dec < 4) continue;
+            dec = 0; credit += MO_MACS;
+            while (credit > 0) {
+                if (lag > MO_LMAX) { bounds++; lag = MO_LMIN; credit -= 2 * MO_LMAX; }
+                const int l = lag++;
+                credit -= l > MO_WIN ? l : MO_WIN; items++;
+            }
+        }
+        if (bounds > 1 || items > MO_PAR_ITEMS) return 0;
+    }
+    static mo_plan pl;
+    float *const sc = &px_wp4_job.bst[0][0][0];        /* the new sweep's snapshot and correlations, until the judge has read the old ones */
+    mo_pctx px = { &pl, m->s, m->e, m->nc, sc, sc + 368, sc + 368 + 369 };
+    pl.judge_k = -1; pl.do_judge = 0; pl.nitems = 0;
+    for (int k = 0; k < n; k++) {
+        const float d = bq_run(&m->dl[1], bq_run(&m->dl[0], bq_run(&m->hp, xb[k])));
+        if (++m->dec < 4) continue;
+        m->dec = 0;
+        m->ring[m->w] = d; m->w = (m->w + 1) & (PX_MO_RING - 1);
+        m->credit += MO_MACS;
+        while (m->credit > 0) {
+            if (m->lag > MO_LMAX) {                    /* a new look: the history, newest first, and its running energy */
+                pl.do_judge = m->lag == MO_LMAX + 1 && m->e[1] >= 0.0f && m->looked;
+                pl.judge_k = k;
+                float p = 0.0f; px.e2[0] = 0.0f;
+                for (int i = 0; i < 2 * MO_LMAX; i++) { const float v = m->ring[(m->w - 1 - i) & (PX_MO_RING - 1)]; px.s2[i] = v; p += v * v; px.e2[i + 1] = p; }
+                m->lag = MO_LMIN; m->looked = 1; m->credit -= 2 * MO_LMAX;
+            }
+            const int l = m->lag++, win = l > MO_WIN ? l : MO_WIN;
+            pl.lag[pl.nitems] = (uint8_t)l; pl.fresh[pl.nitems] = pl.judge_k >= 0; pl.nitems++;
+            m->credit -= win;
+        }
+    }
+    const unsigned nb = (unsigned)pl.nitems, mm = px_par_split(&px_mo_ad, nb);
+    px_par_pass(mo_item, &px, nb, mm, &px_mo_ad);
+    px_par_adapt(&px_mo_ad, nb, mm);
+    px_mo_par_blocks++;
+    mo_run_t(m, c, sr, xb, n, strim, &pl, &px);
+    return 1;
+}
+static inline void mo_run(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim)
+{
+    if (mo_run_par(m, c, sr, xb, n, strim)) return;
+    mo_run_t(m, c, sr, xb, n, strim, 0, 0);
+}
+#else
+static inline void mo_run(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim) { mo_run_t(m, c, sr, xb, n, strim); }
+#endif
