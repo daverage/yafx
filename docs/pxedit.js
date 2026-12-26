@@ -558,13 +558,69 @@ export function convertStore(slots, cat, version) {
 // what importing a list of presets would do to a bank (WP A3): the entries that name a slot, which are the player's and which go back to factory, and every
 // slot of the pedal's that holds a saved preset of the player's and would be replaced or reset
 export function planImport(list, slots) {
-  const ok = list.filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= slots.length);
-  const mine = ok.filter((o) => !o.factory), factory = ok.filter((o) => o.factory);
-  return { ok, mine, factory, lost: ok.filter((o) => slots[o.slot - 1].saved) };
+  const seen = new Set();
+  for (const [i, o] of list.entries()) {
+    if (!Number.isInteger(o?.slot) || o.slot < 1 || o.slot > slots.length)
+      throw fail("format", `Entry ${i + 1} needs a slot from 1 to ${slots.length}.`);
+    if (seen.has(o.slot)) throw fail("format", `Slot ${o.slot} appears twice.`);
+    seen.add(o.slot);
+  }
+  const mine = list.filter((o) => !o.factory), factory = list.filter((o) => o.factory);
+  return { ok: list, mine, factory, lost: list.filter((o) => slots[o.slot - 1].saved) };
 }
-export function parsePresetFile(text) {
-  const o = JSON.parse(text);
-  if (o && o.format === "openpocket-presets" && Array.isArray(o.presets)) return o.presets;
-  if (o && Array.isArray(o.blocks)) return [o];                // a bare preset
-  throw fail("format", "not a YAFX preset file");
+
+// Check every entry before the editor shows a replacement plan or touches the live sound.
+export function parsePresetFile(text, cat) {
+  const file = JSON.parse(text);
+  const list = file?.format === "openpocket-presets" ? file.presets : Array.isArray(file?.blocks) ? [file] : null;
+  if (!Array.isArray(list)) throw fail("format", "not a recognised preset file");
+  if (file.format && file.version !== undefined && file.version !== 1) throw fail("format", "unsupported preset file version");
+  const within = (v, max = 100) => Number.isInteger(v) && v >= 0 && v <= max;
+  const types = new Map(cat?.blocks.map((b) => [b.label, b.types]));
+  for (const [i, o] of list.entries()) {
+    const bad = (why) => { throw fail("format", `Entry ${i + 1}: ${why}.`); };
+    if (!o || typeof o !== "object" || Array.isArray(o)) bad("invalid preset");
+    if (o.factory !== undefined && typeof o.factory !== "boolean") bad("invalid factory flag");
+    if (list.length > 1 && o.factory) continue; // a reset needs only a destination
+    if ((o.name !== undefined && typeof o.name !== "string") || (o.v !== undefined && !within(o.v, 101)) ||
+        (o.patchVolume !== undefined && !within(o.patchVolume))) bad("invalid preset settings or layout version");
+    if (o.valve !== undefined && (typeof o.valve?.on !== "boolean" || !within(o.valve.drive) ||
+        (o.valve.level !== undefined && !within(o.valve.level, VALVE_LEVEL_MAX)))) bad("invalid valve settings");
+    if (!Array.isArray(o.blocks) || !o.blocks.length) bad("missing blocks");
+    const labels = new Set();
+    for (const b of o.blocks) {
+      if (typeof b?.block !== "string" || labels.has(b.block)) bad("invalid or repeated block");
+      labels.add(b.block);
+      const choices = types.get(b.block);
+      if (cat && !choices) bad("unknown block");
+      if (typeof b.type === "string" ? !b.type || (choices && !choices.some((t) => t.name === b.type))
+          : !Number.isInteger(b.type) || b.type < 0 || (choices && !choices[b.type])) bad("unknown effect type");
+      if (typeof b.on !== "boolean" || !Array.isArray(b.params) || b.params.length !== 5 ||
+          !b.params.every((v) => within(v))) bad("invalid block settings");
+    }
+    if (cat && labels.size !== types.size) bad("incomplete block list");
+    if (o.order !== undefined && (!Array.isArray(o.order) || o.order.length !== labels.size ||
+        new Set(o.order).size !== labels.size || !o.order.every((l) => labels.has(l)))) bad("invalid block order");
+    if (o.routing !== undefined) {
+      const byLabel = new Map((cat?.blocks.map((b) => b.label) ?? [...labels]).map((l, j) => [l, j]));
+      const order = (o.order ?? [...labels]).map((l) => byLabel.get(l));
+      if (!routingFromJSON(o.routing, { order }, byLabel)) bad("invalid parallel routing");
+    }
+    const d = o.sceneData, base = 31 + 2 * (6 + labels.size * 5);
+    if (d !== undefined) {
+      if (!Array.isArray(d) || ![base, base + 2 * labels.size].includes(d.length) ||
+          !d.every((v) => within(v, 127)) || ![1, 2, 3, 5, 6].includes(d[0])) bad("invalid scene data");
+      // Same scene bounds as ed_take_scene in firmware/px_editor.h.
+      if (d.slice(1, 31).some((v, j) => j % 10 !== 9 && v > 0 && v < 32)) bad("invalid scene name");
+      for (let at = 31; at < base; at += 6 + labels.size * 5) {
+        const end = at + 2 + labels.size * 5;
+        if (d[at + 1] >= 8 || d.slice(at + 2, end).some((v) => v > 100) ||
+            d[end] > 1 || d[end + 1] > 100 || d[end + 2] > VALVE_LEVEL_MAX || d[end + 3] > 100) bad("invalid scene settings");
+      }
+      for (let at = base; cat && at < d.length; at += labels.size) {
+        if (!cat.blocks.every((b, j) => d[at] === 127 ? d[at + j] === 127 : b.types[d[at + j]])) bad("invalid scene types");
+      }
+    }
+  }
+  return list;
 }

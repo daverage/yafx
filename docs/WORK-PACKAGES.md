@@ -1,5 +1,7 @@
 # YAFX work packages
 
+**0.19.14 maintenance freeze.** New features and speculative optimisations are parked. The summary supersedes the original plans and dated trial notes below. The browser editor over Bluetooth shipped in 0.19.7 as an alpha. USB remains the reference. Phone reliability, listening checks, nonlinear effect reamp accuracy and Pocket X hardware verification remain open.
+
 Design spec and progress record for the next stretch of work after 0.18.1 (`0b481b0`). Derived from the review in [REVIEWS.md](research/REVIEWS.md), checked against the source, [RANKED-UPDATES.md](RANKED-UPDATES.md) (tickets 1 to 41) and the hardware findings recorded so far.
 
 **How to use this file.** Take one WP at a time. Set its status when work starts and when it ends, and add a line to the [progress log](#progress-log) with the date, commit and evidence (test name, board result, listening note). A WP is only Done when its "Done when" line is met. Host results and board results are recorded separately; a host pass never closes a board item.
@@ -10,28 +12,28 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 
 | WP | Title | Needs pedal | Depends on | Status |
 |---|---|---|---|---|
-| A1 | Preset import validation | No | none | Done (host), partial: see log |
-| A2 | Parameter migration across versions | No | A1 | Done (host); board check pending |
+| A1 | Preset import validation | No | none | File and destination validation in 0.19.14. Exports carry firmware and layout versions. |
+| A2 | Parameter migration across versions | No | A1 | Host tests and BlackBox conversion round trip complete (F1). |
 | A3 | Bank-import confirmation | No | none | Done (host) |
-| A4 | Documentation cleanup | No | none | In progress (first item only) |
+| A4 | Documentation cleanup | No | none | Current guides and status reconciled in 0.19.14. |
 | B1 | Cost-prediction check against measured chains | No | none | Done (host) |
-| B2 | Worst-case effect costs | Yes | none | Open |
-| B3 | Full audio-deadline timing (ticket 26) | Yes | none | Open |
-| C1 | Idle skipping in the other banks | Yes (validate) | B1 | Open |
-| C2 | Playing-cost profiling of the top effects | Yes | B2 | Open |
-| C3 | Shared pitch tracking | Yes | C2 | Open, optional |
-| D1 | Parallel routing: design note | No | none | Written; owner review |
+| B2 | Worst-case effect costs | Yes | none | Measured on BlackBox. See 0.19.10–12 and [cost data](pxcost.js). |
+| B3 | Full audio-deadline timing (ticket 26) | Yes | none | Partial. DSP timing is measured separately from the full interrupt deadline. |
+| C1 | Idle skipping in the other banks | Yes (validate) | B1 | Parked. Idle skipping declined. |
+| C2 | Playing-cost profiling of the top effects | Yes | B2 | Measured on BlackBox. See the December 24 optimisation log. |
+| C3 | Shared pitch tracking | Yes | C2 | Parked. Shared algorithm, independent tracking per signal path. |
+| D1 | Parallel routing: design note | No | none | Implemented through D3–D5. |
 | D2 | Parallel routing: phase and latency check | Host first | D1 | Done (host) |
 | D3 | Parallel routing: engine and preset format | Yes (validate) | D2 | Done in the engine, store and protocol 22; flashed and tried by the owner (see the 2026-12-21 D5 log entry) |
-| D4 | Parallel routing: cost and shedding | Yes | B1, D3 | Shed ranks across branches and restores by itself (host); cracking near 85 % still open |
+| D4 | Parallel routing: cost and shedding | Yes | B1, D3 | Automatic recovery verified on BlackBox. Audible crackling near 85% remains unconfirmed. |
 | D5 | Parallel routing: editor UI and factory presets | No | D3 | Done: editor UI, and factory slots 27-29 (PAD + CLEAN, PARALLEL FUZZ, GUITAR + OCT; 5f82773). The owner's pedal keeps its own presets in those slots |
 | G1 | Per-scene effect types (owner rule 2026-12-21) | No | none | Done (host), protocol 23; running on the BlackBox at 0.19.11 (protocol 24), stored scene data read back; a type change per scene not judged by ear |
 | F1 | Preset conversion moves to the web app (owner rule 2026-12-21) | Partly | A2, D3 | Done (host): firmware, `convertStore`, installer backup and restore (F1b); run on the BlackBox on 2026-12-24 (see log): 0.18.1 flashed, bank read, 0.19.12 flashed, 2 of 2 converted presets written back, bank identical; found and fixed the "v0.18.1" version bug (0.19.13) |
-| E1 | Hold or sustain for the synth voices | Yes | D3 optional | Open, undesigned |
-| E2 | Freeze | Yes | C2 | Open, undesigned |
-| E3 | Feedback simulator | Yes | none | Open, undesigned |
+| E1 | Hold or sustain for the synth voices | Yes | D3 optional | Parked, outside the freeze. |
+| E2 | Freeze | Yes | C2 | Parked, outside the freeze. |
+| E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
 
-Order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D5 → E.
+Original order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D5 → E.
 
 ## Guiding decisions
 
@@ -251,6 +253,8 @@ Add the newest entry at the top.
 
 | Date | WP | Result | Commit | Evidence |
 |---|---|---|---|---|
+| 2026-12-26 | USB comparison | The earlier host comparison omitted the BlackBox global cabinet IR and room reverb. With both captured and rendered, a fresh effects-off control measured −48.1 dB RMS error relative to wet (previously +2.1 dB). Re-rendering FUZZ FACE with those settings improved +2.8 to −10.7 dB. That residual needs investigation before claiming waveform equivalence for nonlinear effects. | 0.19.14 | 44.1 kHz, 30 seconds of leading silence, REAMP IN −5 dB and OUT 0 dB |
+| 2026-12-26 | Maintenance freeze | BlackBox 0.19.13 (0.19.14 changes only the firmware version string on the board). All 52 slots, three seconds each with editor polling every 50 ms after settling, peak DSP 84%, no late blocks, clips or shedding. All 52 patches passed the new parser. Twenty temporary A/B changes recalled the expected drive types. USB guitar playback through parallel HAMMOND, POLY OCTAVE and FUZZ FACE peaked at 92%. One block shed, then returned automatically after reducing load. No late blocks or clips in those checks. The saved bank was identical afterwards. These are telemetry and state checks, not listening tests. | 0.19.14 | USB MIDI and USB audio on BlackBox |
 | 2026-12-21 | A4 | Only the RANKED-UPDATES status line fixed. Left for the owner to judge: README amp statement vs Continuum (the README says no amp or cabinet blocks; Continuum is a drive type, so I found no contradiction to fix), OpenPocket headings in the guides, and the Detune validation note. | see git log | review only |
 | 2026-12-21 | A3 | Claim confirmed from source: in `importFile`, `lost` was built from the player's entries only, so a factory entry over a customised slot reset it without being counted or listed. New pure `planImport` in `docs/pxedit.js` counts every saved slot that is replaced or reset; the dialogue lists factory entries too. Reproduced as a unit test of the plan, not through the DOM dialogue. | see git log | `tests/test_editor_logic.mjs` (bank import) |
 | 2026-12-21 | B1 | Warning moved from 85 to 75 (`WARN_AT` in `docs/edcost.js`, used in `edsound.js`): 14 of 14 shed chains warned, 6 false alarms, against 10 of 14 and 1 before. Measured chains stored in `tests/data/cost_chains.json`. | see git log | `tests/test_editor_logic.mjs` |

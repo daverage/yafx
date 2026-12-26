@@ -1,4 +1,6 @@
-# OpenPocket editor protocol (SysEx over USB-MIDI)
+# YAFX editor protocol (USB MIDI and Bluetooth MIDI)
+
+The editor validates JSON files locally before sending preset changes. Bank destinations must be unique and in range. Exports include the source firmware version alongside the existing per-preset layout version. The wire format is unchanged.
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block

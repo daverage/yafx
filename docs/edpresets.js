@@ -220,7 +220,7 @@ export async function restoreFactory(slot) {
 // ---- files ----
 export async function exportOne(slot) {
   const cur = slot === app.st.slot, p = cur ? (app.ed.hasScenes ? await app.ed.patchWithScenes() : app.st.preset) : (await entry(slot)).preset;
-  download(`${fileSafe(p.name)}.json`, JSON.stringify(filePresets([presetToJSON(p, app.cat, slot)]), null, 1));
+  download(`${fileSafe(p.name)}.json`, JSON.stringify({ ...filePresets([presetToJSON(p, app.cat, slot)]), firmware: app.info.version }, null, 1));
   say(`${pretty(p.name)} exported${cur && app.st.dirty ? ", with its unsaved changes" : ""}.`, "ok");
 }
 export function exportAll() {
@@ -228,17 +228,22 @@ export function exportAll() {
     const all = [];
     for (let s = 0; s < app.slots.length; s++) { progress(s / app.slots.length); const e = await entry(s); all.push({ ...presetToJSON(e.preset, app.cat, s), factory: !e.saved }); }
     const d = new Date();
-    download(`yafx-presets-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, JSON.stringify(filePresets(all), null, 1));
+    download(`yafx-presets-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, JSON.stringify({ ...filePresets(all), firmware: app.info.version }, null, 1));
     return `All ${app.slots.length} presets are in one file. Import it to bring them back.`;
   });
 }
 export async function importFile(f) {
-  let list;
-  try { list = parsePresetFile(await f.text()); } catch (_) { say(`${f.name} is not a recognised preset file.`, "err"); return; }
+  let list, plan;
+  try {
+    list = parsePresetFile(await f.text(), app.cat);
+    if (list.length > 1) plan = planImport(list, app.slots);
+  } catch (e) {
+    say(`${f.name}: ${e.code === "format" ? e.message : "not a recognised preset file"}`, "err");
+    return;
+  }
   if (!list.length) { say(`${f.name} holds no preset.`, "err"); return; }
   if (list.length === 1) return importOne(list[0], f.name);
-  const { ok, mine, lost } = planImport(list, app.slots);
-  if (!ok.length) { say(`${f.name}: none of its ${list.length} presets says which number it belongs to.`, "err"); return; }
+  const { ok, mine, lost } = plan;
   const rows = h("div", { class: "plan" }, ok.slice(0, 60).map((o) => {
     const s = app.slots[o.slot - 1];
     return h("div", { class: "plan-row" }, h("span", { class: "n", text: slotName(o.slot - 1) }), h("span", { class: "nm", text: o.factory ? "factory preset" : pretty(cleanName(o.name)) }),
@@ -247,8 +252,7 @@ export async function importFile(f) {
   const body = h("div", {},
     h("p", { class: "warn", text: "Only import presets made for the compatible YAFX effect layout. Original OpenPocket presets are not compatible." }),
     h("p", { text: `${f.name} holds ${plural(list.length, "preset")}: ${plural(mine.length, "preset")} of yours` +
-      `${ok.length - mine.length ? ` and ${plural(ok.length - mine.length, "factory preset")} (those numbers go back to factory)` : ""}` +
-      `${list.length - ok.length ? `; ${list.length - ok.length} without a number are left out` : ""}.` }),
+      `${ok.length - mine.length ? ` and ${plural(ok.length - mine.length, "factory preset")} (those numbers go back to factory)` : ""}` + "." }),
     lost.length ? h("p", { class: "warn", text: `${plural(lost.length, "preset")} of yours on the pedal ${lost.length === 1 ? "is" : "are"} replaced or reset. Undo brings ${lost.length === 1 ? "it" : "them"} back.` }) : null,
     rows);
   if (!(await confirmDialog({ title: "Import these presets?", body, confirm: `Import ${plural(ok.length, "preset")}`, danger: lost.length > 0 }))) return;

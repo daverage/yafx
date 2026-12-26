@@ -21,7 +21,7 @@ Baseline [OpenPocket 0.18.0 · 9be6942](https://github.com/daverage/yafx/tree/9b
 
 ## Implementation progress
 
-Working tree on top of 0.18.0 · 9be6942, uncommitted, no version change, nothing flashed or published. Host results only; every firmware-side change still needs a build (`make package`) and board validation.
+Historical engineering record starting at 0.18.0. The table preserves the evidence available at each trial. See [work packages](WORK-PACKAGES.md) for the maintenance freeze and later board checks and the [changelog](CHANGELOG.md) for shipped versions.
 
 | ID | Status | What changed | Evidence |
 |---|---|---|---|

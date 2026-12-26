@@ -4,6 +4,12 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.14
+
+- The editor checks preset files before import. A malformed entry, repeated slot or invalid bank destination stops the whole import before anything is written. The message identifies the problem.
+- The USB reamp comparison tool now includes the global cabinet IR and room reverb settings in new captures.
+- The feature set is frozen for maintenance. No changes to audio processing, stored presets or the editor protocol.
+
 ## YAFX 0.19.13
 
 - **The installer's preset conversion now runs on a real pedal; no change to the sound or the firmware.** A real pedal reports its version as `v0.18.1`, and `readStore` (`docs/pxstore.js`) passed that on, so the conversion rules (which compare `0.18.1`) judged every store "unsupported" and neither backed up as an old store nor converted anything. The simulator reports the bare number, which is why the tests did not see it. Found by running the installer's round trip on a BlackBox: 0.18.1 flashed, its bank read, 0.19.12 flashed, the converted presets written back (2 of 2 written, 0 failed) and the whole bank compared with its state before (identical in all 52 slots). The version is now read as `X.Y.Z` (the identity is the fallback), with a test.

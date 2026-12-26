@@ -1,6 +1,6 @@
-# OpenPocket sounds and controls
+# YAFX sounds and controls
 
-OpenPocket is built for guitar pitch effects, synth voices and boosts, with scenes and footswitch gestures
+YAFX is built for guitar pitch effects, synth voices and boosts, with scenes and footswitch gestures
 for live switching. [Live controls](#controls) · [Footswitch gestures](#footswitch-gestures) · [Global settings](#global-settings)
 
 New to the pedal? Start with the [user manual](MANUAL.md) (buttons, pages, screenshots).
@@ -79,7 +79,7 @@ See [implementation and validation](https://github.com/daverage/yafx/blob/archiv
 | MOD | CE CHORUS, DIMENSION (4 modes), FLANGER, PHASE 90, SMALL STONE, UNI-VIBE, OPTO TREMOLO, BIAS TREMOLO, HARMONIC TREM, ROTARY (Leslie, real SLOW↔FAST ramp), VIBRATO |
 ### Overload (v75)
 
-The pedal watches how much of each audio block's time the effects take. When it stays over 85 % for four blocks in a row it **switches off the heaviest block** (a short fade, nothing in the preset changes), then waits a moment and, if it is still over, the next heaviest, up to three. Only when that is not enough, or there is nothing left to switch off, does it do what it always did: pass the dry guitar through (BYPASS). The screen reads **SHED 71%** instead of DSP while a block is off for the load, and the web editor hatches its tile and offers **Bring back**. From PLAY, press **FX + PUSH** together when SHED is shown. From Global → Diagnostics, press PUSH. Recovery retries the paused effects. The safeguard can shed them again if the patch is still too heavy. A block comes back by itself when you switch it or change its type, and every preset change starts clean. The gate is never switched off. The web editor also warns before you switch on a block or pick a type that its estimate says will not fit (see [Web editor](#web-editor)).
+The pedal watches how much of each audio block's time the effects take. When it stays over 85 % for four blocks in a row it **switches off the heaviest block** (a short fade, nothing in the preset changes), then waits a moment and, if it is still over, the next heaviest, up to three. Only when that is not enough, or there is nothing left to switch off, does it do what it always did: pass the dry guitar through (BYPASS). The screen reads **SHED 71%** instead of DSP while a block is off for the load, and the web editor hatches its tile and offers **Bring back**. From PLAY, press **FX + PUSH** together when SHED is shown. From Global → Diagnostics, press PUSH. Recovery retries the paused effects. The safeguard can shed them again if the patch is still too heavy. The pedal automatically retries a block after about two seconds with enough spare capacity. If it overloads again within ten seconds, use Bring back or change preset. Every preset change starts clean. The gate is never switched off. The web editor also warns before you switch on a block or pick a type that its estimate says will not fit (see [Web editor](#web-editor)).
 
 ## Factory presets and your own sounds
 The factory presets are level-balanced to the dry guitar. Each preset’s **Patch volume** (Patch Settings,
@@ -95,7 +95,8 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Pitch | 18 POLY OCTAVES (POLY OCTAVE), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
 | Synths | 21 MONO LEAD (MONO SYNTH), 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 STRING PAD (ENSEMBLE), 24 SYNTH BASS (MONO SYNTH) |
 | Special effects and utility | 25 SLICER, 26 NOISY ROOM (Noise Suppressor, studio compressor) |
-| Your presets (v99) | 27..52: blank (INIT 27..INIT 52: the gate only, LEVEL 0 dB), for your own sounds |
+| Parallel paths | 27 PAD + CLEAN, 28 PARALLEL FUZZ, 29 GUITAR + OCT |
+| Initially blank | 30–52 (INIT 30 to INIT 52, gate only, LEVEL 0 dB) |
 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
 measured; the voicing is not yet judged on a pedal).
@@ -187,6 +188,9 @@ On / off: 64 and up is on. Settings 0 to 127 are 0 to 100. Model: the whole 0 to
 CC 7 is the MASTER volume. Details and the limits: [MIDI.md](MIDI.md).
 
 ## Saving your sounds (v25)
+
+Slots 1–29 have factory sounds and 30–52 start blank. You can save to any slot. The editor checks a bank before offering to replace sounds. Each entry needs a unique slot number from 1 to 52. A factory entry resets that slot, including any saved edits. A single imported sound opens for audition before you save it.
+
 - `Hold to save` on PLAY means the sound has been edited since the preset was loaded.
 - **Long press on PUSH**: SAVE page. The knob picks the slot (1 to 52; the current preset is offered first; the
   screen shows the name of the sound that will be replaced), PUSH saves, HOME cancels.
@@ -195,7 +199,7 @@ CC 7 is the MASTER volume. Details and the limits: [MIDI.md](MIDI.md).
 - A sound saved to another slot keeps its name: rename it in the web editor.
 - The pedal starts on the slot saved last.
 - Sounds are kept in flash (0xF0000–0xF4000, two copies): a power cut during a save leaves the previous version,
-  never a damaged slot. They **survive OpenPocket updates** (the update loader only writes the app area). The sound
+  never a damaged slot. They **survive YAFX updates** (the update loader only writes the app area). The sound
   is muted for about 0.1 s while saving. The block order is saved too. Sounds saved with v25–v28 are converted at
   the first start of v29 (the SYN block off, the default order).
 

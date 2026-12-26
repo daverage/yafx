@@ -481,6 +481,11 @@ const mine = { format: "openpocket-presets", version: 1, presets: [
   { ...all.presets[0], slot: 30, name: "IMPORTED ONE", factory: false },
   { ...all.presets[8], slot: 1, name: "IMPORTED TWO", factory: false } ] };
 const f2 = join(TMP, "two.json");
+const duplicate = join(TMP, "duplicate.json");
+writeFileSync(duplicate, JSON.stringify({ ...mine, presets: [mine.presets[0], { slot: 30, factory: true }] }));
+await page.setInputFiles("#file", duplicate);
+ok(await toast(/Slot 30 appears twice/) && !await page.isVisible("#dlg"), "duplicate bank rejected before confirmation");
+await clearToasts();
 writeFileSync(f2, JSON.stringify(mine));
 await page.setInputFiles("#file", f2);
 await dialog();

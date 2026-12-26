@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
-import { sceneSounds, soundOf, clonePreset, planImport } from "../docs/pxedit.js";
+import { sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
 import { reading, othersLoad, pct, WARN_AT } from "../docs/edcost.js";
 import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
@@ -330,11 +330,26 @@ await check("slot write: a commit that fails is restored, and an unconfirmed res
 // WP A3: a backup with factory entries over customised slots counts them as losses
 await check("bank import: every customised slot that is replaced or reset is counted", () => {
   const slots = [{ saved: true }, { saved: true }, { saved: false }, { saved: true }];
-  const list = [{ slot: 1, name: "MINE" }, { slot: 2, factory: true }, { slot: 3, name: "NEW" }, { slot: 3, factory: true }, { slot: 9, name: "FAR" }, { name: "NONUM" }];
+  const list = [{ slot: 1, name: "MINE" }, { slot: 2, factory: true }, { slot: 3, name: "NEW" }];
   const p = planImport(list, slots);
-  assert.deepEqual(p.ok.map((o) => o.slot), [1, 2, 3, 3]);
+  assert.deepEqual(p.ok.map((o) => o.slot), [1, 2, 3]);
   assert.deepEqual(p.lost.map((o) => o.slot), [1, 2], "slot 1 replaced and slot 2 reset to factory; slot 3 held no saved preset");
-  assert.equal(p.mine.length, 2); assert.equal(p.factory.length, 2);
+  assert.equal(p.mine.length, 2); assert.equal(p.factory.length, 1);
+  for (const extra of [null, {}, { slot: 0 }, { slot: 5 }, { slot: 3, factory: true }])
+    assert.throws(() => planImport([...list, extra], slots), { code: "format" });
+});
+
+await check("preset file: validate every entry including legacy exports before import", () => {
+  const cat = { blocks: [{ label: "GT", types: [{ name: "GATE" }] }] };
+  const b = { block: "GT", type: "GATE", on: true, params: [0, 1, 2, 3, 100] };
+  const good = { slot: 1, blocks: [b] };
+  const parse = (o) => parsePresetFile(JSON.stringify({ format: "openpocket-presets", presets: [good, o] }), cat);
+  assert.deepEqual(parse({ slot: 2, factory: true })[0], good);
+  assert.deepEqual(parsePresetFile(JSON.stringify(good), cat), [good]);
+  for (const bad of [null, { factory: "false" }, { blocks: [null] }, { blocks: [b, b] },
+      { blocks: [{ ...b, params: [1] }] }, { blocks: [{ ...b, type: "OTHER" }] },
+      { patchVolume: 101 }, { valve: null }, { sceneData: [1] }, { sceneData: [1, ...Array(30).fill(0), 0, 0, 101, ...Array(19).fill(0)] }, { order: ["BAD"] }, { routing: {} }])
+    assert.throws(() => parse(bad && { ...good, slot: 2, ...bad }), /Entry 2/);
 });
 
 // WP B1: the editor's warning (the table's costFit summed with the idle load, warned from WARN_AT) against 130 chains measured on a pedal with a guitar playing

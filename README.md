@@ -31,7 +31,7 @@ Parallel routing splits the chain into two paths, A and B, that run side by side
 | Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
 | Editing & recording | Browser editor, Stage view, tuner, MIDI learn, JSON preset backup, USB audio and reamping |
 
-Ten reorderable effect blocks, 26 factory sounds, 26 user slots and up to three scenes per patch. No specialist guitar pickup needed.
+Ten reorderable effect blocks, 29 factory sounds, 23 initially blank slots and up to three scenes per patch. No specialist guitar pickup needed.
 
 YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately has no amp or cabinet blocks, NAM or delay; a simple cabinet and room on the output cover playing straight into a PA. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 
@@ -44,7 +44,9 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Known limits:** 0.19.2 has been tested in the host engine, and its load figures and parallel routing on a BlackBox. Earlier 0.17.1 development builds were tested on a BlackBox. Pocket X hardware remains unverified. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
+**Maintenance status.** The feature set is frozen at 0.19.14. Future work focuses on correctness, compatibility and reliability. See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
+
+**Known limits.** Development and timing checks use a BlackBox. Pocket X hardware remains unverified. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 
 1. Back up your presets and retain a copy of the official firmware.
 2. Open the [USB browser installer](https://daverage.github.io/yafx/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.

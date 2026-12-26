@@ -77,6 +77,8 @@ playback is not added to the output, and the record stream carries the pedal's s
 dry input as the pedal received it on the **right**, frame for frame. The setting is not stored: after a power cycle the pedal
 is normal again. `tools/reamp/usb_reamp.mjs DI.wav PREFIX` switches it on, plays the file, records, and switches it off.
 
+From YAFX 0.19.14 the capture tool records the global cabinet IR and room reverb settings so the host can reproduce that output stage. Older captures assume both are off. Use serial routing, neutral global EQ, limiter and leveller off, and 0 dB REAMP OUT for comparisons. Start with about 30 seconds of silence and use the captured dry channel as the reference. The historical result below is specific to that test.
+
 Measured on a BlackBox (v101 + reamp, preset "Gig", the global 80 Hz high-pass on): the host engine's render of the dry channel
 (`tools/reamp/compare_render.py`) matches the wet channel to -66 dB, 0.0005 at most (the 16-bit stream's own
 quantisation), at lag 0. What to know:

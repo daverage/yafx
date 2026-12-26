@@ -1,6 +1,6 @@
-# OpenPocket MIDI over USB-C
+# YAFX MIDI over USB-C
 
-OpenPocket answers MIDI Program Change and Control Change from a computer, a DAW or a controller over the USB-C cable,
+YAFX answers MIDI Program Change and Control Change from a computer, a DAW or a controller over the USB-C cable,
 and tells the computer when you change the sound on the pedal. This page is the design and the reference. The hardware
 checklist for the first test is in the release notes.
 

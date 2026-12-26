@@ -30,10 +30,11 @@ const loads = async (n) => { const v = []; for (let i = 0; i < n; i++) { v.push(
 const base = await loads(6);                                  // the DSP load with reamp off, nothing playing
 st = await editor.usbAudio(true, { reamp: true });
 if (!st.reamp) throw new Error("This firmware has no reamp mode.");
-{   // the preset and the global high-pass the pedal is running, for tools/reamp/compare_render.py
+{   // the preset, global high-pass and PA output the pedal is running, for tools/reamp/compare_render.py
   const p = (await editor.state()).preset, g = await editor.global();
   writeFileSync(resolve(positionals[1]) + "_preset.txt", [p.on.length, ...p.on, ...p.type, ...p.p.flat(), ...p.order,
-    p.valveOn ? 1 : 0, p.valveDrive, p.valveLevel, p.patchVolume, g.hpf].join(" ") + "\n");
+    p.valveOn ? 1 : 0, p.valveDrive, p.valveLevel, p.patchVolume, g.hpf,
+    ...(g.ir === undefined ? [] : [+g.ir, +g.rv, g.rvMix, g.rvDecay, g.rvTone])].join(" ") + "\n");
 }
 try {
   const during = []; let going = true;

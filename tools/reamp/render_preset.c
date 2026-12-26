@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * A raw float32 file through the engine with the preset (and the global high-pass) that usb_reamp.mjs read from the pedal.
+ * A raw float32 file through the engine with the preset (including global high-pass and PA output) that usb_reamp.mjs read from the pedal.
  *   cc -O2 -Iengine tools/reamp/render_preset.c engine/px_dsp.c firmware/px_math.c -lm -fno-builtin -ffp-contract=off \
  *      -DPX_SR=44100.0f -DPX_OVERSAMPLE=4 -o build/render_preset
  *   build/render_preset preset.txt in.f32 out.f32 44100 gain    (gain 0.5: the pedal's ADC full scale is 0.5 in the engine) */
@@ -20,12 +20,19 @@ int main(int argc, char **argv)   /* render_preset preset.txt in.f32 out.f32 rat
     fscanf(f, "%d", &v); p.valve_on = (uint8_t)v; fscanf(f, "%d", &v); p.valve_drive = (uint8_t)v;
     fscanf(f, "%d", &v); p.valve_level = (uint8_t)v; fscanf(f, "%d", &v); p.patch_volume = (uint8_t)v;
     int hpf = 0; if (fscanf(f, "%d", &hpf) != 1) hpf = 0;
+    px_global_t globals; px_global_default(&globals); globals.hpf = (uint8_t)hpf;
+    /* Captures before 0.19.14 end at the high-pass setting. */
+    unsigned ir, rv, mix, decay, tone;
+    if (fscanf(f, "%u%u%u%u%u", &ir, &rv, &mix, &decay, &tone) == 5) {
+        globals.ir = !!ir; globals.rv = !!rv;
+        globals.rv_mix = mix; globals.rv_dec = decay; globals.rv_tone = tone;
+    }
     fclose(f);
     FILE *g = fopen(argv[2], "rb"); fseek(g, 0, SEEK_END); long m = ftell(g) / 4; fseek(g, 0, SEEK_SET);
     float *in = malloc(m * 4), *out = malloc(m * 4); fread(in, 4, m, g); fclose(g);
     float gain = (float)atof(argv[5]); for (long i = 0; i < m; i++) in[i] *= gain;
     static px_engine e; px_engine_init(&e, (float)atof(argv[4])); px_engine_set(&e, &p);
-    { px_global_t g; px_global_default(&g); g.hpf = (uint8_t)hpf; px_engine_globals(&e, &g); }
+    px_engine_globals(&e, &globals);
     for (long i = 0; i < m; i += 64) { long b = m - i > 64 ? 64 : m - i; px_engine_process(&e, in + i, out + i, (int)b); }
     g = fopen(argv[3], "wb"); fwrite(out, 4, m, g); fclose(g);
     return 0;

@@ -14,7 +14,8 @@ root = Path(__file__).resolve().parents[2]
 prefix = sys.argv[1]
 exe = root / "build" / "render_preset"
 exe.parent.mkdir(exist_ok=True)
-if not exe.exists() or exe.stat().st_mtime < (root / "engine" / "px_dsp.c").stat().st_mtime:
+sources = [root / "tools/reamp/render_preset.c", root / "engine/px_dsp.c", root / "firmware/px_math.c", *root.glob("engine/*.h")]
+if not exe.exists() or any(src.stat().st_mtime > exe.stat().st_mtime for src in sources):
     subprocess.run(["cc", "-O2", f"-I{root/'engine'}", str(root / "tools/reamp/render_preset.c"), str(root / "engine/px_dsp.c"),
                     str(root / "firmware/px_math.c"), "-lm", "-fno-builtin", "-ffp-contract=off", "-DPX_SR=44100.0f", "-DPX_OVERSAMPLE=4",
                     "-o", str(exe)], check=True)

@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.13). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.14). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -222,6 +222,8 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 - **Stage:** a big second display for the pedalboard (preset, blocks, footswitches, tuner and screen lock).
 - **Global:** the global settings from section 9; the on/off settings there are switches.
 - Presets can be exported, imported and converted from 0.18.0 and later firmware.
+- Import one sound to audition it, then save it to keep it. For a bank, review every replacement and factory reset before confirming. Each destination must appear once at most, from 1 to 52.
+- The editor rejects the entire import if a sound has missing blocks, unknown effects or malformed settings, or if two entries target the same slot. Nothing is written. Correct the reported entry or export a fresh backup and try again.
 
 ## 12 Installing and updating
 
