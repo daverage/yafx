@@ -26,6 +26,7 @@
                                                           (firmware/build.sh). The same output, more DSP time */
 #endif
 #include <math.h>
+void px_sincosf(float x, float *s, float *c);           /* firmware/px_math.c: sinf and cosf of one angle, the same bits */
 #include <stddef.h>
 #include <string.h>
 #ifdef __PI32V2__   /* on the pedal: a buffer out of the 96 KB RAM. v40.4: in the 24 KB below it (firmware/app.ld .bss_lo); it was in

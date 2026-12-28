@@ -109,8 +109,9 @@ int main(void)
                 snprintf(w, sizeof w, "%s m %u mode %d == single core", T[a].name, splits[si], md);
                 px_bs_job.e = 0; px_eo_job.st = 0; px_lw_job.st = 0; px_mo_par_blocks = 0;
                 CHECK(run(T[a].blk, T[a].type, T[a].q, 1, 0) == ref, w);
-                snprintf(w, sizeof w, "%s: the split path is %s", T[a].name, T[a].eligible ? "taken" : "not taken");
-                CHECK((((strstr(T[a].name, "MONO") || strstr(T[a].name, "SMART") || strstr(T[a].name, "FEEDBACK")) ? (void *)(uintptr_t)px_mo_par_blocks : T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == (T[a].eligible || strstr(T[a].name, "then DOWN up") != 0), w);
+                const int tracker = strstr(T[a].name, "MONO") || strstr(T[a].name, "SMART") || strstr(T[a].name, "FEEDBACK");   /* (PX_MO_BITS: one core) */
+                snprintf(w, sizeof w, "%s: the split path is %s", T[a].name, T[a].eligible && !(PX_MO_BITS && tracker) ? "taken" : "not taken");
+                CHECK(((tracker ? (void *)(uintptr_t)px_mo_par_blocks : T[a].blk == PX_B_SYN ? (void *)px_bs_job.e : T[a].blk == PX_B_PITCH ? (void *)px_lw_job.st : (void *)px_eo_job.st) != 0) == ((T[a].eligible || strstr(T[a].name, "then DOWN up") != 0) && !(PX_MO_BITS && tracker)), w);
             }
             for (unsigned k = 0; k <= 2; k++) {
                 mode = 3; kill_after = k * 5u; px_wp4_fork = h_fork; px_wp4_join = h_join;

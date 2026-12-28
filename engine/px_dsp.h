@@ -275,6 +275,12 @@ typedef struct {                                      /* the waveform-following 
     float cbuf[BS_CHORUS_N], cph[3]; unsigned cw;
 } px_bsyn;
 #define PX_MO_RING 512
+#ifndef PX_MO_BITS
+#define PX_MO_BITS 1                                   /* the pitch tracker's lags are chosen by a one-bit correlation first, on one core (docs/research/DSP-OPTIMISATION-SPRINT.md, T1); 0: every lag, on two */
+#endif
+#ifndef PX_MO_PHASOR
+#define PX_MO_PHASOR 1                                 /* MONO SYNTH's vibrato, drift and FLUTE scoop stepped by a rotation, exact again every 128 samples (the same document, T2); 0: a sine a sample */
+#endif
 typedef struct {                                      /* MONO SYNTH (engine/px_mono.h) */
     uint8_t voice, half, attack_pending, hy_pick, harm;   /* harm (0.19): the tracker met an overtone of the note after the pick: reopen on a confirmed pitch or new pick */
     float energy_hold;                                 /* decaying peak of the latest 160 filtered samples */
@@ -285,6 +291,10 @@ typedef struct {                                      /* MONO SYNTH (engine/px_m
     int since, arm, rest, ok, played, dec;
     float T, cand; int cnt, w, lag, credit, looked;    /* the tracker: the period, the next one, looks that agree; the correlation in progress */
     float ring[PX_MO_RING], s[368], e[369], nc[186];
+#if PX_MO_BITS
+    uint32_t mark[6], bits[13];                        /* the lags of this sweep whose correlation is computed, a bit each; the signs of s */
+    float bp0, bp1; int bl;                            /* the last two scores, the next lag to score */
+#endif
 } px_mono;
 
 /* Only the synth needs these voice states. Smart Harmony just uses the tracker. */
@@ -293,6 +303,10 @@ typedef struct {
     float z[4], contour, rise, age, slow, hiss, air, amp, timbre, dc;
     float decay, attack_k;
     int prev, active, write, valid;
+#if PX_MO_PHASOR
+    int turns;                                         /* samples since the three below were exact */
+    float ph[3][2], rot[3][2], scoop, scoop_k;         /* the vibrato, the drift and FLUTE's fast drift (sine, cosine), one sample's turn of each; the scoop and its decay */
+#endif
     float chorus[PX_MO_CHORUS];
 } px_classic;
 typedef struct {                                      /* PITCH SMART HARMONY (engine/px_sharm.h) */

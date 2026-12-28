@@ -36,6 +36,12 @@ float cosf(float x)
     int q; float r = reduce(x, &q);
     switch (q) { case 0: return k_cos(r); case 1: return -k_sin(r); case 2: return -k_cos(r); default: return k_sin(r); }
 }
+/* sinf and cosf of the same angle in one call: one reduction, the same polynomials, so the same bits as the two calls */
+void px_sincosf(float x, float *s, float *c)
+{
+    int q; const float r = reduce(x, &q), a = k_sin(r), b = k_cos(r);
+    switch (q) { case 0: *s = a; *c = b; break; case 1: *s = b; *c = -a; break; case 2: *s = -a; *c = -b; break; default: *s = -b; *c = a; }
+}
 
 float expf(float x)
 {

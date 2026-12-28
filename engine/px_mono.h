@@ -34,6 +34,12 @@ static void mo_set(px_mono *m, px_classic *c, float sr, const uint8_t *q)   /* V
         memset(c, 0, offsetof(px_classic, chorus));
         c->decay = expf(-1.0f / sr / v->decay);
         c->attack_k = 1.0f - expf(-1.0f / sr / v->attack);
+#if PX_MO_PHASOR
+        px_sincosf(2 * PI_F * 5.3f / sr, &c->rot[0][0], &c->rot[0][1]);
+        px_sincosf(2 * PI_F * 0.38f / sr, &c->rot[1][0], &c->rot[1][1]);
+        px_sincosf(2 * PI_F * (0.38f*15 + 5.3f) / sr, &c->rot[2][0], &c->rot[2][1]);
+        c->scoop_k = expf(-1.0f / sr / 0.022f);
+#endif
     }
     m->cut = powf(130.0f, k1 - 0.55f);
     /* SUB 20 preserves each patch. Above it, fade in the lower octave. */
@@ -231,6 +237,76 @@ static void mo_judge(px_mono *m, int hybrid)
     }
     if (!m->ok) { m->ok = 1; if (m->rest > 6615 || !m->played) m->inc = m->inct; m->played = 1; m->rest = 0; }
 }
+#if PX_MO_BITS
+/* The tracker's lags, chosen on the signs alone (the idea of Cycfi Q's bitstream autocorrelation, MIT, Joel de Guzman; written for this tracker). Two stretches
+ * of signs are compared 32 at a time; only the lags at and beside a peak of that score get the real correlation, the others read 0. The schedule does not know:
+ * a skipped lag takes the credit it always took, so a sweep ends at the same sample. mo_chosen also computes what is missing round each real peak, so that a peak and its two neighbours, which is what px_period and mo_overlap read, are always the true values. */
+#ifndef MO_BIT_MIN
+#define MO_BIT_MIN (-0.10f)                            /* the lowest score, -1 .. 1, that counts as a peak */
+#endif
+#define MO_MARKED(m, l) ((m)->mark[(l) >> 5] >> ((l) & 31) & 1u)
+#define MO_MARK(m, l) ((m)->mark[(l) >> 5] |= 1u << ((l) & 31))
+/* The scores are spread over the sweep: a lag is chosen or not once the scores up to two lags above it are known, so mo_bits only keeps two lags ahead. (Scoring
+ * all of them where the sweep starts cost the same but fell in one block: 5 to 10 points more at the peak on the pedal.) */
+static inline __attribute__((always_inline)) void mo_bits(px_mono *m, int upto)
+{
+    const uint32_t *const b = m->bits;
+    float p1 = m->bp1, p0 = m->bp0;                    /* the scores of the lags l - 1 and l - 2 */
+    int l = m->bl;
+    if (upto > MO_LMAX) upto = MO_LMAX;
+    for (; l <= upto; l++) {
+        const int win = l > MO_WIN ? l : MO_WIN, sh = l & 31;
+        const uint32_t *q = b + (l >> 5);
+        uint32_t sum = 0;                              /* four counts of a byte each: at most 6 words of 8, no overflow */
+        for (int j = 0, left = win; left > 0; j++, left -= 32) {
+            uint32_t v = q[j] >> sh;
+            if (sh) v |= q[j + 1] << (32 - sh);
+            v ^= b[j];
+            if (left < 32) v &= (1u << left) - 1u;
+            v -= (v >> 1) & 0x55555555u;               /* the bits set, summed in place (the core has no instruction for it) */
+            v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+            sum += (v + (v >> 4)) & 0x0F0F0F0Fu;
+        }
+        const uint32_t cnt = (sum * 0x01010101u) >> 24;
+        /* a lag is a peak when neither neighbour differs in fewer places (as a share of its own window) */
+        const float c = 1.0f - (float)(2u * cnt) * (win == MO_WIN ? 1.0f / MO_WIN : 1.0f / (float)win);
+        if (p1 >= p0 && p1 >= c && p1 > MO_BIT_MIN) {
+            if (l - 2 >= MO_LMIN) MO_MARK(m, l - 2);
+            MO_MARK(m, l - 1); MO_MARK(m, l);
+        }
+        p0 = p1; p1 = c;
+        if (l == MO_LMAX && p1 >= p0 && p1 > MO_BIT_MIN) { MO_MARK(m, MO_LMAX - 1); MO_MARK(m, MO_LMAX); }
+    }
+    m->bp1 = p1; m->bp0 = p0; m->bl = l;
+}
+#endif
+static inline __attribute__((always_inline)) float mo_corr(const px_mono *m, int l)   /* the normalised correlation at the lag l */
+{
+    const int win = l > MO_WIN ? l : MO_WIN;
+    const float *const a = m->s, *const b = m->s + l; float c = 0.0f;
+    int i = 0;
+    for (; i + 4 <= win; i += 4) c += a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3];
+    for (; i < win; i++) c += a[i] * b[i];
+    return px_nsdf(c, m->e[win] + m->e[l + win] - m->e[l]);
+}
+#if PX_MO_BITS
+#ifdef MO_BIT_STAT
+static unsigned long mo_bit_lags, mo_bit_follow, mo_bit_sweeps;   /* (host measurements) */
+#define MO_STAT(x) (x)++
+#else
+#define MO_STAT(x) ((void)0)
+#endif
+/* a chosen lag: its correlation; and while the last computed lag of a run is its highest, the run goes on, upwards with the next lag, downwards at once */
+static inline __attribute__((always_inline)) void mo_chosen(px_mono *m, int l)
+{
+    m->nc[l] = mo_corr(m, l); MO_STAT(mo_bit_lags);
+    if (l < MO_LMAX && !MO_MARKED(m, l + 1) && m->nc[l] > 0.2f && m->nc[l] >= m->nc[l - 1]) MO_MARK(m, l + 1);
+    for (int j = l < MO_LMAX || MO_MARKED(m, l - 1) ? l - 1 : l;
+         j > MO_LMIN && MO_MARKED(m, j) && !MO_MARKED(m, j - 1) && m->nc[j] > 0.2f && (j == MO_LMAX || m->nc[j] >= m->nc[j + 1]); j--) {
+        m->nc[j - 1] = mo_corr(m, j - 1); MO_MARK(m, j - 1); MO_STAT(mo_bit_follow);
+    }
+}
+#endif
 /* one kept sample: the correlation goes on by MO_MACS products */
 static __attribute__((noinline)) void mo_track(px_mono *m, float x, int hybrid)
 {
@@ -238,19 +314,36 @@ static __attribute__((noinline)) void mo_track(px_mono *m, float x, int hybrid)
     m->credit += MO_MACS;
     while (m->credit > 0) {
         if (m->lag > MO_LMAX) {                        /* a new look: the history, newest first, and its running energy */
-            if (m->lag == MO_LMAX + 1 && m->e[1] >= 0.0f && m->looked) mo_judge(m, hybrid);
+            if (m->lag == MO_LMAX + 1 && m->e[1] >= 0.0f && m->looked) {
+                mo_judge(m, hybrid);
+            }
             float p = 0.0f; m->e[0] = 0.0f;
+#if PX_MO_BITS
+            for (int j = 0; j < 12; j++) {             /* and the signs: bit i of word j, sample 32 j + i is above zero */
+                uint32_t b = 0;
+                const int n = j < 11 ? 32 : 2 * MO_LMAX - 352;
+                for (int i = 0; i < n; i++) {
+                    const float v = m->ring[(m->w - 1 - 32 * j - i) & (PX_MO_RING - 1)];
+                    m->s[32 * j + i] = v; p += v * v; m->e[32 * j + i + 1] = p; b |= (uint32_t)(v > 0.0f) << i;
+                }
+                m->bits[j] = b;
+            }
+            m->bits[12] = 0;
+            for (int j = 0; j < 6; j++) m->mark[j] = 0;
+            m->bl = MO_LMIN; m->bp0 = m->bp1 = -1.0f; MO_STAT(mo_bit_sweeps);
+#else
             for (int i = 0; i < 2 * MO_LMAX; i++) { const float v = m->ring[(m->w - 1 - i) & (PX_MO_RING - 1)]; m->s[i] = v; p += v * v; m->e[i + 1] = p; }
+#endif
             m->lag = MO_LMIN; m->looked = 1; m->credit -= 2 * MO_LMAX;
         }
-        const int l = m->lag++, win = l > MO_WIN ? l : MO_WIN;
-        const float *const a = m->s, *const b = m->s + l; float c = 0.0f;
-        int i = 0;
-        for (; i + 4 <= win; i += 4) c += a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3];
-        for (; i < win; i++) c += a[i] * b[i];
-        const float en = m->e[win] + m->e[l + win] - m->e[l];
-        m->nc[l] = px_nsdf(c, en);
-        m->credit -= win;
+        const int l = m->lag++;
+#if PX_MO_BITS
+        mo_bits(m, l + 2);
+        if (MO_MARKED(m, l)) mo_chosen(m, l); else m->nc[l] = 0.0f;
+#else
+        m->nc[l] = mo_corr(m, l);
+#endif
+        m->credit -= l > MO_WIN ? l : MO_WIN;
     }
 }
 #if PX_WP4_ERB
@@ -339,6 +432,9 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
 {
     const mo_voice *const v = &MO_V[m->voice];
     const float isr = 1.0f / sr;
+#if PX_MO_PHASOR
+#define MO_TURN(i) { const float s_ = c->ph[i][0], c_ = c->ph[i][1]; c->ph[i][0] = s_*c->rot[i][1] + c_*c->rot[i][0]; c->ph[i][1] = c_*c->rot[i][1] - s_*c->rot[i][0]; }
+#endif
     for (int k = 0; k < n; k++) {
         const float x = xb[k], a = px_abs(x);
 #if PX_WP4_ERB
@@ -374,6 +470,9 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
         m->pwm += 0.7f * isr; if (m->pwm >= 1.0f) m->pwm -= 1.0f;
         if ((m->hit > 0.985f && !c->prev) || (!c->active && m->env > 0.002f)) {
             c->rise = 1; c->age = 0; c->active = 1;
+#if PX_MO_PHASOR
+            c->scoop = 1;
+#endif
         }
         if (m->env < 0.0003f) c->active = 0;
         c->prev = m->hit > 0.985f;
@@ -382,6 +481,31 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
         c->contour += (c->rise - c->contour) * c->attack_k;
         c->slow += 0.38f * isr;
         if (c->slow >= 1) c->slow -= 1;
+#if PX_MO_PHASOR
+        /* a rotation a sample in place of a sine; exact every 128 samples of the voice's own count, so the caller's block size does not change the sound */
+        if (!c->turns) {
+            if (m->voice != 2 && m->voice != 3) px_sincosf(2 * PI_F * m->lfo, &c->ph[0][0], &c->ph[0][1]);
+            if (m->voice == 2 || m->voice == 4) px_sincosf(2 * PI_F * c->slow, &c->ph[1][0], &c->ph[1][1]);
+            if (m->voice == 4) px_sincosf(2 * PI_F * (c->slow*15 + m->lfo), &c->ph[2][0], &c->ph[2][1]);
+            if (c->scoop < 1e-9f) c->scoop = 0;
+        }
+        else if (m->voice < 2) MO_TURN(0)
+        else if (m->voice == 2) MO_TURN(1)
+        else if (m->voice == 4) { MO_TURN(0) MO_TURN(1) MO_TURN(2) }
+        c->turns = (c->turns + 1) & 127;
+        c->scoop *= c->scoop_k;
+#define MO_VIB   c->ph[0][0]
+#define MO_SLOW  c->ph[1][0]
+#define MO_SLOW3 (c->ph[1][0]*(3 - 4*c->ph[1][0]*c->ph[1][0]))  /* sin 3a */
+#define MO_FAST  c->ph[2][0]
+#define MO_SCOOP c->scoop
+#else
+#define MO_VIB   sinf(turn*m->lfo)
+#define MO_SLOW  sinf(turn*c->slow)
+#define MO_SLOW3 sinf(turn*c->slow*3)
+#define MO_FAST  sinf(turn*(c->slow*15 + m->lfo))
+#define MO_SCOOP expf(-c->age/0.022f)
+#endif
         /* RANKED-UPDATES 03: at rest (the envelope and the output level both under 1e-7, no note ringing) the voice is not synthesised: the trackers,
          * the envelopes and the pick detector above keep running, the phase keeps moving at the tracked pitch, the output level follows its envelope as
          * before, and the output is the 1e-7 (-140 dB) it was, as zero. A note starts exactly when it did: the envelope is what wakes this. */
@@ -396,11 +520,11 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
         const float hz = m->inc * sr, turn = 2 * PI_F;
         const float late = c->age < 0.14f ? 0 : c->age > 0.39f ? 1 : (c->age - 0.14f) * 4;
         const int voice = m->voice;
-        const float vibr = voice == 2 || voice == 3 ? 0 : sinf(turn * m->lfo) * late;
+        const float vibr = voice == 2 || voice == 3 || late == 0 ? 0 : MO_VIB * late;   /* (no sine while its depth is 0: the first 140 ms) */
         float pitch = m->inc;
         if (voice == 4) {
-            pitch *= 1 + 0.0048f*vibr + 0.0015f*sinf(turn*c->slow)
-                     + 0.00065f*sinf(turn*(c->slow*15 + m->lfo)) - 0.008f*expf(-c->age/0.022f);
+            pitch *= 1 + 0.0048f*vibr + 0.0015f*MO_SLOW
+                     + 0.00065f*MO_FAST - 0.008f*MO_SCOOP;
         } else if (voice < 2) pitch *= 1 + 0.0021f*vibr;
         else if (voice == 3) pitch *= 0.5f;
         m->p1 += pitch;
@@ -436,14 +560,14 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
             c->air += 0.12f*(c->hiss - c->air);
             c->timbre += (vel - c->timbre)*0.001f;
             /* one sine and one cosine of the fundamental; the harmonics (and their phase offsets +0.28, -0.44, +0.30 rad on 2, 3, 4) by angle addition */
-            const float s1 = sinf(theta), c1 = cosf(theta);
+            float s1, c1; px_sincosf(theta, &s1, &c1);
             const float s2 = 2*s1*c1, c2 = c1*c1 - s1*s1;
             const float s3 = s2*c1 + c2*s1, c3 = c2*c1 - s2*s1;
             const float s4 = 2*s2*c2, c4 = c2*c2 - s2*s2;
             const float s5 = s4*c1 + c4*s1;
             o = 0.83f*s1 + (0.12f + 0.14f*c->timbre)*(s2*0.961055438f + c2*0.276355649f)
               + (0.085f + 0.08f*c->rise)*(s3*0.904751663f + c3*-0.425939465f) + 0.052f*(s4*0.955336489f + c4*0.295520207f)
-              + 0.023f*s5 + (m->cut > 1.0f ? 1.0f / (1.0f + 0.1f*(m->cut - 1.0f)) : 1.0f) * (0.095f + 0.37f*c->rise)*(c->hiss - c->air);   /* 0.19: the breath eases off as TONE opens the filter (-6 dB at TONE 100): it was overpowering there */            o *= 1 + 0.021f*vibr + 0.013f*sinf(turn*c->slow*3);
+              + 0.023f*s5 + (m->cut > 1.0f ? 1.0f / (1.0f + 0.1f*(m->cut - 1.0f)) : 1.0f) * (0.095f + 0.37f*c->rise)*(c->hiss - c->air);   /* 0.19: the breath eases off as TONE opens the filter (-6 dB at TONE 100): it was overpowering there */            o *= 1 + 0.021f*vibr + 0.013f*MO_SLOW3;
             fc = 2450 + 2*hz + 1050*c->rise;
             res = 0.18f;
         }
@@ -451,7 +575,7 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
         float y = mo_filter(c->z, o, fc*m->cut, res, isr);
         if (voice == 2) {
             const float dry = y;
-            const float lag = sr*(0.011f + 0.0018f*sinf(turn*c->slow));
+            const float lag = sr*(0.011f + 0.0018f*MO_SLOW);
             const int dly = (int)lag;
             if (c->valid > dly) {
                 int tap = c->write - dly;
@@ -476,7 +600,7 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
  * touched then). The caller's loop then does, at the kept samples, mo_par_judge at pl->judge_k where it called mo_track. */
 static __attribute__((noinline)) const mo_plan *mo_par_begin(px_mono *m, float *restrict xb, int n, mo_pctx *pxo)
 {
-    if (!px_wp4_on || n <= 0 || n > PX_MAX_BLOCK) return 0;
+    if (PX_MO_BITS || !px_wp4_on || n <= 0 || n > PX_MAX_BLOCK) return 0;   /* (what the one-bit choice leaves is too little to share) */
     {                                                  /* a dry run of the schedule: at most one new sweep, and the lags fit */
         int lag = m->lag, credit = m->credit, dec = m->dec, bounds = 0, items = 0;
         for (int k = 0; k < n; k++) {

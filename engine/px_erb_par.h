@@ -32,13 +32,14 @@
 #define ERB_L_STEPS 17                                  /* a 64-sample call has 16 bank steps */
 #define ERB_L_NB ERB_P_BANDS                            /* 36 */
 _Static_assert(ERB_P_BANDS == PX_WP4_BANDS, "px_dsp.h PX_WP4_BANDS");
+_Static_assert(ERB_L_NB % 6 == 0, "a band's refresh comes round every ERB_L_NB / 6 steps");
 #ifndef PX_WP4_M
 #define PX_WP4_M 14u                                    /* the first band of the helper's range at the start (the firmware adapts it) */
 #endif
 enum { ERB_H_R, ERB_H_I, ERB_H_PW, ERB_H_IV, ERB_H_UE, ERB_H_UP2, ERB_H_N };       /* the history: real, imag, power, 1/|z| factor, up_env, scratch for the +2 term */
-enum { ERB_T_R1, ERB_T_R2, ERB_T_L, ERB_T_L2, ERB_T_N };                           /* the helper's terms: the +1's two adds, the -1, the -24 */
+enum { ERB_T_R1 = ERB_H_N, ERB_T_R2, ERB_T_L, ERB_T_L2, ERB_H_ROWS };              /* the helper's terms: the +1's two adds, the -1, the -24 */
 #define ERB_BS_NT 9                                     /* v107: the bank synth's terms per band and step (px_banksyn.h) */
-_Static_assert(ERB_BS_NT <= ERB_H_N + ERB_T_N, "the bank synth's terms fit the history's room");
+_Static_assert(ERB_BS_NT <= ERB_H_ROWS, "the bank synth's terms fit the history's room");
 
 typedef struct {
     px_erb_octave *st;
@@ -50,10 +51,7 @@ typedef struct {
     float acc[6][ERB_L_STEPS];                          /* the sums: raised, lowered, lowered2; XV: raised2, raised3, mid8 */
     float ue0[ERB_L_NB];                                /* up_env at the call's start (the first refresh reads it) */
     union {                                             /* v107: one block's scratch, shared with the bank synths' split (px_banksyn.h): one bank runs at a time */
-        struct {
-            float h[ERB_H_N][ERB_L_NB][ERB_L_STEPS];
-            float t[ERB_T_N][ERB_L_NB][ERB_L_STEPS];
-        };
+        float h[ERB_L_NB][ERB_H_ROWS][ERB_L_STEPS];     /* the history and the helper's terms, a band's rows side by side: within reach of one pointer's short offsets */
         float bst[ERB_BS_NT][ERB_L_NB][ERB_L_STEPS];    /* the bank synth's terms: the 16', the 8', the harmonics 2..8 */
     };
     uint32_t hp[ERB_L_NB], qt[ERB_L_NB];                /* the helper's byte state, widened */
@@ -74,6 +72,7 @@ uint32_t px_wp4_m = PX_WP4_M;
 int px_wp4_on = PX_WP4_ON_DEFAULT;                       /* set by the caller that runs the engine as the master (the firmware, a block at a time; the host test) */
 #include "px_par.h"                                     /* 0.19.9: the shared two-core band loop (fork, join, fallback, split adaptation) */
 
+#define ERB_ROW(r) ((r) * ERB_L_STEPS)                  /* a row of a band, from the pointer to its step in row 0 */
 /* B1: bands [lo, hi) over all the call's steps. helper = 1: the second core's (counts its finished bands in j->done) */
 static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsigned hi, const int helper)
 {
@@ -82,6 +81,7 @@ static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsign
     for (unsigned i = lo; i < hi; ++i) {
         const px_erb_band *const b = &erb_pband[i];
         float z1r = s->z1[i].r, z1i = s->z1[i].i, z2r = s->z2[i].r, z2i = s->z2[i].i, ue = s->up_env[i];
+        float (*const q)[ERB_L_STEPS] = j->h[i];
         for (int k = 0; k < n; ++k) {
             const float x = j->bx[k];
             const float real = b->b0 * x + z1r;
@@ -94,8 +94,8 @@ static __attribute__((noinline)) void erb_l_b1(erb_l_job *j, unsigned lo, unsign
             const float inv = erb_inverse_root(power);
             const float lvl = power * inv, prev = ue;
             ue += (lvl - prev) * (lvl > prev ? ERB_UP_ATTACK : ERB_UP_RELEASE);
-            j->h[ERB_H_R][i][k] = real; j->h[ERB_H_I][i][k] = imag; j->h[ERB_H_PW][i][k] = power; j->h[ERB_H_IV][i][k] = inv;
-            j->h[ERB_H_UE][i][k] = ue;
+            q[ERB_H_R][k] = real; q[ERB_H_I][k] = imag; q[ERB_H_PW][k] = power; q[ERB_H_IV][k] = inv;
+            q[ERB_H_UE][k] = ue;
         }
         s->z1[i].r = z1r; s->z1[i].i = z1i; s->z2[i].r = z2r; s->z2[i].i = z2i; s->up_env[i] = ue;
         if (helper) j->done = i + 1u - j->lo;
@@ -108,26 +108,33 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
     px_erb_octave *const s = j->st;
     const int n = (int)j->nsteps, use_down = (int)j->use_down, use_down2 = XV ? 0 : (int)j->use_down2;
     const int use_up2 = XV && j->up2 != 0.0f, use_up3 = XV && j->up3 != 0.0f;
+    const float dsq = j->dsq;
     for (unsigned i = lo; i < hi; ++i) {
-        const float floor2 = erb_p_floor2[i], weight0 = j->range + 0.5f - (float)i;
+        const float floor2 = erb_p_floor2[i], weight = j->range + 0.5f - (float)i;
+        const int up2 = use_up2 && (int)i < erb_p_up2_n, up3 = use_up3 && (int)i < erb_p_up3_n, has2 = use_down2 && floor2 > 0.0f, hasl = use_down && weight > 0.0f;
         float pg1 = s->pg1[i], pg2 = s->pg2[i];
         unsigned phase = store ? j->hp[i] : s->half_phase[i], quarter = store ? j->qt[i] : s->quarter[i];
-        unsigned at = j->pk0;                                   /* the first of the six bands pog_weights refreshes at step k */
-        for (int k = 0; k < n; ++k, at = at + 6u >= ERB_L_NB ? at + 6u - ERB_L_NB : at + 6u) {   /* (pk0 < ERB_L_NB: no modulo) */
-            if ((i >= at ? i - at : i + ERB_L_NB - at) < 6u) {  /* this band is among them: from its and its neighbours' up_env of the step before */
-                const float l = i > 0 ? (k ? j->h[ERB_H_UE][i - 1][k - 1] : j->ue0[i - 1]) : 0.0f;
-                const float r = i + 1 < ERB_L_NB ? (k ? j->h[ERB_H_UE][i + 1][k - 1] : j->ue0[i + 1]) : 0.0f;
-                const float nbv = l > r ? l : r, u = k ? j->h[ERB_H_UE][i][k - 1] : j->ue0[i];
+        /* pog_weights refreshes six bands a step, from pk0 on: this band's turn is every sixth step, and the loop below runs from one to the next */
+        int turn = (int)((i >= j->pk0 ? i - j->pk0 : i + ERB_L_NB - j->pk0) / 6u);   /* (pk0 < ERB_L_NB: no modulo) */
+        float *q = j->h[i][0];
+        for (int k = 0; k < n;) {
+            if (k == turn) {                                    /* from its and its neighbours' up_env of the step before */
+                const float l = i > 0 ? (k ? j->h[i - 1][ERB_H_UE][k - 1] : j->ue0[i - 1]) : 0.0f;
+                const float r = i + 1 < ERB_L_NB ? (k ? j->h[i + 1][ERB_H_UE][k - 1] : j->ue0[i + 1]) : 0.0f;
+                const float nbv = l > r ? l : r, u = k ? j->h[i][ERB_H_UE][k - 1] : j->ue0[i];
                 float gp = 1.0f;
                 if (nbv > 1e-6f && u < POG_PK_HI * nbv)
                     gp = u <= POG_PK_LO * nbv ? 0.0f : (u - POG_PK_LO * nbv) * erb_inverse_root(nbv * nbv) * (1.0f / (POG_PK_HI - POG_PK_LO));
                 pg1 = gp * erb_p_w1[i]; pg2 = gp * erb_p_w2[i];
+                turn += ERB_L_NB / 6;
             }
-            const float real = j->h[ERB_H_R][i][k], imag = j->h[ERB_H_I][i][k], inv = j->h[ERB_H_IV][i][k];
+            const int end = turn < n ? turn : n;
+          for (; k < end; ++k, ++q) {
+            const float real = q[ERB_ROW(ERB_H_R)], imag = q[ERB_ROW(ERB_H_I)], inv = q[ERB_ROW(ERB_H_IV)];
             const float rr = real * real, ii = imag * imag;
-            const float power = XV ? rr + ii + 1e-24f : j->h[ERB_H_PW][i][k];   /* (B1's expression) */
+            const float power = XV ? rr + ii + 1e-24f : q[ERB_ROW(ERB_H_PW)];   /* (B1's expression) */
             const float lvl = power * inv;
-            float w = j->h[ERB_H_UE][i][k] * ERB_UP_TRIM;
+            float w = q[ERB_ROW(ERB_H_UE)] * ERB_UP_TRIM;
             if (w > ERB_UP_CAP * lvl) w = ERB_UP_CAP * lvl;
             const float c2 = (rr - ii) * inv * inv;
             const float t1 = w * c2;
@@ -135,14 +142,13 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
             float tu2 = 0.0f, tu3 = 0.0f, tm8 = 0.0f;
             if (XV) {                                           /* erb_bank_t's POG voices */
                 tm8 = w * real * inv;
-                if (use_up2 && (int)i < erb_p_up2_n) tu2 = pg2 * w * (2.0f * c2 * c2 - 1.0f);
-                if (use_up3 && (int)i < erb_p_up3_n) tu3 = tm8 * (2.0f * c2 - 1.0f);
+                if (up2) tu2 = pg2 * w * (2.0f * c2 * c2 - 1.0f);
+                if (up3) tu3 = tm8 * (2.0f * c2 - 1.0f);
             }
             const unsigned negative = imag < 0.0f;
             if (real < 0.0f && (phase & 1) != negative) quarter = (quarter + (negative ? 1 : 3)) & 3;
             float tl2 = 0.0f;
-            int has2 = 0;
-            if (use_down2 && floor2 > 0.0f) {
+            if (has2) {
                 const unsigned kq = quarter;
                 const float hc = 0.5f + 0.5f * real * inv;
                 const float hh = hc > 0.0f ? hc * erb_inverse_root(hc + 1e-30f) : 0.0f;
@@ -150,33 +156,29 @@ PX_AINL static inline void erb_l_b2_t(erb_l_job *j, unsigned lo, unsigned hi, co
                 const float qa = qc > 0.0f ? qc * erb_inverse_root(qc + 1e-30f) : 0.0f;
                 const float sign = kq == 0 ? 1.0f : kq == 2 ? -1.0f : ((kq == 1) == (negative != 0) ? 1.0f : -1.0f);
                 tl2 = power * inv * sign * qa * floor2;
-                has2 = 1;
             }
             if (real < 0.0f && (phase & 1) != negative) phase ^= 2;
             phase = (phase & 2) | negative;
-            const float weight = weight0;
             float tl = 0.0f;
-            int hasl = 0;
-            if (use_down && weight > 0.0f) {
+            if (hasl) {
                 const float half_cosine_squared = 0.5f + 0.5f * real * inv;
                 const float squared = half_cosine_squared > 0.0f ? power * half_cosine_squared + 1e-30f : 1e-30f;
                 float sample = squared * erb_inverse_root(squared);
-                sample *= 1.0f + j->dsq * (1.0f - half_cosine_squared);
+                sample *= 1.0f + dsq * (1.0f - half_cosine_squared);
                 if (weight < 1.0f) sample *= weight;
                 tl = (phase & 2) ? -sample : sample;
-                hasl = 1;
             }
             if (store) {
-                j->t[ERB_T_R1][i][k] = t1; j->t[ERB_T_R2][i][k] = t2; j->t[ERB_T_L][i][k] = tl;
-                if (XV) { j->h[ERB_H_UP2][i][k] = tu2; j->t[ERB_T_L2][i][k] = tu3; j->h[ERB_H_PW][i][k] = tm8; }
-                else j->t[ERB_T_L2][i][k] = tl2;
+                q[ERB_ROW(ERB_T_R1)] = t1; q[ERB_ROW(ERB_T_R2)] = t2; q[ERB_ROW(ERB_T_L)] = tl;
+                if (XV) { q[ERB_ROW(ERB_H_UP2)] = tu2; q[ERB_ROW(ERB_T_L2)] = tu3; q[ERB_ROW(ERB_H_PW)] = tm8; }
+                else q[ERB_ROW(ERB_T_L2)] = tl2;
             } else {
-                j->acc[0][k] += t1;
-                j->acc[0][k] += t2;
+                j->acc[0][k] = j->acc[0][k] + t1 + t2;
                 if (hasl) j->acc[1][k] += tl;
                 if (has2) j->acc[2][k] += tl2;
                 if (XV) { j->acc[3][k] += tu2; j->acc[4][k] += tu3; j->acc[5][k] += tm8; }
             }
+          }
         }
         s->pg1[i] = pg1; s->pg2[i] = pg2;
         if (store) { j->hp[i] = phase; j->qt[i] = quarter; j->done = i + 1u - j->lo; }
@@ -277,11 +279,11 @@ static __attribute__((noinline)) int erb_octaves_par(const px_engine *e, px_erb_
         for (unsigned i = m; i < ERB_L_NB; ++i) { s->half_phase[i] = (uint8_t)j->hp[i]; s->quarter[i] = (uint8_t)j->qt[i]; }
         for (unsigned i = m; i < ERB_L_NB; ++i)
             for (uint32_t k = 0; k < ns; ++k) {
-                j->acc[0][k] += j->t[ERB_T_R1][i][k];
-                j->acc[0][k] += j->t[ERB_T_R2][i][k];
-                if (j->use_down) j->acc[1][k] += j->t[ERB_T_L][i][k];
-                if (j->xv) { j->acc[3][k] += j->h[ERB_H_UP2][i][k]; j->acc[4][k] += j->t[ERB_T_L2][i][k]; j->acc[5][k] += j->h[ERB_H_PW][i][k]; }
-                else if (j->use_down2) j->acc[2][k] += j->t[ERB_T_L2][i][k];
+                j->acc[0][k] += j->h[i][ERB_T_R1][k];
+                j->acc[0][k] += j->h[i][ERB_T_R2][k];
+                if (j->use_down) j->acc[1][k] += j->h[i][ERB_T_L][k];
+                if (j->xv) { j->acc[3][k] += j->h[i][ERB_H_UP2][k]; j->acc[4][k] += j->h[i][ERB_T_L2][k]; j->acc[5][k] += j->h[i][ERB_H_PW][k]; }
+                else if (j->use_down2) j->acc[2][k] += j->h[i][ERB_T_L2][k];
             }
     }
     s->pk_i = (uint8_t)((j->pk0 + 6u * ns) % ERB_L_NB);

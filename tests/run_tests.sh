@@ -162,6 +162,16 @@ for runs in 1 0; do
     run_summary 1 build/mono_overlap
   done
 done
+# the tracker with every lag computed (PX_MO_BITS 0, the path before docs/research/DSP-OPTIMISATION-SPRINT.md, T1), at the pedal's rate
+for t in mono_test mono_mute_test sharm_test feedback_test mono_overlap; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_MO_BITS=0 -DMO_TEST_RATE=44100 -Iengine tests/engine/$t.c firmware/px_math.c -lm -o build/${t}_alllags
+  if [ $t = feedback_test ]; then run_summary 3 build/${t}_alllags; else run_summary 1 build/${t}_alllags; fi
+done
+# MONO SYNTH's slow sines and scoop computed exactly every sample (PX_MO_PHASOR 0: the same document, T2)
+for t in mono_test mono_mute_test; do
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_MO_PHASOR=0 -Iengine tests/engine/$t.c firmware/px_math.c -lm -o build/${t}_exact
+  run_summary 1 build/${t}_exact
+done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pa_test.c firmware/px_math.c -lm -o build/pa_test
@@ -236,9 +246,12 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/train_test.c fir
 run_summary 1 build/train_test
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_test
 run_summary 1 build/bs_par_test
+# and with the tracker's two-core split, which PX_MO_BITS leaves unused
+$CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -DPX_MO_BITS=0 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_alllags
+run_summary 1 build/bs_par_alllags
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/detune_par_test.c firmware/px_math.c -lm -o build/detune_par_test
 run_summary 4 build/detune_par_test
-$CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
+$CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -DPX_MO_BITS=0 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_tsan 2>/dev/null \
   && run_tsan build/bs_par_tsan
 echo "== USB audio (the device code and the audio glue against a model of the controller and a computer)"
 UAF="-O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Iengine -Ifirmware -Ifirmware/bsp/chip"
