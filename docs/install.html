@@ -67,10 +67,11 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.19.14">
-    <h2>What’s new in 0.19.14</h2>
+  <section class="card" id="whatsnew" data-version="0.19.15">
+    <h2>What’s new in 0.19.15</h2>
     <ul>
-      <li>The editor checks the whole preset bank before import and rejects duplicate slots and malformed entries. The sound is unchanged.</li>
+      <li>Lower load on the octave and tracker effects: about 6 points less on Mono Synth’s FLUTE, 3 to 4 on POLY OCTAVE, POG OCTAVE HQ and Smart Harmony, and 2 on the other Mono Synth voices. They are meant to sound the same. Your presets are not changed.</li>
+      <li>0.19.14: The editor checks the whole preset bank before import and rejects duplicate slots and malformed entries. The sound is unchanged.</li>
       <li>0.19.13: The installer now keeps and converts your presets when it updates a pedal from 0.18.x (it did not recognise the version a real pedal reports, so the conversion never ran). The sound is unchanged.</li>
       <li>0.19.12: Lower load on every preset: about 4 points less (an empty preset went from 17 % to 13 %). The convolution buffers of the pedal’s FFT unit were moved out of the main RAM in 0.19.3, and that cost every preset these points. The sound is unchanged.</li>
       <li>0.19.11: The editor’s DSP estimates (the percentage shown beside each effect, and the “may not fit” warning) were measured again on the current firmware, so they match what the pedal now uses. The sound is unchanged.</li>
@@ -217,7 +218,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.19.14") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.19.15") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const out = arg("--out") || "build/cost_ranges.json";
+const out = arg("--out") || "build/cost_ranges.json", only = arg("--only")?.split(",");   // --only PIT:POLY,SYN:MONO: just the types whose "BLOCK:TYPE" contains one of these
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
 const { Editor, clonePreset } = await import("../docs/pxedit.js");
 const { nodeMidiAccess } = await import("./midi-node.mjs");
@@ -33,6 +33,7 @@ try {
     for (let t = 0; t < B.types.length; t++) {
       const T = B.types[t];
       if (!T.name || (COST[B.label + ":" + T.name] || 0) < 5) continue;
+      if (only && !only.some((s) => `${B.label}:${T.name}`.includes(s))) continue;
       await ed.setType(b, t); await ed.setOn(b, true);
       const dflt = await read(b), cost = (r) => Math.max(0, r.load - idle, r.share);
       let min = cost(dflt), max = min, lo = null, hi = null;

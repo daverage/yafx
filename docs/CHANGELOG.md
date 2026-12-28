@@ -4,6 +4,15 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.19.15
+
+- **Lower load on the heaviest effects.** Mean load measured on a BlackBox with a guitar playing, against 0.19.14: Mono Synth FLUTE 31.5 to 25.3 %, its other voices about 2 points less, POG OCTAVE HQ 39.9 to 36.2 %, POLY OCTAVE 37.4 to 34.2 %, Smart Harmony 25.9 to 23.0 %. Peak load is level or lower, but for single runs of Mono Synth PULSE and Feedback that read one 5-point step higher.
+- POLY OCTAVE and POG OCTAVE HQ sound exactly as before: the same sums, with each band's history side by side in memory.
+- The note tracker of Mono Synth, Smart Harmony and Feedback now compares the signs of the signal first and computes in full only the likely pitches. On the five test recordings of single-note and riff playing it follows the same pitch; it can choose differently on chords, which have no single right note.
+- Mono Synth's vibrato, slow drift and FLUTE's pitch scoop are stepped instead of computed afresh for every sample. The pitch stays within 0.0003 cent of 0.19.14's.
+- The editor's DSP estimates for these four effects were measured again.
+- No change to presets, controls, MIDI or the editor protocol. Details: [DSP optimisation sprint](research/DSP-OPTIMISATION-SPRINT.md).
+
 ## YAFX 0.19.14
 
 - The editor checks preset files before import. A malformed entry, repeated slot or invalid bank destination stops the whole import before anything is written. The message identifies the problem.

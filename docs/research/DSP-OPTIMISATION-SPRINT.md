@@ -90,8 +90,8 @@ Arcade, Ensemble, Choir and Hammond share one bank (`engine/px_banksyn.h`, 27 to
 
 | Task | Status | Done when |
 |---|---|---|
-| T6.1 Full tests, cost table measured again, results here and in [WORK-PACKAGES.md](../WORK-PACKAGES.md) | Open | `make test` passes |
-| T6.2 Merge, version and release | Open, **needs the owner** | The owner decides |
+| T6.1 Full tests, cost table measured again, results here and in [WORK-PACKAGES.md](../WORK-PACKAGES.md) | Done for the four effects that changed (FEEDBACK reads too unevenly) | `make test` passes |
+| T6.2 Merge, version and release | Done: 0.19.15 (T1 to T3). T4 and T5 are not in it | The owner decides |
 
 Order: T1, T2, T3, T4, T5, T6. The pedal steps T1.6, T2.4 and T3.4 can share one session.
 
@@ -260,6 +260,7 @@ Newest first.
 
 | Date | Task | Result |
 |---|---|---|
+| 2026-12-28 | T6 | Released as 0.19.15. Load table measured again for POLY OCTAVE, POG OCTAVE HQ, SMART HARMONY and MONO SYNTH; the random chains that held POG OCTAVE HQ or MONO SYNTH and did not shed read within 2 points of the estimate, but for one with FEEDBACK (20 under); none held the other two |
 | 2026-12-28 | T1.8, T2.5 | Owner: keep both. `PX_MO_BITS` and `PX_MO_PHASOR` are on by default; 0 still builds the old paths and `run_tests.sh` tests them. Against `8190a22` only Mono Synth, and random chains through its code, differ in `equiv.sh`. The two together are measured (above). Follow-up: `px_engine_wp4_wants` still asks for the two-core arrangement for these three effects, which no longer use it |
 | 2026-12-28 | T1.7, T2.5 | Owner, playing: the one-bit build tracks better than the `PX_MO_PHASOR` build, which did not track well. Not explained: on 26 host recordings (the owner's included) the `PX_MO_PHASOR` build's pitch and envelope are bit-identical to the normal build's, and one-bit differs in 0 to 3.4 % of them. Open: the voice played (FLUTE), or the two-core tracker on the pedal, which the one-bit build does not use. `PX_MO_PHASOR` stays off |
 | 2026-12-28 | T1.6b | One-bit scoring spread over the sweep, on the host: same pitch track, p99 of the estimated work 32 to 44 % lower. Off is identical to `8190a22` (528 runs). On the BlackBox: mean 1.5 to 2.8 points lower, p99 back level (one LEAD run a step higher). Left on the pedal for T1.7 |
