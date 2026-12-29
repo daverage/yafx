@@ -112,6 +112,19 @@ static float td_ncorr(const float *b, int ref0, int c0, int cl, int js, float re
 static long td_work;                     /* host tests: the cost spent, in taps */
 #endif
 #define TD_CAND 12                       /* a candidate's set-up and square root, in taps */
+/* r taps walking back from p and u at stride js, added to acc one by one in that order: eight to a step of the pointers. One function a stride, not inlined:
+ * inside td_corr the compiler folds them back into one loop that steps both pointers by a variable after every tap (62 instructions for eight taps; here 36). */
+#define TD_DOT(js) \
+static __attribute__((noinline)) float td_dot##js(float acc, const float *p, const float *u, int r) \
+{ \
+    for (; r >= 8; r -= 8, p -= 8 * js, u -= 8 * js) { \
+        acc += p[0] * u[0]; acc += p[-js] * u[-js]; acc += p[-2 * js] * u[-2 * js]; acc += p[-3 * js] * u[-3 * js]; \
+        acc += p[-4 * js] * u[-4 * js]; acc += p[-5 * js] * u[-5 * js]; acc += p[-6 * js] * u[-6 * js]; acc += p[-7 * js] * u[-7 * js]; \
+    } \
+    for (; r > 0; r--) { acc += *p * *u; p -= js; u -= js; } \
+    return acc; \
+}
+TD_DOT(2) TD_DOT(4) TD_DOT(8)
 static __attribute__((noinline)) float td_corr(td_t *t, int ref0, int c0, int cl, int js, float refen)
 {
     const float *b = t->buf; const int m = TD_N - 1, g = c0 & 3, n0 = (cl + js - 1) / js; td_en_t *s = &t->we;
@@ -139,11 +152,10 @@ static __attribute__((noinline)) float td_corr(td_t *t, int ref0, int c0, int cl
         int r = (i < k ? i : k) / js + 1; if (r > n) r = n;
         const float *p = b + i, *u = b + k;
         n -= r; i = (i - r * js) & m; k = (k - r * js) & m;
-        for (; r >= 4; r -= 4) {
-            acc += *p * *u; p -= js; u -= js; acc += *p * *u; p -= js; u -= js;
-            acc += *p * *u; p -= js; u -= js; acc += *p * *u; p -= js; u -= js;
-        }
-        for (; r > 0; r--) { acc += *p * *u; p -= js; u -= js; }
+        if (js == 4) acc = td_dot4(acc, p, u, r);
+        else if (js == 8) acc = td_dot8(acc, p, u, r);
+        else if (js == 2) acc = td_dot2(acc, p, u, r);
+        else for (; r > 0; r--) { acc += *p * *u; p -= js; u -= js; }
     }
     s->cost += n0 + TD_CAND;
 #ifdef TD_WORK

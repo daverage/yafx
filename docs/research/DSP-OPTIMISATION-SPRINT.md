@@ -72,9 +72,9 @@ Bass Sim runs at a median of 35 % and a 99th percentile of 55 %. A periodic heav
 
 | Task | Status | Done when |
 |---|---|---|
-| T4.1 Find which blocks are heavy, on the host, from the search's own work counters | Open | The cause is shown |
-| T4.2 Spread the search, or thin its coarse stage as in T1 | Open | Pitch quality tests no worse, same latency |
-| T4.3 Peak on the BlackBox | Open, **needs the owner** | p99 lower, mean no higher |
+| T4.1 Find which blocks are heavy, on the host, from the search's own work counters | Done (host): the splice search | The cause is shown |
+| T4.2 Make a tap of the search cheaper (replaces "spread or thin the search", which would change the sound) | Done (host) | Bit-identical |
+| T4.3 Peak on the BlackBox | Done (board): p99 50 to 45; the mean within the noise | p99 lower, mean no higher |
 
 T4 stops at T4.1 if the fix needs a new search design.
 
@@ -84,7 +84,7 @@ Arcade, Ensemble, Choir and Hammond share one bank (`engine/px_banksyn.h`, 27 to
 
 | Task | Status | Done when |
 |---|---|---|
-| T5.1 Carry over T3's changes that paid | Open, after T3 | Bit-identical, 1 point on the pedal |
+| T5.1 Carry over T3's changes that paid | Done (board): bit-identical, but 0 to 0.8 points, **under the 1 point asked** | Bit-identical, 1 point on the pedal |
 
 ### T6. Close
 
@@ -228,6 +228,50 @@ The default build (T1, T2, T3), two runs, against the release. Cost, then p99:
 
 No shedding or bypass. The engine's state grew by 324 B (`engine_bytes` in the two `pitch_qa` baselines); 6,992 B of fast code are free.
 
+### T4 and T5, host, 2026-12-29
+
+Both are bit-identical to 0.19.15 (`tests/equiv.sh`, 528 runs). The counts below are of the compiled loops, not times.
+
+**T5, the synth bank.** The octaves' fault was not here: a band already kept its values close together. But one loop ran a band's filter and its harmonics together, more than the registers hold, and about 41 of its 150 to 180 instructions were moves to and from the stack. The band now runs in two passes: the filter leaves its two values in the band's own two rows, and the harmonics are written over them. The coefficients, the rows and the scratch memory are the same size or smaller.
+
+| One step of a band, by the harmonics it needs | Before | Now (both passes) |
+|---|---:|---:|
+| 2 | 158 | 123 |
+| 4 | 149 | 141 |
+| 6 | 174 | 154 |
+| 8 | 179 | 157 |
+
+**T4, Bass Sim's peak.** The splice search is the cause. A block either runs none of it or a steady 5,600 or so taps (a tap: one multiply and add):
+
+| Recording | Blocks with no search | Taps in a block, mean | p99 |
+|---|---:|---:|---:|
+| riff | 81 % | 682 | 5716 |
+| nam_di | 82 % | 624 | 5756 |
+| chords | 71 % | 1105 | 5772 |
+| arpeggio | 70 % | 1189 | 5792 |
+| chug | 65 % | 1408 | 5796 |
+| lead | 84 % | 540 | 5704 |
+
+The search stepped both its pointers by a variable stride after every tap. The strides are 2, 4 and 8, so each has its own loop now (`td_dot2`, `td_dot4`, `td_dot8` in `engine/wp10/px_tdshift.h`): 36 instructions for eight taps, 62 before. The search itself, its pace and what it picks are the same. PITCH SHIFT, WHAMMY and the other effects on this shifter use it too.
+
+**On the BlackBox**, two runs a build, cost and p99 as in the Board table; "peak" is the highest block time seen in %:
+
+| Effect | 0.19.15's engine: cost, p99, peak | T4 and T5 |
+|---|---|---|
+| BASS SIM | 16.5 / 15.8, 50, 51 | **15.0 / 14.3, 45, 44 to 45** |
+| PITCH SHIFT | 22.3 / 18.0, 45, 42 | 18.0 / 18.5, **40, 37** |
+| WHAMMY | 10.0 / 10.0, 25, 41 | 10.0 / 10.0, 30, 37 |
+| HAMMOND | 30.7 / 30.5, 45, 44 | 29.8 / 29.8, 45, 44 |
+| CHOIR | 28.3 / 28.3, 45, 42 | 27.8 / 27.8, 45, 41 |
+| ENSEMBLE, STRINGS | 28.0 / 28.0, 45, 42 | 27.5 / 27.3, 45, 41 |
+| ENSEMBLE, BRASS | 26.5 / 26.3, 45, 42 | 25.5 / 26.0, 40, 41 |
+| ARCADE | 26.5 / 26.8, 45, 41 | 26.7 / 26.7, 45, 40 to 41 |
+| POLY OCTAVE (code unchanged, a check on the noise) | 34.2 / 34.3, 50, 48 | 34.0 / 29.0, 45 to 50, 43 to 53 |
+
+No shedding or bypass. PITCH SHIFT's mean and the last POLY OCTAVE run show that a single run can be 4 to 5 points out.
+
+`docs/pxcost.js` has the ten types on this code measured again (`tools/cost_ranges.mjs --only`), averaged with the runs above. A third BASS SIM reading was 17.4, so its mean is no lower than the table's old 15.5: only its peak is a clear gain. The dearest settings read 0.4 to 7.6 points lower than the table, one reading each; the table keeps the older, higher ones, which are safe.
+
 ## Not pursued
 
 | Idea | Reason |
@@ -260,6 +304,7 @@ Newest first.
 
 | Date | Task | Result |
 |---|---|---|
+| 2026-12-29 | T4, T5 | Bass Sim's splice search and the synth bank's loop, bit-identical. BlackBox: Bass Sim's p99 50 to 45, highest block 51 to 45, Pitch Shift's 42 to 37; the synths 0 to 0.8 points. Kept on a branch, not released |
 | 2026-12-28 | T6 | Released as 0.19.15. Load table measured again for POLY OCTAVE, POG OCTAVE HQ, SMART HARMONY and MONO SYNTH; the random chains that held POG OCTAVE HQ or MONO SYNTH and did not shed read within 2 points of the estimate, but for one with FEEDBACK (20 under); none held the other two |
 | 2026-12-28 | T1.8, T2.5 | Owner: keep both. `PX_MO_BITS` and `PX_MO_PHASOR` are on by default; 0 still builds the old paths and `run_tests.sh` tests them. Against `8190a22` only Mono Synth, and random chains through its code, differ in `equiv.sh`. The two together are measured (above). Follow-up: `px_engine_wp4_wants` still asks for the two-core arrangement for these three effects, which no longer use it |
 | 2026-12-28 | T1.7, T2.5 | Owner, playing: the one-bit build tracks better than the `PX_MO_PHASOR` build, which did not track well. Not explained: on 26 host recordings (the owner's included) the `PX_MO_PHASOR` build's pitch and envelope are bit-identical to the normal build's, and one-bit differs in 0 to 3.4 % of them. Open: the voice played (FLUTE), or the two-core tracker on the pedal, which the one-bit build does not use. `PX_MO_PHASOR` stays off |

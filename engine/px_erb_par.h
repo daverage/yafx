@@ -52,7 +52,8 @@ typedef struct {
     float ue0[ERB_L_NB];                                /* up_env at the call's start (the first refresh reads it) */
     union {                                             /* v107: one block's scratch, shared with the bank synths' split (px_banksyn.h): one bank runs at a time */
         float h[ERB_L_NB][ERB_H_ROWS][ERB_L_STEPS];     /* the history and the helper's terms, a band's rows side by side: within reach of one pointer's short offsets */
-        float bst[ERB_BS_NT][ERB_L_NB][ERB_L_STEPS];    /* the bank synth's terms: the 16', the 8', the harmonics 2..8 */
+        float bst[ERB_BS_NT][ERB_L_NB][ERB_L_STEPS];    /* a term, a band, a step: the octaver and LOWEST OCTAVE HQ (and MONO SYNTH's scratch) */
+        float bsq[ERB_L_NB][2][ERB_L_STEPS];            /* the bank synths' terms, a band's two rows side by side (px_banksyn.h) */
     };
     uint32_t hp[ERB_L_NB], qt[ERB_L_NB];                /* the helper's byte state, widened */
     volatile uint32_t lo, hi, done;                     /* the helper's range, and how many of its bands are finished (in this pass) */

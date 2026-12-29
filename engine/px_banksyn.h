@@ -131,21 +131,29 @@ BS_INL float bs_horner(const float *p, float u, const int deg)
     a = a * u + p[1];
     return a * u + p[0];
 }
-/* one band over n bank steps: its terms into t0 and t1 (one float a step): t0 the whole band, t1 what am fades in (polyb). Both paths (one core, two cores) run this code: their sums are bit-identical. */
-BS_INL void bs_band_run(const px_bsyn *restrict b, const px_erb_band *restrict f, px_erb_complex *restrict s1, px_erb_complex *restrict s2, unsigned *restrict ph, const float *restrict x,
-                        float *restrict t0, float *restrict t1, int n, const float *restrict p, const float *restrict pb, const int deg)
+#define BS_STEPS 17                            /* a row of a band: one call's bank steps (ERB_L_STEPS) */
+/* one band over n bank steps, in two passes so that each keeps its values in registers: the filter leaves real and imag in the band's two rows q, and the
+ * harmonics are written over them: row 0 the whole band, row 1 what am fades in (polyb; left as it is without one). One core and two cores run this code: their sums are bit-identical. */
+BS_INL void bs_band_filter(const px_erb_band *restrict f, px_erb_complex *restrict s1, px_erb_complex *restrict s2, const float *restrict x, float *restrict q, int n)
 {
     float z1r = s1->r, z1i = s1->i, z2r = s2->r, z2i = s2->i;
-    unsigned phase = *ph;
-    const float w0 = b->w[0] * 1.45f;
-    const int arp = pb != 0, low = w0 != 0.0f;
-    for (int k = 0; k < n; ++k) {
+    for (int k = 0; k < n; ++k, ++q) {
         const float xk = x[k];
         const float real = f->b0 * xk + z1r, imag = z1i;
         z1r = f->b1.r * xk - (f->a1.r * real - f->a1.i * imag) + z2r;
         z1i = f->b1.i * xk - (f->a1.r * imag + f->a1.i * real) + z2i;
         z2r = f->b2.r * xk - (f->a2.r * real - f->a2.i * imag);
         z2i = f->b2.i * xk - (f->a2.r * imag + f->a2.i * real);
+        q[0] = real; q[BS_STEPS] = imag;
+    }
+    s1->r = z1r; s1->i = z1i; s2->r = z2r; s2->i = z2i;
+}
+BS_INL void bs_band_run(float *restrict q, unsigned *restrict ph, int n, const float w0, const float *restrict p, const float *restrict pb, const int deg)
+{
+    unsigned phase = *ph;
+    const int arp = pb != 0, low = w0 != 0.0f;
+    for (int k = 0; k < n; ++k, ++q) {
+        const float real = q[0], imag = q[BS_STEPS];
         const float power = real * real + imag * imag + 1e-24f, inv = erb_inverse_root(power), mag = power * inv, ur = real * inv;
         /* 16': |z| cos(arg z / 2) with the sign kept across the negative real axis (erb_bank's octave down) */
         const unsigned negative = imag < 0.0f;
@@ -157,21 +165,20 @@ BS_INL void bs_band_run(const px_bsyn *restrict b, const px_erb_band *restrict f
             sub = w0 * (sq * erb_inverse_root(sq));
             if (phase & 2) sub = -sub;
         }
-        t0[k] = y + sub;
-        if (arp) t1[k] = mag * bs_horner(pb, ur, deg);
+        q[0] = y + sub;
+        if (arp) q[BS_STEPS] = mag * bs_horner(pb, ur, deg);
     }
-    s1->r = z1r; s1->i = z1i; s2->r = z2r; s2->i = z2i;
     *ph = phase;
 }
-static PX_HOT void bs_band(const px_bsyn *b, int i, px_erb_octave *s, unsigned *ph, const float *x, float *t0, float *t1, int n)
+static PX_HOT void bs_band(const px_bsyn *b, int i, px_erb_octave *s, unsigned *ph, const float *x, float *q, int n)
 {
     int row; const int deg = bs_degree(b, i, &row);
-    const float *p = b->poly[row], *pb = b->two ? b->polyb[row] : 0;
-    const px_erb_band *f = &BS_BAND[i];
-    if (deg == 8) bs_band_run(b, f, &s->z1[i], &s->z2[i], ph, x, t0, t1, n, p, pb, 8);
-    else if (deg == 6) bs_band_run(b, f, &s->z1[i], &s->z2[i], ph, x, t0, t1, n, p, pb, 6);
-    else if (deg == 4) bs_band_run(b, f, &s->z1[i], &s->z2[i], ph, x, t0, t1, n, p, pb, 4);
-    else bs_band_run(b, f, &s->z1[i], &s->z2[i], ph, x, t0, t1, n, p, pb, 2);
+    const float *p = b->poly[row], *pb = b->two ? b->polyb[row] : 0, w0 = b->w[0] * 1.45f;
+    bs_band_filter(&BS_BAND[i], &s->z1[i], &s->z2[i], x, q, n);
+    if (deg == 8) bs_band_run(q, ph, n, w0, p, pb, 8);
+    else if (deg == 6) bs_band_run(q, ph, n, w0, p, pb, 6);
+    else if (deg == 4) bs_band_run(q, ph, n, w0, p, pb, 4);
+    else bs_band_run(q, ph, n, w0, p, pb, 2);
 }
 /* the bands' sums of one bank step into the bank's output; am: how much of polyb (ARCADE: 0 the base step .. 1 the octave; HAMMOND: the percussion) */
 static PX_HOT float bs_mix(px_bsyn *b, float s0, float s1, float am)
@@ -187,10 +194,10 @@ static PX_HOT float bs_bank(px_engine *e, float x)
     float s0 = 0.0f, s1 = 0.0f;
     bs_kband_set();
     for (int i = 0; i < BS_NB; ++i) {
-        float t0 = 0.0f, t1 = 0.0f; unsigned ph = s->half_phase[i];
-        bs_band(b, i, s, &ph, &x, &t0, &t1, 1);
+        float q[BS_STEPS + 1]; unsigned ph = s->half_phase[i];
+        bs_band(b, i, s, &ph, &x, q, 1);
         s->half_phase[i] = (uint8_t)ph;
-        s0 += t0; s1 += t1;
+        s0 += q[0]; if (b->two) s1 += q[BS_STEPS];
     }
     return bs_mix(b, s0, s1, b->am);
 }
@@ -235,6 +242,7 @@ static PX_HOT float bs_chain(px_engine *e, float input)
  * phases are widened private copies (two cores never write one 32-bit word); a helper that fails leaves whole bands only, and the master
  * finishes from the first one it did not. The scratch is POLY OCTAVE's (px_wp4_job.bst): one bank runs at a time. */
 _Static_assert(BS_NB == ERB_L_NB, "the bank synths' split needs the fine bank");
+_Static_assert(BS_STEPS == ERB_L_STEPS, "a band's rows");
 typedef struct {
     px_engine *e;
     int nsteps;
@@ -254,10 +262,9 @@ static __attribute__((noinline)) void bs_l_bands(bs_l_job *j, unsigned lo, unsig
 {
     px_engine *const e = j->e;
     px_erb_octave *const s = &e->erb_syn;
-    float (*const t)[ERB_L_NB][ERB_L_STEPS] = px_wp4_job.bst;
     for (unsigned i = lo; i < hi; ++i) {
         unsigned phase = helper ? j->hp[i] : s->half_phase[i];
-        bs_band(&e->bs, (int)i, s, &phase, j->bx, t[0][i], t[1][i], j->nsteps);
+        bs_band(&e->bs, (int)i, s, &phase, j->bx, px_wp4_job.bsq[i][0], j->nsteps);
         if (helper) { j->hp[i] = phase; j->done = i + 1u - j->lo; } else s->half_phase[i] = (uint8_t)phase;
     }
 }
@@ -332,13 +339,13 @@ static __attribute__((noinline)) int bs_chain_par(px_engine *e, const float *in,
         }
     }
     {                                                     /* the sums, band by band as in bs_bank */
-        const float (*const t)[ERB_L_NB][ERB_L_STEPS] = (const float (*)[ERB_L_NB][ERB_L_STEPS])px_wp4_job.bst;
+        const float (*const t)[2][ERB_L_STEPS] = (const float (*)[2][ERB_L_STEPS])px_wp4_job.bsq;
         const int ns = j->nsteps, ng = b->two ? 2 : 1;
         float acc[2][ERB_L_STEPS];
         for (int g = 0; g < 2; ++g) {
             float *const a = acc[g];
             for (int k = 0; k < ns; ++k) a[k] = 0.0f;
-            if (g < ng) for (int i = 0; i < BS_NB; ++i) { const float *const v = t[g][i]; for (int k = 0; k < ns; ++k) a[k] += v[k]; }
+            if (g < ng) for (int i = 0; i < BS_NB; ++i) { const float *const v = t[i][g]; for (int k = 0; k < ns; ++k) a[k] += v[k]; }
         }
         for (int k = 0; k < ns; ++k) j->bout[k] = bs_mix(b, acc[0][k], acc[1][k], j->am[k]);
     }

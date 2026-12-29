@@ -629,7 +629,7 @@ await sleep(200);
   await tile(3);
   const opts = () => page.$$eval("#type option", (o) => o.map((x) => x.textContent));
   let list = await opts();
-  ok(list.some((t) => /^Ensemble · 28%$/.test(t)) && list.every((t) => /\d%/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
+  ok(list.some((t) => /^Ensemble · 27%$/.test(t)) && list.every((t) => /\d%/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
   ok(/^About \d+% DSP when on, \d+% in all$/.test(await text("#typecost")), `cost: the line for a block that is off: ${await text("#typecost")}`);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
