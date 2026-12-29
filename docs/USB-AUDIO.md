@@ -11,7 +11,7 @@ byte for byte, with MIDI alone.
 
 **Switch it on**, either way:
 
-- On the pedal: hold **FX** for 0.8 s to open the MIDI page, turn the knob to **USB AUDIO** and press PUSH, turn it
+- On the pedal: press **HOME + FX** together to open the MIDI page, turn the knob to **USB AUDIO** and press PUSH, turn it
   to **ON**, press PUSH, then HOME.
 - In the web editor: **USB audio**, **Turn on**.
 
@@ -55,7 +55,7 @@ to need (see below).
 
 ## Reamp mode (v110)
 
-Reamp is on the pedal's **MIDI page** (hold FX 0.8 s) and in the web editor's USB audio row, with two levels so the playback and the recording can be balanced:
+Reamp is on the pedal's **MIDI page** (HOME + FX) and in the web editor's USB audio row, with two levels so the playback and the recording can be balanced:
 
 | Row | Range | Does |
 | --- | --- | --- |

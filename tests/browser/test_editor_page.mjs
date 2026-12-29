@@ -188,6 +188,39 @@ await page.waitForSelector('#sceneactive button[value="2"]', { state: "hidden" }
 sim.stdin.write("#press fs_up\n");
 await page.waitForSelector('#sceneactive button[value="0"][aria-pressed="true"]');
 ok(!(await page.isVisible('#sceneactive button[value="2"]')), "Two scenes: C is hidden and pedal recall wraps from B to A");
+{ // protocol 25: a footswitch controls any setting
+  await page.click("#stomp");
+  await page.waitForSelector('#stomp[aria-pressed="true"]');
+  ok(!(await page.isVisible("#fslset")) && !(await page.isVisible("#fslact")), "Any setting: nothing assigned shows one list");
+  await page.selectOption("#fsl", "7");
+  await page.waitForSelector("#fslset");
+  ok(await page.inputValue("#fslset") === "57" && await page.inputValue("#fslact") === "0" && !(await page.isVisible("#fslval")), "Any setting: an effect starts as On / off, Latch");
+  await page.selectOption("#fslset", "35");
+  await page.waitForSelector("#fslval");
+  await page.selectOption("#fslact", "1");
+  await page.waitForFunction(() => document.querySelector("#ldbl").disabled && document.querySelector("#lhold").disabled);
+  ok(true, "Any setting: a momentary switch has no double tap or hold");
+  await page.fill("#fslval", "64"); await page.dispatchEvent("#fslval", "change");
+  await sleep(300);
+  await page.click("#fslout"); await page.fill("#fslout input", "42"); await page.press("#fslout input", "Enter");
+  await sleep(300);
+  ok(await page.inputValue("#fslval") === "42" && await page.inputValue("#fslset") === "35" && await page.locator('#tiles .tile[data-b="7"] .fsb').textContent() === "L", "Any setting: Change to by the slider and by hand; the effect's tile says L");
+  await page.selectOption("#fsr", "67");
+  await sleep(200);
+  ok(!(await page.isVisible("#fsrset")) && await page.isVisible("#fsract"), "Any setting: a scene has no Setting list, but Latch or Momentary");
+  sim.stdin.write("#down fs_dn\n");
+  await page.waitForFunction(() => /switched/.test(document.querySelector("#fslname").textContent));
+  sim.stdin.write("#up fs_dn\n");
+  await page.waitForFunction(() => !/switched/.test(document.querySelector("#fslname").textContent));
+  ok(true, "Any setting: the page shows the switch while it is held");
+  await page.locator("#fsrow").scrollIntoViewIfNeeded();
+  await shot("editor_footswitch_setting.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Phone width: the footswitch settings fit without sideways scroll");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.selectOption("#fsl", "127"); await page.selectOption("#fsr", "127");
+  await page.waitForSelector("#fslset", { state: "hidden" });
+}
 await page.click("#patchmode");
 await page.waitForSelector('#patchmode[aria-pressed="true"]');
 await page.click("#sceneenable");
@@ -518,7 +551,7 @@ await sleep(200);
 // ---- MIDI: the pedal's numbers, and a controller taught through the page ----
 {
   await go("midi");
-  ok(/Foot Controller/.test(await text("#midictl")) && /hold FX for 0\.8 s/.test(await text("#midiconn")), "MIDI: the controller the browser sees, and where the pedal's own settings are");
+  ok(/Foot Controller/.test(await text("#midictl")) && /press HOME and FX together/.test(await text("#midiconn")), "MIDI: the controller the browser sees, and where the pedal's own settings are");
   const synRow = page.locator("#midimap tbody tr").filter({ has: page.locator("th b", { hasText: /^Synth$/ }) }).first();   /* (the rows follow the chain's order, not the block ids) */
   ok(/Synth/.test(await synRow.locator("th").textContent()) && /CC 23/.test(await synRow.textContent()) && /CC 55/.test(await synRow.textContent()) && /CC 50/.test(await synRow.textContent()), `the pedal's own map: SYN on/off 23, type 55, its 2nd setting 50: ${(await synRow.textContent()).replace(/\s+/g, " ")}`);
   await shot("editor_8_midi.png");
@@ -786,6 +819,25 @@ await sleep(200);
   await page.click("#sceneenable");
   await page.click("#revert");
   await sleep(400);
+}
+
+// ---- Global: the face buttons' blocks ----
+{
+  const until = (fn) => page.waitForFunction(fn, null, { timeout: 6000 }).then(() => true, () => false);
+  await page.click("#glob");
+  await page.waitForSelector("#glbuttons select");
+  const row = (name) => page.locator("#glbuttons label", { hasText: name }).locator("select");
+  ok(await page.locator("#glbuttons select").count() === 11 && await row("Synth").inputValue() === "2" && await row("Valve").inputValue() === "0", "Global, Pedal buttons: ten blocks and Valve, the buttons as they always were");
+  await row("Synth").selectOption("5");
+  ok(await until(() => /Saved on the pedal/.test(document.getElementById("globpop").textContent)), "Global: a block moved to another button is written to the pedal");
+  await page.locator("#glbuttons").scrollIntoViewIfNeeded();
+  await shot("editor_12_buttons.png");
+  await page.keyboard.press("Escape"); await sleep(200);
+  await page.click("#glob"); await page.waitForSelector("#glbuttons select");
+  ok(await row("Synth").inputValue() === "5", "Global: read back from the pedal");
+  await page.locator("#globpop button", { hasText: "Back to the defaults" }).click();
+  ok(await until(() => document.querySelectorAll("#glbuttons select")[3]?.value === "2"), "Global: the defaults put the buttons back");
+  await page.keyboard.press("Escape"); await sleep(200);
 }
 
 // ---- phone width ----

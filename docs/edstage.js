@@ -4,8 +4,8 @@
 // previous preset, a tuner (the pedal's own: it hears the guitar, the editor draws the note), a screen lock and three looks. Everything here is the pedal's
 // own state, read through the editor protocol; nothing is kept in the page except the look.
 import { app, $, h, icon, pretty, on } from "./edcore.js";
-import { feedbackSelected, setOn, setValveOn } from "./edsound.js";
-import { VALVE_ACTION, WHAMMY_ACTION } from "./pxedit.js";
+import { feedbackSelected, setOn, setValveOn, switchText } from "./edsound.js";
+import { VALVE_ACTION, WHAMMY_ACTION, FX } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
 import { createTunerPoll } from "./edtunerpoll.js";
 
@@ -53,6 +53,14 @@ function render() {
     if (!fs) return "";
     const t = i ? fs.right : fs.left, b = t < app.cat.blocks.length ? t : null, g = fs.gestures || [];
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
+    const s = fs.switches?.[i];
+    if (s && t === 15 && s.ctl !== FX.NONE) {              // protocol 25: a setting, or a momentary switch: played on the pedal only
+      const w = switchText(s), is = !!fs.engaged[i];
+      return h("button", { type: "button", class: `st-fs${is ? " on" : ""}`, disabled: true, style: w.block !== null ? `--c:${blockName(w.block).color}` : "" },
+        h("small", { text: name }), h("b", { text: w.what }),
+        h("span", { text: fs.stomp ? (is ? "Switched" : w.value ? `To ${w.value}` : "") : "Changes the preset" }),
+        h("em", { text: s.momentary ? "Momentary" : "" }));
+    }
     const momentary = t === WHAMMY_ACTION;
     const on_ = valve ? !!p.valveOn : b !== null && !!p.on[b];
     const what = valve ? "Valve" : b !== null ? blockName(b).title : t === 12 ? "Bypass" : t === 11 ? "Path A" : t === 14 ? "Path B" : momentary ? (feedbackSelected() ? "Feedback (momentary)" : "Whammy (momentary)") : "Nothing";

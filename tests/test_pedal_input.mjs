@@ -4,7 +4,7 @@
 //   node tests/test_pedal_input.mjs
 import assert from "node:assert/strict";
 import {
-  BLOCK, FAST_MS, FX_BLOCKS, MASTER_STEP, backlights, dragDetents, isFast, keyAction, masterAngle, masterFollow, masterFromDrag, paraStep, wheelNotches,
+  FAST_MS, MASTER_STEP, backlights, dragDetents, isFast, keyAction, masterAngle, masterFollow, masterFromDrag, paraStep, wheelNotches,
 } from "../tools/sim/pedal-input.js";
 
 const tests = {
@@ -78,7 +78,7 @@ const tests = {
     assert.deepEqual(run("down", "still", "far", "up"), { g: "idle", sent: ["down", "up"] });
   },
   "the backlights follow the blocks, the page and the focus"() {
-    const on = Array(12).fill(0);
+    const on = Array(10).fill(0), BLOCK = { amp: 3, cab: 2, mod: 6, dly: 7, rev: 8 }, FX_BLOCKS = [0, 9, 1, 4, 5];
     const state = (over) => ({ mode: "chain", block: BLOCK.amp, preset: { on }, ...over });
     assert.deepEqual(backlights(state()), { home: "focus", fx: "off", amp: "off", cab: "off", mod: "off", dly: "off", rev: "off" });
     const some = [...on];
@@ -89,6 +89,10 @@ const tests = {
     assert.equal(lit.rev, "focus"); assert.equal(lit.home, "on");
     assert.equal(backlights(state({ mode: "edit", block: FX_BLOCKS[0] })).fx, "focus");
     assert.equal(backlights(state({ mode: "tuner", block: BLOCK.rev })).rev, "off");
+    const moved = { buttons: [0, 0, 3, 4, 0, 6, 1, 4, 5, 0, 5] }, two = [...on]; two[3] = 1; two[5] = 1;   // SYNTH on DLY, EQ on no button, Valve on REV
+    lit = backlights(state({ global: moved, preset: { on: two, valveOn: true } }));
+    assert.deepEqual(lit, { home: "focus", fx: "off", mod: "off", amp: "off", cab: "off", dly: "on", rev: "on" });
+    assert.equal(backlights(state({ global: moved, mode: "valve" })).rev, "focus");
     assert.ok(Object.values(backlights(state({ bypass: 1, preset: { on: some } }))).every((v) => v === "off"), "BYPASS: every light off");
   },
 };

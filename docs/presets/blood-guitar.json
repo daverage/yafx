@@ -1,0 +1,161 @@
+{
+ "format": "openpocket-presets",
+ "version": 1,
+ "app": "YAFX",
+ "presets": [
+  {
+   "v": 101,
+   "name": "BLOOD GUITAR",
+   "patchVolume": 30,
+   "blocks": [
+    {
+     "block": "GT",
+     "on": true,
+     "type": "NOISE GATE",
+     "params": [
+      40,
+      20,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "DYN",
+     "on": true,
+     "type": "STUDIO",
+     "params": [
+      40,
+      35,
+      50,
+      50,
+      0
+     ]
+    },
+    {
+     "block": "PIT",
+     "on": true,
+     "type": "BASS SIM",
+     "params": [
+      0,
+      50,
+      60,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "SYN",
+     "on": false,
+     "type": "HAMMOND",
+     "params": [
+      30,
+      5,
+      35,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "SFX",
+     "on": false,
+     "type": "RING MOD",
+     "params": [
+      50,
+      50,
+      50,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "EQ",
+     "on": true,
+     "type": "5 BAND",
+     "params": [
+      40,
+      72,
+      80,
+      48,
+      50
+     ]
+    },
+    {
+     "block": "MOD",
+     "on": false,
+     "type": "CE CHORUS",
+     "params": [
+      30,
+      40,
+      40,
+      30,
+      50
+     ]
+    },
+    {
+     "block": "DRV",
+     "on": true,
+     "type": "CONTINUUM",
+     "params": [
+      55,
+      80,
+      68,
+      48,
+      50
+     ]
+    },
+    {
+     "block": "FLT",
+     "on": false,
+     "type": "FIXED WAH",
+     "params": [
+      50,
+      50,
+      0,
+      50,
+      50
+     ]
+    },
+    {
+     "block": "BST",
+     "on": true,
+     "type": "SIGNATURE",
+     "params": [
+      20,
+      45,
+      30,
+      50,
+      50
+     ]
+    }
+   ],
+   "order": [
+    "GT",
+    "DYN",
+    "BST",
+    "PIT",
+    "DRV",
+    "EQ",
+    "SYN",
+    "FLT",
+    "SFX",
+    "MOD"
+   ],
+   "valve": {
+    "on": false,
+    "drive": 71,
+    "level": 24
+   },
+   "routing": {
+    "split": 1,
+    "merge": 10,
+    "levelA": 82,
+    "levelB": 74,
+    "branchB": [
+     "EQ",
+     "DRV"
+    ]
+   }
+  }
+ ]
+}

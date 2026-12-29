@@ -12,6 +12,7 @@ const HUM = [0, 1, 2, 3], HUM_NAME = ["Off", "50 Hz", "60 Hz", "Auto"];
 const BANDS = ["80 Hz", "250 Hz", "1 kHz", "3.5 kHz", "9 kHz"];
 const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tunerLights: 1, lightsOff: false };
 const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
+const BUTTONS = ["FX", "MOD", "AMP", "CAB", "DLY", "REV", "None"], BUTTON_DEFAULTS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];   // the face button of each block 0..9, then Valve (px_store.h, st_cfg.btn)
 const TLIGHTS = [0, 1, 2], TL_NAME = ["Blink", "Needle", "Strobe"];
 let train = null, trainTimer = 0;   // the level training while it runs: { state, pct, level, want, then }
 let v = null;   // the settings on screen: sync.v (kept in step in sync()); a sent edit and its commit are the sync's (edglobalsync.js)
@@ -127,12 +128,19 @@ function render() {
       h("div", { class: "gl-eq" }, pct("Reverb mix", v.rvMix, (x) => change({ rvMix: x })), pct("Reverb decay", v.rvDecay, (x) => change({ rvDecay: x })),
         pct("Reverb tone", v.rvTone, (x) => change({ rvTone: x })))]),
 
+    ...(v.buttons ? [
+      h("h3", { text: "Pedal buttons" }),
+      h("p", { class: "dim", text: "Which button selects each block. Press it to select the block, press again for the next one on the same button, hold it to edit." }),
+      h("div", { id: "glbuttons" }, [...app.cat.blocks.map((B) => B.title), "Valve"].map((name, i) => sel(name, BUTTONS.map((_, k) => k), v.buttons[i], (x) => BUTTONS[x],
+        (x) => change({ buttons: v.buttons.map((b, k) => (k === i ? x : b)) })))),
+      h("p", { class: "dim", text: "A block on no button is still there: turn PARA to select it. Valve has no place on that row, so keep it on a button to edit it on the pedal." })] : []),
+
     h("h3", { text: "Tuner" }),
     sel("Reference A", refs, v.tuner, (x) => `${x} Hz`, (x) => change({ tuner: x }), "Turn PARA on the pedal’s tuner page to adjust this on the pedal."),
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), toggle(v.lightsOff, (x) => change({ lightsOff: x }), "Lights off"),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }) }; sync.replace(v); render(); } }),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }), ...(v.buttons ? { buttons: [...BUTTON_DEFAULTS] } : {}) }; sync.replace(v); render(); } }),
       sync.failed ? h("span", { class: "dim" }, "Not saved on the pedal. ", h("button", { type: "button", class: "btn small", text: "Retry", onclick: () => sync.retry() }))
         : h("span", { class: "dim", text: sync.saved ? "Saved on the pedal" : "Writing…" })));
 }

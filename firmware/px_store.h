@@ -59,6 +59,30 @@ static uint32_t st_scene_off(uint32_t base, uint32_t slot)
            (slot / ST_SCENE_HALF) * 0x1000u + (slot % ST_SCENE_HALF) * sizeof(px_scene_record);
 }
 
+/* a footswitch that controls any setting (px_fsx.h): four bytes a preset (each footswitch: what it controls, the value), in the bytes each extension sector
+ * keeps free after its scenes: 26 x 4, 'F' 1, the CRC16 of those 106. The header's CRC does not cover them, so an earlier version reads the store as its
+ * own and sees footswitches with nothing assigned; what it saves drops them. */
+#define ST_FX_OFF 0xE88u
+#define ST_FX_LEN (ST_SCENE_HALF * 4u + 4u)
+typedef char st_fx_fit[(ST_SCENE_HALF * sizeof(px_scene_record) <= ST_FX_OFF && ST_FX_OFF + ST_FX_LEN <= 0xF00u) ? 1 : -1];
+static uint8_t st_fx[ST_NSLOT][4];              /* 0xFF 0xFF: none */
+static void st_fx_pack(uint32_t half, uint8_t *r)
+{
+    memcpy(r, st_fx[half * ST_SCENE_HALF], ST_SCENE_HALF * 4u);
+    r[ST_FX_LEN - 4u] = 'F'; r[ST_FX_LEN - 3u] = 1;
+    const uint32_t c = ota_crc16(r, ST_FX_LEN - 2u, 0);
+    r[ST_FX_LEN - 2u] = (uint8_t)(c >> 8); r[ST_FX_LEN - 1u] = (uint8_t)c;
+}
+static void st_fx_read(uint32_t base)           /* the winning copy's; a half that is not ours, or damaged: none */
+{
+    uint8_t r[ST_FX_LEN];
+    for (uint32_t h = 0; h < 2u; h++) {
+        if (ota_fread(st_scene_off(base, h * ST_SCENE_HALF) + ST_FX_OFF, r, sizeof r) || r[ST_FX_LEN - 4u] != 'F' || r[ST_FX_LEN - 3u] != 1u) continue;
+        if (ota_crc16(r, ST_FX_LEN - 2u, 0) == ((uint32_t)r[ST_FX_LEN - 2u] << 8 | r[ST_FX_LEN - 1u])) memcpy(st_fx[h * ST_SCENE_HALF], r, ST_SCENE_HALF * 4u);
+    }
+}
+static int st_fx_any(uint32_t k) { return st_fx[k][0] != 0xFFu || st_fx[k][2] != 0xFFu; }
+
 static uint32_t st_seq, st_cur;                 /* sequence of the copy in use, its base (0: none yet) */
 static uint8_t st_booting;
 static uint8_t st_ok;                           /* the store can be written (the flash is the expected part) */
@@ -73,11 +97,37 @@ static uint8_t st_ui;                           /* v48: the pedal settings byte 
  *   [0] 'G'  [1] 1 (version)  [2] tuner A: 0 = 440, else 414 + n Hz  [3] input high-pass Hz / 5  [4..8] output EQ, half-dB steps, 24 flat  [9] limiter  [10] tails
  *   [11] v107 the leveller (px_global_t.lvl: 0 off, 1..13; was reserved, zero: off)  [12] lights (0xFF: 0)  [13] v110 reamp in, [14] reamp out (1 dB steps from -24 dB, 24 = 0 dB; 0xFF: 0 dB)  [15] check: the XOR of [0..14] and 0xA5 */
 #define ST_CFG_OFF 0xEF0u
-typedef struct { px_global_t g; uint8_t tn, lights, ra_in, ra_out; } st_cfg_t;   /* lights: bits 0..1 the tuner's lights (0 blink, 1 needle, 2 strobe), bit 2 lights off (px_lights.h) */
+#define ST_NBTN (PX_NBLK + 1u)                  /* the blocks a face button can have: 0..9, 10 Valve */
+typedef struct { px_global_t g; uint8_t tn, lights, ra_in, ra_out, btn[ST_NBTN]; } st_cfg_t;   /* lights: bits 0..1 the tuner's lights (0 blink, 1 needle, 2 strobe), bit 2 lights off (px_lights.h) */
 static st_cfg_t st_cfg;
 typedef char st_cfg_gap_check[(16u + ST_S0N * ST_SLOT == ST_CFG_OFF && ST_CFG_OFF + 16u <= 0xF00u) ? 1 : -1];
 #define ST_LIGHTS_DEFAULT 1u                    /* the tuner's lights: the needle, so they move (v76) */
-static void st_cfg_defaults(void) { px_global_default(&st_cfg.g); st_cfg.tn = 0; st_cfg.lights = ST_LIGHTS_DEFAULT; st_cfg.ra_in = st_cfg.ra_out = PX_RA_ZERO; }   /* (the tuner's lights: the needle, so they move: v76) */
+/* the face button of each block and of Valve: 0 FX, 1 MOD, 2 AMP, 3 CAB, 4 DLY, 5 REV (UB_FX + n), 6 none. Set in the web editor (GLOBAL).
+ * 16 bytes in sector 1's gap, before the PA output's: 'B' 1, the eleven, 0xFF 0xFF, the XOR of [0..14] and 0x3C. An earlier version reads nothing there and
+ * its next save leaves it erased: the defaults */
+#define ST_BTN_OFF 0x1EE0u
+#define ST_BTN_NONE 6u
+typedef char st_btn_gap_check[(0x1000u + (ST_NSLOT - ST_S0N) * ST_SLOT <= ST_BTN_OFF && ST_NBTN <= 13u) ? 1 : -1];
+static void st_btn_defaults(void)
+{
+    memset(st_cfg.btn, 0, sizeof st_cfg.btn);
+    st_cfg.btn[PX_B_MOD] = 1; st_cfg.btn[PX_B_SYN] = 2; st_cfg.btn[PX_B_PITCH] = 3; st_cfg.btn[PX_B_DRIVE] = 4; st_cfg.btn[PX_B_FILTER] = 5;
+}
+static unsigned st_btn_of(unsigned b) { return st_cfg.btn[b]; }
+static void st_btn_pack(uint8_t *r)
+{
+    memset(r, 0xFF, 16);
+    r[0] = 'B'; r[1] = 1; memcpy(r + 2, st_cfg.btn, ST_NBTN);
+    uint8_t c = 0x3Cu; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
+    r[15] = c;
+}
+static void st_btn_unpack(const uint8_t *r)     /* after st_cfg_unpack (which set the defaults) */
+{
+    uint8_t c = 0x3Cu; for (uint32_t i = 0; i < 15u; i++) c ^= r[i];
+    if (r[0] != 'B' || r[1] != 1u || r[15] != c) return;
+    for (uint32_t i = 0; i < ST_NBTN; i++) if (r[2 + i] <= ST_BTN_NONE) st_cfg.btn[i] = r[2 + i];
+}
+static void st_cfg_defaults(void) { st_btn_defaults(); px_global_default(&st_cfg.g); st_cfg.tn = 0; st_cfg.lights = ST_LIGHTS_DEFAULT; st_cfg.ra_in = st_cfg.ra_out = PX_RA_ZERO; }   /* (the tuner's lights: the needle, so they move: v76) */
 static void st_cfg_pack(uint8_t *r)
 {
     memset(r, 0xFF, 16);
@@ -205,10 +255,15 @@ static void st_load(void)
     memset(cfgraw, 0xFF, sizeof cfgraw);          /* the PA output's (in the same copy) */
     if (best) ota_fread(best + ST_PA_OFF, cfgraw, sizeof cfgraw);
     st_pa_unpack(cfgraw);
+    memset(cfgraw, 0xFF, sizeof cfgraw);          /* the face buttons' */
+    if (best) ota_fread(best + ST_BTN_OFF, cfgraw, sizeof cfgraw);
+    st_btn_unpack(cfgraw);
     if (best) {                                   /* read the winner again (the loop left the other in st_slot) */
         if (st_read_copy(best, &bh) != bh.crc) best = 0;   /* the re-read failed: never keep a mix of both copies */
     }
+    memset(st_fx, 0xFF, sizeof st_fx);
     if (best) {
+        if (bh.ver == ST_VER) st_fx_read(best);
         st_cur = best;
         st_seq = bseq;
     } else {
@@ -287,7 +342,7 @@ static int st_commit(void)
     uint32_t version = ST_BASE_VER;
     uint32_t crc = st_crc();
     for (k = 0; k < ST_NSLOT; k++) {
-        if (!st_scene[k].start) continue;
+        if (!st_scene[k].start && !st_fx_any(k)) continue;
         version = ST_VER;
         crc = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, crc);
         break;
@@ -304,11 +359,18 @@ static int st_commit(void)
     uint8_t paraw[16];
     st_pa_pack(paraw);
     if (!rc && fl_write(base + ST_PA_OFF, paraw, sizeof paraw)) rc = -3;     /* the PA output's */
+    uint8_t btnraw[16];
+    st_btn_pack(btnraw);
+    if (!rc && fl_write(base + ST_BTN_OFF, btnraw, sizeof btnraw)) rc = -3;  /* the face buttons' */
     if (version == ST_VER) {
         for (k = 0; !rc && k < ST_NSLOT; k += ST_SCENE_HALF) {
             const uint32_t off = st_scene_off(base, k);
             if (fl_erase4k(off, &erased) ||
                 fl_write(off, (const uint8_t *)&st_scene[k], sizeof st_scene / 2u)) rc = -3;
+            uint8_t fx[ST_FX_LEN], back[ST_FX_LEN];
+            st_fx_pack(k / ST_SCENE_HALF, fx);
+            if (!rc && fl_write(off + ST_FX_OFF, fx, sizeof fx)) rc = -3;
+            if (!rc && (ota_fread(off + ST_FX_OFF, back, sizeof back) || memcmp(back, fx, sizeof fx))) rc = -5;
         }
         px_scene_record check;
         for (k = 0; !rc && k < ST_NSLOT; k++)
@@ -322,6 +384,7 @@ static int st_commit(void)
         if (ota_fread(base, &r, sizeof r) || memcmp(&r, &h, sizeof h)) rc = -5;
         uint8_t cr[16]; if (!rc && (ota_fread(base + ST_CFG_OFF, cr, sizeof cr) || memcmp(cr, cfgraw, sizeof cr))) rc = -5;
         if (!rc && (ota_fread(base + ST_PA_OFF, cr, sizeof cr) || memcmp(cr, paraw, sizeof cr))) rc = -5;
+        if (!rc && (ota_fread(base + ST_BTN_OFF, cr, sizeof cr) || memcmp(cr, btnraw, sizeof cr))) rc = -5;
         for (k = 0; !rc && k < ST_NSLOT; k++)
             if (ota_fread(st_slot_off(base, k), chk, ST_SLOT) || memcmp(chk, st_slot[k], ST_SLOT)) rc = -5;
     }
@@ -350,8 +413,13 @@ static uint8_t st_mode_of(uint32_t k)
     uint8_t m = st_saved(k) ? st_slot[k][ST_MODE_OFF] : 0xFFu;
     return m <= 2u ? m : 0xFFu;
 }
+static void st_fx_of(uint32_t k, uint8_t *out)  /* slot k's footswitches that control any setting (px_fsx.h) */
+{
+    for (uint32_t i = 0; i < 4u; i++) out[i] = st_saved(k) ? st_fx[k][i] : 0xFFu;
+}
 static void st_pack_preset(uint32_t k, const px_preset_t *p)
 {
+    memset(st_fx[k], 0xFF, sizeof st_fx[k]);
     memset(&st_scene[k], 0, sizeof st_scene[k]);
     memset(st_slot[k], 0xFF, ST_SLOT);
     memcpy(st_slot[k], p, PX_PRESET_BASE_SIZE);
@@ -370,16 +438,18 @@ static void st_pack_preset(uint32_t k, const px_preset_t *p)
     }
 }
 /* save p, with its footswitch assignment fs and gestures gs (4 bytes, or 0: none), to slot k (becomes the start slot);
- * v100: and its footswitch mode (0 PATCH, 1 STOMP, 2 SCENE, 0xFF none) */
+ * v100: and its footswitch mode (0 PATCH, 1 STOMP, 2 SCENE, 0xFF none); fx: the footswitches that control any setting (4 bytes, or 0: none) */
 static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs,
-                         const px_scene_record *scene, uint8_t mode)
+                         const px_scene_record *scene, uint8_t mode, const uint8_t *fx)
 {
     if (k >= ST_NSLOT || !st_ok) return -1;
-    uint8_t old_slot[ST_SLOT], old_last = st_last;
+    uint8_t old_slot[ST_SLOT], old_last = st_last, old_fx[4];
+    memcpy(old_fx, st_fx[k], 4);
     px_scene_record old_scene = st_scene[k];
     memcpy(old_slot, st_slot[k], sizeof old_slot);
     st_pack_preset(k, p);
     if (scene) st_scene[k] = *scene;
+    if (fx) memcpy(st_fx[k], fx, 4);
     if (gs) memcpy(&st_slot[k][ST_GS_OFF], gs, 4);
     st_slot[k][ST_FS_OFF] = fs;
     st_slot[k][ST_MODE_OFF] = mode <= 2u ? mode : 0xFFu;
@@ -388,19 +458,22 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
     if (rc) {
         memcpy(st_slot[k], old_slot, sizeof old_slot);
         st_scene[k] = old_scene;
+        memcpy(st_fx[k], old_fx, 4);
         st_last = old_last;
     }
     return rc;
 }
-static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs) { return st_save_scene(k, p, fs, 0, 0, 0xFFu); }
+static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs) { return st_save_scene(k, p, fs, 0, 0, 0xFFu, 0); }
 static int st_save(uint32_t k, const px_preset_t *p) { return st_save_fs(k, p, 0xFFu); }
 
 /* slot k back to its factory preset */
 static int st_reset(uint32_t k)
 {
     if (k >= ST_NSLOT) return -1;
-    uint8_t old_slot[ST_SLOT];
+    uint8_t old_slot[ST_SLOT], old_fx[4];
     px_scene_record old_scene = st_scene[k];
+    memcpy(old_fx, st_fx[k], 4);
+    memset(st_fx[k], 0xFF, 4);
     memcpy(old_slot, st_slot[k], sizeof old_slot);
     memset(&st_scene[k], 0, sizeof st_scene[k]);
     memset(st_slot[k], 0xFF, ST_SLOT);
@@ -408,6 +481,7 @@ static int st_reset(uint32_t k)
     if (rc) {
         memcpy(st_slot[k], old_slot, sizeof old_slot);
         st_scene[k] = old_scene;
+        memcpy(st_fx[k], old_fx, 4);
     }
     return rc;
 }

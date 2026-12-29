@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
 import { storePlan, readStore, backupText, restoreStore } from "../docs/pxstore.js";
-import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus } from "../docs/pxedit.js";
+import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus, FX } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SIM = process.env.EDSIM || join(ROOT, "build", "edsim");
@@ -58,7 +58,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 24 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 25 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -286,6 +286,22 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(disabled.gestures.join() === "15,15,15,15", "explicit Off overrides the default");
   const pa = await ed.footswitch({ left: 11, right: 14, gestures: [20, 11, 14, 15] });
   ok(ed.hasPathActions && pa.left === 11 && pa.right === 14 && pa.gestures.join() === "20,11,14,15", "FOOTSWITCH: Path A and Path B as stomp assignments; Swap paths, Path A and Path B as gestures");
+  {   // protocol 25: any setting, latching or momentary
+    const sw = (f) => f.switches.map((s) => `${s.ctl}${s.momentary ? "m" : ""}:${s.value}`).join();
+    ok(ed.hasFootswitchSettings && sw(pa) === "64:0,65:0" && pa.engaged.join() === "false,false", "FOOTSWITCH 25: the older assignments read the same way");
+    const a = await ed.footswitch({ switches: [{ ctl: 35, momentary: false, value: 80 }, { ctl: FX.ON + 6, momentary: true }] });
+    ok(sw(a) === "35:80,56m:0" && a.left === 15 && a.right === 15 && a.gestures.join() === "20,11,14,15", "FOOTSWITCH 25: a Drive setting to 80, Mod while held; the first two bytes read nothing, the gestures stay");
+    const b = await ed.footswitch({ switches: [undefined, { ctl: FX.ON + 6, momentary: false }] });
+    ok(sw(b) === "35:80,56:0" && b.left === 15 && b.right === 6, "FOOTSWITCH 25: one left alone; a latching on / off is the older assignment");
+    const c = await ed.footswitch({ switches: [{ ctl: FX.VLEVEL, momentary: true, value: 100 }, { ctl: 70, value: 1 }] });
+    ok(sw(c) === "61m:48,56:0", "FOOTSWITCH 25: a value past the end stops there; an unknown control changes nothing");
+    const st = await ed.state();
+    ok(!(await ed.save(st.slot)), "saved");
+    await ed.select(st.slot + 1); await ed.select(st.slot);
+    ok(sw(await ed.footswitch()) === "61m:48,56:0" && !(await ed.state()).dirty, "FOOTSWITCH 25: kept with the preset");
+    ok(sw(await ed.footswitch({ left: 13 })) === "127:0,56:0" && sw(await ed.footswitch({ switches: [{ ctl: FX.NONE }, { ctl: FX.NONE }] })) === "127:0,127:0", "FOOTSWITCH 25: the older momentary Whammy, and nothing");
+    await ed.slotPut(st.slot, null, true); await ed.select(st.slot);
+  }
   await ed.select((await ed.state()).slot);
   const f3 = await ed.footswitch();
   ok(f3.right === 15 && f3.gestures.join() === "17,15,17,15" && !(await ed.state()).dirty, "reloading an unmodified slot returns to the factory gestures");
@@ -589,6 +605,12 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
   ok(g4.ir && g4.rv && g4.rvMix === 40, "GLOBAL: an older page's 11 values leave the PA output as it was");
   const gh = await ed.global({ ...g4, hum: 3 });
   ok(gh.hum === 3 && (await ed.global(older)).hum === 3 && (await ed.global({ ...gh, hum: 9 })).hum === 3, "GLOBAL: HUM FILTER set, kept by an older page, clamped (protocol 21)");
+  const db = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];
+  ok(gh.buttons.join() === db.join(), `GLOBAL: the face buttons' blocks as before by default (${gh.buttons})`);
+  const gb = await ed.global({ ...gh, buttons: [6, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5] });
+  ok(gb.buttons.join() === "6,0,3,5,0,0,1,4,5,0,5" && gb.hum === 3, "GLOBAL: the face buttons set");
+  ok((await ed.global(older)).buttons.join() === gb.buttons.join() && (await ed.global({ ...gb, buttons: [9, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5] })).buttons[0] === 6, "GLOBAL: kept by an older page; a button that does not exist changes nothing");
+  await ed.global({ ...gb, buttons: db });
   // the level training (protocol 19)
   ok(ed.hasTraining && g4.trained === false && !g4.lvlTrained, "TRAIN: no baseline at first");
   const g5 = await ed.global({ ...g4, hum: 3, lvl: 3, lim: -0.5, lvlTrained: true, limTrained: true });

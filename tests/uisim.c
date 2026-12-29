@@ -36,7 +36,9 @@ static uint8_t saved_fs[52], ui_fs = 0xFFu;                 /* v48: footswitch a
 static uint8_t st_fs_of(uint32_t k) { return saved_ok[k] ? saved_fs[k] : 0xFFu; }
 static uint8_t saved_gs[52][4];                             /* v75: footswitch gestures */
 static void st_gs_of(uint32_t k, uint8_t *out) { for (int i = 0; i < 4; i++) out[i] = saved_ok[k] ? saved_gs[k][i] : 0xFFu; }
-static int st_save_fsg(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs) { st_save(k, p); saved_fs[k] = fs; for (int i = 0; i < 4; i++) saved_gs[k][i] = gs ? gs[i] : 0xFFu; return 0; }
+static uint8_t saved_fx[52][4];                             /* footswitches that control any setting */
+static void st_fx_of(uint32_t k, uint8_t *out) { for (int i = 0; i < 4; i++) out[i] = saved_ok[k] ? saved_fx[k][i] : 0xFFu; }
+static int st_save_fsg(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs) { st_save(k, p); saved_fs[k] = fs; memset(saved_fx[k], 0xFF, 4); for (int i = 0; i < 4; i++) saved_gs[k][i] = gs ? gs[i] : 0xFFu; return 0; }
 static int st_save_fs(uint32_t k, const px_preset_t *p, uint8_t fs) { return st_save_fsg(k, p, fs, 0); }
 static void load_preset(uint32_t i);
 static int a_level_db(int ch) { return ch ? -84 : -62; }
@@ -54,7 +56,8 @@ static void midi_persist(void) { midi_saved++; }
 #include "ui.h"
 static unsigned restore_count;
 static void ui_restore_shed(void) { restore_count++; ui_shed = 0; }
-static struct { px_global_t g; uint8_t lights; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1};
+static struct { px_global_t g; uint8_t lights, btn[UI_NBTN]; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1, {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5}};
+static unsigned st_btn_of(unsigned b) { return st_cfg.btn[b]; }
 static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
 #include "px_level.h"
@@ -62,14 +65,15 @@ static int st_commit(void) { return 0; }
 static void st_scene_of(uint32_t k, px_scene_record *scene) { *scene = saved_scenes[k]; }
 static uint8_t st_mode_of(uint32_t k) { return saved_ok[k] && saved_mode[k] <= 2u ? saved_mode[k] : 0xFFu; }
 static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uint8_t *gs,
-                         const px_scene_record *scene, uint8_t mode)
+                         const px_scene_record *scene, uint8_t mode, const uint8_t *fx)
 {
     saved_scenes[k] = *scene;
     st_save_fsg(k, p, fs, gs);
     saved_mode[k] = mode;
+    memcpy(saved_fx[k], fx, 4);
     return 0;
 }
-static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
+static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); st_fx_of(i, ui_fx); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
 
 static const char *g_dir = ".";
 static void shot(const char *dir, const char *name)
@@ -238,6 +242,88 @@ static int diagnostics(const char *d)
     CHECK(dg_page == 0, "diag: and back to page 1");
     return 0;
 }
+static void turns(int n) { for (int i = 0; i < (n < 0 ? -n : n); i++) ui_turn(n < 0 ? -1 : 1, 0); }
+static int footswitch_page(const char *d)     /* LEFT and RIGHT on the FOOTSWITCHES page; ends there, on LEFT DOUBLE */
+{
+    const px_preset_t was = PRESET;
+    CHECK(uf.row == 0 && !uf.sub, "Footswitches opens on LEFT");
+    tap(UB_PUSH); CHECK(uf.sub == 1 && ui_mode == M_FOOTSWITCH, "PUSH on LEFT opens the footswitch's page");
+    ui_render(); shot(d, "footswitch_nothing");
+    tap(UB_PUSH); turns(7); CHECK(ui_fs_get(0) == PX_B_DRIVE && !fx_has(0), "CONTROL: DRIVE, on / off: the code earlier versions know");
+    tap(UB_PUSH); turns(1); tap(UB_PUSH); turns(1);
+    CHECK(fx_has(0) && fx_ctl(0) == PX_B_DRIVE * PX_NPAR && !fx_mom(0) && (ui_fs & 15u) == 15u, "SETTING: DRIVE's first setting, latching; ui_fs reads nothing");
+    CHECK(ui_fx[1] == (PRESET.p[PX_B_DRIVE][0] <= 50u ? 100u : 0u), "CHANGE TO starts at the far end from the preset's value");
+    tap(UB_PUSH); turns(1); tap(UB_PUSH); ui_fx[1] = 50; turns(5); CHECK(ui_fx[1] == 55, "CHANGE TO: the knob sets the value");
+    ui_render(); shot(d, "footswitch_setting");
+    tap(UB_HOME); CHECK(ui_fx[1] != 55 && uf.sub == 1 && !uf.editing, "HOME puts the value back and stays on the page");
+    turns(1); tap(UB_PUSH); turns(1); tap(UB_PUSH); CHECK(fx_mom(0), "ACTION: MOMENTARY");
+    ui_render(); CHECK(as_drawn_whole(), "the footswitch's page, drawn change by change"); shot(d, "footswitch_momentary");
+    turns(1); tap(UB_PUSH); turns(4); tap(UB_PUSH);
+    { int m; unsigned v; const unsigned c = ui_sw_view(0, &m, &v); CHECK(c == FX_VDRIVE + 0u || uf_group(c) != PX_B_DRIVE, "CONTROL again: another block"); }
+    tap(UB_HOME); CHECK(!uf.sub && ui_mode == M_FOOTSWITCH, "HOME: back to the list");
+    ui_render(); shot(d, "footswitches_assigned");
+    CHECK(!memcmp(&was, &PRESET, sizeof was), "assigning a footswitch changes nothing in the sound");
+    CHECK(ui_dirty(), "an assignment is part of the preset: EDITED");
+    {   /* a Program Change or the editor loads another preset in the middle of an edit: HOME must not give it the old one's assignment */
+        const uint32_t slot = cur_preset; const px_preset_t mine = PRESET; const uint8_t fs = ui_fs, sm = ui_stomp; uint8_t fx[4]; memcpy(fx, ui_fx, 4);
+        tap(UB_PUSH); tap(UB_PUSH); turns(1);
+        load_preset(slot + 1u); const uint8_t fs2 = ui_fs; uint8_t fx2[4]; memcpy(fx2, ui_fx, 4);
+        CHECK(uf.editing && memcmp(fx2, uf.fx, 4), "another preset loaded while a footswitch is being edited: it has its own assignment");
+        tap(UB_HOME); CHECK(!uf.editing && ui_fs == fs2 && !memcmp(ui_fx, fx2, 4), "HOME then leaves the new preset's assignment alone");
+        tap(UB_HOME); load_preset(slot); PRESET = mine; ui_fs = fs; memcpy(ui_fx, fx, 4); ui_stomp = sm;
+    }
+    ui_fs_put(0, UI_FS_NONE); turns(2);
+    return 0;
+}
+static void both(int a, int b) { hold(1u << a, 60); hold(1u << a | 1u << b, 60); hold(0, 5); }
+static int face_buttons(const char *d)        /* FX MOD AMP CAB DLY REV: a press selects, a hold edits; HOME with another: the shortcuts */
+{
+    uint8_t was[UI_NBTN]; memcpy(was, st_cfg.btn, sizeof was);
+    load_preset(9); cur_preset = 9; ui_home(); ui_blk = PX_B_GATE;
+    const px_preset_t p = PRESET;
+    tap(UB_DLY); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_DRIVE, "a press selects the button's block on PLAY");
+    tap(UB_DLY); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_DRIVE && !memcmp(&p, &PRESET, sizeof p), "again, with one block: nothing, and nothing switched");
+    hold(1u << UB_DLY, 450); CHECK(ui_mode == M_CHAIN, "held 0.45 s: not yet");
+    hold(1u << UB_DLY, 100); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_DRIVE, "held 0.5 s: its page");
+    hold(0, 5); CHECK(ui_mode == M_BLOCK, "the release does nothing more");
+    ui_turn(1, 0); { const uint32_t it = ui_item; tap(UB_DLY); CHECK(ui_mode == M_BLOCK && ui_item == it, "its only block, already open: the page stays as it is"); }
+    tap(UB_REV); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_FILTER, "on a page, another button: that block's page");
+    tap(UB_HOME); CHECK(ui_mode == M_CHAIN, "HOME: PLAY");
+    tap(UB_HOME); CHECK(ui_mode == M_LIST, "HOME on PLAY: the patch list"); tap(UB_HOME);
+    /* several blocks on one button, one on none, one button empty */
+    st_cfg.btn[PX_B_FILTER] = 4; st_cfg.btn[PX_VALVE_ACTION] = 4; st_cfg.btn[PX_B_GATE] = 6;
+    ui_blk = PX_B_MOD;
+    const int fd = ui_pos_of(PX_B_FILTER) < ui_pos_of(PX_B_DRIVE); const uint32_t b1 = fd ? PX_B_FILTER : PX_B_DRIVE, b2 = fd ? PX_B_DRIVE : PX_B_FILTER;
+    tap(UB_DLY); CHECK(ui_blk == b1, "three on DLY: the first along the chain");
+    tap(UB_DLY); CHECK(ui_blk == b2 && !ui_vsel_on(), "then the second");
+    tap(UB_DLY); CHECK(ui_vsel_on() && ui_mode == M_CHAIN, "then Valve"); ui_render(); CHECK(as_drawn_whole(), "Valve selected: no tile outlined, drawn change by change"); shot(d, "play_valve");
+    hold(1u << UB_DLY, 550); hold(0, 5); CHECK(ui_mode == M_VALVE, "held: Valve's page");
+    tap(UB_DLY); CHECK(ui_mode == M_BLOCK && ui_blk == b1, "a press there: the page of the next, round again");
+    tap(UB_HOME); tap(UB_DLY); tap(UB_DLY); CHECK(ui_vsel_on(), "Valve again"); ui_turn(1, 0); CHECK(!ui_vsel_on(), "the knob goes on along the tiles");
+    { const uint32_t b = ui_blk; tap(UB_REV); hold(1u << UB_REV, 600); hold(0, 5); CHECK(ui_mode == M_CHAIN && ui_blk == b, "a button with no block does nothing"); }
+    for (int i = 0; i < 8; i++) { tap(UB_FX); CHECK(ui_blk != PX_B_GATE, "a block on no button is never reached by one"); }
+    { const uint8_t st = ui_stomp, fs = ui_fs; ui_stomp = 1;
+      hold(1u << UB_FSDN, 60);
+      ui_fs_put(0, UI_FS_NONE);
+      uint32_t seen = 0;
+      for (int i = 0; i < 3; i++) { hold(1u << UB_FSDN | 1u << UB_DLY, 60); seen |= 1u << ui_fs_get(0); hold(1u << UB_FSDN, 60); }
+      CHECK(seen == (1u << PX_B_DRIVE | 1u << PX_B_FILTER | 1u << PX_VALVE_ACTION) && ui_mode == M_CHAIN, "a footswitch held: DLY steps through its three blocks for it");
+      hold(0, 400); ui_stomp = st; ui_fs = fs; ui_byp = 0; }
+    memcpy(st_cfg.btn, was, sizeof was); PRESET = p;
+    /* the shortcuts, in either order; neither button does its own thing */
+    ui_home();
+    both(UB_HOME, UB_PUSH); CHECK(ui_byp && ui_mode == M_CHAIN, "HOME + PUSH: BYPASS");
+    both(UB_PUSH, UB_HOME); CHECK(!ui_byp && ui_mode == M_CHAIN, "PUSH + HOME: and back");
+    const uint8_t m = ui_fs_mode();
+    both(UB_CAB, UB_HOME); CHECK(ui_fs_mode() != m && ui_mode == M_CHAIN, "HOME + CAB: the footswitch mode");
+    for (int i = 0; i < 3 && ui_fs_mode() != m; i++) both(UB_HOME, UB_CAB);
+    CHECK(ui_fs_mode() == m, "and round to the first");
+    hold(1u << UB_HOME, 60); hold(1u << UB_HOME | 1u << UB_PUSH, 900); CHECK(ui_byp && ui_mode == M_CHAIN, "kept down: no tuner, no SAVE"); hold(0, 5); both(UB_HOME, UB_PUSH);
+    hold(1u << UB_CAB, 850); hold(0, 5); CHECK(ui_mode == M_BLOCK && ui_fs_mode() == m, "hold CAB: its block's page, not the mode"); tap(UB_HOME);
+    hold(1u << UB_FX, 850); hold(0, 5); CHECK(ui_mode == M_BLOCK || ui_mode == M_VALVE, "hold FX: a page of its blocks, not MIDI"); tap(UB_HOME);
+    PRESET = p; ui_vsel = 0; ui_byp = 0; full();
+    return 0;
+}
 static int overhaul(const char *d)
 {
     char c[16];
@@ -254,7 +340,7 @@ static int overhaul(const char *d)
     hold(1u << UB_PUSH, 850); CHECK(ui_mode == M_SAVE, "hold PUSH: SAVE");
     hold(0, 5); CHECK(ui_mode == M_SAVE, "the release of that hold stays on SAVE");
     tap(UB_HOME); CHECK(ui_mode == M_CHAIN, "HOME leaves SAVE");
-    hold(1u << UB_FX, 850); hold(0, 5); CHECK(ui_mode == M_MIDI, "hold FX: MIDI");
+    hold(1u << UB_HOME, 60); hold(1u << UB_HOME | 1u << UB_FX, 60); hold(0, 5); CHECK(ui_mode == M_MIDI, "HOME + FX: MIDI");
     tap(UB_HOME); CHECK(ui_mode == M_CHAIN, "HOME leaves MIDI");
     /* F5: both footswitches: the first acts at once, the other within 150 ms takes that step back and opens the tuner */
     hold(1u << UB_FSUP, 60); CHECK(cur_preset == 10, "F5: the first footswitch acts at its press");
@@ -347,8 +433,8 @@ static int overhaul(const char *d)
     tap(UB_PUSH); CHECK(cur_preset == 12 && ui_mode == M_CHAIN, "F8: PUSH loads the preset shown and returns to PLAY");
     tap(UB_HOME); ui_turn(-1, 0); tap(UB_HOME); CHECK(ui_mode == M_CHAIN && cur_preset == 12, "F8: HOME leaves the list without loading");
     tap(UB_HOME); tap(UB_FSUP); CHECK(ui_mode == M_CHAIN && cur_preset == 13, "F8: a footswitch on the list steps and shows PLAY");
-    { const int was = PRESET.on[PX_B_SYN]; tap(UB_HOME); tap(UB_AMP); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] == was, "F8: the AMP button opens SYNTH, without switching it"); }
-    { tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_BLOCK && ui_blk == PX_B_PITCH, "F8: the CAB button opens PITCH"); }
+    { const int was = PRESET.on[PX_B_SYN]; tap(UB_HOME); tap(UB_AMP); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] == was, "F8: the AMP button on the list: PLAY, with SYNTH selected"); }
+    { tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_PITCH, "F8: the CAB button selects PITCH"); }
     ui_home(); full();
     /* F4: one unsaved edit survives a preset change and comes back with its slot */
     load_preset(9); cur_preset = 9; full();
@@ -372,15 +458,18 @@ static int overhaul(const char *d)
     ui_turn(1, 0); CHECK(ui_item == 2u, "F9: on from MODEL: the first setting");
     ui_item = 1; ui_turn(-1, 0); CHECK((int)ui_item == ui_nitems() - 1, "F9: back from ON: the last setting");
     ui_turn(1, 0); CHECK(ui_item == 1u, "F9: on from the last setting: ON");
+    if (face_buttons(d)) return 1;
     /* F10: FX steps through its blocks in the preset's chain order, as the tiles read */
     load_preset(9); cur_preset = 9; ui_home(); ui_blk = PX_B_MOD;   /* (from a block outside the FX group) */
-    for (int i = 0, last = -1; i < UI_NFX; i++) {
+    for (int i = 0, last = -1; i < 5; i++) {
         tap(UB_FX);
         int pos = ui_pos_of(ui_blk);
-        CHECK(ui_mode == M_BLOCK && ui_is_fx(ui_blk) && pos > last, "F10: FX goes on along the chain");
+        CHECK(ui_mode == M_CHAIN && !ui_vsel_on() && !st_btn_of(ui_blk) && pos > last, "F10: FX goes on along the chain, on PLAY");
         last = pos;
     }
-    tap(UB_FX); CHECK(ui_mode == M_VALVE, "F10: the Valve page follows the utility blocks");
+    tap(UB_FX); CHECK(ui_mode == M_CHAIN && ui_vsel_on(), "F10: Valve follows the utility blocks");
+    poison(); ui_invalidate(); ui_render(); shot(d, "play_valve_selected");
+    tap(UB_PUSH); CHECK(ui_mode == M_VALVE, "F10: PUSH opens the Valve page");
     poison(); ui_invalidate(); ui_render(); shot(d, "valve_input_off");
     tap(UB_PUSH); CHECK(PRESET.valve_on, "Valve: PUSH on its first row switches it, as on an effect's page");
     ui_turn(1, 0); CHECK(ui_item == 1u && PRESET.valve_drive == PX_VALVE_DEFAULT, "Valve: the knob moves to a row and changes nothing");
@@ -391,7 +480,7 @@ static int overhaul(const char *d)
     CHECK(PRESET.valve_level == PX_VALVE_LEVEL_UNITY + 3u && PRESET.valve_drive == PX_VALVE_DEFAULT + 8,
           "F10: PARA changes Level independently of Drive");
     tap(UB_PUSH); ui_turn(1, 0); CHECK(ui_item == 0u, "Valve: the rows go round"); tap(UB_PUSH); CHECK(!PRESET.valve_on, "Valve: and off again");
-    tap(UB_FX); CHECK(ui_mode == M_PATCH, "F10: FX: Patch Settings after Valve");
+    tap(UB_HOME); tap(UB_HOME); tap(UB_FX); CHECK(ui_mode == M_PATCH, "F10: HOME, then FX: Patch Settings");
     poison(); ui_invalidate(); ui_render(); shot(d, "patch_settings");
     uint8_t gateControls[PX_NPAR]; memcpy(gateControls, PRESET.p[PX_B_GATE], PX_NPAR);
     { const uint8_t v = PRESET.patch_volume; tap(UB_PUSH); ui_turn(4, 0); ui_render(); CHECK(PRESET.patch_volume == v + 4, "Patch: PUSH, then the knob changes the volume"); tap(UB_PUSH); }
@@ -427,6 +516,7 @@ static int overhaul(const char *d)
         tap(UB_PUSH); PRESET.rt_split = 0; PRESET.rt_merge = 0; PRESET.rt_b0 = PRESET.rt_b1 = 0; PRESET.rt_ga = PRESET.rt_gb = 80;
         tap(UB_HOME); ui_turn(-1, 0); tap(UB_PUSH); CHECK(ui_mode == M_FOOTSWITCH, "back to Footswitches for the tests that follow");
     }
+    if (footswitch_page(d)) return 1;
     CHECK(ui_ga_resolve(0, ui_gs[0]) == UI_GA_NEXT && ui_ga_resolve(2, ui_gs[2]) == UI_GA_NEXT,
           "unassigned left and right double taps use Next Patch");
     tap(UB_PUSH); ui_turn(1, 0); ui_render(); shot(d, "footswitch_action_edit");
@@ -509,7 +599,7 @@ static int more_pages(const char *d)    /* the pages the scripts above do not op
     sc.cursor = 3; ui_render(); CHECK(as_drawn_whole(), "a scene's name: the next letter");
     ui_home(); load_preset(9); poison(); ui_render();
     save_open(); ui_render(); ui_mode = M_SAVE; save_confirm(); shot(d, "save_done"); ui_msg_end(); st_reset(9); st_gen++; load_preset(9);
-    ui_gs[0] = UI_GA_DEFAULT; ui_foot_open(); tap(UB_PUSH); ui_turn(1, 0); poison(); ui_render(); shot(d, "footswitch_long_value"); ui_home();
+    ui_gs[0] = UI_GA_DEFAULT; ui_foot_open(); ui_turn(1, 0); ui_turn(1, 0); tap(UB_PUSH); ui_turn(1, 0); poison(); ui_render(); shot(d, "footswitch_long_value"); ui_home();
     full();
     return 0;
 }
@@ -617,6 +707,82 @@ static int gestures(void)
 #undef GCHECK
     return bad;
 }
+/* a footswitch that controls any setting (px_fsx.h) */
+static uint8_t heard(unsigned c) { px_preset_t p = PRESET; ui_fx_apply(&p); return *fx_ref(&p, c); }
+static int any_setting(const char *d)
+{
+    int bad = 0;
+#define FCHECK(c, what) do { if (!(c)) { printf("any setting: %s\n", what); bad++; } } while (0)
+#define FRESH() do { hold(0, 500); st_reset(9); st_gen++; load_preset(9); cur_preset = 9; ui_mode = M_CHAIN; ui_item = 0; ui_stomp = 1; ui_byp = 0; ui_scene_mode = 0; memset(ui_gs, UI_GA_NONE, 4); hold(0, 500); } while (0)
+    const unsigned G = PX_B_DRIVE * PX_NPAR;
+    FRESH(); PRESET.p[PX_B_DRIVE][0] = 30; ui_sw_set(0, G, 0, 80);
+    const px_preset_t was = PRESET;
+    tap(UB_FSDN); FCHECK(heard(G) == 80 && !memcmp(&was, &PRESET, sizeof was), "LATCH: a press changes the sound, not the preset");
+    hold(0, 500); FCHECK(heard(G) == 80, "LATCH: it stays after the release");
+    tap(UB_FSDN); FCHECK(heard(G) == 30, "LATCH: a second press: the preset's value");
+    hold(0, 500); tap(UB_FSDN); hold(0, 400); ui_blk = PX_B_DRIVE; ui_mode = M_EDIT; ui_item = 2; ui_turn(1, 0); hold(0, 20);
+    FCHECK(heard(G) == 31 && PRESET.p[PX_B_DRIVE][0] == 31, "LATCH: turning the setting itself takes over");
+    ui_home(); hold(0, 500); tap(UB_FSDN); FCHECK(heard(G) == 80, "and the next press switches again");
+    px_type_defaults(PX_B_DRIVE, 1, PRESET.p[PX_B_DRIVE]); PRESET.type[PX_B_DRIVE] ^= 1u; hold(0, 20); FCHECK(!fxs[0].on, "another type: off again");
+
+    FRESH(); PRESET.p[PX_B_DRIVE][0] = 30; ui_sw_set(1, G, 1, 80); ui_gs[2] = PX_B_COMP; ui_gs[3] = UI_GA_TUNER;
+    const uint8_t comp = PRESET.on[PX_B_COMP];
+    hold(1u << UB_FSUP, 1200); FCHECK(heard(G) == 80 && ui_mode == M_CHAIN, "MOMENTARY: while held, and no hold gesture");
+    hold(0, 60); FCHECK(heard(G) == 30, "MOMENTARY: released: the preset's value");
+    hold(1u << UB_FSUP, 60); hold(0, 60); hold(1u << UB_FSUP, 60); hold(0, 60); FCHECK(PRESET.on[PX_B_COMP] == comp && heard(G) == 30, "MOMENTARY: tapped quickly: no double tap");
+    hold(1u << UB_FSUP, 300); hold(1u << UB_FSUP | 1u << UB_FSDN, 60); FCHECK(ui_mode == M_CHAIN && heard(G) == 80, "MOMENTARY: the other footswitch later is its own");
+    hold(0, 500);
+    hold(1u << UB_FSUP, 60); hold(1u << UB_FSUP | 1u << UB_FSDN, 60); FCHECK(ui_mode == M_TUNER && !fxs[1].on, "both together: the tuner, the setting let go");
+    hold(0, 300); tap(UB_FSDN); hold(0, 500);
+    hold(1u << UB_FSUP, 300); load_preset(9); PRESET.p[PX_B_DRIVE][0] = 22; hold(1u << UB_FSUP, 60); FCHECK(heard(G) == 22, "another preset while held: that preset's own sound");
+    hold(0, 100); FCHECK(heard(G) == 22, "and the release changes nothing");
+    FRESH(); ui_sw_set(1, G, 1, 80); hold(1u << UB_FSUP, 300); ui_stomp_toggle(); hold(1u << UB_FSUP, 30); FCHECK(!fxs[1].on, "out of STOMP mode: let go"); hold(0, 300); ui_stomp = 1;
+
+    FRESH(); PRESET.on[PX_B_MOD] = 0; ui_sw_set(0, FX_ON + PX_B_MOD, 1, 0); hold(1u << UB_FSDN, 200);
+    FCHECK(heard(FX_ON + PX_B_MOD) == 1 && !PRESET.on[PX_B_MOD] && ui_fx_view()->on[PX_B_MOD], "MOMENTARY on / off: on while held; the lights and the tiles follow");
+    hold(0, 60); FCHECK(heard(FX_ON + PX_B_MOD) == 0, "and off again");
+    ui_sw_set(0, FX_ON + PX_B_MOD, 0, 0); FCHECK(ui_fs_get(0) == PX_B_MOD && ui_fx[0] == 0xFF, "LATCH on / off is the older assignment");
+    hold(0, 500); tap(UB_FSDN); FCHECK(PRESET.on[PX_B_MOD] == 1, "which switches the preset's block, as always");
+    static const uint8_t VC[3] = {FX_VDRIVE, FX_VLEVEL, FX_VOL};
+    for (int i = 0; i < 3; i++) {
+        FRESH(); ui_sw_set(0, VC[i], 0, 7); tap(UB_FSDN); FCHECK(heard(VC[i]) == 7, "Valve's Drive and Level and the patch volume"); hold(0, 500); tap(UB_FSDN); FCHECK(heard(VC[i]) != 7, "and back");
+    }
+    ui_sw_set(0, FX_VLEVEL, 0, 100); FCHECK(ui_fx[1] == PX_VALVE_LEVEL_MAX, "Valve Level stops at its end");
+    FRESH(); ui_sw_set(0, FX_BYP, 1, 0); hold(1u << UB_FSDN, 200); FCHECK(ui_byp, "MOMENTARY BYPASS: while held"); hold(0, 60); FCHECK(!ui_byp, "and back");
+    hold(1u << UB_FSDN, 200); load_preset(9); FCHECK(!ui_byp, "another preset while held: not left in BYPASS"); hold(0, 100);
+    FRESH(); PRESET.rt_split = 1; PRESET.rt_merge = PX_NBLK; ui_sw_set(0, FX_PB, 1, 0); hold(1u << UB_FSDN, 200); FCHECK(ui_pmute == 2, "MOMENTARY Path B: muted while held"); hold(0, 60); FCHECK(!ui_pmute, "and back");
+    PRESET.rt_split = PRESET.rt_merge = 0; hold(1u << UB_FSDN, 200); FCHECK(!ui_pmute, "Path B without routing: nothing"); hold(0, 60);
+
+    FRESH(); ui_scene_enable(1); ui_stomp = 1; PRESET.p[PX_B_DRIVE][0] = 30; ui_scene_copy(1); ui_scene_copy(2); ui_scene_select(1); PRESET.p[PX_B_DRIVE][0] = 60; ui_scene_select(0);
+    ui_sw_set(0, FX_SCENE + 1, 1, 0); ui_sw_set(1, G, 0, 90);
+    hold(1u << UB_FSDN, 200); FCHECK(ui_scene == 1, "MOMENTARY scene B: while held"); hold(0, 60); FCHECK(ui_scene == 0, "and back to A");
+    hold(1u << UB_FSDN, 200); ui_scene_select(2); hold(0, 60); FCHECK(ui_scene == 2, "a scene chosen while held stays");
+    ui_scene_select(0); ui_sw_set(0, FX_SCENE + 1, 0, 0); hold(0, 500); tap(UB_FSDN); FCHECK(ui_scene == 1, "LATCH scene B"); hold(0, 500); tap(UB_FSDN); FCHECK(ui_scene == 0, "pressed again: the scene before");
+    hold(0, 500); tap(UB_FSUP); FCHECK(heard(G) == 90, "a setting latched in A"); hold(0, 500); tap(UB_FSDN); FCHECK(ui_scene == 1 && heard(G) == 60, "another scene plays its own value"); hold(0, 500);
+    ui_scene_select(0); hold(0, 500); ui_sw_set(1, G, 1, 90); hold(1u << UB_FSUP, 300); hold(1u << UB_FSUP | 1u << UB_FSDN, 60); FCHECK(ui_scene == 1 && heard(G) == 90, "a held setting stays held in another scene");
+    hold(1u << UB_FSDN, 60); FCHECK(heard(G) == 60 && PRESET.p[PX_B_DRIVE][0] == 60, "and its release: that scene's value"); hold(0, 300);
+    ui_scene_enable(0); hold(1u << UB_FSDN, 60); FCHECK(ui_scene == 0, "a scene switch without scenes: nothing"); hold(0, 300);
+
+    FRESH(); PRESET.p[PX_B_DRIVE][0] = 30; ui_sw_set(0, G, 0, 80); ui_sw_set(1, G + 1u, 1, 10); hold(0, 300); tap(UB_FSDN); hold(0, 300);
+    ui_save_patch(9); st_gen++; FCHECK(saved[9].p[PX_B_DRIVE][0] == 30, "saving with the switch on keeps the preset's own value");
+    load_preset(9); FCHECK(fx_ctl(0) == G && !fx_mom(0) && ui_fx[1] == 80 && fx_ctl(1) == G + 1u && fx_mom(1) && !ui_dirty() && heard(G) == 30, "the assignments come back with the preset, not engaged");
+    ui_goto(10); FCHECK(!fx_has(0) && !fx_has(1), "another preset has its own"); ui_goto(9); ui_fx[1] = 70; ui_goto(10); ui_goto(9); FCHECK(ui_fx[1] == 70 && ui_dirty(), "an unsaved assignment is kept while another preset is looked at");
+    hold(0, 300); hold(1u << UB_FSDN, 60); hold(1u << UB_FSDN | 1u << UB_MOD, 60); FCHECK(ui_fs_get(0) == PX_B_MOD && !fx_has(0) && !fxs[0].on, "hold the footswitch and press a block's button: the quick assignment replaces it"); hold(0, 500);
+    ui_fx[0] = 70; ui_fx[1] = 0; ui_fx[2] = G; ui_fx[3] = 101; ui_fx_check(); FCHECK(ui_fx[0] == 0xFF && ui_fx[2] == 0xFF, "a byte that is no assignment reads as none");
+    /* the line on PLAY: every setting's name, on both sides, fits its buffer, and the usual case its box */
+    unsigned worst = 0; char wt[UI_INFO] = "";
+    for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) for (int k = 0; k < px_nparams(b, t); k++) {
+        char s[UI_INFO] = ""; PRESET.type[b] = (uint8_t)t; ui_fx[0] = ui_fx[2] = (uint8_t)(b * PX_NPAR + k); ui_fx[1] = ui_fx[3] = 0; ui_sw_line(s);
+        const unsigned w = ft_width(&FT_SM, s); if (w > worst) { worst = w; strcpy(wt, s); }
+    }
+    printf("PLAY's footswitch line, the widest: %u px of 230, \"%s\"\n", worst, wt);
+    FRESH(); ui_sw_set(0, G, 0, 80); ui_sw_set(1, FX_ON + PX_B_MOD, 1, 0); PRESET.on[PX_B_MOD] = 0; ui_home(); hold(1u << UB_FSUP, 300); poison(); ui_render(); status(); shot(d, "play_any_setting");
+    hold(0, 100); ui_render(); FCHECK(as_drawn_whole(), "PLAY after a momentary switch");
+    FRESH(); ui_stomp = 0;
+#undef FCHECK
+#undef FRESH
+    return bad;
+}
 static void midi_at(uint32_t row) { if (mi_edit) midi_push(); while (mi_row != row) midi_knob(1); midi_push(); }   /* to a row, then PUSH */
 int main(int argc, char **argv)
 {
@@ -633,7 +799,7 @@ int main(int argc, char **argv)
     ui_push(); ui_home(); poison(); ui_render(); status(); shot(d, "play_edited");
     ui_enter_block(PX_B_DRIVE); poison(); ui_render(); status(); shot(d, "edit_drive");
     ui_knob(1, 0); ui_render(); shot(d, "edit_delay_onoff_selected");
-    ui_enter_block(PX_B_DRIVE); ui_render(); shot(d, "edit_drive_off");
+    ui_enter_block(PX_B_DRIVE); PRESET.on[PX_B_DRIVE] ^= 1u; ui_render(); shot(d, "edit_drive_off");
     ui_home(); ui_blk = PX_B_GATE; ui_mode = M_BLOCK; full(); shot(d, "edit_gate");
     ui_home(); cur_preset = 13; load_preset(13); ui_blk = PX_B_FILTER; poison(); ui_render(); status(); shot(d, "play_smooth_lead");
     ui_move_start(); ui_knob(-1, 0); ui_render(); shot(d, "play_move");
@@ -693,5 +859,5 @@ int main(int argc, char **argv)
     mid_cfg.chan = 16; midi_open(); midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
     if (mid_cfg.chan != 0) { printf("midi: channel 16 + 1 must wrap to omni\n"); return 1; }
     midi_knob(-1); if (mid_cfg.chan != 16) { printf("midi: omni - 1 must wrap to 16\n"); return 1; }
-    return quick_wins(d) || overhaul(d) || more_pages(d) || gestures();
+    return quick_wins(d) || overhaul(d) || more_pages(d) || gestures() || any_setting(d);
 }

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
-import { sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
+import { Editor, sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
 import { reading, othersLoad, pct, WARN_AT } from "../docs/edcost.js";
 import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
@@ -362,6 +362,26 @@ await check("the may-not-fit warning covers every measured chain that the pedal 
   assert.equal(chains.length, 130);
   assert.deepEqual(missed.map((c) => [Math.round(est(c)), c.blocks.join(" ")]), [], "a chain the pedal shed is not warned");
   assert.ok(alarms.length <= 10, `too many false alarms: ${alarms.length}`);
+});
+
+// the pedal answers in order, and a flash write holds an answer back: the request goes out again and both answers come. The second one must not be taken as
+// the answer about the next slot (each preset then stood under another's number in the list)
+await check("a late answer about one slot is never taken for the next one's", async () => {
+  let free = 0, slow = true;
+  const input = {}, str = (t) => [...[...t].map((c) => c.charCodeAt(0)), 0];
+  const send = (b) => {
+    const cmd = b[4], from = b[5], now = performance.now(), names = [];
+    for (let k = from; k < from + b[6]; k++) names.push(0, ...str(`S${k}`));
+    const reply = cmd === 12 ? [from, b[6], ...names] : [from, 1, from];
+    free = Math.max(now, free) + (slow ? 170 : 2); slow = false;
+    setTimeout(() => input.onmidimessage({ data: Uint8Array.from([0xF0, 0x7D, 0x4F, 0x50, cmd, ...reply, 0xF7]) }), free - now);
+  };
+  const ed = new Editor({ inputs: new Map(), outputs: new Map() }, { timeout: 100 });
+  ed.link = { input, output: { send } }; ed.info = { nslot: 52 }; ed._readPatchWithScenes = (r) => r.b();
+  input.onmidimessage = (e) => ed._onMessage(e.data);
+  assert.deepEqual((await ed.list()).map((s) => s.name), Array.from({ length: 52 }, (_, k) => `S${k}`));
+  slow = true;
+  for (let k = 0; k < 52; k++) assert.equal((await ed.slotGet(k)).preset, k);
 });
 
 console.log("editor logic test passed");

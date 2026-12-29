@@ -4,8 +4,8 @@
 // tests/edsim.c times a held button as firmware/openpocket.c does.
 
 export const BUTTONS = ["home", "fx", "amp", "mod", "dly", "rev", "cab", "fs_dn", "fs_up"];
-export const BLOCK = { amp: 3, cab: 2, mod: 6, dly: 7, rev: 8 };   // v70: AMP is SYNTH, CAB is OCTAVE
-export const FX_BLOCKS = [0, 9, 1, 4, 5];               // ui_fx_cycle: GT BST CMP SFX EQ, then Valve
+export const BUTTON_OF = ["fx", "mod", "amp", "cab", "dly", "rev"];   // the state's global.buttons: the button of each block 0..9, then Valve; 6 none
+export const DEFAULT_BUTTONS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];
 
 export const FAST_MS = 45;                              // openpocket.c: detents closer than this are a fast turn
 export const MASTER_STEP = 2;                           // openpocket.c: the volume's hysteresis, the smallest move it follows
@@ -75,14 +75,12 @@ export const paraStep = (gesture, event) => PARA_GESTURE[gesture][event] ?? { to
 // The firmware drives no LEDs, so this is the skin's own reading of the state: "off", "on" or "focus" for each button
 export function backlights(state) {
   const paged = state.mode === "block" || state.mode === "edit";
-  const light = (blocks) => {
-    if (paged && blocks.includes(state.block)) return "focus";
-    return blocks.some((b) => state.preset.on[b]) ? "on" : "off";
-  };
-  const fx = light(FX_BLOCKS);
-  const lit = { home: state.mode === "chain" ? "focus" : "on",
-    fx: state.mode === "valve" ? "focus" : fx === "off" && state.preset.valveOn ? "on" : fx };
-  for (const [name, block] of Object.entries(BLOCK)) lit[name] = light([block]);
+  const lit = { home: state.mode === "chain" ? "focus" : "on" }, of = state.global?.buttons ?? DEFAULT_BUTTONS;
+  BUTTON_OF.forEach((name, n) => {
+    const mine = (i) => of[i] === n;
+    lit[name] = (paged && mine(state.block)) || (state.mode === "valve" && mine(10)) ? "focus"
+      : state.preset.on.some((x, i) => x && mine(i)) || (state.preset.valveOn && mine(10)) ? "on" : "off";
+  });
   if ((state.bypass || (state.global?.lights & 4)) && state.mode !== "tuner")
     for (const k of Object.keys(lit)) lit[k] = "off";
   return lit;

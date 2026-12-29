@@ -11,9 +11,12 @@
 #include <string.h>
 #include "px_dsp.h"
 
-/* the FX button's group, written out again here (ui.h's UI_FXB is the firmware's): gate, BST, comp, SFX, EQ (v70, v75: BST) */
+/* the FX button's group, written out again here: gate, BST, comp, SFX, EQ (v70, v75: BST) */
 #define UI_NFX 5
 static const uint8_t UI_FXB[UI_NFX] = { PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_SFX, PX_B_EQ };
+#define UI_NBTN (PX_NBLK + 1u)
+static uint8_t btn_of[UI_NBTN] = {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5};   /* (px_store.h's defaults) */
+static unsigned st_btn_of(unsigned b) { return btn_of[b]; }
 
 /* ---- port C and the 595: DS PC8, SHCP PC5, STCP PC6, OE PC7 (low = outputs on); a 0 on an output lights it */
 enum { R_OUT = 0, R_DIR = 2, R_PU = 4, R_PD = 5 };
@@ -89,6 +92,13 @@ int main(void)
         }
         ok(good, "each block alone lights its own button");
         ok(every, "every block has a light (the FX group's five: FX)");
+    }
+    {
+        memset(&p, 0, sizeof p); p.valve_on = 1;
+        lights_update(&p, 0, 0, 0); ok(lit() == (1u << W_FX | 1u << W_HOME), "Valve alone: FX");
+        btn_of[10] = 5; btn_of[PX_B_GATE] = 4; btn_of[PX_B_EQ] = 6; p.on[PX_B_GATE] = p.on[PX_B_EQ] = 1;
+        lights_update(&p, 0, 0, 0); ok(lit() == (1u << W_REV | 1u << W_DLY | 1u << W_HOME), "moved to other buttons: Valve lights REV, the gate DLY, a block on no button nothing");
+        btn_of[10] = btn_of[PX_B_GATE] = btn_of[PX_B_EQ] = 0;
     }
     memset(&p, 0, sizeof p);
     for (int b = 0; b < PX_NBLK; b++) p.on[b] = 1;

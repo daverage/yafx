@@ -43,8 +43,7 @@ the LCD. It works as the pedal does, through `POST down` and `POST up`: a button
 HOME 0.7 s for the tuner, then release and hold it again for **Global**. Select **Diagnostics** at the bottom of Global.
 Press both footswitches together to open the tuner. Hold PARA for 0.8 s to open SAVE, or click PARA twice to open MOVE.
 
-Tap FX until **VALVE INPUT** appears and turn PARA to change Drive. Tap FX again and turn PARA to change output Level.
-Press PARA to toggle Valve. Both controls are also available in the simulated editor under **Sound → Valve**.
+Tap FX until **VALVE INPUT** appears under the patch name and press PARA to open its page: on / off, Drive and Level. Both controls are also available in the simulated editor under **Sound → Valve**.
 
 | Control | Mouse or touch | Keys |
 | --- | --- | --- |
@@ -157,8 +156,8 @@ before it is answered, so a state read right after a press shows the press.
 | --- | --- |
 | `GET info` | `{kind: "pedal" \| "update", port, flash, controls, log}`; `port` is the MIDI port name, `null` when none |
 | `GET state` | the pedal's state (below) |
-| `POST press/NAME` | a control: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`; `push_long` (hold PUSH for SAVE), `dpush` (double click PUSH for MOVE), `home_long` (hold HOME for the tuner, or for Global when already on the tuner), `fx_long` (hold FX for MIDI), `feet` (both footswitches for the tuner) |
-| `POST down/NAME`, `POST up/NAME` | a button goes down, comes up: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`. HOME, PUSH and FX act at a short release, or after a continuous hold of 0.7 s, 0.8 s and 0.8 s, respectively. Release HOME and hold it again to go from the tuner to Global. A PUSH click on the chain opens the block and a second one within 350 ms opens MOVE. Other buttons act when they go down. Press both footswitches within 150 ms to cancel the first one's step and open the tuner. |
+| `POST press/NAME` | a control: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`; `push_long` (hold PUSH for SAVE), `dpush` (double click PUSH for MOVE), `home_long` (hold HOME for the tuner, or for Global when already on the tuner), `fx_long` `mod_long` `amp_long` `cab_long` `dly_long` `rev_long` (hold a block button: edit its block), `home_fx` (MIDI), `home_cab` (the footswitch mode), `home_push` (BYPASS), `feet` (both footswitches for the tuner) |
+| `POST down/NAME`, `POST up/NAME` | a button goes down, comes up: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`. Every button but the footswitches acts at a short release, or after a continuous hold: HOME 0.7 s, PUSH 0.8 s, the block buttons 0.5 s. HOME down together with FX, CAB or PUSH is a shortcut. Release HOME and hold it again to go from the tuner to Global. A PUSH click on the chain opens the block and a second one within 350 ms opens MOVE. The footswitches act when they go down. Press both footswitches within 150 ms to cancel the first one's step and open the tuner. |
 | `POST knob/N[?fast]` | the PARA knob N detents (negative: the other way); `fast` is the quick-turn step of 5 |
 | `POST volume/N` | the MASTER knob, 0..100 |
 | `POST battery/MV[/USB_MV]` | the battery voltage the screen shows; `USB_MV` above 4300 shows "USB" |
@@ -187,6 +186,8 @@ before it is answered, so a state read right after a press shows the press.
 `slot` is 0..51 (the pedal shows 1..52); `dirty`: the sound differs from its slot (the pedal's "EDITED"); `saved`: the
 slot holds a saved preset (0: factory); `mode`: the page, one of `chain` `block` `edit` `tuner` `save` `move` `midi` `list` `diag` `valve` `global` `patch` `scenes` `footswitch` `paths`; `block`:
 the focused block (0 GATE, 1 DYNAMICS, 2 PITCH, 3 SYNTH, 4 SFX, 5 EQ, 6 MOD, 7 DRIVE, 8 FILTER, 9 BST);
+`global.buttons`: the face button of each block and of Valve (docs/EDITOR-PROTOCOL.md, GLOBAL);
+`switched`: what the footswitches are changing now, [control, value] pairs (docs/EDITOR-PROTOCOL.md, protocol 25), on top of `preset`;
 `writes_ok` is 0 once the firmware tried to write outside the preset area of the flash; `frame` counts the drawing
 calls: it changes when the screen does; `knob`: the detents PARA has turned since the start; `held`: the buttons that are
 down (`POST down`). `preset` is the current sound, as in `docs/EDITOR-PROTOCOL.md`. Its Valve fields are

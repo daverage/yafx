@@ -393,6 +393,7 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .fscol h4 { grid-column: 1 / -1; margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--ink); }
 .fsel { display: contents; font-size: 0.8125rem; color: var(--dim); }
 .fsel[hidden] { display: none; }
+.fsval { grid-column: 1 / -1; font-weight: 400; color: var(--dim); }
 .fsel select { min-block-size: 34px; inline-size: 100%; border-color: transparent; padding-inline: 4px 26px; background-position: right 2px center; justify-content: flex-end; text-align: end; text-align-last: end; color: var(--ink); }
 .fsmore summary { cursor: pointer; font-size: 0.8125rem; color: var(--faint); }
 .fsmore p { margin-block: 6px 2px; font-size: 0.8125rem; color: var(--faint); max-inline-size: 70ch; }

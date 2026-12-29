@@ -34,7 +34,9 @@ static int sh_shift(int note, int key, int scale, int steps)
 }
 static void sh_set(px_sharm *h, float sr, const uint8_t *q)   /* KEY, SCALE, INTERVAL, MIX, GLIDE */
 {
-    h->key = (uint8_t)sh_key(q[0]); h->scale = (uint8_t)sh_scale(q[1]); h->steps = SH_STEP[sh_ivl(q[2])];
+    const int steps = SH_STEP[sh_ivl(q[2])];
+    if (h->init && (steps < 0) != (h->steps < 0)) h->duck = 200;   /* from above to below or back: out and in again (4.5 ms), as the shifter's filter is switched there; it clicked */
+    h->key = (uint8_t)sh_key(q[0]); h->scale = (uint8_t)sh_scale(q[1]); h->steps = (int8_t)steps;
     h->mix = f01(q[3]) * 1.1f;
     h->glk = onepole_k(sr, 0.0015f + f01(q[4]) * f01(q[4]) * 0.15f);
     h->sr = sr;
@@ -75,6 +77,7 @@ static inline float sh_env(px_sharm *h, const float a)
     if (!open) { if (m->rest < (1 << 20)) m->rest++; if (m->rest > 882 && m->ok) { m->ok = 0; m->cnt = 0; m->cand = 0.0f; } }
     else if (m->ok) m->rest = 0;
     if (h->pend && ++h->wait > 1400) h->pend = 0;     /* ~30 ms: the same note picked again */
+    if (h->duck) { h->duck--; return 0.0f; }
     return h->pend || h->note < 0 ? 0.0f : 1.0f;
 }
 static inline float sh_track(px_sharm *h, float x)

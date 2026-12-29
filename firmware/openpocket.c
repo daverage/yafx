@@ -658,6 +658,7 @@ static void load_preset(uint32_t i)
     st_get(i, &PRESET);
     ui_fs = st_fs_of(i);
     st_gs_of(i, ui_gs);
+    st_fx_of(i, ui_fx);
     st_scene_of(i, &scene);
     ui_scene_load(&scene);
     ui_fs_mode_load(st_mode_of(i));      /* v100: the footswitch mode it was saved in */
@@ -942,7 +943,7 @@ static void app_main(void)
         px_usb_service(now);             /* web installer: handshake, update, UBOOT soft key */
         px_midi_service();               /* USB-MIDI: Program / Control Change in, the pedal's own changes out */
         lt_style = st_cfg.lights & 3u; lt_off = (st_cfg.lights >> 2) & 1u; lt_c = ui_tn_c; lt_have = ui_tn_have;   /* v75 */
-        lights_update(&PRESET, ui_mode == M_TUNER, ui_byp, now);   /* the button lights follow the blocks */
+        lights_update(ui_fx_view(), ui_mode == M_TUNER, ui_byp, now);   /* the button lights follow the blocks */
         if (ui_mode != M_TUNER) status_corner(now, safe);   /* DSP load in the status corner */
         if (ui_tn_dirty) {                               /* v75: the knob moved the tuner's A: kept with the next save */
             ui_tn_dirty = 0;

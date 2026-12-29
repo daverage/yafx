@@ -1,9 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * OpenPocket — what the button lights show (issue #8). px_leds.h drives them; this decides them, once per main-loop
  * pass, from the preset being played:
- *   FX                          lit while Valve or any block of the FX button's group is on (gate, BST, comp, SFX, EQ)
- *   AMP, CAB                    v70: lit while SYNTH (AMP) or OCTAVE (CAB) is on
- *   MOD, DLY, REV               lit while their block is on
+ *   FX MOD AMP CAB DLY REV      lit while any of the button's blocks is on (st_cfg.btn: which blocks are whose; Valve counts as one)
  *   HOME                        lit while the pedal plays, blinks (2 Hz) while the tuner is open (v70)
  *   (all)                       dark while BYPASS is engaged, except the tuner's blink (v70)
  * The bits are the LED map's, read on a BlackBox (2026-11-06): 0 HOME, 1 FX, 2 AMP, 3 MOD, 4 DLY, 5 REV, 6 CAB,
@@ -13,7 +11,8 @@
  * v75 (the global settings, px_store.h st_cfg.lights): TUNER LIGHTS, how the seven lights show the tuner: BLINK (HOME, as above), NEEDLE (one light moves along the
  * row from HOME to CAB with the cents, the three in the middle (AMP MOD DLY) steady when in tune), STROBE (one light chases along the row, toward the side the note is
  * out to, faster the further out: the steady middle three when in tune); and LIGHTS OFF (all dark outside the tuner). On / off lights only: no brightness.
- * Included by openpocket.c (after ui.h: UI_FXB) and by tests/lightsim.c. */
+ * Included by openpocket.c (after ui.h, which declares UI_NBTN and st_btn_of; px_store.h, later, defines it) and by
+ * tests/lightsim.c. */
 #pragma once
 #include <stdint.h>
 #include "px_leds.h"
@@ -43,14 +42,11 @@ static uint8_t lights_of(const px_preset_t *p, int tuner, int bypass, uint32_t n
     const uint8_t home = tuner ? !((now / LT_BLINK_MS) & 1u) : !bypass;
     if (home) v |= 1u << LT_HOME;
     if (bypass) return v;
-    if (p->valve_on) v |= 1u << LT_FX;
-    for (int i = 0; i < UI_NFX; i++)
-        if (p->on[UI_FXB[i]]) v |= 1u << LT_FX;
-    if (p->on[PX_B_SYN]) v |= 1u << LT_AMP;           /* v70: the AMP button is SYNTH, CAB is PITCH; v99: DLY is DRIVE, REV FILTER */
-    if (p->on[PX_B_MOD]) v |= 1u << LT_MOD;
-    if (p->on[PX_B_DRIVE]) v |= 1u << LT_DLY;
-    if (p->on[PX_B_FILTER]) v |= 1u << LT_REV;
-    if (p->on[PX_B_PITCH]) v |= 1u << LT_CAB;
+    static const uint8_t LT_OF[6] = {LT_FX, LT_MOD, LT_AMP, LT_CAB, LT_DLY, LT_REV};   /* (st_cfg.btn's order) */
+    for (uint32_t i = 0; i < UI_NBTN; i++) {
+        const unsigned bt = st_btn_of(i);
+        if ((i < PX_NBLK ? p->on[i] : p->valve_on) && bt < 6u) v |= (uint8_t)(1u << LT_OF[bt]);
+    }
     return v;
 }
 static void lights_show(uint8_t lit)                                 /* written only when the byte changes */

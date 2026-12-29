@@ -141,11 +141,11 @@ int main(void)
 
     /* v100: each slot keeps the footswitch mode it was saved in; earlier saves and factory slots have none */
     CHECK(st_mode_of(5) == 0xFFu && st_mode_of(6) == 0xFFu, "a save without a mode, and a factory slot: no footswitch mode");
-    CHECK(st_save_scene(5, &p, 0xC5u, 0, 0, 2u) == 0 && st_save_scene(7, &p, 0xFFu, 0, 0, 1u) == 0, "save slot 6 in SCENE mode, slot 8 in STOMP");
+    CHECK(st_save_scene(5, &p, 0xC5u, 0, 0, 2u, 0) == 0 && st_save_scene(7, &p, 0xFFu, 0, 0, 1u, 0) == 0, "save slot 6 in SCENE mode, slot 8 in STOMP");
     reboot();
     CHECK(st_mode_of(5) == 2u && st_mode_of(7) == 1u && st_fs_of(5) == 0xC5u, "after a reboot: each slot's own footswitch mode");
     CHECK(st_save_fs(7, &p, 0xFFu) == 0 && st_mode_of(7) == 0xFFu, "a save without a mode clears it");
-    CHECK(st_save_scene(7, &p, 0xFFu, 0, 0, 9u) == 0 && st_mode_of(7) == 0xFFu, "a mode out of range is stored as none");
+    CHECK(st_save_scene(7, &p, 0xFFu, 0, 0, 9u, 0) == 0 && st_mode_of(7) == 0xFFu, "a mode out of range is stored as none");
 
     /* v75: the global settings (st_cfg): defaults when the store never had them, kept across a save and a reboot, damaged -> the defaults */
     {
@@ -283,7 +283,7 @@ int main(void)
         memcpy(first.name[1], "Rhythm", 7);
         for (unsigned i = 0; i < PX_SCENES - 1u; i++) px_scene_capture(&first.other[i], &patch);
         first.other[0].volume = 12;
-        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &first, 0xFFu) == 0, "scene bank saves");
+        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &first, 0xFFu, 0) == 0, "scene bank saves");
         reboot();
         st_scene_of(slot, &got);
         CHECK(!memcmp(&first, &got, sizeof got), "two-scene bank and hidden C survive reboot");
@@ -295,7 +295,7 @@ int main(void)
         for (int cut = 0; cut < 13800; cut += 47) {
             cut_at = cut;
             dead = ops = 0;
-            const int rc = st_save_scene(slot, &patch, 0xFFu, 0, &next, 0xFFu);
+            const int rc = st_save_scene(slot, &patch, 0xFFu, 0, &next, 0xFFu, 0);
             if (rc) {
                 st_scene_of(slot, &got);
                 CHECK(!memcmp(&first, &got, sizeof got), "failed scene save rolls back the in-memory slot");
@@ -329,7 +329,7 @@ int main(void)
         do t = (t + 1u) % 8u; while (t == patch.type[b] || px_type_retired((int)b, (int)t));
         alt[b] = (uint8_t)t;
         px_scene_set_types(&rec.other[0], alt);
-        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &rec, 0xFFu) == 0, "G1: scene bank with its own types saves");
+        CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &rec, 0xFFu, 0) == 0, "G1: scene bank with its own types saves");
         reboot();
         st_scene_of(slot, &got);
         CHECK(!memcmp(&rec, &got, sizeof got), "G1: the scene's types survive a power cycle");
@@ -360,6 +360,56 @@ int main(void)
         CHECK(g.on[PX_B_DRIVE] && g.type[PX_B_DRIVE] == PX_DRV_FUZZFACE && g.p[PX_B_DRIVE][2] == 40, "F1: the other blocks, and a Fuzz Face value, are not turned by the pedal");
         st_get(40, &g);
         CHECK(!st_saved(40), "a slot never saved stays factory");
+    }
+    {   /* the face buttons' blocks: a block of their own in sector 1's gap */
+        px_preset_t p; px_preset_factory(&p, 2);
+        CHECK(st_cfg.btn[PX_B_MOD] == 1 && st_cfg.btn[PX_B_FILTER] == 5 && !st_cfg.btn[PX_B_GATE] && !st_cfg.btn[10], "face buttons: the defaults in a store that never had them");
+        const uint8_t hpf = st_cfg.g.hpf;
+        st_cfg.btn[PX_B_GATE] = 5; st_cfg.btn[10] = 6; CHECK(st_save(2, &p) == 0, "(saved)"); reboot();
+        CHECK(st_cfg.btn[PX_B_GATE] == 5 && st_cfg.btn[10] == 6 && st_cfg.btn[PX_B_MOD] == 1 && st_cfg.g.hpf == hpf, "face buttons: kept after a reboot, the other settings beside them");
+        nor[st_cur + ST_BTN_OFF + 3] ^= 1u; reboot();
+        CHECK(st_cfg.btn[PX_B_GATE] == 0 && st_cfg.btn[10] == 0 && st_saved(2) && st_cfg.g.hpf == hpf, "face buttons: damaged: the defaults, the rest stays");
+        CHECK(st_reset(2) == 0, "(reset)");
+    }
+    {   /* a footswitch that controls any setting: four bytes a preset in the extension sectors' spare bytes */
+        static uint8_t snapshot[sizeof nor];
+        const uint8_t a[4] = {35, 80, 0x80 | 56, 0}, b[4] = {60, 12, 0xFF, 0xFF}, none[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+        uint8_t got[4];
+        px_preset_t p;
+        px_scene_record sc;
+        for (uint32_t k = 0; k < ST_NSLOT; k++) if (st_scene[k].start) st_reset(k);
+        px_preset_factory(&p, 3);
+        CHECK(st_save_scene(3, &p, 0xFFu, 0, 0, 1u, a) == 0 && st_save_scene(40, &p, 0xFFu, 0, 0, 1u, b) == 0, "any setting: two slots saved");
+        reboot();
+        st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: slot 4 (the first extension sector) after a power cycle");
+        st_fx_of(40, got); CHECK(!memcmp(got, b, 4), "any setting: slot 41 (the second)");
+        st_fx_of(4, got); CHECK(!memcmp(got, none, 4), "any setting: another slot has none");
+        CHECK(st_save(7, &p) == 0, "another preset saved"); reboot();
+        st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: kept when another preset is saved");
+        {   /* what 0.19.15 checks: the header's CRC covers the slots and the scene records only */
+            st_hdr_t h; memcpy(&h, nor + st_cur, sizeof h);
+            uint32_t c = st_crc(); c = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, c);
+            CHECK(h.ver == ST_VER && h.crc == (uint16_t)c, "any setting: an earlier version accepts the store");
+            st_scene_of(3, &sc); CHECK(!sc.start, "any setting: without scenes the preset has none");
+        }
+        memcpy(snapshot, nor, sizeof nor);
+        nor[st_scene_off(st_cur, 0) + ST_FX_OFF + 1] ^= 1u; reboot();
+        st_fx_of(3, got); CHECK(!memcmp(got, none, 4) && st_saved(3), "any setting: damaged bytes read as none, the presets stay");
+        st_fx_of(40, got); CHECK(!memcmp(got, b, 4), "any setting: the other sector's stay");
+        memcpy(nor, snapshot, sizeof nor);
+        nor[st_scene_off(st_cur, 0) + ST_FX_OFF + 104] = 0xFF; reboot();
+        st_fx_of(3, got); CHECK(!memcmp(got, none, 4), "any setting: a sector an earlier version wrote: none");
+        memcpy(nor, snapshot, sizeof nor); reboot();
+        for (int cut = 0; cut < 14200; cut += 53) {
+            cut_at = cut; dead = ops = 0;
+            const int rc = st_save_scene(3, &p, 0xFFu, 0, 0, 1u, b);
+            if (rc) { st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: a failed save rolls back"); }
+            cut_at = -1; reboot();
+            st_fx_of(3, got); CHECK(!memcmp(got, a, 4) || !memcmp(got, b, 4), "any setting: a power cut leaves the old or the new");
+            memcpy(nor, snapshot, sizeof nor); reboot();
+        }
+        CHECK(st_reset(3) == 0 && st_reset(40) == 0, "reset"); reboot();
+        st_fx_of(3, got); CHECK(!memcmp(got, none, 4), "any setting: a factory reset clears it");
     }
     loader_bytes_clear();
     printf(fails ? "%d FAILED\n" : "store tests passed\n", fails);

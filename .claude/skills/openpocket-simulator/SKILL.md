@@ -23,8 +23,8 @@ the simulator (a few seconds). Stop it with Ctrl-C or by killing the process **y
 
 | Do | Request |
 | --- | --- |
-| A footswitch or button | `curl -X POST $U/api/press/NAME`: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`; `push_long` (SAVE), `dpush` (MOVE), `home_long` (tuner) |
-| Hold a button | `curl -X POST $U/api/down/NAME`, later `$U/api/up/NAME`: the same ten names, timed as the firmware does (HOME 0.7 s, PUSH 0.8 s, double click 350 ms) |
+| A footswitch or button | `curl -X POST $U/api/press/NAME`: `fs_up` `fs_dn` `fx` `home` `push` `mod` `amp` `cab` `dly` `rev`; `push_long` (SAVE), `dpush` (MOVE), `home_long` (tuner), `amp_long` and the like (edit the button's block), `home_fx` (MIDI), `home_cab` (footswitch mode), `home_push` (BYPASS) |
+| Hold a button | `curl -X POST $U/api/down/NAME`, later `$U/api/up/NAME`: the same ten names, timed as the firmware does (HOME 0.7 s, PUSH 0.8 s, block buttons 0.5 s, double click 350 ms) |
 | Turn the knob | `curl -X POST $U/api/knob/3` (negative: other way; `?fast` for steps of 5) |
 | Volume, battery, tuner pitch | `POST $U/api/volume/55`, `/api/battery/3640[/USB_MV]`, `/api/tuner/110` |
 | Bypass, load in the status text | `POST $U/api/bypass/1`, `/api/load/17` |
@@ -35,7 +35,7 @@ the simulator (a few seconds). Stop it with Ctrl-C or by killing the process **y
 
 Every request is applied before it is answered. The pedal's pages: `chain` (PLAY) -> `block` -> `edit`; `push_long` opens
 `save` (knob picks the slot, `push` saves); `home_long` opens the tuner, any control leaves it. A worked path to change a
-setting: `press/amp`, `knob/2`, `press/push`, `knob/8`, then `state` shows `preset.p[3][0]` up by 8 and `dirty: 1`.
+setting: `press/amp_long`, `knob/2`, `press/push`, `knob/8`, then `state` shows `preset.p[3][0]` up by 8 and `dirty: 1`.
 Prove a screen claim by reading `screen.png`, not only the state.
 
 ## Browser

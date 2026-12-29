@@ -207,7 +207,7 @@ function renderConn() {
       h("dt", { text: "USB MIDI port" }), h("dd", { text: info.port }),
       h("dt", { text: "Editor protocol" }), h("dd", { text: `version ${info.proto}` }),
       h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." }))),
-    h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "hold FX for 0.8 s" }),
+    h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "press HOME and FX together" }),
       " for Channel (Omni or 1 to 16) and Send. The editor cannot read or change them. ",
       h("a", { href: "guide.html?doc=MIDI", target: "_blank", rel: "noopener" }, "The MIDI reference ", icon("ext"))));
 }

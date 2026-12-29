@@ -6,7 +6,7 @@ import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slo
 import { costPct, costMax, costFit } from "./pxcost.js";
 import { LOAD_LIMIT, WARN_AT, reading, othersLoad, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
-import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION } from "./pxedit.js";
+import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION, FX } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
 import { badgeTiles, renderRoute } from "./edroute.js";
 import { lanes, fromLanes, dropInto, moveSplit, moveMerge } from "./pxroute.js";
@@ -40,6 +40,58 @@ function fsOptions(sel, v) {
   for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"]] : []), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
   sel.value = v;
 }
+// protocol 25: a footswitch controls any setting: what (a block, Valve ...), which of its settings, latching or momentary, the value it changes to.
+// The groups of the first list: 0..9 a block, "v" Valve, else the control itself; "w": the older momentary Whammy, listed only while it is assigned
+const SIDES = [["fsl", "left", "Left"], ["fsr", "right", "Right"]];
+const fxMax = (c) => (c < FX.ON || c === FX.VDRIVE || c === FX.VOL ? 100 : c === FX.VLEVEL ? VALVE_LEVEL_MAX : 1);
+const fxHasValue = (c) => fxMax(c) > 1;
+const fxGroup = (c) => (c < FX.ON ? String(Math.floor(c / 5)) : c < FX.VDRIVE ? String(c - FX.ON) : c <= FX.VON ? "v" : String(c));
+const fxNow = (c, p = app.st.preset) => (c < FX.ON ? p.p[Math.floor(c / 5)][c % 5] : c === FX.VDRIVE ? p.valveDrive : c === FX.VLEVEL ? p.valveLevel : p.patchVolume);
+const fxTexts = (c) => (c < FX.ON ? typeOf(app.st.preset, Math.floor(c / 5)).params[c % 5]?.texts : c === FX.VDRIVE ? texts(driveText) : c === FX.VLEVEL ? texts(levelText, VALVE_LEVEL_MAX) : texts(patchText));
+const fxValue = (c, v) => pretty(String(fxTexts(c)?.[v] || v));
+/** a footswitch's assignment in words: { what, block (its tile, or null) } */
+export function switchText(s) {
+  const c = s.ctl, b = c < FX.VDRIVE ? +fxGroup(c) : null;
+  const what = c < FX.ON ? `${blk(b).title}: ${typeOf(app.st.preset, b).params[c % 5]?.title || `setting ${c % 5 + 1}`}` : b !== null ? blk(b).title
+    : { [FX.VDRIVE]: "Valve: Drive", [FX.VLEVEL]: "Valve: Level", [FX.VON]: "Valve", [FX.VOL]: "Patch volume", [FX.PA]: "Path A", [FX.PB]: "Path B", [FX.BYP]: "Bypass" }[c]
+    || (c < FX.NONE ? `Scene ${"ABC"[c - FX.SCENE]}` : "Nothing");
+  return { what, block: b, value: c < FX.NONE && fxHasValue(c) ? fxValue(c, s.value) : "" };
+}
+const fxStart = (c) => (fxHasValue(c) && fxNow(c) * 2 <= fxMax(c) ? fxMax(c) : 0);   // (as the pedal: away from the value the patch has)
+function options(sel, opts, v) {
+  if (document.activeElement === sel && sel.value === v) return;
+  sel.textContent = "";
+  for (const [value, text] of opts) sel.append(h("option", { value, text }));
+  sel.value = v;
+}
+function renderSwitch(i) {
+  const [id, side] = SIDES[i], s = fs.switches[i], c = s.ctl, whammy = fs[side] === WHAMMY_ACTION, scenes = app.st?.scenes?.start ? app.st.scenes.count || 3 : 0;
+  const g = whammy ? "w" : fxGroup(c), shown = Math.max(scenes, c >= FX.SCENE && c < FX.NONE ? c - FX.SCENE + 1 : 0);
+  options($(id), [[String(FX.NONE), "Nothing"], ...app.cat.blocks.map((B, b) => [String(b), B.title]), ["v", "Valve"], [String(FX.VOL), "Patch volume"], [String(FX.BYP), "Bypass (dry guitar)"],
+    [String(FX.PA), "Path A"], [String(FX.PB), "Path B"], ...["A", "B", "C"].slice(0, shown).map((n, k) => [String(FX.SCENE + k), `Scene ${n}`]), ...(whammy ? [["w", whammyOption()[0][1]]] : [])], g);
+  const set = c < FX.VDRIVE || g === "v";
+  $(`${id}setrow`).hidden = whammy || !set;
+  if (set && !whammy) {
+    const b = +g, ps = g === "v" ? [[FX.VDRIVE, "Drive"], [FX.VLEVEL, "Level"]] : typeOf(app.st.preset, b).params.map((q, k) => [b * 5 + k, q.title]);
+    if (c < FX.ON && !ps.some(([x]) => x === c)) ps.push([c, `Setting ${c % 5 + 1} (not in this effect)`]);
+    options($(`${id}set`), [[g === "v" ? FX.VON : FX.ON + b, "On / off"], ...ps], String(c));
+  }
+  $(`${id}actrow`).hidden = whammy || c >= FX.NONE;
+  $(`${id}act`).value = s.momentary ? "1" : "0";
+  const range = $(`${id}val`), has = c < FX.NONE && fxHasValue(c);
+  $(`${id}valrow`).hidden = !has;
+  if (has) {
+    range.max = fxMax(c);
+    if (document.activeElement !== range) range.value = s.value;
+    if (!$(`${id}out`).querySelector("input")) $(`${id}out`).textContent = fxValue(c, +range.value);
+    range.setAttribute("aria-valuetext", fxValue(c, +range.value));
+  }
+}
+function setSwitch(i, to) {
+  const s = { ...fs.switches[i], ...to };
+  if (to.ctl !== undefined) { s.value = fxStart(s.ctl); if (fs.switches[i].ctl >= FX.NONE) s.momentary = false; }
+  setFs({ switches: i ? [undefined, s] : [s, undefined] });
+}
 function renderFs() {
   const row = $("fsrow");
   row.hidden = !fs;
@@ -51,13 +103,19 @@ function renderFs() {
   $("scenemode").setAttribute("aria-pressed", String(!!scenes));
   $("fsassignments").hidden = !fs.stomp && !scenes || (!!scenes && !fs.gestures);   // v100: SCENE mode shows the gestures only
   for (const id of ["fsl", "fsr"]) $(id).closest("label").hidden = !!scenes;
-  if (document.activeElement !== $("fsl")) fsOptions($("fsl"), fsValid(fs.left));
-  if (document.activeElement !== $("fsr")) fsOptions($("fsr"), fsValid(fs.right));
+  SIDES.forEach(([id, side, name], i) => {
+    if (fs.switches && !scenes) renderSwitch(i);
+    else {
+      for (const x of ["setrow", "actrow", "valrow"]) $(id + x).hidden = true;
+      if (!fs.switches && document.activeElement !== $(id)) fsOptions($(id), fsValid(fs[side]));
+    }
+    $(`${id}name`).textContent = fs.engaged?.[i] ? `${name}, switched` : name;
+  });
   document.querySelectorAll("#fsrow [data-gest]").forEach((el) => { el.hidden = !fs.gestures; });   // an older pedal has no gestures
   if (fs.gestures) GEST.forEach(([id], i) => {
     const s = $(id);
     if (document.activeElement !== s) gestOptions(s, fs.gestures[i]);
-    s.disabled = fs.stomp && (i < 2 ? fs.left : fs.right) === WHAMMY_ACTION;
+    s.disabled = fs.stomp && !scenes && ((i < 2 ? fs.left : fs.right) === WHAMMY_ACTION || !!fs.switches?.[i < 2 ? 0 : 1].momentary);
   });
   const st = $("fsstate");
   st.textContent = fs.bypass ? "Bypassed" : "";
@@ -359,7 +417,8 @@ function renderTiles() {
       h("span", { class: "tl", text: B.label }), " ", h("span", { class: "tn", text: typeOf(p, b).title }));
     const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
       h("i"), h("span", { text: is ? "On" : "Off" }));
-    const mark = fs ? (fs.left === b ? "L" : "") + (fs.right === b ? (fs.left === b ? "+R" : "R") : "") : "";   // the footswitches assigned to it (STOMP mode)
+    const uses = (i) => !!fs && ((i ? fs.right : fs.left) === b || (!!fs.switches && fs.switches[i].ctl < FX.VDRIVE && +fxGroup(fs.switches[i].ctl) === b));
+    const mark = (uses(0) ? "L" : "") + (uses(1) ? (uses(0) ? "+R" : "R") : "");   // the footswitches assigned to it (STOMP mode)
     const [gc, gr, extra] = routed ? place(b) : [0, "", ""];
     const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}${extra}`, "data-b": b, style: `--c:${B.color}${routed ? `;grid-column:${gc};grid-row:${gr}` : ""}` }, tsel, pw, h("i", { class: "share" }),
       ...(mark ? [h("i", { class: "fsb", text: mark, title: `${mark === "L" ? "Left" : mark === "R" ? "Right" : "Both"} footswitch${fs.stomp ? "" : " (in Stomp mode)"}` })] : []));
@@ -624,8 +683,20 @@ export function initSound() {
       await refreshFs();
     });
   };
-  $("fsl").onchange = () => setFs({ left: +$("fsl").value });
-  $("fsr").onchange = () => setFs({ right: +$("fsr").value });
+  SIDES.forEach(([id, side], i) => {
+    $(id).onchange = () => {
+      const v = $(id).value;
+      if (!fs.switches) setFs({ [side]: +v });
+      else if (v !== "w") setSwitch(i, { ctl: v === "v" ? FX.VON : +v < app.cat.blocks.length ? FX.ON + +v : +v });
+    };
+    $(`${id}set`).onchange = () => setSwitch(i, { ctl: +$(`${id}set`).value });
+    $(`${id}act`).onchange = () => setSwitch(i, { momentary: $(`${id}act`).value === "1" });
+    const range = $(`${id}val`), out = $(`${id}out`);
+    range.oninput = () => { out.textContent = fxValue(fs.switches[i].ctl, +range.value); range.setAttribute("aria-valuetext", out.textContent); };
+    range.onchange = () => setSwitch(i, { value: +range.value });
+    range.onblur = renderFs;
+    typable(out, range, () => ({ name: "Change to", texts: fxTexts(fs.switches[i].ctl), value: () => +range.value, show: renderFs, set: (v) => { range.value = v; setSwitch(i, { value: v }); } }));
+  });
   GEST.forEach(([id], i) => { $(id).onchange = () => setFs({ gestures: GEST.map((_, j) => (j === i ? +$(id).value : undefined)) }); });   // (v75: only the one that changed)
   on("ping", () => { notePing(); renderShares(); renderCosts(); runMeter(); });
   $("onoff").onclick = () => toggle(app.focus);

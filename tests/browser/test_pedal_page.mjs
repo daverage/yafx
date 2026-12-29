@@ -76,7 +76,9 @@ for (const control of ["fs_up", "fs_dn", "fx", "mod", "amp", "cab", "dly", "rev"
   ok(s.last_press === control, `mouse: ${control}`);
 }
 let s = await state();
-ok(s.mode === "chain", "HOME: back on the chain page");
+ok(s.mode === "list", "HOME on PLAY: the patch list (the block buttons only select)");
+await press("home");
+ok((await state()).mode === "chain", "HOME: back on the chain page");
 
 // ---- 4. holds, as the firmware times them ----
 const home = await box("[data-control=home]");
@@ -147,8 +149,8 @@ s = await until((x) => x.volume === 100);
 ok(s.volume === 100, "MASTER in focus: End is 100");
 await page.locator("#master").blur();
 
-await post("/api/press/amp");
-await post("/api/knob/2");                             // (the AMP button opens the SYNTH page since v70: two settings down the page)
+await post("/api/press/amp_long");
+await post("/api/knob/2");                             // (the AMP button held opens the SYNTH page since v70: two settings down the page)
 await post("/api/press/push");
 s = await until((x) => x.mode === "edit");
 const synSum = (x) => x.preset.p[3].reduce((a, v) => a + v, 0);   /* (the SYNTH block's settings: whichever one the knob edits) */
@@ -207,12 +209,12 @@ await page.locator("[data-control=dly]").focus();
 await key("Enter", "dly");
 await key(" ", "dly");
 await page.locator("[data-control=dly]").blur();
-await post("/api/press/home");
+ok((await state()).mode === "chain", "DLY pressed twice: selects only, still on the chain");   // (HOME here would open the patch list)
 
 // ---- 8. state lights the buttons ----
 const litBecomes = (name, level) => page.waitForSelector(`[data-control=${name}][data-lit=${level}]`, { timeout: 2000 }).then(() => true, () => false);
 ok(await litBecomes("home", "focus"), "HOME is lit brightest on the chain");
-await post("/api/press/dly");
+await post("/api/press/dly_long");
 ok(await litBecomes("dly", "focus") && await litBecomes("home", "on"), "the DLY page: DLY brightest, HOME back to lit");
 const sysex = async (bytes) => fetch(sim.url + "/api/sysex", { method: "POST", body: JSON.stringify([0xF0, 0x7D, 0x4F, 0x50, ...bytes, 0xF7]) });
 await post("/api/press/home");

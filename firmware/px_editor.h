@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 24u                             /* 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 25u                             /* 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -165,6 +165,8 @@ static uint32_t ed_state_hash(void)
     h = (h ^ cur_preset) * 16777619u;
     h = (h ^ ui_blk) * 16777619u;
     h = (h ^ (ui_fs | (uint32_t)ui_stomp << 8 | (uint32_t)ui_byp << 9)) * 16777619u;   /* v48: footswitches, STOMP, BYPASS */
+    for (i = 0; i < 4u; i++) h = (h ^ ui_fx[i]) * 16777619u;
+    h = (h ^ (fxs[0].on | (uint32_t)fxs[1].on << 1)) * 16777619u;
     for (i = 0; i < 4u; i++) h = (h ^ ui_gs[i]) * 16777619u;                  /* v75: their gestures */
     h = (h ^ (ui_scene_start | ui_scene << 2 | ui_scene_mode << 4)) * 16777619u;
     h = (h ^ ui_scene_revision) * 16777619u;
@@ -226,8 +228,9 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
     const uint32_t s = a[0];
     int rc = 0;
     px_preset_t q;
-    uint8_t old_slot[ST_SLOT];
+    uint8_t old_slot[ST_SLOT], old_fx[4];
     const px_scene_record old_scene = st_scene[s];
+    memcpy(old_fx, st_fx[s], 4);
     memcpy(old_slot, st_slot[s], sizeof old_slot);
     if (a[1] & 1u) {
         if (n < 2u + ED_P_SIZE || !ed_take_preset(a + 2, n - 2u, &q)) rc = 1;
@@ -243,11 +246,13 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
     } else {
         memset(st_slot[s], 0xFF, ST_SLOT);
         memset(&st_scene[s], 0, sizeof st_scene[s]);
+        memset(st_fx[s], 0xFF, 4);
     }
     if (!rc && (a[1] & 2u) && st_commit()) {    /* not written: RAM keeps what flash holds */
         rc = 2;
         memcpy(st_slot[s], old_slot, sizeof old_slot);
         st_scene[s] = old_scene;
+        memcpy(st_fx[s], old_fx, 4);
     }
     st_gen++;
     ed_b(s); ed_b((uint32_t)rc);
@@ -332,6 +337,7 @@ static void ed_global(const uint8_t *a, uint32_t n)
         }
         if (n >= 17u) st_cfg.g.trn = a[16] & (PX_TRN_LVL | PX_TRN_LIM);   /* what uses the baseline (protocol 19) */
         if (n >= 18u && a[17] <= 3u) st_cfg.g.hum = a[17];   /* HUM FILTER (protocol 21) */
+        if (n >= 18u + ST_NBTN) for (uint32_t k = 0; k < ST_NBTN; k++) if (a[18 + k] <= ST_BTN_NONE) st_cfg.btn[k] = a[18 + k];   /* the face button of each block, then Valve (protocol 25) */
         lt_fix();
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
     }
@@ -341,6 +347,7 @@ static void ed_global(const uint8_t *a, uint32_t n)
     ed_b(st_cfg.g.ir); ed_b(st_cfg.g.rv); ed_b(st_cfg.g.rv_mix); ed_b(st_cfg.g.rv_dec); ed_b(st_cfg.g.rv_tone);   /* the PA output (an older pedal's reply ends before) */
     ed_b(st_cfg.g.trn); ed_b(st_cfg.g.nl); ed_b(st_cfg.g.np); ed_b(st_cfg.g.lp);   /* protocol 19: the training (0 0 0 0: never trained) */
     ed_b(st_cfg.g.hum);                            /* protocol 21: HUM FILTER */
+    for (uint32_t k = 0; k < ST_NBTN; k++) ed_b(st_cfg.btn[k]);   /* protocol 25: the face buttons */
 }
 
 /* protocol 19: TRAIN, the level training (px_level.h): 1 and what to switch on at the end (PX_TRN_*) starts it, 0 stops it, nothing: where it is.
@@ -510,8 +517,19 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
             }
         }
         if (n >= 7u) for (k = 0; k < 4u; k++) if (a[3 + k] != 127u) ui_gs[k] = ui_ga_valid(a[3 + k]) ? a[3 + k] : UI_GA_NONE;
-        ed_b(ui_fs_get(0)); ed_b(ui_fs_get(1)); ed_b(ui_stomp); ed_b(ui_byp);
+        if (n >= 13u) for (k = 0; k < 2u; k++) {       /* protocol 25: what each controls (px_fsx.h, FX_*; 126 nothing, 127 leave it), 1 momentary, the value it changes to */
+            const uint8_t *q3 = a + 7u + 3u * k;
+            if (q3[0] < FX_N || q3[0] == 126u) ui_sw_set((int)k, q3[0] == 126u ? FX_NONE : q3[0], q3[1] == 1u, q3[2]);
+        }
+        for (k = 0; k < 2u; k++) ed_b(fx_has((int)k) ? UI_FS_NONE : ui_fs_get((int)k));
+        ed_b(ui_stomp); ed_b(ui_byp);
         for (k = 0; k < 4u; k++) ed_b(ui_ga_resolve(k, ui_gs[k]));
+        for (k = 0; k < 2u; k++) {                     /* protocol 25: the same assignments, one way for all (127 nothing; the older Whammy only in the first two bytes); then which are engaged */
+            int mom; unsigned v;
+            const unsigned c = ui_sw_view((int)k, &mom, &v);
+            ed_b(c < FX_N ? c : FX_NONE); ed_b(c < FX_N && mom); ed_b(c < FX_N ? v : 0u);
+        }
+        ed_b(fxs[0].on | (uint32_t)fxs[1].on << 1);
         break;
     case ED_SCENE:
         ed_scene(a, n);

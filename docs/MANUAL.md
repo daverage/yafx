@@ -12,22 +12,38 @@ The screenshots are the pedal's real 240 x 240 screen, captured from the [simula
 |---|---|---|
 | **Left / right footswitch** | bottom | previous / next preset (or stomp and scene actions, see [Footswitches](#5-footswitches)) |
 | **PARA (knob and PUSH)** | beside the screen | turn to choose or change; press (PUSH) to open, edit or confirm |
-| **HOME** | button | back; on the chain it opens the preset list |
-| **FX** | button | steps through Gate, Boost / Preamp, Dynamics, Special FX, EQ, Valve and Patch |
-| **MOD, AMP, CAB, DLY, REV** | buttons | jump straight to a block (table below) |
+| **HOME** | button | back to PLAY; on PLAY the patch list. Hold for the tuner, hold again for Global. With another button: a [shortcut](#shortcuts-with-home) |
+| **FX, MOD, AMP, CAB, DLY, REV** | buttons | press to select an effect block, hold to edit it (table below) |
 | **MASTER** | knob | output volume |
 
-The five block buttons keep the names printed on the case, but they open YAFX's blocks:
+The six block buttons keep the names printed on the case, but they stand for YAFX's blocks. As delivered:
 
-| Button | Opens |
+| Button | Its blocks |
 |---|---|
+| FX | Gate, Boost / Preamp, Dynamics, Special FX, EQ, Valve |
 | MOD | Modulation |
 | AMP | Synth |
 | CAB | Pitch |
 | DLY | Drive / Fuzz |
 | REV | Filter |
 
-Pressing a block button a second time switches that block on or off. FX covers the other five blocks: Gate, Boost / Preamp, Dynamics, Special FX and EQ, then the Valve and Patch pages.
+- **Press**: selects the button's block on PLAY. Press again for the next block on the same button, along the chain, with Valve last. If an effect's page is open, the press opens the page of the next block instead.
+- **Hold** (0.5 s): opens the page of the selected block.
+- The button's light is on while any of its blocks is on.
+
+To switch a block on or off, use a footswitch ([Footswitches](#5-footswitches)) or ON / OFF at the top of the block's page.
+
+**Choosing the blocks of each button:** in the web editor, open **Global → Pedal buttons** and pick a button for each block. A button can have several blocks, or none. It is one setting for the whole pedal, not for each patch. A block on no button is still there: turn PARA to select it. Valve has no tile, so give it a button if you want to edit it on the pedal.
+
+### Shortcuts with HOME
+
+Press the two together, in either order:
+
+| Buttons | What it does |
+|---|---|
+| HOME + PUSH | BYPASS: the dry guitar; again to come back |
+| HOME + CAB | the footswitch mode: PATCH, STOMP, SCENE |
+| HOME + FX | MIDI and USB audio page |
 
 ### The signal chain
 
@@ -106,25 +122,33 @@ Turn PARA to choose the slot (1 to 52; the current preset is offered first and t
 
 ## 5 Footswitches
 
-![Footswitch gestures](manual/09-footswitches.png)
+![Footswitches](manual/09-footswitches.png) ![A footswitch's page](manual/15-footswitch-setting.png)
 
-**Hold CAB for 0.8 s** to cycle the footswitch mode: **PATCH → STOMP → SCENE** (SCENE only on a patch with scenes switched on). The footer of PLAY shows the mode, for example `STOMP   L: VLV   R: BYP`. The mode is saved with the preset.
+Press **HOME + CAB** together to cycle the footswitch mode: **PATCH → STOMP → SCENE** (SCENE only on a patch with scenes switched on). The footer of PLAY shows the mode, for example `STOMP   L: VLV   R: BYP`. The mode is saved with the preset.
 
 | Mode | Left footswitch | Right footswitch |
 |---|---|---|
 | PATCH | previous preset | next preset |
-| STOMP | toggles its assigned effect, Valve or bypass | toggles its assigned effect, Valve or bypass |
+| STOMP | what you assign to it: any setting, effect, Valve, path, bypass or scene | the same, with its own assignment |
 | SCENE | previous scene | next scene (A to C, wrapping) |
 
 - **Both footswitches** open the tuner (the first changes the preset at once, as always; the second, within about 0.15 s, changes it back and opens the tuner). Press any switch to leave. In SCENE mode use **hold HOME** instead.
-- **Assigning a stomp:** in STOMP mode hold a footswitch and tap a block button. MOD, AMP, CAB, DLY and REV assign their blocks. Tapping FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep the assignments.
-- **BYPASS:** the dry guitar with every block off. The footer turns red (BYPASSED). Press again to return.
+- **Any setting on a footswitch:** open Patch settings → Footswitches → **LEFT** or **RIGHT**.
+  - **CONTROL**: a block, VALVE, VOLUME (the patch volume), BYPASS, PATH A, PATH B or, on a patch with scenes, SCENE A, B or C.
+  - **SETTING** (a block or Valve): ON / OFF or any of its settings.
+  - **CHANGE TO**: the value the switch moves the setting to.
+  - **ACTION**: **LATCH** changes it at a press and back at the next. **MOMENTARY** changes it only while you hold the switch.
+  - The switch plays on top of the preset. The saved value stays as it is, and the preset does not become edited by playing it. If you turn that setting yourself, or change scene, a latched switch is off again. A momentary switch uses press and release, so it has no double tap or hold. Each switch controls one setting; to change several at once, put a scene on it.
+  - Example: Drive, GAIN, CHANGE TO 85, MOMENTARY gives a push for a solo line that ends when you lift your foot.
+- **Quick assignment:** in STOMP mode hold a footswitch and tap a block button. MOD, AMP, CAB, DLY and REV step through their own blocks. Tapping FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep the assignments.
+- **BYPASS** (also HOME + PUSH, in any mode): the dry guitar with every block off. The footer turns red (BYPASSED). Press again to return.
 - **Momentary Whammy:** switch on WHAMMY in the Pitch block, set SHIFT (for example +12) and GLIDE, and assign **WHM** to a footswitch in STOMP mode. Press to slide to the interval, hold to sustain it, release to glide back. In the editor choose **Whammy (momentary)** under Sound → Footswitches.
+- **Momentary Feedback:** FEEDBACK in the Special block takes the same assignment.
 - **Double tap and hold:** the Footswitches page (Patch settings → Footswitches) gives each switch a double-tap and a hold action, available in STOMP and SCENE mode. The choices are NEXT PATCH, PREV PATCH, TUNER, SWITCH MODE, BYPASS, VALVE, A/B SWAP, PATH A, PATH B, any block, and OFF. DEFAULT is NEXT PATCH for a double tap and OFF for a hold. Press PARA on a row, turn to choose, press to keep; hold to save.
 
 ## 6 Scenes, paths and patch volume
 
-Press **FX** until the Patch page (after Valve), or press FX from the preset list.
+From PLAY press **HOME**, then **FX**: the Patch page.
 
 ![The Patch settings page](manual/08-patch.png)
 
@@ -141,7 +165,7 @@ Normally the chain is one line: every effect feeds the next. With paths switched
 
 **Setting it up on the pedal:**
 
-1. Press **FX** until the Patch page, turn PARA to **Paths** (the row shows ON or OFF) and press PARA. The PATHS page opens.
+1. From PLAY press **HOME**, then **FX** for the Patch page, turn PARA to **Paths** (the row shows ON or OFF) and press PARA. The PATHS page opens.
 2. On **Routing**, press PARA to switch paths on. The pedal splits after the gate and merges at the end of the chain. When you switch routing off and on again, the last layout comes back. A red dot in the header shows that routing is on.
 3. Turn to **Path A** or **Path B** and press PARA to edit its level: OFF to +6 dB (0 dB is unity). Press again to keep it, or HOME to undo.
 4. Edit **Split** to choose the effect after which the chain divides (AFTER GT, AFTER DYN, ...). Edit **Merge** to choose where the paths join (BEFORE an effect, or BEFORE END). Effects before the split and after the merge stay in the single chain.
@@ -160,7 +184,7 @@ The **Parallel routing** switch and the **Path A** and **Path B** levels (with e
 
 ![The Valve page](manual/07-valve.png)
 
-A valve-style input stage ahead of the whole chain. Press **FX** until VALVE, press PARA on the first row to switch it on or off, then turn PARA to **Drive** (0 to +24 dB) and **Level** (-12 to +12 dB in 0.5 dB steps; 0 dB is unity). Hold PARA to save. In the web editor it is under Sound → Valve.
+A valve-style input stage ahead of the whole chain. Press **FX** until VALVE INPUT shows under the patch name, then press PARA to open its page (or hold FX). Press PARA on the first row to switch it on or off, then turn PARA to **Drive** (0 to +24 dB) and **Level** (-12 to +12 dB in 0.5 dB steps; 0 dB is unity). Hold PARA to save. In the web editor it is under Sound → Valve.
 
 ## 8 Tuner
 
@@ -196,7 +220,7 @@ Details of the leveller and level training are in [SOUNDS-AND-CONTROLS.md](SOUND
 
 ![The MIDI page](manual/11-midi.png)
 
-**Hold FX for 0.8 s** to open the MIDI page: **Channel** (OMNI or 1 to 16), **Send** (whether the pedal sends its own changes), **USB audio**, and **Reamp** with its in and out levels. Program Change 0 to 51 loads slots 1 to 52; Control Change sets the sound and MASTER is CC 7. The pedal also sends Program and Control Change for what you do on it. The full table of CC numbers, USB audio and reamping are in [MIDI.md](MIDI.md) and [USB-AUDIO.md](USB-AUDIO.md).
+Press **HOME + FX** together to open the MIDI page: **Channel** (OMNI or 1 to 16), **Send** (whether the pedal sends its own changes), **USB audio**, and **Reamp** with its in and out levels. Program Change 0 to 51 loads slots 1 to 52; Control Change sets the sound and MASTER is CC 7. The pedal also sends Program and Control Change for what you do on it. The full table of CC numbers, USB audio and reamping are in [MIDI.md](MIDI.md) and [USB-AUDIO.md](USB-AUDIO.md).
 
 ## 11 Web editor
 
@@ -359,14 +383,16 @@ More detail, including each setting, is in [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-C
 | Press PUSH | open edit page, edit, confirm, toggle ON/OFF |
 | Double-click PUSH (PLAY) | move the block |
 | Hold PUSH 0.8 s | save |
-| HOME | back; on PLAY opens the preset list |
+| HOME | back to PLAY; on PLAY the patch list |
 | Hold HOME 0.7 s | tuner |
 | Hold HOME again from the tuner | Global |
-| Hold FX 0.8 s | MIDI and USB audio page |
-| FX | Gate, Boost, Dynamics, Special FX, EQ, Valve, Patch |
-| Hold CAB 0.8 s | footswitch mode: PATCH, STOMP, SCENE |
-| MOD, AMP, CAB, DLY, REV | jump to Modulation, Synth, Pitch, Drive / Fuzz, Filter; press again = on/off |
+| HOME + FX | MIDI and USB audio page |
+| HOME + PUSH | BYPASS |
+| HOME + CAB | footswitch mode: PATCH, STOMP, SCENE |
+| FX, MOD, AMP, CAB, DLY, REV | select the button's block; again: its next one |
+| Hold one of them 0.5 s | edit that block |
+| HOME, then FX | Patch settings: volume, scenes, footswitches, paths |
 | Right / left footswitch | next / previous preset (PATCH mode) |
 | Both footswitches | tuner |
-| Hold a footswitch + a block button (STOMP) | assign the stomp |
+| Hold a footswitch + a block button (STOMP) | assign that block's on / off (any other setting: Patch settings → Footswitches) |
 | MASTER | output volume |

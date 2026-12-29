@@ -12,6 +12,8 @@ export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 export const VALVE_ACTION = 10;
 export const WHAMMY_ACTION = 13;
+// what a footswitch can control (firmware/px_fsx.h): setting k of block b is b * 5 + k; ON + b its on / off; SCENE + 0..2 a scene
+export const FX = { ON: 50, VDRIVE: 60, VLEVEL: 61, VON: 62, VOL: 63, PA: 64, PB: 65, BYP: 66, SCENE: 67, NONE: 127 };
 export const PATCH_ACTION = 11;
 export const VALVE_DEFAULT = 71;
 export const VALVE_LEVEL_UNITY = 24;
@@ -83,6 +85,8 @@ export function sceneSounds(q) {
 export const soundOf = (q) => ({ type: [...q.type], on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
 export const clonePreset = (q) => ({ ...q, on: [...q.on], type: [...q.type], p: q.p.map((r) => [...r]), order: [...q.order] });
 
+// the commands whose reply starts with the slot they were asked about (LIST: the first one)
+const ECHOES = new Set([C.LIST, C.SLOT_GET, C.SLOT_PUT, C.SELECT, C.SAVE]);
 export class Editor {
   constructor(access, opts = {}) {
     this.access = access;
@@ -93,7 +97,7 @@ export class Editor {
     this.onMidi = null;           // (bytes) => {}: a musical message the pedal sent (docs/MIDI.md), not SysEx
     this.link = null;
     this.queue = Promise.resolve();
-    this.waiting = null;          // { cmd, resolve, reject, timer }
+    this.waiting = null;          // { cmd, echo, resolve, reject, timer }: echo, the bytes the reply must start with
     this.info = null;
     this.cat = null;
   }
@@ -105,6 +109,8 @@ export class Editor {
     if (d.length < 6 || d[0] !== 0xF0 || d[1] !== H[0] || d[2] !== H[1] || d[3] !== H[2] || d[d.length - 1] !== 0xF7) return;
     const cmd = d[4], args = d.slice(5, d.length - 1);
     if (this.waiting && this.waiting.cmd === cmd) {
+      // a reply that names another slot answers an earlier request (one that was sent again because its answer came late, or another program's)
+      if (this.waiting.echo.some((v, i) => args[i] !== v)) return;
       const w = this.waiting; this.waiting = null; clearTimeout(w.timer); w.resolve(args);
       return;
     }
@@ -114,21 +120,22 @@ export class Editor {
     if (!this.link) throw fail("closed", "not connected");
     this.link.output.send([0xF0, ...H, cmd, ...args.map((x) => x & 0x7F), 0xF7]);
   }
-  _once(cmd, args, timeout) {
+  _once(cmd, args, timeout, echo) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.waiting = null; reject(fail("timeout", "the pedal did not answer")); }, timeout);
-      this.waiting = { cmd, resolve, reject, timer };
+      this.waiting = { cmd, echo, resolve, reject, timer };
       try { this._send(cmd, args); } catch (e) { clearTimeout(timer); this.waiting = null; reject(e); }
     });
   }
   // one request at a time; one retry after a timeout
   request(cmd, args = [], timeout = this.timeout) {
+    const echo = ECHOES.has(cmd) ? args.slice(0, 1) : [];
     const run = async () => {
-      try { return await this._once(cmd, args, timeout); }
+      try { return await this._once(cmd, args, timeout, echo); }
       catch (e) {
         if (e.code !== "timeout") throw e;
         await sleep(50);
-        try { return await this._once(cmd, args, timeout); }
+        try { return await this._once(cmd, args, timeout, echo); }
         catch (e2) { if (e2.code === "timeout" && this.onLost) this.onLost(); throw e2; }
       }
     };
@@ -365,13 +372,21 @@ export class Editor {
   get hasFootswitch() { return !!(this.info && this.info.proto >= 5); }
   get hasPathActions() { return this.info?.proto >= 24; }      // protocol 24: footswitch actions 11 (path A), 14 (path B), and for the gestures 20 (swap the paths)
   get hasMomentaryWhammy() { return this.info?.proto >= 17; }
+  // protocol 25: a footswitch controls any setting, latching or momentary: switches: [left, right], each { ctl, momentary, value } (ctl: FX below; undefined: leave
+  // it). The answer has them for the older assignments too (FX.NONE: nothing, or the older momentary Whammy, 13 in left / right), and engaged: [left, right]
+  get hasFootswitchSettings() { return this.info?.proto >= 25; }
   async footswitch(set) {
     const v = (x) => (x === undefined ? 127 : x);
     const args = set ? [v(set.left), v(set.right), set.stomp === undefined ? 127 : set.stomp ? 1 : 0] : [];
     if (set && set.gestures) args.push(...set.gestures.map(v));         // v75 (protocol 9): [left double tap, left hold, right double tap, right hold]; 15: nothing, undefined: leave it
+    if (set && set.switches && this.hasFootswitchSettings) {
+      if (!set.gestures) args.push(127, 127, 127, 127);
+      for (const s of [set.switches[0], set.switches[1]]) args.push(...(s ? [s.ctl === FX.NONE ? 126 : s.ctl, s.momentary ? 1 : 0, s.value ?? 0] : [127, 0, 0]));
+    }
     const r = await this.request(C.FOOTSWITCH, args);
     const o = { left: r[0], right: r[1], stomp: !!r[2], bypass: !!r[3] };
     if (r.length >= 8) o.gestures = [r[4], r[5], r[6], r[7]];             // each an action: 0..9 a block on/off, 12 BYPASS, 16 the tuner, 17 next preset, 18 previous preset, 19 STOMP/PATCH, 15 nothing
+    if (r.length >= 15) { o.switches = [8, 11].map((i) => ({ ctl: r[i], momentary: !!r[i + 1], value: r[i + 2] })); o.engaged = [!!(r[14] & 1), !!(r[14] & 2)]; }
     return o;
   }
   // v75 (protocol 8): the blocks the pedal's load safeguard switched off. shed() reads them; shed(true) brings them back (they fade in).
@@ -385,19 +400,20 @@ export class Editor {
 //   then -0.5); trained: there is a baseline to do it with (read only, with normalPeak and loudPeak in dB)
 //   tunerLights: how the button lights show the tuner (0 HOME blinks, 1 needle, 2 strobe), lightsOff: the lights are dark outside the tuner,
 //   the PA output (absent from an older pedal; left out, it is not changed): ir, rv (booleans: the cabinet IR, the room reverb), rvMix, rvDecay, rvTone (0..100)
-  //   hum (protocol 21; absent from an older pedal): the hum filter, 0 off, 1 50 Hz, 2 60 Hz, 3 auto }
+  //   hum (protocol 21; absent from an older pedal): the hum filter, 0 off, 1 50 Hz, 2 60 Hz, 3 auto,
+  //   buttons (protocol 25; absent from an older pedal): the face button of each block 0..9 and then of Valve: 0 FX, 1 MOD, 2 AMP, 3 CAB, 4 DLY, 5 REV, 6 none }
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
   async global(v) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
       Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0),
       ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0))),
         ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0),
-          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0))])])])] : [];
+          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0)), ...(v.buttons || [])])])])] : [];
     const r = await this.request(C.GLOBAL, args);
     return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4),
       ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}),
       ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}),
-      ...(r.length >= 21 ? { hum: r[20] } : {}) };
+      ...(r.length >= 21 ? { hum: r[20] } : {}), ...(r.length >= 32 ? { buttons: Array.from(r.slice(21, 32)) } : {}) };
   }
   // the level training (protocol 19): the pedal listens to the player, loud and then normal; the leveller and the limiter use what it heard.
   // train() reads where it is (ask at least every 5 s, or it stops); train({ lvl, lim }) starts it, and switches the trained leveller or limiter on when

@@ -472,6 +472,8 @@ extern void isr_alnk0(void);
 
 /* ===================== UI -> engine: same structure (px_preset_t), plain copy ===================== */
 static int ui_whammy_unison(void);
+static void ui_fx_apply(px_preset_t *p);
+static uint32_t ui_fx_sig(void);
 static int ui_whammy_pitch(void), ui_feedback_sfx(void);
 static void ui_to_px(px_preset_t *pp)
 {
@@ -480,6 +482,7 @@ static void ui_to_px(px_preset_t *pp)
         if (ui_whammy_pitch()) pp->p[PX_B_PITCH][0] = 50;
         if (ui_feedback_sfx()) pp->p[PX_B_SFX][0] = 0;   /* 0.19.3: FEEDBACK is silent (and its tracker idle) until the momentary switch is held */
     }
+    ui_fx_apply(pp);                                   /* a footswitch that controls any setting (px_fsx.h) */
 }
 static uint32_t ui_hash(void)                          /* hash of the whole preset (volume handled separately) */
 {
@@ -681,6 +684,7 @@ static void a_c1_revive(uint32_t now)
     a_mute = 0;
 }
 #endif
+static int audio_knobs_only(void) { px_preset_t pp; ui_to_px(&pp); return px_engine_change(&g_eng, &pp) == PX_CH_KNOBS; }
 static void audio_poll(uint32_t now, int at_once)
 {
     audio_prof(now);
@@ -695,11 +699,14 @@ static void audio_poll(uint32_t now, int at_once)
         last_whammy_unison = whammy_unison;
         at_once = pending = 1;
     }
+    static uint32_t last_fx;
+    const uint32_t fx = ui_fx_sig();                   /* a footswitch that controls a setting: at once, too */
+    if (fx != last_fx) { last_fx = fx; at_once = pending = 1; }
     uint32_t h = ui_hash();
     if (h != last_h) { last_h = h; t_change = now; pending = 1; a_sw0 = fm1_ticks(); }
     /* 40 ms after the last change; v38: while a knob turns, every 40 ms too (it glides: no need to wait for the end) */
     if (pending && (at_once || now - t_change >= 40u ||
-                    (now - t_apply >= 40u && !a_kpend && px_engine_change(&g_eng, &PRESET) == PX_CH_KNOBS))) {
+                    (now - t_apply >= 40u && !a_kpend && audio_knobs_only()))) {
         pending = 0; t_apply = now; audio_apply();
     }
     if (master_vol != vol_shown) { vol_shown = master_vol; audio_volume(master_vol); }

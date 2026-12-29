@@ -314,6 +314,7 @@ typedef struct {                                      /* PITCH SMART HARMONY (en
     float sr, mix, glk, g, rt, T0;                     /* MIX, glide coefficient, the added note's gain, its ratio target, the period at the pick */
     int note, pend, wait, init;                        /* the played note (MIDI, -1 none), waiting for a new pitch after a pick */
     uint8_t key, scale; int8_t steps;
+    uint8_t duck;                                      /* samples the added note still stays away: INTERVAL went through the played note */
 } px_sharm;
 typedef struct {                                      /* SFX FEEDBACK (engine/px_feedback.h) */
     px_mono m;                                         /* the tracker (MONO SYNTH's, as SMART HARMONY uses it) */

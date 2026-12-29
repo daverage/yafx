@@ -890,7 +890,7 @@ Q POLYOCT_HQ chain 0 wet 0 bs 64 fb9f9b8cef0aa2c2
 Q POLYOCT_HQ chain 1 wet 0 bs 64 940bcc10e2ef05e8
 Q POLYOCT_HQ chain 2 wet 1 bs 64 57ccb07fedc2e881
 Q POLYOCT_HQ chain 3 wet 1 bs 64 50b55dfe8499d4f0
-Q POLYOCT_HQ chain 4 wet 0 bs 48 d81555f32ceef92c
+Q POLYOCT_HQ chain 4 wet 0 bs 48 b6136513a09ba141
 Q POLYOCT_HQ chain 5 wet 0 bs 48 ebcbbd0fa0e07c81
 Q POLYOCT_HQ chain 6 wet 1 bs 48 bba5864f253eaf7f
 Q POLYOCT_HQ chain 7 wet 1 bs 48 c6acf8d9e5355cf1
@@ -899,15 +899,15 @@ Q POLYOCT_HQ chain 9 wet 0 bs 16 8e111c87c72686da
 Q POLYOCT_HQ chain 10 wet 1 bs 16 44b3a30ef52a17c5
 Q POLYOCT_HQ chain 11 wet 1 bs 16 b8e4b7cd953ad7eb
 Q POLYOCT_HQ chain 12 wet 0 bs 1 a0be45a1decb7803
-Q POLYOCT_HQ chain 13 wet 0 bs 1 757887816a144b2e
+Q POLYOCT_HQ chain 13 wet 0 bs 1 4c044a6ba92b638b
 Q POLYOCT_HQ chain 14 wet 1 bs 1 b74852709480305a
-Q POLYOCT_HQ chain 15 wet 1 bs 1 c973786737bb74db
+Q POLYOCT_HQ chain 15 wet 1 bs 1 064836d431a65cc4
 Q POLYOCT_HQ chain 16 wet 0 bs 64 0bd43d41594d15e6
 Q POLYOCT_HQ chain 17 wet 0 bs 64 80ec784988244000
 Q POLYOCT_HQ chain 18 wet 1 bs 64 c8e3546de1f50e53
 Q POLYOCT_HQ chain 19 wet 1 bs 64 96516096c4b4a3b3
 Q POLYOCT_HQ chain 20 wet 0 bs 48 60e629b8cbded347
-Q POLYOCT_HQ chain 21 wet 0 bs 48 a55889c2c6f175cb
+Q POLYOCT_HQ chain 21 wet 0 bs 48 825e653b5dcf9256
 Q POLYOCT_HQ chain 22 wet 1 bs 48 294ff2942ee3c649
 Q POLYOCT_HQ chain 23 wet 1 bs 48 0e54de508b203489
 Q OCT_FUZZ chain 0 wet 0 bs 64 f9b57e969768be6c

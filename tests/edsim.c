@@ -14,9 +14,9 @@
  *   in   "#dump"                 prints "#state SLOT|NAME|WRITES_OK|FOCUS|ON|TYPE|AMP P|ORDER" (the current sound)
  * and, for the hosted simulator, each answered by one line that starts with the same word:
  *   in   "#press NAME"           a control, as the pedal's main loop (openpocket.c) dispatches it: fs_up fs_dn fx home
- *                                push mod amp cab dly rev, push_long (SAVE), dpush (double click: MOVE), fx_long (MIDI),
+ *                                push mod amp cab dly rev, push_long (SAVE), dpush (double click: MOVE), home_fx (MIDI),
  *                                feet (both footswitches: tuner), home_long (hold HOME: tuner, on the tuner: diagnostics),
- *                                cab_long (hold CAB: STOMP mode on / off, v48).
+ *                                home_cab (HOME + CAB: STOMP mode on / off), home_push (BYPASS), fx_long mod_long .. rev_long (edit the button's block).
  *                                "#press ok" / "#press err REASON"
  *   in   "#down NAME"            a button goes down / comes up, timed as the main loop times it: fs_up fs_dn fx home push
  *   in   "#up NAME"              mod amp cab dly rev. "#down ok" / "#up ok" / "... err REASON"
@@ -137,7 +137,7 @@ static void b_num(char *d, uint32_t v) { char t[12]; int n = 0; while (*d) d++; 
 static void b_str(char *d, const char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }
 #include "../firmware/ui_text.h"
 #include "../firmware/ui.h"
-static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
+static void load_preset(uint32_t i) { st_get(i, &PRESET); ui_fs = st_fs_of(i); st_gs_of(i, ui_gs); st_fx_of(i, ui_fx); px_scene_record scene; st_scene_of(i, &scene); ui_scene_load(&scene); ui_fs_mode_load(st_mode_of(i)); }   /* (v75: and its gestures; v100: and its footswitch mode) */
 static uint32_t dsp_load = 42u;
 static int dsp_bypass;
 static uint32_t ed_load(void) { return dsp_load; }
@@ -243,7 +243,9 @@ static void pedal(const char *l)
 static const char *const BUTTON[] = {"fs_up", "fs_dn", "push", "home", "fx", "mod", "amp", "cab", "dly", "rev"};   /* (UB_ order) */
 enum { N_BUTTON = sizeof BUTTON / sizeof *BUTTON };
 static const struct { const char *name; int act; } GESTURE[] = {
-    {"push_long", UA_SAVE}, {"dpush", UA_MOVE}, {"home_long", UA_TUNER}, {"fx_long", UA_MIDI}, {"feet", UA_FEET}, {"cab_long", UA_STOMP}};
+    {"push_long", UA_SAVE}, {"dpush", UA_MOVE}, {"home_long", UA_TUNER}, {"feet", UA_FEET},
+    {"home_fx", UA_MIDI}, {"home_cab", UA_STOMP}, {"home_push", UA_BYP},
+    {"fx_long", UA_EDIT}, {"mod_long", UA_EDIT + 1}, {"amp_long", UA_EDIT + 2}, {"cab_long", UA_EDIT + 3}, {"dly_long", UA_EDIT + 4}, {"rev_long", UA_EDIT + 5}};
 static char last_press[32];
 static uint32_t n_press;
 static void noted(const char *n) { snprintf(last_press, sizeof last_press, "%s", n); n_press++; }
@@ -266,16 +268,22 @@ static void knob(int n, int fast)
     for (int i = 0; i < (n < 0 ? -n : n); i++) ui_turn(n < 0 ? -1 : 1, fast);
 }
 
-/* ---- a button held down, timed by ui_buttons as on the pedal: PUSH, HOME and FX act at the release or after a hold, the
- * others at the press; both footswitches within 150 ms open the tuner ---- */
+/* ---- a button held down, timed by ui_buttons as on the pedal: the footswitches act at the press, the
+ * others at the release or after a hold; both footswitches within 150 ms open the tuner ---- */
 static uint32_t held;
 static void buttons_at(uint32_t now)                   /* ui_buttons, and what acted as last_press: a press, a release, a hold */
 {
-    static const char *const HOLD[UB_N] = {[UB_PUSH] = "push_long", [UB_HOME] = "home_long", [UB_FX] = "fx_long", [UB_CAB] = "cab_long"};
+    static const char *const HOLD[UB_N] = {[UB_PUSH] = "push_long", [UB_HOME] = "home_long", [UB_FX] = "fx_long", [UB_MOD] = "mod_long", [UB_AMP] = "amp_long",
+                                             [UB_CAB] = "cab_long", [UB_DLY] = "dly_long", [UB_REV] = "rev_long"};
     uint32_t was = ug.held;
     uint8_t fired[UB_N];
     memcpy(fired, ug.fired, sizeof fired);
     ui_buttons(now, held);
+    static const struct { int b; const char *n; } WITH[] = {{UB_FX, "home_fx"}, {UB_CAB, "home_cab"}, {UB_PUSH, "home_push"}};   /* HOME with another button: both have acted, in this pass, by a press */
+    for (int i = 0; i < 3; i++) {
+        const uint32_t two = 1u << UB_HOME | 1u << WITH[i].b;
+        if ((held & two) == two && (held & ~was & two) && ug.fired[UB_HOME] && ug.fired[WITH[i].b]) { noted(WITH[i].n); return; }
+    }
     for (int b = 0; b < UB_N; b++) {
         uint32_t m = 1u << b;
         if (HOLD[b] && !fired[b] && ug.fired[b]) noted(HOLD[b]);
@@ -337,10 +345,17 @@ static void status(void)
     json_str(last_press);
     printf(",\"stomp\":%u,\"bypass\":%u,\"fs\":[%u,%u]", ui_stomp, ui_byp, ui_fs_get(0), ui_fs_get(1));   /* v48 */
     printf(",\"whammyUnison\":%s", ui_whammy_unison() ? "true" : "false");
+    int sw = 0;                                        /* what the footswitches are changing now (px_fsx.h): [control, value] */
+    const px_preset_t *heard = ui_fx_view();
+    printf(",\"switched\":[");
+    for (int i = 0; i < 2; i++) if (fx_held(i)) printf("%s[%u,%u]", sw++ ? "," : "", fxs[i].ctl, *fx_ref((px_preset_t *)heard, fxs[i].ctl));
+    printf("]");
     printf(",\"global\":{\"hpf\":%u,\"hum\":%u,\"lim\":%u,\"lvl\":%u,\"hush\":%u,\"ir\":%u,\"rv\":%u,\"rvMix\":%u,\"rvDecay\":%u,\"rvTone\":%u,\"trn\":%u,\"nl\":%u,\"np\":%u,\"lp\":%u,\"eq\":",
            a_gl.hpf, a_gl.hum, a_gl.lim, a_gl.lvl, 0, a_gl.ir, a_gl.rv, a_gl.rv_mix, a_gl.rv_dec, a_gl.rv_tone, a_gl.trn, a_gl.nl, a_gl.np, a_gl.lp);
     json_list(a_gl.eq, 5);
-    printf(",\"lights\":%u}", st_cfg.lights);
+    printf(",\"lights\":%u,\"buttons\":[", st_cfg.lights);
+    for (unsigned i = 0; i < ST_NBTN; i++) printf("%s%u", i ? "," : "", st_cfg.btn[i]);
+    printf("]}");
     printf(",\"presses\":%u,\"knob\":%d,\"held\":[", n_press, knob_pos);
     for (int i = 0, n = 0; i < N_BUTTON; i++) if (held >> i & 1u) { printf(n++ ? "," : ""); json_str(BUTTON[i]); }
     printf("],\"preset\":{\"valveOn\":%s,\"valveDrive\":%u,\"patchVolume\":%u,\"valveLevel\":%u,\"name\":",

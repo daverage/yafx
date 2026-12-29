@@ -53,6 +53,9 @@ last model.
 127 then 0 for a tap flips it once. The pedal holds the state, so a preset change cannot put the footswitch out of step, as
 it can with the on/off numbers above.
 
+**Any setting, momentary.** A controller that sends one value at the press and another at the release moves any setting in the tables above while it is
+held: for example the Drive setting's CC with 110, then 40. The pedal's own footswitches do the same without MIDI ([manual](MANUAL.md#5-footswitches)).
+
 | CC | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Block | GATE | DYNAMICS | PITCH | SYNTH | SFX | EQ | MOD | DRIVE | FILTER | BST |
@@ -93,7 +96,7 @@ CHANNEL and SEND stay on the pedal's MIDI page: the editor protocol has no comma
 
 ## Settings and the screen
 
-**Hold the FX button for 0.8 s** (a short press still cycles the effects, now when you release it) to open the **MIDI page**:
+Press **HOME and FX together** to open the **MIDI page**:
 
 | Row | Values | Default |
 | --- | --- | --- |

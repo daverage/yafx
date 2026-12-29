@@ -183,21 +183,27 @@
             </header>
             <div class="fsgrid" id="fsassignments">
               <div class="fscol">
-                <h4>Left</h4>
+                <h4 id="fslname">Left</h4>
                 <label class="fsel"><span>Press</span><select id="fsl"></select></label>
+                <label class="fsel" id="fslsetrow" hidden><span>Setting</span><select id="fslset"></select></label>
+                <label class="fsel" id="fslactrow" hidden><span>Action</span><select id="fslact"><option value="0">Latch</option><option value="1">Momentary</option></select></label>
+                <div class="valve-param fsval" id="fslvalrow" hidden><label for="fslval">Change to</label><input id="fslval" type="range" min="0" max="100" step="1" value="0"><output id="fslout" for="fslval"></output></div>
                 <label class="fsel" data-gest><span>Double tap</span><select id="ldbl"></select></label>
                 <label class="fsel" data-gest><span>Hold</span><select id="lhold"></select></label>
               </div>
               <div class="fscol">
-                <h4>Right</h4>
+                <h4 id="fsrname">Right</h4>
                 <label class="fsel"><span>Press</span><select id="fsr"></select></label>
+                <label class="fsel" id="fsrsetrow" hidden><span>Setting</span><select id="fsrset"></select></label>
+                <label class="fsel" id="fsractrow" hidden><span>Action</span><select id="fsract"><option value="0">Latch</option><option value="1">Momentary</option></select></label>
+                <div class="valve-param fsval" id="fsrvalrow" hidden><label for="fsrval">Change to</label><input id="fsrval" type="range" min="0" max="100" step="1" value="0"><output id="fsrout" for="fsrval"></output></div>
                 <label class="fsel" data-gest><span>Double tap</span><select id="rdbl"></select></label>
                 <label class="fsel" data-gest><span>Hold</span><select id="rhold"></select></label>
               </div>
             </div>
             <details class="fsmore" id="fsgest">
               <summary>How the footswitches work</summary>
-              <p>Press both in Stomp or Patch mode to open the tuner. A hold (0.7 s) reverses the press before running its action. In Scene mode, a double tap returns to the scene you started on before running its action. Save the patch to keep its assignments and footswitch mode.</p>
+              <p>In Stomp mode a press can control any setting. Latch switches it at a press and back at the next. Momentary switches it while you hold. The patch keeps its own value. Press both in Stomp or Patch mode to open the tuner. A hold (0.7 s) reverses the press before running its action. In Scene mode, a double tap returns to the scene you started on before running its action. Save the patch to keep its assignments and footswitch mode.</p>
             </details>
           </section>
         </aside>

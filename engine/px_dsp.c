@@ -1964,6 +1964,7 @@ static const uint32_t GL_F[] = {
     GLF_(mod_mix), GLF_(mod_depth), GLF_(mod_fb), GLF_(mod_base), GLF_(mod_sweep), GLF_(mod_shape), GLF_(ph_lo),
     GLF_(ph_hi), GLF_(rot_bal),
     GLF_(patch_g),
+    GLF_(cn.level), GLF_(ad.g), GLF_(ad.wet_n), GLF_(sh.mix), GLF_(bs.lvl),   /* a footswitch now moves any setting end to end (firmware/px_fsx.h): these jumped */
 };
 #undef GLF_
 #define GL_N ((int)(sizeof GL_F / sizeof GL_F[0]))

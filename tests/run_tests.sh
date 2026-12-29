@@ -240,6 +240,8 @@ run_summary 1 build/wp4_erb_test
 $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/wp4_erb_test.c firmware/px_math.c -lm -o build/wp4_erb_tsan 2>/dev/null \
   && run_tsan build/wp4_erb_tsan
 echo "== v107: the bank synths' and OCT FUZZ's banks on two cores, bit for bit the single-core chain"
+$CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/fsx_click.c engine/px_dsp.c firmware/px_math.c -lm -o build/fsx_click   # any setting on a footswitch: no jump
+build/fsx_click
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/leveller_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/leveller_test
 run_summary 1 build/leveller_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/train_test.c firmware/px_math.c -lm -o build/train_test   # the trained leveller and limiter, gate before room

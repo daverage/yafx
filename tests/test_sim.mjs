@@ -14,7 +14,7 @@ const VER = /#define OP_VERSION "v(\d+)"/.exec(readFileSync(new URL("edsim.c", i
 import { createContext, runInContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { startSim } from "../tools/sim.mjs";
-import { Editor, VALVE_ACTION, WHAMMY_ACTION } from "../docs/pxedit.js";
+import { Editor, VALVE_ACTION, WHAMMY_ACTION, FX } from "../docs/pxedit.js";
 import { Updater } from "../docs/pxota.js";
 import { PxEngine, presetBytes } from "../tools/sim/px-engine.js";
 import { engineModule, run } from "../tools/sim/render.mjs";
@@ -58,7 +58,9 @@ ok((await state()).slot === 0, "footswitch down: back to slot 1");
 // ---- 3. block buttons, the knob, the pages ----
 await act("/api/press/mod");
 s = await state();
-ok(s.mode === "block" && s.block === 6, "MOD button: the MOD page");
+ok(s.mode === "chain" && s.block === 6, "MOD button: MOD selected on PLAY");
+await act("/api/press/mod_long");
+ok((await state()).mode === "block" && (await state()).block === 6, "MOD held: its page");
 await act("/api/knob/1");                    // (down the page from MODEL: the first setting)
 await act("/api/press/push");
 s = await state();
@@ -99,8 +101,8 @@ ok(s.mode === "chain" && s.slot === 2, "PUSH loads the preset shown");
 await act("/api/press/fs_dn"); await act("/api/press/fs_dn");
 s = await state();
 ok(s.slot === 0 && s.dirty === 1, "back on slot 1 by foot: its unsaved RATE edit is back (v42)");
-await act("/api/press/fx_long");
-ok((await state()).mode === "midi", "hold FX: the MIDI page");
+await act("/api/down/home"); await act("/api/down/fx"); await act("/api/up/fx"); await act("/api/up/home");
+ok((await state()).mode === "midi", "HOME + FX: the MIDI page");
 await act("/api/press/home");
 
 // ---- 3b. buttons held down, timed as the firmware times them ----
@@ -119,7 +121,7 @@ s = await state();
 ok(s.slot === 1 && s.mode === "chain", "both again: out of the tuner, on the same preset");
 await act("/api/down/fs_dn"); await act("/api/up/fs_dn"); await sleep(200); await act("/api/down/fs_up"); await act("/api/up/fs_up");
 ok((await state()).slot === 1 && (await state()).mode === "chain", "footswitches 200 ms apart: two presses");
-await act("/api/press/amp");
+await act("/api/press/amp_long");
 await act("/api/down/home");
 ok((await state()).mode === "block", "HOME does nothing yet while it is down");
 await act("/api/up/home");
@@ -202,11 +204,18 @@ await act("/api/press/home");
 // v48: STOMP mode (hold CAB), footswitches assigned by holding one and pressing a block button, BYPASS
 {
   const slot0 = (await state()).slot;
-  await act("/api/down/cab"); await sleep(860); await act("/api/up/cab");
+  await act("/api/down/home"); await act("/api/down/cab"); await act("/api/up/cab"); await act("/api/up/home");
   let t = await state();
-  ok(t.stomp === 1 && t.mode === "chain", "CAB held 0.8 s: STOMP mode, still on PLAY");
+  ok(t.stomp === 1 && t.mode === "chain" && t.last_press === "home_cab", `HOME + CAB: STOMP mode, still on PLAY (${t.last_press})`);
+  await act("/api/down/push"); await act("/api/down/home"); await act("/api/up/push"); await act("/api/up/home");
+  t = await state();
+  ok(t.bypass === 1 && t.last_press === "home_push", "PUSH + HOME: BYPASS");
+  await act("/api/press/home_push"); ok((await state()).bypass === 0, "and off again");
   await act("/api/down/cab"); await act("/api/up/cab");
-  ok((await state()).mode === "block" && (await state()).block === 2, "a short CAB press still opens its page, OCTAVE (at its release)");
+  ok((await state()).mode === "chain" && (await state()).block === 2, "a short CAB press selects PITCH (at its release)");
+  await act("/api/down/cab"); await sleep(560);
+  ok((await state()).mode === "block" && (await state()).block === 2, "CAB held 0.5 s: its page, before the release");
+  await act("/api/up/cab");
   await act("/api/press/home");
   const amp0 = (await state()).preset.on[3];   // (v70: the AMP button is SYNTH)
   await act("/api/down/fs_dn"); await act("/api/down/amp"); await act("/api/up/amp"); await act("/api/up/fs_dn");
@@ -242,16 +251,18 @@ await act("/api/press/home");
   t = await state();
   ok(t.mode === "tuner" && t.preset.on[3] === amp0, "both footswitches in STOMP mode: the tuner, the first one's toggle taken back");
   await act("/api/press/home");
-  await act("/api/press/cab_long");
-  ok((await state()).stomp === 0, "CAB held again: PATCH mode");
+  await act("/api/press/home_cab");
+  ok((await state()).stomp === 0, "HOME + CAB again: PATCH mode");
   await act("/api/press/fs_up");
   ok((await state()).slot === (slot0 + 1) % 52, "PATCH mode: the footswitch changes the preset again");
   await act("/api/press/fs_dn");
 }
 {
-  for (let i = 0; i < 6 && (await state()).mode !== "valve"; i++) await act("/api/press/fx");
+  await act("/api/press/home"); await act("/api/press/home");   // (PLAY, whatever was open)
+  if ((await state()).mode === "list") await act("/api/press/home");
+  for (let i = 0; i < 7 && (await state()).mode !== "valve"; i++) { await act("/api/press/fx"); await act("/api/press/push"); if ((await state()).mode !== "valve") await act("/api/press/home"); }
   const before = (await state()).preset;
-  ok((await state()).mode === "valve", "FX cycles to the Valve input page");
+  ok((await state()).mode === "valve", "FX steps to Valve, PUSH opens its page");
   await act("/api/press/push");          // the first row: on / off
   await act("/api/knob/1"); await act("/api/press/push"); await act("/api/knob/2"); await act("/api/press/push");
   const after = (await state()).preset;
@@ -398,6 +409,33 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
   await act("/api/up/fs_dn"); await act("/api/up/fs_up");
   ok(tuner.mode === "tuner" && tuner.whammyUnison, "momentary Whammy: the two-switch tuner shortcut cancels a hold");
   await act("/api/down/fs_up"); await act("/api/up/fs_up");   // leave the tuner
+  {   // a footswitch controls any setting (px_fsx.h): heard through the engine, the preset untouched
+    for (let b = 0; b < cat.blocks.length; b++) await ed.setOn(b, false);
+    const heard = async () => {
+      const s = await state(), e = new PxEngine(engineModule());
+      e.preset(presetBytes(s.preset, s.whammyUnison, s.switched));
+      const y = run(e, tone).subarray(12800);
+      return Math.sqrt(y.reduce((m, v) => m + v * v, 0) / y.length);
+    };
+    const db = (a, b) => 20 * Math.log10(a / b);
+    await ed.footswitch({ stomp: true, gestures: [15, 15, 15, 15], switches: [{ ctl: FX.VOL, momentary: true, value: 70 }, { ctl: FX.VOL, momentary: false, value: 30 }] });
+    const rest = await heard(), before = (await state()).preset, up = (70 - before.patchVolume) * 0.3, down = (30 - before.patchVolume) * 0.3;
+    await act("/api/down/fs_dn");
+    const held = await heard();
+    await sleep(800);
+    const still = await heard();
+    await act("/api/up/fs_dn");
+    const end = await heard();
+    ok(Math.abs(db(held, rest) - up) < 0.1 && Math.abs(db(still, rest) - up) < 0.1 && Math.abs(db(end, rest)) < 0.1, `any setting, momentary: the patch volume up while the switch is held (${db(held, rest).toFixed(1)} dB)`);
+    await act("/api/down/fs_up"); await act("/api/up/fs_up");
+    const latched = await heard(), s1 = await state();
+    ok(Math.abs(db(latched, rest) - down) < 0.1 && JSON.stringify(s1.preset) === JSON.stringify(before), `any setting, latched: down after the release (${db(latched, rest).toFixed(1)} dB), the preset as it was`);
+    ok((await ed.footswitch()).engaged.join() === "false,true", "the editor sees which switch is on");
+    await sleep(400);
+    await act("/api/down/fs_up"); await act("/api/up/fs_up");
+    ok(Math.abs(db(await heard(), rest)) < 0.1 && !(await state()).switched.length, "pressed again: back");
+    await ed.footswitch({ switches: [{ ctl: FX.NONE }, { ctl: FX.NONE }] });
+  }
   {   // 0.19.3: SFX FEEDBACK takes the same footswitch: its LEVEL is silent until the switch is held
     const sfx = cat.blocks.findIndex((block) => block.label === "SFX");
     for (let b = 0; b < cat.blocks.length; b++) await ed.setOn(b, b === sfx);

@@ -4,6 +4,19 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+### Unreleased
+
+- **The buttons have one rule.** FX, MOD, AMP, CAB, DLY and REV: press to select the button's block, press again for its next one, hold to edit it. HOME goes back to PLAY, and from PLAY to the patch list; hold it for the tuner, again for Global.
+- **Choose which blocks each button has**, in the web editor: Global → Pedal buttons. Several blocks can share a button. As delivered they are where they were.
+- **Moved:** MIDI is HOME + FX together (it was hold FX). The footswitch mode is HOME + CAB (it was hold CAB). Patch settings are HOME, then FX, and no longer follow Valve on the FX button. A second press of a block button no longer switches the block on or off: use a footswitch or the block's page.
+- **New: HOME + PUSH is BYPASS**, in any footswitch mode.
+- **A footswitch can control any setting.** In STOMP mode each footswitch can switch any block, any setting of any block, Valve (on / off, Drive, Level), the patch volume, a path, BYPASS or a scene. LATCH changes it at a press and back at the next; MOMENTARY changes it while the switch is held. Set it on the pedal (Patch settings → Footswitches → LEFT or RIGHT) or in the web editor (Sound → Footswitches).
+- The switch plays on top of the preset: the saved value stays, and playing it does not mark the preset as edited.
+- Existing presets keep their assignments, the momentary Whammy and Feedback included. An earlier firmware shows the new kind as unassigned.
+- Fixed: these settings jumped with a click when moved a long way at once and now glide as the others do: CONTINUUM LEVEL, ACOUSTIC DRIVE's DRIVE, ENSEMBLE and CHOIR LEVEL, Smart Harmony MIX. Smart Harmony's INTERVAL no longer clicks when it goes from above the note to below it. A sound at rest is bit for bit the same.
+- Fixed: after a save, the web editor's preset list could show presets under the wrong numbers, when the pedal answered late. The presets on the pedal were not moved by this.
+- Editor protocol 25 ([details](EDITOR-PROTOCOL.md#any-setting-on-a-footswitch-protocol-25)).
+
 ## YAFX 0.19.15
 
 - **Lower load on the heaviest effects.** Mean load measured on a BlackBox with a guitar playing, against 0.19.14: Mono Synth FLUTE 31.5 to 25.3 %, its other voices about 2 points less, POG OCTAVE HQ 39.9 to 36.2 %, POLY OCTAVE 37.4 to 34.2 %, Smart Harmony 25.9 to 23.0 %. Peak load is level or lower, but for single runs of Mono Synth PULSE and Feedback that read one 5-point step higher.

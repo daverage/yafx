@@ -60,7 +60,7 @@ TIGHT GATE tells a stopped string from a ringing one. It listens to the clean gu
 NOISE REDUCER (0.10.0 to 0.12.0) was removed: it made little audible difference for about 13 % of a core. A preset saved with it loads as NOISE SUPPRESSOR with the same RELEASE, THRESH 40 and HUSH 0.
 
 **Patch settings → Patch volume** balances patches independently of any effect, from −15 to +15 dB in 0.3 dB steps (50 = 0 dB).
-On the pedal, FX visits Patch settings after Valve, and FX from the patch list opens it directly. Press PARA on **Volume**, turn it to adjust and press again to keep it; the browser list has a Patch volume action. Patch lists show the level alongside each name.
+On the pedal, FX from the patch list (HOME, then FX) opens Patch settings. Press PARA on **Volume**, turn it to adjust and press again to keep it; the browser list has a Patch volume action. Patch lists show the level alongside each name.
 MASTER retains its existing behavior.
 
 Keep GATE before pitch processing.
@@ -114,11 +114,13 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | HOME | Back to PLAY. On PLAY, opens the preset list. Hold for 0.7 s to open the tuner. Release and hold again for **GLOBAL**. |
 | Right / left footswitch | next / previous preset (on a block's EDIT page it also goes back to PLAY, where the preset shows). Coming back to a preset you edited without saving gives the edit back (one edit is kept) |
 | **Both footswitches** | **tuner** (the first one changes the preset at once, as always; the second within about 0.15 s changes it back and opens the tuner). Both again leave it |
-| **Hold CAB** (0.8 s) | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, they toggle the assigned effect, Valve or bypass. In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. Tap CAB to open PITCH. |
-| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV directly assign MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER (v99: DLY and REV were DELAY and REVERB). FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep its assignments. |
+| **HOME + CAB** | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, each does what the patch assigns to it: an effect, Valve or bypass on / off, or [any setting](#any-setting-on-a-footswitch). In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. |
+| Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV step through their own blocks. FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep its assignments. |
 | BYPASS on a footswitch (STOMP) | the dry guitar, every block off (DSP off); the footer turns red (`BYPASSED`). Press again to come back. Leaving STOMP mode ends it. STOMP mode is kept in the flash with the next save |
-| AMP, CAB, DLY, REV, MOD | jump to the block; press again = on/off |
-| FX | Cycles through GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX and EQ in chain order, then **VALVE INPUT**. Hold for 0.8 s for MIDI and USB audio settings. |
+| FX, MOD, AMP, CAB, DLY, REV | Select the button's block on PLAY; again: its next one, along the chain, Valve last. On an effect's page, the page of the next. As delivered FX has GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX, EQ and Valve, the others MOD, SYNTH, PITCH, DRIVE / FUZZ and FILTER. The web editor's **Global → Pedal buttons** gives each block the button you want. |
+| Hold one of them (0.5 s) | Open the page of its selected block |
+| **HOME + PUSH** | **BYPASS**, in any footswitch mode; again to come back. In PATCH mode loading a patch ends it, too |
+| **HOME + FX** | MIDI and USB audio settings |
 | MASTER | output volume |
 
 **Every menu on the pedal works the same way** (Valve, Patch, Scenes, Footswitches, MIDI and Global): turn PARA to move to a row and press it to
@@ -168,7 +170,7 @@ Top right of PLAY: the **battery**, from the chip's own VBAT/4 channel (`USB` wh
 diagnostics page shows the same reading in volts.
 
 ## MIDI over USB-C ([MIDI.md](MIDI.md))
-**Hold FX** for 0.8 s: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO, REAMP and its IN and OUT levels: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
+**HOME + FX** together: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO, REAMP and its IN and OUT levels: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
 Control Change sets the sound; the pedal sends Program Change and Control Change for what you do on it.
 
 | Block | On / off | Model | Setting 1 | 2 | 3 | 4 | 5 |
@@ -262,6 +264,26 @@ Nothing in the sound changes while it listens. Step 1 has to be at least 3 dB lo
 
 The trained **limiter** lets your normal playing through and holds the loudest playing 1 to 6 dB over it (a third of the distance between your normal and your loud). The ceiling follows the sound: a preset with more LEVEL, a higher patch volume or the leveller's target raises it by as much, so a lead boost stays a boost. Until a sound has been measured, the ceiling is the fixed -0.5 dB.
 
+## Any setting on a footswitch
+On PLAY, tap **HOME → FX**, open **Footswitches**, then **LEFT** or **RIGHT**. In the web editor: **Sound → Footswitches**. In STOMP mode the press then controls:
+
+| CONTROL | SETTING | CHANGE TO |
+|---|---|---|
+| any block | ON / OFF, or any setting of its type | the setting's other value |
+| VALVE | ON / OFF, DRIVE, LEVEL | the other value |
+| VOLUME | the patch volume | the other value |
+| BYPASS, PATH A, PATH B | | |
+| SCENE A, B, C (scenes on) | | |
+
+- **LATCH**: a press switches, the next press switches back. On a scene, the next press returns to the scene before.
+- **MOMENTARY**: switched while you hold it. It has no double tap or hold gesture.
+- A setting, Valve or the patch volume is changed on top of the patch: its own value is not touched, so a save keeps it and the patch does not read as edited. The button lights and the tiles show what you hear.
+- A latched switch goes off when you change that setting by hand, choose another type, another scene or another patch, or leave STOMP mode. A held one lets go when the tuner opens.
+- A setting glides to the new value in 23 ms, as a turned knob does. A setting that picks something (a voice, a key) changes at once.
+- One switch controls one setting. For several at once, use a scene.
+- The assignment belongs to the patch. An earlier firmware shows such a switch as unassigned, and forgets it when it saves. Preset files and backups do not carry footswitch assignments.
+- From MIDI, no assignment is needed: a controller that sends one value at the press and another at the release does the same with the [CC of the setting](MIDI.md).
+
 ## Footswitch gestures
 On PLAY, tap **HOME → FX**, turn PARA to **Footswitches** and press it. Turn PARA to select a switch and gesture.
 Press PUSH to edit, turn to choose an action and press again to apply. HOME cancels the current edit or goes back.
@@ -269,7 +291,7 @@ Hold PUSH to save the assignments with the patch. The same settings are under **
 
 - **Double tap** defaults to **Next Patch** on either footswitch in Stomp and Scene modes. Choose an action or **Off** for a patch that needs different behavior. In Patch mode each press moves one patch in its usual direction.
 - **Hold** defaults to Off. A configured hold takes back the initial press before its action runs. In Scene mode, a double tap returns to the scene that played before the first tap before running its action. Single presses still act immediately.
-- A footswitch assigned to **momentary Whammy** in Stomp mode uses press and release for the glide.
+- A momentary footswitch in Stomp mode, Whammy included, uses its press and release: no double tap or hold.
 
 Actions include toggling one of the blocks or Valve, bypass, tuner, next or previous patch, and cycling the footswitch mode.
 
