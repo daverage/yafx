@@ -12,7 +12,8 @@ const HUM = [0, 1, 2, 3], HUM_NAME = ["Off", "50 Hz", "60 Hz", "Auto"];
 const BANDS = ["80 Hz", "250 Hz", "1 kHz", "3.5 kHz", "9 kHz"];
 const DEFAULTS = { tuner: 440, hpf: 0, eq: [0, 0, 0, 0, 0], lim: 0, lvl: -1, tunerLights: 1, lightsOff: false };
 const PA_DEFAULTS = { ir: false, rv: false, rvMix: 25, rvDecay: 35, rvTone: 50 };   // the PA output (engine/px_pa.h; px_dsp.h PX_PA_*_DEFAULT)
-const BUTTONS = ["FX", "MOD", "AMP", "CAB", "DLY", "REV", "None"], BUTTON_DEFAULTS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];   // the face button of each block 0..9, then Valve (px_store.h, st_cfg.btn)
+const BUTTONS = ["FX", "MOD", "AMP", "CAB", "DLY", "REV", "None"], BUTTON_DEFAULTS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0, 2, 3, 4, 5];   // the face button of each block 0..9, Valve, then the blocks after those (px_store.h, st_cfg.btn)
+const buttonNames = () => { const t = app.cat.blocks.map((B) => B.title); t.splice(10, 0, "Valve"); return t; };
 const TLIGHTS = [0, 1, 2], TL_NAME = ["Blink", "Needle", "Strobe"];
 let train = null, trainTimer = 0;   // the level training while it runs: { state, pct, level, want, then }
 let v = null;   // the settings on screen: sync.v (kept in step in sync()); a sent edit and its commit are the sync's (edglobalsync.js)
@@ -120,7 +121,7 @@ function render() {
       h("button", { type: "button", class: "btn small", text: v.trained ? "Retrain" : "Train", onclick: () => trainStart({}, null) }),
       h("small", { class: "dim", text: v.trained ? `Your loud playing is ${Math.round(v.loudPeak - v.normalPeak)} dB over your normal. Retrain after changing guitar or pickups.` : "The pedal listens to you play loud, then normally. About 15 seconds." }))] : []),
 
-    ...(v.ir === undefined ? [] : [
+    ...(v.ir === undefined || !app.ed?.hasPa ? [] : [
       h("h3", { text: "PA output" }),
       h("p", { class: "dim", text: "For playing straight into a PA or a desk: after every preset, before the output EQ and limiter." }),
       check("Cab IR", v.ir, (x) => change({ ir: x }), "A 4x12 cabinet impulse response (adds 1.5 ms of delay)."),
@@ -131,7 +132,7 @@ function render() {
     ...(v.buttons ? [
       h("h3", { text: "Pedal buttons" }),
       h("p", { class: "dim", text: "Which button selects each block. Press it to select the block, press again for the next one on the same button, hold it to edit." }),
-      h("div", { id: "glbuttons" }, [...app.cat.blocks.map((B) => B.title), "Valve"].map((name, i) => sel(name, BUTTONS.map((_, k) => k), v.buttons[i], (x) => BUTTONS[x],
+      h("div", { id: "glbuttons" }, buttonNames().map((name, i) => sel(name, BUTTONS.map((_, k) => k), v.buttons[i], (x) => BUTTONS[x],
         (x) => change({ buttons: v.buttons.map((b, k) => (k === i ? x : b)) })))),
       h("p", { class: "dim", text: "A block on no button is still there: turn PARA to select it. Valve has no place on that row, so keep it on a button to edit it on the pedal." })] : []),
 
@@ -140,7 +141,10 @@ function render() {
     sel("Tuner lights", TLIGHTS, v.tunerLights, (x) => TL_NAME[x], (x) => change({ tunerLights: x }), "Blink: HOME blinks. Needle: one light moves along the row with the cents. Strobe: one light chases toward the side the note is out to; the middle three are steady when in tune."),
     h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Lights off" }), toggle(v.lightsOff, (x) => change({ lightsOff: x }), "Lights off"),
       h("small", { class: "dim", text: "The button lights stay dark while you play (the tuner still shows)." })),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }), ...(v.buttons ? { buttons: [...BUTTON_DEFAULTS] } : {}) }; sync.replace(v); render(); } }),
+    ...(v.fast === undefined ? [] : [
+      h("h3", { text: "Processor" }),
+      sel("Clock speed", [true, false], v.fast, (x) => (x ? "396 MHz" : "360 MHz"), (x) => change({ fast: x }), `396 MHz leaves about a tenth more room for effects. It changes when you switch the pedal off and on; it runs at ${app.ping?.fast ? 396 : 360} MHz now. If the pedal crashes at 396, it goes back to 360 by itself.${/^PocketX/.test(app.ed.info.identity) ? " A Pocket X comes set to 360: 396 has not been tested on one yet." : ""}`)]),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }), ...(v.fast === undefined ? {} : { fast: !/^PocketX/.test(app.ed.info.identity) }), ...(v.buttons ? { buttons: BUTTON_DEFAULTS.slice(0, v.buttons.length) } : {}) }; sync.replace(v); render(); } }),
       sync.failed ? h("span", { class: "dim" }, "Not saved on the pedal. ", h("button", { type: "button", class: "btn small", text: "Retry", onclick: () => sync.retry() }))
         : h("span", { class: "dim", text: sync.saved ? "Saved on the pedal" : "Writing…" })));
 }

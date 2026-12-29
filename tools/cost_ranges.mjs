@@ -5,6 +5,7 @@
 import { writeFileSync } from "node:fs";
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const QUICK = process.argv.includes("--quick"), SETTLE = QUICK ? 1250 : 1500, GAP = QUICK ? 110 : 330;   // --quick: the load is the pedal's mean of the last second either way
 const out = arg("--out") || "build/cost_ranges.json", only = arg("--only")?.split(",");   // --only PIT:POLY,SYN:MONO: just the types whose "BLOCK:TYPE" contains one of these
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {} };
 const { Editor, clonePreset } = await import("../docs/pxedit.js");
@@ -18,14 +19,14 @@ const cat = await ed.catalog(), was = await ed.state(), patch = was.dirty ? awai
 if (was.scenes?.start) { console.error("the pedal's preset has scenes on: choose one without them first"); process.exit(2); }
 let code = 0;
 async function read(b) {
-  await sleep(1500);
+  await sleep(SETTLE);
   let load = 0, share = 0;
-  for (let i = 0; i < 5; i++) { await sleep(330); const p = await ed.ping(); load += p.load / 5; share += ((p.prof || [])[b] || 0) / 5; }
+  for (let i = 0; i < 5; i++) { await sleep(GAP); const p = await ed.ping(); if (p.fast) throw new Error("the table is at 360 MHz: set Global → Clock speed to 360 and restart the pedal"); load += p.load / 5; share += ((p.prof || [])[b] || 0) / 5; }
   return { load, share };
 }
 try {
   const base = clonePreset(was.preset);
-  base.on = base.on.map(() => 0); base.valveOn = false; base.patchVolume = 0;
+  base.on = base.on.map(() => 0); base.valveOn = false; base.patchVolume = 0; Object.assign(base, { rtSplit: 0, rtMerge: 0, rtB: 0 });   // (one path: NAM costs more beside parallel ones)
   if (await ed.put(base)) throw new Error("PUT refused");
   const idle = (await read(0)).load, types = [];
   for (let b = 0; b < cat.blocks.length; b++) {

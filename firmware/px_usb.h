@@ -25,19 +25,16 @@
 #define FELUCCA_USB_PRODUCT "YAFX"          /* v113: was "OpenPocket"; hosts match both (docs/pxota.js PORT_RE) */
 #define FELUCCA_USB_MANUFACTURER "Yet Another FX"
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
-/* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) and,
- * v37, the NAM user models (px_models.h) */
-#define PX_FL_STORE_LO 0xF0000u                 /* the preset store's two copies, px_store.h ST_A .. ST_B + its size (checked in openpocket.c) */
-#define PX_FL_STORE_HI 0xF4000u
-#define PX_FL_SCENE_LO 0xE8000u                 /* the store's scene areas, px_store.h ST_SCENE_A / ST_SCENE_B (checked in openpocket.c) */
-#define PX_FL_SCENE_HI 0xEC000u
-#define PX_FL_MODEL_LO 0xC0000u                 /* v37: the NAM user models */
-#define PX_FL_MODEL_HI 0xE0000u
-#define PX_FL_IR_LO    0xF4000u                 /* the cabinet IRs, after the store */
-#define PX_FL_IR_HI    0xFC000u
+/* the app may only write the OTA staging area (its loader + update record), the preset store (px_store.h) */
+#define PX_FL_STORE_LO 0xC0000u                 /* the preset store's two copies, px_store.h ST_A .. ST_B + its size (checked in openpocket.c) */
+#define PX_FL_STORE_HI 0xC4000u
+#define PX_FL_SCENE_LO 0xC4000u                 /* the store's scene areas, px_store.h ST_SCENE_A / ST_SCENE_B (checked in openpocket.c) */
+#define PX_FL_SCENE_HI 0xCA000u
+#define PX_FL_NAM_LO 0xCA000u                   /* the user's NAM captures, px_models.h NM_BASE .. NM_END (checked in openpocket.c) */
+#define PX_FL_NAM_HI 0xE0000u
+/* (the ten-block store, 0xF0000 and 0xE8000, is not in the ranges: nothing here can write to it) */
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, PX_FL_STORE_LO, PX_FL_STORE_HI) || \
-                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_MODEL_LO, PX_FL_MODEL_HI) || \
-                             FL_IN(off, n, PX_FL_IR_LO, PX_FL_IR_HI))
+                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_NAM_LO, PX_FL_NAM_HI))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
 #ifndef OP_BUILD_NUM                   /* the identity's version: from 0.9.0 the release's major.minor.patch (it was 900 + the version: PocketX_1015) */
@@ -162,6 +159,7 @@ static void px_audio_halt(void)                 /* before any flash write: nothi
 {
     fm1_irq_mask(FM1_IRQ_ALNK0);
     a_collect();
+    clk_drop();                                 /* an update is written at the stock clock (px_clock.h) */
     gpio_direction_output(G_AMP_EN, 0);         /* amp off: no noise while the flash is busy */
 #if DSP_CPU1
     fm1_cpu1_stop();

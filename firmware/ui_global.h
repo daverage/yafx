@@ -1,12 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Global settings page. Shares the store and live audio settings with the USB editor. */
 #pragma once
+#include "px_clock.h"
 #ifdef ST_NSLOT
 typedef char sv_n_check[SV_FACTORY == ST_NSLOT ? 1 : -1];   /* SAVE's FACTORY entry (ui.h) comes right after the last slot */
 #endif
 
-enum { GL_EQ, GL_PA, GL_HPF, GL_HUM, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_DIAG, GL_ROWS };
+enum { GL_EQ,
+#if PX_PA
+       GL_PA,
+#endif
+       GL_HPF, GL_HUM, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_CLOCK, GL_DIAG, GL_ROWS };
 enum { GL_PA_IR, GL_PA_RV, GL_PA_MIX, GL_PA_DEC, GL_PA_TONE, GL_PA_ROWS };   /* the PA OUTPUT page (engine/px_pa.h) */
+#if !PX_PA
+#define GL_PA 255u                                     /* (no such row: the PA output is not built) */
+#endif
 static uint8_t gl_row, gl_eq_page, gl_pa_page, gl_tr_page, gl_edit, gl_dirty, gl_redraw, gl_was_dirty, gl_was_lights;
 static px_global_t gl_was;                             /* the settings as an edit began (HOME puts them back) */
 #define GL_TRN 32u                                     /* LIMITER, LEVELLER: the value is the trained one */
@@ -29,6 +37,7 @@ static unsigned global_value(unsigned row)
     case GL_TRAIN: return px_trained(&st_cfg.g);
     case GL_TUNER_LIGHTS: return st_cfg.lights & 3u;
     case GL_BUTTON_LIGHTS: return (st_cfg.lights & 4u) == 0;
+    case GL_CLOCK: return (st_cfg.lights & ST_CLK_OFF) == 0;
     default: return 0;
     }
 }
@@ -48,6 +57,7 @@ static void global_text(char *s, unsigned row, unsigned value)
         break;
     case GL_TRAIN: b_str(s, value ? "RETRAIN" : "START"); break;
     case GL_BUTTON_LIGHTS: b_str(s, value ? "ON" : "OFF"); break;
+    case GL_CLOCK: b_str(s, value ? "396 MHZ" : "360 MHZ"); break;
     case GL_TUNER_LIGHTS: b_str(s, value == 2u ? "STROBE" : value == 1u ? "NEEDLE" : "BLINK"); break;
     default: b_str(s, ">"); break;
     }
@@ -96,8 +106,12 @@ static void global_train_end(void)                     /* cancelled: what waited
 static void global_draw(void)
 {
     if (gl_tr_page) { global_train_draw(); return; }
-    static const char *const ROWS[GL_ROWS] = {"OUTPUT EQ", "PA OUTPUT", "INPUT HIGH-PASS", "HUM FILTER", "LIMITER", "LEVELLER", "LEVEL TRAINING",
-                                            "TUNER LIGHTS", "BUTTON LIGHTS", "DIAGNOSTICS"};
+    static const char *const ROWS[GL_ROWS] = {"OUTPUT EQ",
+#if PX_PA
+                                            "PA OUTPUT",
+#endif
+                                            "INPUT HIGH-PASS", "HUM FILTER", "LIMITER", "LEVELLER", "LEVEL TRAINING",
+                                            "TUNER LIGHTS", "BUTTON LIGHTS", "CLOCK SPEED", "DIAGNOSTICS"};
     static const char *const BANDS[5] = {"80 HZ", "250 HZ", "1 KHZ", "3.5 KHZ", "9 KHZ"};
     static const char *const PA[GL_PA_ROWS] = {"CAB IR", "ROOM REVERB", "REVERB MIX", "REVERB DECAY", "REVERB TONE"};
     const int sub = gl_eq_page || gl_pa_page;
@@ -107,7 +121,7 @@ static void global_draw(void)
     for (unsigned i = 0; i < count; i++) k[3u + i] = global_value(i);
     if (!ui_page_due(SCR_GLOBAL, ui_sum(2166136261u, k, sizeof k))) return;
     ui_colors(UI_PAPER, C_INK);
-    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", gl_edit ? UI_EDIT_HINT : sub ? "Push: edit" UI_DOT "Home: back" : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
+    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", gl_edit ? UI_EDIT_HINT : sub ? "Push: edit" UI_DOT "Home: back" : gl_row == GL_CLOCK ? (clk_fast ? "At 396 MHz now" UI_DOT "Restart to change" : "At 360 MHz now" UI_DOT "Restart to change") : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
     const uint32_t top = ui_rows(count, gl_row);
     for (uint32_t i = 0; i < PG_ROWS && top + i < count; i++) {
         const unsigned row = top + i, value = global_value(row);
@@ -189,8 +203,9 @@ static void global_turn(int dd, int fast)
         st_cfg.g.trn = (uint8_t)((st_cfg.g.trn & ~PX_TRN_LVL) | (v & GL_TRN ? PX_TRN_LVL : 0u));
         break;
     }
-    case GL_TUNER_LIGHTS: st_cfg.lights = (uint8_t)((st_cfg.lights & 4u) | global_clamp((int)before + dd, 2)); break;
-    case GL_BUTTON_LIGHTS: st_cfg.lights = (uint8_t)((st_cfg.lights & 3u) | (dd > 0 ? 0u : 4u)); break;
+    case GL_TUNER_LIGHTS: st_cfg.lights = (uint8_t)((st_cfg.lights & ~3u) | (unsigned)global_clamp((int)before + dd, 2)); break;
+    case GL_BUTTON_LIGHTS: st_cfg.lights = (uint8_t)((st_cfg.lights & ~4u) | (dd > 0 ? 0u : 4u)); break;
+    case GL_CLOCK: st_cfg.lights = (uint8_t)((st_cfg.lights & ~ST_CLK_OFF) | (dd > 0 ? 0u : ST_CLK_OFF)); break;
     }
     if (before != global_value(gl_row)) {
         gl_dirty = 1;

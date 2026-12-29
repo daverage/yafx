@@ -3,18 +3,32 @@
 // Request / reply, one at a time; STATE frames the pedal pushes while watched go to onState.
 
 import { PORT_RE } from "./pxota.js";
+import { pack7, FACTORY_MODELS } from "./pxnam.js";
 
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
   FOCUS: 11, LIST: 12, SLOT_GET: 13, SLOT_PUT: 14, COMMIT: 15, SAVE: 16, WATCH: 17, PING: 18,
-  DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36 };   // (19..22 and 24..27, the NAM models and IRs, retired in v70)
-// px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (v75: 10 blocks, 94 bytes; v70: 9, 86)
+  NAM_LIST: 19, NAM_WRITE: 20, NAM_COMMIT: 21, NAM_ERASE: 22, DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36 };   // (19..22: retired in v70, back in protocol 27; 24..27, the IRs, retired in v70)
+// px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (14 blocks, 126 bytes; v75: 10, 94; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
+// What a footswitch, a gesture and SET call a thing on the wire (firmware/px_dsp.h px_act_of): a block 0..9 its index, 10 Valve, 11 path A (in SET: the patch
+// volume), 12 BYPASS ...; the blocks after the first ten (protocol 26: AMP, CAB, DELAY, REVERB) come at 32, so no older number changed its meaning.
+export const NB0 = 10, ACT_NEW = 32;
+export const actOf = (b) => (b < NB0 ? b : b - NB0 + ACT_NEW);
+export const blockOfAct = (a, nblk) => (a < NB0 ? (a < nblk ? a : null) : a >= ACT_NEW && a - ACT_NEW + NB0 < nblk ? a - ACT_NEW + NB0 : null);
 export const VALVE_ACTION = 10;
 export const WHAMMY_ACTION = 13;
-// what a footswitch can control (firmware/px_fsx.h): setting k of block b is b * 5 + k; ON + b its on / off; SCENE + 0..2 a scene
-export const FX = { ON: 50, VDRIVE: 60, VLEVEL: 61, VON: 62, VOL: 63, PA: 64, PB: 65, BYP: 66, SCENE: 67, NONE: 127 };
-export const PATCH_ACTION = 11;
+// beside the blocks, for set(): they share no number with a block
+export const VALVE = 110, PATCH = 111;
+// what a footswitch can control (firmware/px_fsx.h): setting k of block b is b * 5 + k; ON + b its on / off; SCENE + 0..2 a scene;
+// SET2: the settings of the blocks after the first ten, ON2: their on / off (protocol 26)
+export const FX = { ON: 50, VDRIVE: 60, VLEVEL: 61, VON: 62, VOL: 63, PA: 64, PB: 65, BYP: 66, SCENE: 67, SET2: 70, ON2: 90, END: 94, NONE: 127 };
+export const fxSetOf = (b, k) => (b < NB0 ? b * 5 + k : FX.SET2 + (b - NB0) * 5 + k);
+export const fxOnOf = (b) => (b < NB0 ? FX.ON + b : FX.ON2 + b - NB0);
+// the block a control belongs to and which of its settings it is (null: none)
+export const fxBlock = (c) => (c < FX.ON ? Math.floor(c / 5) : c < FX.VDRIVE ? c - FX.ON : c < FX.SET2 || c >= FX.END ? null : c < FX.ON2 ? NB0 + Math.floor((c - FX.SET2) / 5) : NB0 + c - FX.ON2);
+export const fxParam = (c) => (c < FX.ON ? c % 5 : c >= FX.SET2 && c < FX.ON2 ? (c - FX.SET2) % 5 : null);
+export const fxScene = (c) => (c >= FX.SCENE && c < FX.SET2 ? c - FX.SCENE : null);
 export const VALVE_DEFAULT = 71;
 export const VALVE_LEVEL_UNITY = 24;
 export const VALVE_LEVEL_MAX = 48;
@@ -70,7 +84,7 @@ export function sceneSounds(q) {
   const d = q.sceneData;
   if (!d || !d[0]) return null;
   const def = (d[0] & 3) - 1, count = d[0] & 4 ? 2 : 3, nblk = q.on.length, npar = q.p[0].length;
-  const out = [], typeAt = 31 + 2 * (6 + nblk * npar);                 // protocol 23: ten types for each of the two other scenes, after the record
+  const out = [], typeAt = 31 + 2 * (6 + nblk * npar);                 // protocol 23: the types of each of the two other scenes, after the record
   for (let i = 0, at = 31, o = 0; i < 3; i++) {
     if (i === def) { out.push(soundOf(q)); continue; }
     const mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar, tAt = typeAt + o++ * nblk;
@@ -86,7 +100,7 @@ export const soundOf = (q) => ({ type: [...q.type], on: q.on.map((x) => (x ? 1 :
 export const clonePreset = (q) => ({ ...q, on: [...q.on], type: [...q.type], p: q.p.map((r) => [...r]), order: [...q.order] });
 
 // the commands whose reply starts with the slot they were asked about (LIST: the first one)
-const ECHOES = new Set([C.LIST, C.SLOT_GET, C.SLOT_PUT, C.SELECT, C.SAVE]);
+const ECHOES = new Set([C.LIST, C.SLOT_GET, C.SLOT_PUT, C.SELECT, C.SAVE, C.NAM_WRITE, C.NAM_COMMIT, C.NAM_ERASE]);
 export class Editor {
   constructor(access, opts = {}) {
     this.access = access;
@@ -237,6 +251,32 @@ export class Editor {
     try { localStorage.setItem(key, JSON.stringify(this.cat)); } catch (_) { }
     return this.cat;
   }
+  // ---- the user's NAM captures (protocol 27; docs/pxnam.js makes them, firmware/px_models.h keeps them) ----
+  get hasNam() { return this.info?.proto >= 27; }
+  // -> { nfact (the built-in models come first in MODEL), slots: [{ slot, used, name, timing }] }; timing 1: made at 48 kHz and fitted to 44.1
+  async namList() {
+    const r = new Reader(await this.request(C.NAM_LIST)), nfact = r.b(), n = r.b();
+    return { nfact, slots: Array.from({ length: n }, (_, slot) => ({ slot, used: !!r.b(), name: r.s(), timing: r.b() })) };
+  }
+  // a packed capture (packModel) into a slot, whatever it held; the header goes last, so an upload that is cut leaves the slot empty
+  async namPut(slot, { header, weights }, progress = () => {}) {
+    const CHUNK = 112, n = Math.ceil(weights.length / CHUNK), why = (rc) => (rc === 2 ? "the pedal could not write its memory" : "the pedal refused the capture");
+    for (let i = 0; i < n; i++) {
+      const [, rc] = await this.request(C.NAM_WRITE, [slot, i & 0x7F, i >> 7, ...pack7(weights.subarray(i * CHUNK, (i + 1) * CHUNK))], 4000);
+      if (rc) throw fail("nam", why(rc));
+      progress((i + 1) / (n + 1));
+    }
+    const [, rc] = await this.request(C.NAM_COMMIT, [slot, ...pack7(header)], 4000);
+    if (rc) throw fail("nam", why(rc));
+    progress(1);
+  }
+  async namErase(slot) { if ((await this.request(C.NAM_ERASE, [slot], 4000))[1]) throw fail("nam", "the pedal could not empty the slot"); }
+  // MODEL's names in the catalogue, in full (the pedal's own texts are cut to 7 letters), from what namList() said
+  namTexts({ nfact, slots }) {
+    const p = this.cat.blocks.find((x) => x.label === "AMP")?.types.find((x) => x.name === "NAM")?.params[0], n = nfact + slots.length;
+    if (!p) return;
+    p.texts = Array.from({ length: 101 }, (_, v) => { const m = Math.floor(v * n / 101), s = slots[m - nfact]; return !s ? FACTORY_MODELS[m] || p.texts[v] : s.used ? s.name : `U${s.slot + 1} EMPTY`; });
+  }
   // ---- the current sound ----
   get hasSceneCount() { return this.info?.proto >= 16; }
   get hasScenes() { return this.info?.proto >= 13; }
@@ -259,7 +299,8 @@ export class Editor {
     return state;
   }
   async state() { return this._state(await this.request(C.STATE)); }
-  async set(block, what, k, v) { const r = await this.request(C.SET, [block, what, k, v]); return r[3]; }
+  // block: its index, or VALVE / PATCH
+  async set(block, what, k, v) { const r = await this.request(C.SET, [block === VALVE ? VALVE_ACTION : block === PATCH ? 11 : actOf(block), what, k, v]); return r[3]; }
   setParam(block, k, v) { return this.set(block, 0, k, v); }
   setOn(block, on) { return this.set(block, 1, 0, on ? 1 : 0); }
   setType(block, t) { return this.set(block, 2, 0, t); }
@@ -272,7 +313,7 @@ export class Editor {
   }
   _sceneBytes(q) {
     let bytes = [...(q.sceneData || [0])];
-    const base = 31 + 2 * (6 + this.info.nblk * this.info.npar);        // protocol 23 adds ten types per other scene (0x7F: the patch's)
+    const base = 31 + 2 * (6 + this.info.nblk * this.info.npar);        // protocol 23 adds the types of each other scene (0x7F: the patch's)
     if (this.info.proto >= 23 && bytes.length === base) bytes = [...bytes, ...new Array(2 * this.info.nblk).fill(0x7F)];
     if (this.info.proto < 23 && bytes.length > base) bytes = bytes.slice(0, base);
     if (!this.hasSceneCount) bytes[0] &= 3;
@@ -323,7 +364,7 @@ export class Editor {
   async save(slot) { return (await this.request(C.SAVE, [slot], 4000))[1]; }
   async watch(on) { return (await this.request(C.WATCH, [on ? 1 : 0]))[0]; }
   async ping(reset) {                                   // 0.18.0: ping(true) also starts the DSP block timing histogram afresh, after reading it
-    const r = await this.request(C.PING, reset ? [1] : []), p = { load: r[0], bypass: !!(r[1] & 1), c1: !!(r[1] & 2), shed: !!(r[1] & 4) };   // (bit 2, v75: a block is switched off for the load)
+    const r = await this.request(C.PING, reset ? [1] : []), p = { load: r[0], bypass: !!(r[1] & 1), c1: !!(r[1] & 2), shed: !!(r[1] & 4), fast: !!(r[1] & 8) };   // (bit 2, v75: a block is switched off for the load; bit 3, protocol 27: the processor runs at 396 MHz, not 360)
     if (r.length >= 8) Object.assign(p, { peak: r[2], peakAll: r[3], xrun: r[4] | r[5] << 7, clip: r[6] | r[7] << 7 });   // v40.1
     if (r.length >= 12) Object.assign(p, { stackFree: (r[8] | r[9] << 7) * 4, irqStackFree: (r[10] | r[11] << 7) * 4 });
     // v40.2: then a count and that many 2-byte figures (the DSP profile, tools/dsp.mjs): the stack figures end before it
@@ -366,7 +407,7 @@ export class Editor {
       counts: Object.fromEntries(names.map((k, i) => [k, v[i] ?? 0])) };
   }
   // v48 (protocol 5): the current preset's footswitches in STOMP mode, and the mode. footswitch() reads; footswitch({ left,
-  // right, stomp }) sets what is given first. A footswitch: a block index 0..9 (v75: BST is 9), 12 BYPASS, 13 Momentary Whammy, 15 nothing. The assignment
+  // right, stomp }) sets what is given first. A footswitch: a block (actOf), 10 Valve, 12 BYPASS, 13 Momentary Whammy, 15 nothing. The assignment
   // is part of the preset (it marks it edited; SAVE keeps it); STOMP goes to the flash with the next save.
   // -> { left, right, stomp, bypass }
   get hasFootswitch() { return !!(this.info && this.info.proto >= 5); }
@@ -385,7 +426,7 @@ export class Editor {
     }
     const r = await this.request(C.FOOTSWITCH, args);
     const o = { left: r[0], right: r[1], stomp: !!r[2], bypass: !!r[3] };
-    if (r.length >= 8) o.gestures = [r[4], r[5], r[6], r[7]];             // each an action: 0..9 a block on/off, 12 BYPASS, 16 the tuner, 17 next preset, 18 previous preset, 19 STOMP/PATCH, 15 nothing
+    if (r.length >= 8) o.gestures = [r[4], r[5], r[6], r[7]];             // each an action: a block on/off (actOf), 12 BYPASS, 16 the tuner, 17 next preset, 18 previous preset, 19 STOMP/PATCH, 15 nothing
     if (r.length >= 15) { o.switches = [8, 11].map((i) => ({ ctl: r[i], momentary: !!r[i + 1], value: r[i + 2] })); o.engaged = [!!(r[14] & 1), !!(r[14] & 2)]; }
     return o;
   }
@@ -400,20 +441,24 @@ export class Editor {
 //   then -0.5); trained: there is a baseline to do it with (read only, with normalPeak and loudPeak in dB)
 //   tunerLights: how the button lights show the tuner (0 HOME blinks, 1 needle, 2 strobe), lightsOff: the lights are dark outside the tuner,
 //   the PA output (absent from an older pedal; left out, it is not changed): ir, rv (booleans: the cabinet IR, the room reverb), rvMix, rvDecay, rvTone (0..100)
+  //   fast (protocol 27; absent from an older pedal; left out, it is not changed): CLOCK SPEED, true 396 MHz, false 360; from the next start (PING's fast: as it runs now),
   //   hum (protocol 21; absent from an older pedal): the hum filter, 0 off, 1 50 Hz, 2 60 Hz, 3 auto,
-  //   buttons (protocol 25; absent from an older pedal): the face button of each block 0..9 and then of Valve: 0 FX, 1 MOD, 2 AMP, 3 CAB, 4 DLY, 5 REV, 6 none }
+  //   buttons (protocol 25; absent from an older pedal): the face button of each block 0..9, then of Valve, then (protocol 26) of the blocks after the first ten: 0 FX, 1 MOD, 2 AMP, 3 CAB, 4 DLY, 5 REV, 6 none }
+  get hasPa() { return !!(this.info && this.info.proto >= 9 && this.info.proto < 26); }   // protocol 26: the PA output is not in this firmware (its bytes are still in GLOBAL)
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
-  async global(v) {
+  // baseline (read: [normal loudness, normal peak, loud peak], raw): what the training measured. It is only sent when given as the second argument (protocol 26: an update
+  // puts it back), so that an edit never replaces a newer training
+  async global(v, baseline) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
-      Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0),
+      Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0) | (v.fast === undefined ? 0 : 16 | (v.fast ? 0 : 8)),
       ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0))),
         ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0),
-          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0)), ...(v.buttons || [])])])])] : [];
+          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0)), ...(v.buttons || []), ...(v.buttons && baseline ? baseline : [])])])])] : [];
     const r = await this.request(C.GLOBAL, args);
-    return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4),
+    return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4), ...(this.info.proto >= 27 ? { fast: !(r[10] & 8) } : {}),
       ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}),
-      ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}),
-      ...(r.length >= 21 ? { hum: r[20] } : {}), ...(r.length >= 32 ? { buttons: Array.from(r.slice(21, 32)) } : {}) };
+      ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), baseline: Array.from(r.slice(17, 20)), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}),
+      ...(r.length >= 21 ? { hum: r[20] } : {}), ...(r.length >= 32 ? { buttons: Array.from(r.slice(21, 22 + this.info.nblk)) } : {}) };
   }
   // the level training (protocol 19): the pedal listens to the player, loud and then normal; the leveller and the limiter use what it heard.
   // train() reads where it is (ask at least every 5 s, or it stops); train({ lvl, lim }) starts it, and switches the trained leveller or limiter on when
@@ -456,7 +501,7 @@ export function presetToJSON(q, cat, slot) {
     ...(q.rtSplit && { routing: routingToJSON(q, cat) }),       // D5: parallel routing (absent: the serial chain)
   };
 }
-// parallel routing in a file: the split after chain position `split`, the merge before position `merge` (1..10), the two levels and the blocks on branch B by label
+// parallel routing in a file: the split after chain position `split`, the merge before position `merge` (1 .. the number of blocks), the two levels and the blocks on branch B by label
 export function routingToJSON(q, cat) {
   return { split: q.rtSplit, merge: q.rtMerge, levelA: q.rtGa, levelB: q.rtGb, branchB: cat.blocks.filter((_, i) => (q.rtB >> i) & 1).map((b) => b.label) };
 }
@@ -466,6 +511,15 @@ export function routingFromJSON(r, q, byLabel) {
   if (!ok) return false;
   q.rtSplit = r.split; q.rtMerge = r.merge; q.rtGa = r.levelA; q.rtGb = r.levelB; q.rtB = r.branchB.reduce((m, l) => m | 1 << byLabel.get(l), 0);
   return true;
+}
+// the scenes' record of a pedal with fewer blocks (`from`) as one with `like`'s blocks: the added ones off, with the settings of `like` (a preset of this pedal)
+function growScenes(d, from, like) {
+  const nb = like.on.length, np = like.p[0].length, rec = 6 + from * np, typeAt = 31 + 2 * rec;
+  if (d.length < typeAt) return [...d];
+  const out = d.slice(0, 31), more = like.p.slice(from).flat();
+  for (let at = 31; at < typeAt; at += rec) out.push(...d.slice(at, at + 2 + from * np), ...more, ...d.slice(at + 2 + from * np, at + rec));
+  for (let at = typeAt; at + from <= d.length; at += from) out.push(...d.slice(at, at + from), ...Array.from({ length: nb - from }, (_, i) => (d[at] === 0x7F ? 0x7F : like.type[from + i])));
+  return out;
 }
 export function filePresets(presets) { return { format: "openpocket-presets", version: 1, app: "YAFX", presets }; }
 
@@ -477,12 +531,18 @@ export const PARAM_MIGRATIONS = [
   { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 50, was: "PICKUP", now: "TONE" },
   { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
 ];
+// effects taken out of the firmware whose block has no equal: a file that has one is still good. The block comes in switched off, in the scenes too, and the preset says so
+export const RETIRED_TYPES = [{ block: "DRV", type: "CONTINUUM", id: 3, use: "choose an AMP" }];
+const retiredType = (label, type) => RETIRED_TYPES.find((r) => r.block === label && (r.type === type || r.id === type));
 export function presetFromJSON(o, cat, base) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
-  const sceneBase = 31 + 2 * (6 + q.p.length * q.p[0].length);
-  if (Array.isArray(o.sceneData) && (o.sceneData.length === sceneBase || o.sceneData.length === sceneBase + 2 * q.p.length) &&
-      o.sceneData.every((v) => Number.isInteger(v) && v >= 0 && v <= 127)) q.sceneData = [...o.sceneData];
+  // a file of a pedal with ten blocks (before protocol 26): the blocks it does not name are off, and its scenes grow by them
+  const ten = Array.isArray(o.blocks) && o.blocks.length === NB0 && q.p.length > NB0 && cat.blocks.slice(0, NB0).every((b) => o.blocks.some((x) => x?.block === b.label));
+  if (ten) for (let b = NB0; b < q.on.length; b++) q.on[b] = 0;
+  const nIn = ten ? NB0 : q.p.length, sceneBase = 31 + 2 * (6 + nIn * q.p[0].length);
+  if (Array.isArray(o.sceneData) && (o.sceneData.length === sceneBase || o.sceneData.length === sceneBase + 2 * nIn) &&
+      o.sceneData.every((v) => Number.isInteger(v) && v >= 0 && v <= 127)) q.sceneData = ten ? growScenes(o.sceneData, NB0, base) : [...o.sceneData];
   else if (o.sceneData !== undefined) warn.push("scene data could not be read");
   q.name = cleanName(o.name || q.name);
   q.patchVolume = valveValue(o.patchVolume ?? 50);
@@ -496,6 +556,12 @@ export function presetFromJSON(o, cat, base) {
   for (let ob of blocksIn) {
     const i = byLabel.get(ob.block);
     if (i === undefined) { warn.push(`unknown block ${ob.block}`); continue; }
+    const gone = retiredType(ob.block, ob.type);
+    if (gone && !cat.blocks[i].types[gone.id]?.name) {
+      q.on[i] = 0; q.type[i] = 0;
+      if (ob.on) warn.push(`${gone.type} is gone: ${ob.block} is off, ${gone.use}`);
+      continue;
+    }
     let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
     // an unknown type: the whole block is left as it is. Its settings mean something else on another type, so they are never applied (WP A1)
     if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}, block left unchanged`); continue; }
@@ -504,6 +570,14 @@ export function presetFromJSON(o, cat, base) {
     if (Array.isArray(ob.params)) for (let k = 0; k < q.p[i].length; k++) {
       const v = Number(ob.params[k]);
       if (Number.isFinite(v)) q.p[i][k] = Math.max(0, Math.min(100, Math.round(v)));
+    }
+  }
+  if (q.sceneData) for (const g of RETIRED_TYPES) {
+    const i = byLabel.get(g.block), nb = q.p.length, rec = 6 + nb * q.p[0].length, d = q.sceneData, own = blocksIn.some((ob) => ob.block === g.block && retiredType(ob.block, ob.type));
+    if (i === undefined || cat.blocks[i].types[g.id]?.name) continue;
+    for (let s = 0; s < 2; s++) {                                 // (a scene without types of its own, 127, has the preset's)
+      const m = 31 + s * rec, t = 31 + 2 * rec + s * nb + i;
+      if (d[t] === g.id || (own && (d[t] === undefined || d[t] === 0x7F))) { d[m + (i >= 7 ? 1 : 0)] &= ~(1 << (i >= 7 ? i - 7 : i)); if (d[t] === g.id) d[t] = 0; }
     }
   }
   // a file from before a control changed its meaning: the old value is replaced (the preset's and each scene's), and the preset says so
@@ -545,32 +619,6 @@ export function storeStatus(version) {
   if (cmpVer(version, CONVERT_FROM) < 0) return "unsupported";
   return cmpVer(version, CONVERTED_IN) < 0 ? "supported" : "current";
 }
-// one preset (and the scenes in its sceneData) as the pedal at `version` stored it -> as the current firmware reads it. Returns { preset, changes } and never touches q.
-export function convertPreset(q, cat, version) {
-  const out = clonePreset(q), changes = [];
-  if (q.sceneData) out.sceneData = [...q.sceneData];
-  if (storeStatus(version) !== "supported") return { preset: out, changes };
-  const nb = out.p.length, np = out.p[0].length;
-  for (const m of PARAM_MIGRATIONS) {
-    const i = cat.blocks.findIndex((b) => b.label === m.block);
-    if (i < 0 || cat.blocks[i].types[out.type[i]]?.name !== m.type) continue;
-    const was = out.p[i][m.index];
-    out.p[i][m.index] = m.value;
-    if (out.sceneData) for (let s = 0; s < 2; s++) out.sceneData[31 + s * (6 + nb * np) + 2 + i * np + m.index] = m.value;
-    changes.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value}`);
-  }
-  return { preset: out, changes };
-}
-// the whole bank: slots = [{ slot, saved, preset }] as read from the pedal. Returns the converted list and what changed, per slot
-export function convertStore(slots, cat, version) {
-  const status = storeStatus(version);
-  const out = slots.map((s) => {
-    if (!s.saved || !s.preset) return { ...s, changes: [] };
-    const { preset, changes } = convertPreset(s.preset, cat, version);
-    return { ...s, preset, changes };
-  });
-  return { status, slots: out, changed: out.filter((s) => s.changes.length).length };
-}
 // what importing a list of presets would do to a bank (WP A3): the entries that name a slot, which are the player's and which go back to factory, and every
 // slot of the pedal's that holds a saved preset of the player's and would be replaced or reset
 export function planImport(list, slots) {
@@ -609,12 +657,12 @@ export function parsePresetFile(text, cat) {
       labels.add(b.block);
       const choices = types.get(b.block);
       if (cat && !choices) bad("unknown block");
-      if (typeof b.type === "string" ? !b.type || (choices && !choices.some((t) => t.name === b.type))
-          : !Number.isInteger(b.type) || b.type < 0 || (choices && !choices[b.type])) bad("unknown effect type");
+      if (!retiredType(b.block, b.type) && (typeof b.type === "string" ? !b.type || (choices && !choices.some((t) => t.name === b.type))
+          : !Number.isInteger(b.type) || b.type < 0 || (choices && !choices[b.type]))) bad("unknown effect type");
       if (typeof b.on !== "boolean" || !Array.isArray(b.params) || b.params.length !== 5 ||
           !b.params.every((v) => within(v))) bad("invalid block settings");
     }
-    if (cat && labels.size !== types.size) bad("incomplete block list");
+    if (cat && labels.size !== types.size && !(labels.size === NB0 && cat.blocks.slice(0, NB0).every((b) => labels.has(b.label)))) bad("incomplete block list");
     if (o.order !== undefined && (!Array.isArray(o.order) || o.order.length !== labels.size ||
         new Set(o.order).size !== labels.size || !o.order.every((l) => labels.has(l)))) bad("invalid block order");
     if (o.routing !== undefined) {
@@ -630,11 +678,11 @@ export function parsePresetFile(text, cat) {
       if (d.slice(1, 31).some((v, j) => j % 10 !== 9 && v > 0 && v < 32)) bad("invalid scene name");
       for (let at = 31; at < base; at += 6 + labels.size * 5) {
         const end = at + 2 + labels.size * 5;
-        if (d[at + 1] >= 8 || d.slice(at + 2, end).some((v) => v > 100) ||
+        if (d[at + 1] >= 1 << labels.size - 7 || d.slice(at + 2, end).some((v) => v > 100) ||
             d[end] > 1 || d[end + 1] > 100 || d[end + 2] > VALVE_LEVEL_MAX || d[end + 3] > 100) bad("invalid scene settings");
       }
       for (let at = base; cat && at < d.length; at += labels.size) {
-        if (!cat.blocks.every((b, j) => d[at] === 127 ? d[at + j] === 127 : b.types[d[at + j]])) bad("invalid scene types");
+        if (!cat.blocks.slice(0, labels.size).every((b, j) => d[at] === 127 ? d[at + j] === 127 : b.types[d[at + j]])) bad("invalid scene types");
       }
     }
   }

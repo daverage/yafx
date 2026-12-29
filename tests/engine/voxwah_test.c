@@ -50,7 +50,7 @@ int main(void)
     px_preset_t p, q;
     char b[16];
     /* ---- the catalogue ---- */
-    CHECK(PX_NBLK == 10 && PX_B_BST == 9, "ten blocks, BST the last (%d, %d)", PX_NBLK, PX_B_BST);
+    CHECK(PX_NBLK == 14 && PX_B_BST == 9, "fourteen blocks, BST the tenth (%d, %d)", PX_NBLK, PX_B_BST);
     CHECK(!strcmp(px_block_label(PX_B_BST), "BST") && !strcmp(px_block_name(PX_B_BST), "BOOST / PREAMP"), "BST is named BOOST / PREAMP");
     CHECK(px_ntypes(PX_B_BST) == PX_BST_COUNT && px_nlive(PX_B_BST) == PX_BST_COUNT - 3,
         "BOOST / PREAMP: legacy Rangemaster, FIXED WAH and FUZZ FACE are hidden");

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /* YAFX: what the pedal's screen and the editor share for each effect: its colour and its names, by block id (px_dsp.h PX_B_*).
  * The colours are firmware/ui_colors.h's (tests/test_look.mjs). */
-export const COLORS = ["#38dfb0", "#5db2ff", "#c3f03a", "#ff7a1f", "#ff7cc6", "#cfdfff", "#ab9dff", "#ff6455", "#3fe3ff", "#ffd02e"];
-export const SHORT = ["Gate", "Dynamics", "Pitch", "Synth", "Special", "EQ", "Mod", "Drive", "Filter", "Boost"];
-const LABELS = ["GT", "DYN", "PIT", "SYN", "SFX", "EQ", "MOD", "DRV", "FLT", "BST"];
+export const COLORS = ["#38dfb0", "#5db2ff", "#c3f03a", "#ff7a1f", "#ff7cc6", "#cfdfff", "#ab9dff", "#ff6455", "#3fe3ff", "#ffd02e", "#ffa263", "#deb68c", "#7bd7ff", "#9ceba5"];
+export const SHORT = ["Gate", "Dynamics", "Pitch", "Synth", "Special", "EQ", "Mod", "Drive", "Filter", "Boost", "Amp", "Cab", "Delay", "Reverb"];
+const LABELS = ["GT", "DYN", "PIT", "SYN", "SFX", "EQ", "MOD", "DRV", "FLT", "BST", "AMP", "CAB", "DLY", "REV"];
 // what a catalogue's names look like on the page: every block gets a title and its colour, every type and setting a title
 export function dress(cat) {
   for (const B of cat.blocks) {

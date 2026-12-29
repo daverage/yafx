@@ -108,8 +108,6 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/fuzzface_test.c 
 run_summary 1 build/fuzzface_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acoustic_test.c firmware/px_math.c -lm -o build/acoustic_test
 run_summary 1 build/acoustic_test
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/continuum_test.c firmware/px_math.c -lm -o build/continuum_test
-run_summary 1 build/continuum_test
 # v101 SFX ACOUSTIC SIM (engine/px_acsim.h): blend and body responses, multiband decay and attack, bounded, no click
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/acsim_test.c firmware/px_math.c -lm -o build/acsim_test
 run_summary 1 build/acsim_test
@@ -174,7 +172,7 @@ for t in mono_test mono_mute_test; do
 done
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/global_test.c firmware/px_math.c -lm -o build/global_test
 run_summary 1 build/global_test
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/pa_test.c firmware/px_math.c -lm -o build/pa_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -DPX_PA=1 -Iengine tests/engine/pa_test.c firmware/px_math.c -lm -o build/pa_test
 run_summary 1 build/pa_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/triode_test.c firmware/px_math.c -lm -o build/triode_test
 build/triode_test
@@ -242,9 +240,15 @@ $CC -O1 -fsanitize=thread -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine
 echo "== v107: the bank synths' and OCT FUZZ's banks on two cores, bit for bit the single-core chain"
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/fsx_click.c engine/px_dsp.c firmware/px_math.c -lm -o build/fsx_click   # any setting on a footswitch: no jump
 build/fsx_click
+$CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_pipe_test.c firmware/px_math.c -lm -o build/nam_pipe_test   # the NAM network split between the cores: the one-core output, a block later
+build/nam_pipe_test
+$CC -g -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_rate_test.c -lm -o build/nam_rate_test   # (run by test_nam.mjs)
+node tests/test_nam.mjs                                           # the user's captures: a .nam file read, fitted to 44.1 kHz, and the pedal's network playing it
+$CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/tail_test.c firmware/px_math.c -lm -o build/tail_test   # the chain's end on the second core: the one-core output, a block later
+build/tail_test
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/leveller_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/leveller_test
 run_summary 1 build/leveller_test
-$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/train_test.c firmware/px_math.c -lm -o build/train_test   # the trained leveller and limiter, gate before room
+$CC -O2 -w -fno-builtin -ffp-contract=off -DPX_PA=1 -Iengine tests/engine/train_test.c firmware/px_math.c -lm -o build/train_test   # the trained leveller and limiter, gate before room
 run_summary 1 build/train_test
 $CC -O2 -fno-builtin -ffp-contract=off -DPX_WP4_ERB=1 -Iengine -pthread tests/engine/bs_par_test.c firmware/px_math.c -lm -o build/bs_par_test
 run_summary 1 build/bs_par_test
@@ -281,6 +285,9 @@ done
 echo "== button lights in the normal firmware (px_lights.h, issue #8)"
 $CC -O1 -Wall -Wno-unused-function -Iengine -Ifirmware -o build/lightsim tests/lightsim.c
 build/lightsim > build/lightsim.log || { cat build/lightsim.log; exit 1; }; tail -1 build/lightsim.log
+echo "== clock speed: when 396 MHz is used, and the way back to 360 (px_clock.h)"
+$CC -O1 -Wall -Wno-unused-variable -o build/clock_test tests/clock_test.c
+run_summary 1 build/clock_test
 echo "== simulated pedal"
 $CC -O1 -Wall -Wno-unused-function -o build/devsim tests/devsim.c
 if [ -n "$1" ]; then echo "== packages"; python3 tests/test_pxpkg.py "$1"; fi

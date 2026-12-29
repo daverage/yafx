@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * The end of the chain on the second core (engine/px_tail.h) against one core: chains with an octave or a synth before the
+ * amp, cab, delay and reverb, the second core's work done at random moments, the settings turned and blocks switched while
+ * playing. The output must be the one-core output bit for bit, one audio block (64 frames) later. Then the hand-over itself
+ * coming and going (its last block switched off and on): no step in the sound. Built with the sanitizers by
+ * tests/run_tests.sh. */
+#include <stdio.h>
+#include <stdlib.h>
+#include "px_dsp.c"
+enum { FR = PX_MAX_BLOCK, AB = 700 };
+static float sig[FR * AB], ref[FR * AB], got[FR * AB];
+static unsigned r = 12345u;
+static unsigned rnd(void) { r = r * 1103515245u + 12345u; return r >> 8; }
+static px_engine e;
+static int handed;
+/* act: 0 nothing; 1 knobs and blocks of the tail and before it; 2 the SFX block between CAB and DELAY on and off (the AMP and the CAB change
+ * core); 3 the only block of the tail off and on */
+static void run(const px_preset_t *p0, float *out, int split, int act)
+{
+    px_preset_t p = *p0;
+    px_engine_init(&e, 44100.0f);
+    px_engine_set(&e, &p);
+    handed = 0;
+    for (int b = 0; b < AB; b++) {
+        int ch = 1;
+        if (act == 1 && b == 150) p.p[PX_B_AMP][0] = 90;
+        else if (act == 1 && b == 155) { p.p[PX_B_DELAY][2] = 90; p.p[PX_B_REVERB][2] = 10; }
+        else if (act == 1 && b == 200) p.on[PX_B_CAB] = 0;
+        else if (act == 1 && b == 207) p.on[PX_B_CAB] = 1;
+        else if (act == 1 && b == 260) p.on[PX_B_REVERB] = 0;
+        else if (act == 1 && b == 300) p.on[PX_B_REVERB] = 1;
+        else if (act == 1 && b == 340) { p.on[PX_B_EQ] = 1; p.on[PX_B_MOD] = 1; }
+        else if (act == 1 && b == 400) p.p[PX_B_EQ][1] = 95;
+        else if (act == 2 && (b == 200 || b == 420)) p.on[PX_B_SFX] = 1;
+        else if (act == 2 && (b == 300 || b == 425)) p.on[PX_B_SFX] = 0;
+        else if (act == 3 && b == 300) p.on[PX_B_REVERB] = 0;
+        else if (act == 3 && b == 450) p.on[PX_B_REVERB] = 1;
+        else ch = 0;
+        px_tail_on = split && px_engine_tail_wants(&e) ? 2 : 0;
+        if (split && rnd() % 2u) px_tail_serve();
+        if (ch) { px_engine_prepare(&e, &p); px_engine_knobs(&e, &p); }
+        const uint32_t q = tp.req;
+        px_engine_process(&e, sig + FR * b, out + FR * b, FR);
+        handed += tp.req != q;
+    }
+    px_tail_on = 0;
+    if (px_tail_fail) { printf("tail_test: gave up\n"); exit(1); }
+}
+static float step(const float *x, int from, int to) { float m = 0; for (int i = from; i < to; i++) { const float d = px_abs(x[i] - x[i - 1]); if (d > m) m = d; } return m; }
+int main(void)
+{
+    static const struct { const char *n; int b, t; } PRE[] = {{"POLY OCTAVE", PX_B_PITCH, PX_PIT_POLYOCT_HQ}, {"POG OCTAVE HQ", PX_B_PITCH, PX_PIT_POG_HQ},
+        {"MONO SYNTH", PX_B_SYN, PX_SYN_MONO}, {"POLY OCT FUZZ", PX_B_DRIVE, PX_DRV_OCTFUZZ}, {"FEEDBACK", PX_B_SFX, PX_SFX_FEEDBACK}};
+    int bad = 0;
+    for (int i = 0; i < FR * AB; i++) sig[i] = 0.3f * sinf((float)i * 0.0157f) * (float)(i % 9000 < 5000) + 0.01f * ((float)(rnd() & 0xFFFFu) / 32768.0f - 1.0f);
+    /* every reverb, delay, amp and cabinet at least once, the octaves and synths in turn; then the live changes */
+    for (int c = 0; c < 12; c++) {
+        px_preset_t p;
+        px_preset_factory(&p, 0);
+        for (int b = 0; b < PX_NBLK; b++) p.on[b] = 0;
+        p.valve_on = c & 1; p.rt_split = 0; px_order_default(p.order);
+        const int k0 = c % 5, act = c < 8 ? 0 : c < 10 ? 1 : c - 8;
+        p.on[PRE[k0].b] = 1; p.type[PRE[k0].b] = (uint8_t)PRE[k0].t;
+        p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 1;
+        p.type[PX_B_AMP] = (uint8_t)(c % PX_AMP_NAM); p.type[PX_B_CAB] = (uint8_t)(c % PX_CAB_COUNT);
+        p.type[PX_B_DELAY] = (uint8_t)(c % PX_DLY_COUNT); p.type[PX_B_REVERB] = (uint8_t)(c % PX_REV_COUNT);
+        for (int b = 0; b < PX_NBLK; b++) if (b != PX_B_GATE) for (int k = 0; k < 5; k++) p.p[b][k] = 50;
+        p.p[PX_B_DELAY][0] = 20;
+        if (act == 2) {                                /* the ring modulator after the cabinet */
+            p.type[PX_B_SFX] = PX_SFX_RING; int n = 0; uint8_t o[PX_NBLK];
+            for (int i = 0; i < PX_NBLK; i++) if (p.order[i] != PX_B_SFX) { o[n++] = p.order[i]; if (p.order[i] == PX_B_CAB) o[n++] = PX_B_SFX; }
+            memcpy(p.order, o, sizeof o);
+        }
+        if (act == 3) p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = 0;
+        run(&p, ref, 0, act);
+        run(&p, got, 1, act);
+        int d = 0; double sum = 0;
+        if (act == 3) {                                /* the sound a block late, then not, then again: no step larger than the sound's own
+                                                        * (not bit for bit after a crossfade: the output's high-pass has heard it) */
+            const float a = step(ref, FR * 100, FR * AB), b = step(got, FR * 100, FR * AB);
+            int at0 = 0, at1 = 0;
+            for (int i = FR * 350; i < FR * 440; i++) at0 += px_abs(got[i] - ref[i]) > 2e-4f;
+            for (int i = FR * 500; i < FR * (AB - 1); i++) at1 += px_abs(got[i + FR] - ref[i]) > 2e-4f;
+            for (int i = 0; i < FR * AB; i++) sum += (double)ref[i] * ref[i];
+            d = b > 1.15f * a || at0 || at1 || handed < 400 || handed > 620;
+            printf("%-14s the reverb off and on: largest step %.4f (one core %.4f), %d and %d samples more than -74 dBFS apart, %d blocks handed over\n", PRE[k0].n, (double)b, (double)a, at0, at1, handed);
+        } else {
+            for (int i = 0; i < FR * (AB - 1); i++) { d += got[i + FR] != ref[i]; sum += (double)ref[i] * ref[i]; }
+            printf("%-14s chain %2d%s: %d samples differ, %d blocks handed over, level %.4f\n", PRE[k0].n, c, act ? ", settings and blocks moving" : "", d, handed, sqrt(sum / (FR * AB)));
+            if (handed != AB) d++;
+        }
+        if (d || sum < 1e-6 || sum != sum) bad++;
+    }
+    {                                                  /* NAM's blocks left in its queue when an amp takes its place: never run (their memory is the delay's) */
+        px_preset_t p; px_preset_factory(&p, 0);
+        p.on[PX_B_AMP] = 1; p.type[PX_B_AMP] = PX_AMP_NAM; p.p[PX_B_AMP][0] = 0; p.rt_split = 0;
+        px_engine_init(&e, 44100.0f); px_engine_set(&e, &p);
+        pxn_mode_v = 5; pxn_lp_split(5); px_nam_lp_on = 2;
+        for (int b = 0; b < 8; b++) px_engine_process(&e, sig + FR * b, got, FR);
+        const int left = pxn_lp_in != pxn_lp_out;
+        px_nam_lp_on = 0; p.type[PX_B_AMP] = PX_AMP_5150; px_engine_set(&e, &p);
+        const int ran = px_nam_lp_serve();
+        printf("NAM's blocks left (%d) and another amp chosen: %s\n", left, ran || pxn_lp_in != pxn_lp_out ? "still there, FAILED" : "gone");
+        if (!left || ran || pxn_lp_in != pxn_lp_out) bad++;
+    }
+    printf("tail_test: %s\n", bad ? "FAILED" : "ok");
+    return bad != 0;
+}

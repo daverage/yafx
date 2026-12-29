@@ -70,6 +70,7 @@
   <aside class="presets" id="presets" aria-labelledby="presets-h">
     <h2 class="vh" id="presets-h">Presets</h2>
     <input type="file" id="file" accept=".json,application/json" hidden>
+    <input type="file" id="namfile" accept=".nam" multiple hidden>
     <label class="search"><svg class="ic"><use href="#i-search"/></svg>
       <input type="search" id="psearch" placeholder="Search presets" autocomplete="off" spellcheck="false" aria-label="Search presets" aria-keyshortcuts="/"></label>
     <div class="chips" id="pfilter" role="group" aria-label="Show">
@@ -156,6 +157,7 @@
           <p class="about" id="about" hidden></p>
           <div class="params" id="params"></div>
           <div class="blocknote" id="blocknote" hidden></div>
+          <section class="captures" id="captures" aria-label="Your captures" hidden></section>
         </div>
         <aside class="sound-settings" aria-label="Patch controls">
           <section class="pset" id="patchrow" hidden>

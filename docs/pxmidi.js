@@ -3,7 +3,9 @@
 // numbers and the same scaling), a decoder for the messages a port delivers, and the editor's learned mappings: a control
 // of another MIDI device (a foot controller plugged into the computer) -> something on the pedal. No DOM, no port here.
 
-export const NBLK = 10, NPAR = 5;                // v75: 10 blocks (v70: 9; BST, PRE / BOOST, is the last)
+export const NBLK = 14, NPAR = 5;
+export const NBLK_CC = 12;                       // the blocks the pedal's map has numbers for: DELAY and REVERB have none (firmware/px_midi.h PXM_NB)
+export const PATCH = 111;                        // a target's block when it is the patch volume (docs/pxedit.js PATCH; until protocol 26 it was 11, now CAB)
 export const CC_MASTER = 7, CC_TOGGLE0 = 8, CC_ON0 = 20, CC_TYPE0 = 52;
 
 // 60 settings over three runs of free numbers (px_cc_param)
@@ -17,8 +19,9 @@ export const ccType = (b) => CC_TYPE0 + b;
 
 // what a Control Change number means to the pedal: { kind: "master" | "toggle" | "on" | "type" | "param", b, k } or null
 // nblk: the pedal's own block count (an older pedal has nine: the numbers of the tenth block mean nothing there)
-export function ccTarget(cc, nblk = NBLK) {
-  if (cc === 3) return { kind: "param", b: 11, k: 0 };
+export function ccTarget(cc, nblk = NBLK_CC) {
+  nblk = Math.min(nblk, NBLK_CC);
+  if (cc === 3) return { kind: "param", b: PATCH, k: 0 };
   if (cc === CC_MASTER) return { kind: "master" };
   if (cc >= CC_TOGGLE0 && cc < CC_TOGGLE0 + nblk) return { kind: "toggle", b: cc - CC_TOGGLE0 };
   if (cc >= CC_ON0 && cc < CC_ON0 + nblk) return { kind: "on", b: cc - CC_ON0 };
@@ -91,12 +94,14 @@ export function learn(mappings, src, tgt, slot, id) {
 }
 
 // stored mappings (localStorage JSON) -> the ones that are well formed; anything else is dropped
-export function cleanMappings(list) {
+// v: the version they were stored with (before 2 the patch volume was block 11)
+export function cleanMappings(list, v = 2) {
   if (!Array.isArray(list)) return [];
+  if (v < 2) list = list.map((m) => (m?.tgt?.kind === "param" && m.tgt.b === 11 ? { ...m, tgt: { ...m.tgt, b: PATCH } } : m));
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   return list.filter((m) => m && m.src && int(m.src.ch, 1, 16) && int(m.src.cc, 0, 127) && m.tgt &&
     (m.slot === null || int(m.slot, 0, 126)) &&
-    ((m.tgt.kind === "param" && ((int(m.tgt.b, 0, NBLK - 1) && int(m.tgt.k, 0, NPAR - 1)) || (m.tgt.b === 11 && m.tgt.k === 0))) ||
+    ((m.tgt.kind === "param" && ((int(m.tgt.b, 0, NBLK - 1) && int(m.tgt.k, 0, NPAR - 1)) || (m.tgt.b === PATCH && m.tgt.k === 0))) ||
      (m.tgt.kind === "on" && int(m.tgt.b, 0, NBLK - 1) && (m.tgt.mode === "follow" || m.tgt.mode === "toggle")) ||
      (m.tgt.kind === "type" && int(m.tgt.b, 0, NBLK - 1)) ||
      (m.tgt.kind === "preset" && (m.tgt.step === 1 || m.tgt.step === -1))));

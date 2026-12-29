@@ -4,9 +4,9 @@
 
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
 import { costPct, costMax, costFit } from "./pxcost.js";
-import { LOAD_LIMIT, WARN_AT, reading, othersLoad, ownCost, pct } from "./edcost.js";
+import { LOAD_LIMIT, WARN_AT, clockScale, reading, loadWith, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
-import { PATCH_ACTION, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION, FX } from "./pxedit.js";
+import { PATCH, VALVE, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION, FX, actOf, blockOfAct, fxBlock, fxParam, fxSetOf, fxOnOf, fxScene } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
 import { badgeTiles, renderRoute } from "./edroute.js";
 import { lanes, fromLanes, dropInto, moveSplit, moveMerge } from "./pxroute.js";
@@ -22,13 +22,13 @@ const valveOption = (label) => app.ed?.hasValve ? [[VALVE_ACTION, label]] : [];
 const GEST = [["ldbl", "Left: double tap"], ["lhold", "Left: hold"], ["rdbl", "Right: double tap"], ["rhold", "Right: hold"]];
 function gestOptions(sel, v) {
   sel.textContent = "";
-  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [i, `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"], ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"], [20, "Swap paths A / B"]] : [])];
+  const opts = [[FS_NONE, "Nothing"], ...valveOption("Valve on / off"), ...app.cat.blocks.map((B, i) => [actOf(i), `${B.title} on / off`]), [FS_BYP, "Bypass on / off"], [16, "Tuner"], [17, "Next preset"], [18, "Previous preset"], [19, "Stomp / Patch mode"], ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"], [20, "Swap paths A / B"]] : [])];
   for (const [value, text] of opts) sel.append(h("option", { value, text }));
   sel.value = opts.some(([x]) => x === v) ? v : FS_NONE;
 }
 export const feedbackSelected = () => app.cat.blocks[4]?.types[app.st?.preset?.type?.[4]]?.name === "FEEDBACK" && !!app.st.preset.on?.[4];
 const whammyOption = () => app.ed?.hasMomentaryWhammy ? [[WHAMMY_ACTION, feedbackSelected() ? "Feedback (momentary)" : "Whammy (momentary)"]] : [];
-const fsValid = (v) => (v < app.cat.blocks.length || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
+const fsValid = (v) => (blockOfAct(v, app.cat.blocks.length) !== null || v === FS_BYP || (app.ed?.hasValve && v === VALVE_ACTION)
   || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) || (app.ed?.hasPathActions && (v === 11 || v === 14)) ? v : FS_NONE);
 async function refreshFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; renderFs(); return; }
@@ -37,24 +37,24 @@ async function refreshFs() {
 }
 function fsOptions(sel, v) {
   sel.textContent = "";
-  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [i, B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"]] : []), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
+  for (const [value, text] of [...valveOption("Valve"), ...app.cat.blocks.map((B, i) => [actOf(i), B.title]), [FS_BYP, "Bypass (dry guitar)"], ...whammyOption(), ...(app.ed?.hasPathActions ? [[11, "Path A on / off"], [14, "Path B on / off"]] : []), [FS_NONE, "Nothing"]]) sel.append(h("option", { value, text }));
   sel.value = v;
 }
 // protocol 25: a footswitch controls any setting: what (a block, Valve ...), which of its settings, latching or momentary, the value it changes to.
-// The groups of the first list: 0..9 a block, "v" Valve, else the control itself; "w": the older momentary Whammy, listed only while it is assigned
+// The groups of the first list: "b0".. a block, "v" Valve, else the control itself; "w": the older momentary Whammy, listed only while it is assigned
 const SIDES = [["fsl", "left", "Left"], ["fsr", "right", "Right"]];
-const fxMax = (c) => (c < FX.ON || c === FX.VDRIVE || c === FX.VOL ? 100 : c === FX.VLEVEL ? VALVE_LEVEL_MAX : 1);
+const fxMax = (c) => (fxParam(c) !== null || c === FX.VDRIVE || c === FX.VOL ? 100 : c === FX.VLEVEL ? VALVE_LEVEL_MAX : 1);
 const fxHasValue = (c) => fxMax(c) > 1;
-const fxGroup = (c) => (c < FX.ON ? String(Math.floor(c / 5)) : c < FX.VDRIVE ? String(c - FX.ON) : c <= FX.VON ? "v" : String(c));
-const fxNow = (c, p = app.st.preset) => (c < FX.ON ? p.p[Math.floor(c / 5)][c % 5] : c === FX.VDRIVE ? p.valveDrive : c === FX.VLEVEL ? p.valveLevel : p.patchVolume);
-const fxTexts = (c) => (c < FX.ON ? typeOf(app.st.preset, Math.floor(c / 5)).params[c % 5]?.texts : c === FX.VDRIVE ? texts(driveText) : c === FX.VLEVEL ? texts(levelText, VALVE_LEVEL_MAX) : texts(patchText));
+const fxGroup = (c) => (fxBlock(c) !== null ? `b${fxBlock(c)}` : c >= FX.VDRIVE && c <= FX.VON ? "v" : String(c));
+const fxNow = (c, p = app.st.preset) => (fxParam(c) !== null ? p.p[fxBlock(c)][fxParam(c)] : c === FX.VDRIVE ? p.valveDrive : c === FX.VLEVEL ? p.valveLevel : p.patchVolume);
+const fxTexts = (c) => (fxParam(c) !== null ? typeOf(app.st.preset, fxBlock(c)).params[fxParam(c)]?.texts : c === FX.VDRIVE ? texts(driveText) : c === FX.VLEVEL ? texts(levelText, VALVE_LEVEL_MAX) : texts(patchText));
 const fxValue = (c, v) => pretty(String(fxTexts(c)?.[v] || v));
 /** a footswitch's assignment in words: { what, block (its tile, or null) } */
 export function switchText(s) {
-  const c = s.ctl, b = c < FX.VDRIVE ? +fxGroup(c) : null;
-  const what = c < FX.ON ? `${blk(b).title}: ${typeOf(app.st.preset, b).params[c % 5]?.title || `setting ${c % 5 + 1}`}` : b !== null ? blk(b).title
+  const c = s.ctl, b = fxBlock(c), k = fxParam(c);
+  const what = k !== null ? `${blk(b).title}: ${typeOf(app.st.preset, b).params[k]?.title || `setting ${k + 1}`}` : b !== null ? blk(b).title
     : { [FX.VDRIVE]: "Valve: Drive", [FX.VLEVEL]: "Valve: Level", [FX.VON]: "Valve", [FX.VOL]: "Patch volume", [FX.PA]: "Path A", [FX.PB]: "Path B", [FX.BYP]: "Bypass" }[c]
-    || (c < FX.NONE ? `Scene ${"ABC"[c - FX.SCENE]}` : "Nothing");
+    || (c < FX.NONE ? `Scene ${"ABC"[fxScene(c)]}` : "Nothing");
   return { what, block: b, value: c < FX.NONE && fxHasValue(c) ? fxValue(c, s.value) : "" };
 }
 const fxStart = (c) => (fxHasValue(c) && fxNow(c) * 2 <= fxMax(c) ? fxMax(c) : 0);   // (as the pedal: away from the value the patch has)
@@ -66,15 +66,15 @@ function options(sel, opts, v) {
 }
 function renderSwitch(i) {
   const [id, side] = SIDES[i], s = fs.switches[i], c = s.ctl, whammy = fs[side] === WHAMMY_ACTION, scenes = app.st?.scenes?.start ? app.st.scenes.count || 3 : 0;
-  const g = whammy ? "w" : fxGroup(c), shown = Math.max(scenes, c >= FX.SCENE && c < FX.NONE ? c - FX.SCENE + 1 : 0);
-  options($(id), [[String(FX.NONE), "Nothing"], ...app.cat.blocks.map((B, b) => [String(b), B.title]), ["v", "Valve"], [String(FX.VOL), "Patch volume"], [String(FX.BYP), "Bypass (dry guitar)"],
+  const g = whammy ? "w" : fxGroup(c), shown = Math.max(scenes, fxScene(c) !== null ? fxScene(c) + 1 : 0);
+  options($(id), [[String(FX.NONE), "Nothing"], ...app.cat.blocks.map((B, b) => [`b${b}`, B.title]), ["v", "Valve"], [String(FX.VOL), "Patch volume"], [String(FX.BYP), "Bypass (dry guitar)"],
     [String(FX.PA), "Path A"], [String(FX.PB), "Path B"], ...["A", "B", "C"].slice(0, shown).map((n, k) => [String(FX.SCENE + k), `Scene ${n}`]), ...(whammy ? [["w", whammyOption()[0][1]]] : [])], g);
-  const set = c < FX.VDRIVE || g === "v";
+  const set = fxBlock(c) !== null || g === "v";
   $(`${id}setrow`).hidden = whammy || !set;
   if (set && !whammy) {
-    const b = +g, ps = g === "v" ? [[FX.VDRIVE, "Drive"], [FX.VLEVEL, "Level"]] : typeOf(app.st.preset, b).params.map((q, k) => [b * 5 + k, q.title]);
-    if (c < FX.ON && !ps.some(([x]) => x === c)) ps.push([c, `Setting ${c % 5 + 1} (not in this effect)`]);
-    options($(`${id}set`), [[g === "v" ? FX.VON : FX.ON + b, "On / off"], ...ps], String(c));
+    const b = fxBlock(c), n = fxParam(c), ps = g === "v" ? [[FX.VDRIVE, "Drive"], [FX.VLEVEL, "Level"]] : typeOf(app.st.preset, b).params.map((q, k) => [fxSetOf(b, k), q.title]);
+    if (n !== null && !ps.some(([x]) => x === c)) ps.push([c, `Setting ${n + 1} (not in this effect)`]);
+    options($(`${id}set`), [[g === "v" ? FX.VON : fxOnOf(b), "On / off"], ...ps], String(c));
   }
   $(`${id}actrow`).hidden = whammy || c >= FX.NONE;
   $(`${id}act`).value = s.momentary ? "1" : "0";
@@ -219,7 +219,7 @@ function renderValve() {
 export function setValveOn(on) {
   if (!app.ed?.hasValve || comparing()) return;
   return act(async () => {
-    await app.ed.setOn(VALVE_ACTION, on);
+    await app.ed.setOn(VALVE, on);
     await sync();
   });
 }
@@ -229,8 +229,8 @@ const pendingParams = new Map();
 let sendingParam = false;
 export function sendParam(b, k, v) {
   if (!app.ed || comparing()) return;
-  if (b === PATCH_ACTION) app.st.preset.patchVolume = v;
-  else if (b === VALVE_ACTION) app.st.preset[k === 0 ? "valveDrive" : "valveLevel"] = v;
+  if (b === PATCH) app.st.preset.patchVolume = v;
+  else if (b === VALVE) app.st.preset[k === 0 ? "valveDrive" : "valveLevel"] = v;
   else app.st.preset.p[b][k] = v;
   pendingParams.set(`${b}/${k}`, { b, k, v });
   if (!sendingParam) flushParam();
@@ -261,7 +261,7 @@ export function setFocus(b, tell = true) {
 // ---- what the types cost (docs/edcost.js: an estimate) ----
 let judged = null, soundSig = "", editedAt = 0;        // judged: the reading the estimates start from, taken with the sound at rest
 const PROF_LAG = 1800;                                 // ms until PING's shares (an average over a second) have caught up with an edit
-const loadOfOthers = (b) => (judged && app.ping && !app.ping.bypass ? othersLoad(judged, app.cat.blocks, app.st.preset, b) : null);
+const loadIf = (b, type, cost) => (judged && app.ping && !app.ping.bypass ? loadWith(judged, app.cat.blocks, app.st.preset, b, type, cost) : null);   // (null: no reading yet)
 function noteSound() {
   const p = app.st.preset, sig = `${app.st.slot}|${p.on.join()}|${p.type.join()}`;
   if (sig !== soundSig) { soundSig = sig; editedAt = Date.now(); }
@@ -272,12 +272,12 @@ function notePing() {
 }
 // the type list's marks and the line under it. The list is left alone while it has the focus (it may be open), unless it is about to open
 function renderCosts(opening) {
-  const b = app.focus, B = blk(b), p = app.st.preset, others = loadOfOthers(b), sel = $("type");
-  const cost = (t) => costPct(B.label, B.types[t]?.name), fit = (t) => costFit(B.label, B.types[t]?.name), now = p.type[b], is = !!p.on[b];
+  const b = app.focus, B = blk(b), p = app.st.preset, sel = $("type");
+  const k = clockScale(app.ping), cost = (t) => costPct(B.label, B.types[t]?.name) * k, fit = (t) => costFit(B.label, B.types[t]?.name) * k, now = p.type[b], is = !!p.on[b];
   if (opening === true || document.activeElement !== sel) for (const o of sel.options) {
     const t = +o.value, c = cost(t), running = is && t === now;
-    const tight = c && !running && others !== null && others + fit(t) >= WARN_AT;
-    const m = costMax(B.label, B.types[t]?.name), fig = c < 1 ? "<1%" : m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : pct(c);                // (every type shows a figure: one without took the bar out of line)
+    const tight = c && !running && (loadIf(b, t, fit(t)) ?? 0) >= WARN_AT;
+    const m = costMax(B.label, B.types[t]?.name) * k, fig = c < 1 ? "<1%" : m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : pct(c);                // (every type shows a figure: one without took the bar out of line)
     const text = `${B.types[t].title} · ${fig}${tight ? " · may not fit" : ""}`;
     if (o.textContent === text) continue;
     // (a plain list shows the text as it reads; the styled one, editor.css, a name, its cost and a bar)
@@ -286,20 +286,20 @@ function renderCosts(opening) {
     o.style.setProperty("--k", `${Math.min(100, c * 2)}%`);
   }
   const line = $("typecost"), c = is ? ownCost(judged, app.cat.blocks, p, b) : cost(now), shed = !!app.shed?.blocks.includes(b);
-  const cf = is ? c : fit(now), tight = !shed && others !== null && others + cf >= WARN_AT && (!is || app.ping.load >= LOAD_LIMIT);
+  const all = loadIf(b, now, is ? c : fit(now)), tight = !shed && (all ?? 0) >= WARN_AT && (!is || app.ping.load >= LOAD_LIMIT);
   line.classList.toggle("off", c < 0.5 && !shed && !tight);   // (kept in the layout, only unseen: its words change length as the load moves, and the page must not jump)
   line.classList.toggle("warn", shed || tight);
   line.textContent = shed ? `Switched off by the pedal: it needs about ${pct(c)} DSP`
     : is ? `About ${pct(c)} DSP${tight ? `. The sound uses ${app.ping.load}%: the limit is ${LOAD_LIMIT}%` : ""}`
-    : others === null ? `About ${pct(c)} DSP when on`
-    : `About ${pct(c)} DSP when on, ${pct(others + cf)} in all${tight ? `: may not fit (limit ${LOAD_LIMIT}%)` : ""}`;
+    : all === null ? `About ${pct(c)} DSP when on`
+    : `About ${pct(c)} DSP when on, ${pct(all)} in all${tight ? `: may not fit (limit ${LOAD_LIMIT}%)` : ""}`;
 }
 // v75: a block switched on, or another type chosen: will it fit?
 function fitCheck(b, before, after) {
-  const B = blk(b), others = loadOfOthers(b);
-  if (others === null || !B) return;
-  const cost = (s) => (s.on ? costFit(B.label, B.types[s.type] && B.types[s.type].name) : 0);
-  const was = cost(before), will = cost(after), pred = Math.round(others + will);
+  const B = blk(b);
+  if (!B) return;
+  const cost = (s) => (s.on ? costFit(B.label, B.types[s.type] && B.types[s.type].name) * clockScale(app.ping) : 0);
+  const was = cost(before), will = cost(after), pred = Math.round(loadIf(b, after.type, will) ?? 0);
   if (will > was && pred >= WARN_AT) toast(`${B.title} may not fit: the sound would need about ${pred}% DSP and the limit is 85%. If it overloads, the pedal switches the heaviest effect off.`, { kind: "info" });
 }
 export function setOn(b, v) {
@@ -417,7 +417,7 @@ function renderTiles() {
       h("span", { class: "tl", text: B.label }), " ", h("span", { class: "tn", text: typeOf(p, b).title }));
     const pw = h("button", { type: "button", class: "pw", tabIndex: -1, role: "switch", "aria-checked": is ? "true" : "false", "aria-label": `${B.title} ${is ? "on" : "off"}` },
       h("i"), h("span", { text: is ? "On" : "Off" }));
-    const uses = (i) => !!fs && ((i ? fs.right : fs.left) === b || (!!fs.switches && fs.switches[i].ctl < FX.VDRIVE && +fxGroup(fs.switches[i].ctl) === b));
+    const uses = (i) => !!fs && ((i ? fs.right : fs.left) === actOf(b) || (!!fs.switches && fxBlock(fs.switches[i].ctl) === b));
     const mark = (uses(0) ? "L" : "") + (uses(1) ? (uses(0) ? "+R" : "R") : "");   // the footswitches assigned to it (STOMP mode)
     const [gc, gr, extra] = routed ? place(b) : [0, "", ""];
     const t = h("div", { class: `tile${is ? " on" : ""}${sel ? " sel" : ""}${dragging && dragging.b === b ? " drag" : ""}${extra}`, "data-b": b, style: `--c:${B.color}${routed ? `;grid-column:${gc};grid-row:${gr}` : ""}` }, tsel, pw, h("i", { class: "share" }),
@@ -626,6 +626,7 @@ function renderPage(fromPush) {
     showVal(k);
   });
   renderNote();
+  emit("page");
 }
 function showVal(k) {
   const c = $(`p${k}`), b = app.focus, p = app.st.preset, param = typeOf(p, b).params[k];
@@ -652,14 +653,14 @@ function renderNote() {
 
 export function initSound() {
   for (const [id, title, text] of [["patchname", "Patch volume", HELP.PATCH.VOLUME], ["drivename", "Valve Drive", HELP.VALVE.DRIVE], ["levelname", "Valve Level", HELP.VALVE.LEVEL]]) $(id).after(helpButton(title, text));
-  $("patchvolume").oninput = (e) => { sendParam(PATCH_ACTION, 0, +e.target.value); renderPatch(); };
+  $("patchvolume").oninput = (e) => { sendParam(PATCH, 0, +e.target.value); renderPatch(); };
   $("patchvolume").onblur = renderPatch;
   typable($("patchdb"), $("patchvolume"), () => ({ name: "Patch volume", texts: texts(patchText), value: () => app.st.preset.patchVolume, show: renderPatch,
-    set: (v) => { $("patchvolume").value = v; sendParam(PATCH_ACTION, 0, v); } }));
+    set: (v) => { $("patchvolume").value = v; sendParam(PATCH, 0, v); } }));
   typable($("valvedb"), $("valvedrive"), () => ({ name: "Valve Drive", texts: texts(driveText), value: () => app.st.preset.valveDrive, show: renderValve,
-    set: (v) => { $("valvedrive").value = v; sendParam(VALVE_ACTION, 0, v); } }));
+    set: (v) => { $("valvedrive").value = v; sendParam(VALVE, 0, v); } }));
   typable($("valveleveldb"), $("valvelevel"), () => ({ name: "Valve Level", texts: texts(levelText, VALVE_LEVEL_MAX), value: () => app.st.preset.valveLevel, show: renderValve,
-    set: (v) => { $("valvelevel").value = (v - VALVE_LEVEL_UNITY) / 2; sendParam(VALVE_ACTION, 1, v); } }));
+    set: (v) => { $("valvelevel").value = (v - VALVE_LEVEL_UNITY) / 2; sendParam(VALVE, 1, v); } }));
   on("conn", () => { judged = null; soundSig = ""; runMeter(); });
   on("view", runMeter);
   on("scenes", renderDots);
@@ -669,9 +670,9 @@ export function initSound() {
   on("state", (o) => { if (!app.st) return; noteSound(); renderHeader(); renderValve(); if (!o.own) { renderTiles(); renderPage(o.push); } renderFs(); if (!o.own) refreshFs(); });
   on("compare", () => { renderHeader(); renderTiles(); renderPage(); renderFs(); renderValve(); });
   $("valveon").onclick = () => setValveOn(!app.st.preset.valveOn);
-  $("valvedrive").oninput = (e) => { sendParam(VALVE_ACTION, 0, +e.target.value); renderValve(); };
+  $("valvedrive").oninput = (e) => { sendParam(VALVE, 0, +e.target.value); renderValve(); };
   $("valvedrive").onblur = renderValve;
-  $("valvelevel").oninput = (e) => { sendParam(VALVE_ACTION, 1, +e.target.value * 2 + VALVE_LEVEL_UNITY); renderValve(); };
+  $("valvelevel").oninput = (e) => { sendParam(VALVE, 1, +e.target.value * 2 + VALVE_LEVEL_UNITY); renderValve(); };
   $("valvelevel").onblur = renderValve;
   $("patchmode").onclick = () => setFs({ stomp: false });
   $("stomp").onclick = () => setFs({ stomp: true });
@@ -687,7 +688,7 @@ export function initSound() {
     $(id).onchange = () => {
       const v = $(id).value;
       if (!fs.switches) setFs({ [side]: +v });
-      else if (v !== "w") setSwitch(i, { ctl: v === "v" ? FX.VON : +v < app.cat.blocks.length ? FX.ON + +v : +v });
+      else if (v !== "w") setSwitch(i, { ctl: v === "v" ? FX.VON : v[0] === "b" ? fxOnOf(+v.slice(1)) : +v });
     };
     $(`${id}set`).onchange = () => setSwitch(i, { ctl: +$(`${id}set`).value });
     $(`${id}act`).onchange = () => setSwitch(i, { momentary: $(`${id}act`).value === "1" });

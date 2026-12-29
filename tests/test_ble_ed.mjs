@@ -60,9 +60,9 @@ for (const cap of [20, 244]) {
   const s = sim(cap); await s.ready;
   const ed = new Editor(s.access, { timeout: 5000, infoTimeout: 5000 });
   const info = await ed.connect();
-  ok(info && info.proto >= 1 && info.nblk === 10, `cap ${cap}: INFO over Bluetooth (${info && info.version})`);
+  ok(info && info.proto >= 1 && info.nblk === 14, `cap ${cap}: INFO over Bluetooth (${info && info.version})`);
   const t0 = Date.now(), cat = await ed.catalog();
-  ok(cat.blocks.length === 10 && cat.blocks.reduce((n, b) => n + b.types.length, 0) > 50, `cap ${cap}: the catalogue is read (${Date.now() - t0} ms)`);
+  ok(cat.blocks.length === 14 && cat.blocks.reduce((n, b) => n + b.types.length, 0) > 50, `cap ${cap}: the catalogue is read (${Date.now() - t0} ms)`);
   const st = await ed.state();
   await ed.setParam(9, 0, 33);
   ok((await ed.state()).preset.p[9][0] === 33, `cap ${cap}: a parameter set over Bluetooth shows in the state`);

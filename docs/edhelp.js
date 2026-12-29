@@ -6,6 +6,14 @@
 const LEVEL = "Output level. The middle leaves it as it is.";
 const PICKUP = "Which pickup the pedal thinks is plugged in. A humbucker sounds darker than a single coil.";
 
+const AMP_KNOBS = { GAIN: "From the amp's cleanest to its most driven. The volume stays about the same.", BASS: "Amount of low end.", MID: "Amount of middle. The part that is heard in a band.",
+  TREBLE: "Amount of treble.", PRESENCE: "The highest treble, from the power amp." };
+const CAB_KNOBS = { BODY: "The speaker's low resonance. Higher is bigger.", BRIGHT: "Amount of treble from the speaker.", MIC: "Where the microphone stands: 0 at the edge of the speaker, dark; 100 at its centre, bright." };
+const DLY_KNOBS = { TIME: "Time between repeats, 20 ms to 2 seconds. With the NAM amp chosen it goes no higher than about 0.3 seconds.", FDBK: "How many times it repeats.", MIX: "Level of the repeats. Your guitar stays." };
+const RUNAWAY = "How many times it repeats. Above about 90 it feeds itself and grows, as the real one does.";
+const TONE = "Brightness of the repeats.", WOW = "How much the tape wobbles.";
+const REV_KNOBS = { DECAY: "How long the tail lasts.", TONE: "Brightness of the tail.", MIX: "Level of the reverb. Your guitar stays." };
+
 export const HELP = {
   // ---- gate ----
   "GT:NOISE GATE": {
@@ -236,12 +244,6 @@ export const HELP = {
     PIEZO: "Takes boom, fizz and quack out of a piezo pickup before the drive. Higher takes out more.",
     TONE: "Brightness of the driven sound.",
     LEVEL },
-  "DRV:CONTINUUM": {
-    GAIN: "Moves through three amps: a chiming AC15 at 0, a crunchy JCM900 at 50, a high-gain 5150 at 100.",
-    BASS: "The amp's bass control.",
-    MID: "The amp's middle control.",
-    TREBLE: "The amp's treble control.",
-    LEVEL },
 
   // ---- filter ----
   "FLT:FIXED WAH": {
@@ -295,6 +297,56 @@ export const HELP = {
   "BST:BMBOOST": {
     VOLUME: "Output level of the pedal. 0 is silent.",
     GAIN: "How hard the boost is driven. Higher breaks up sooner. 0 is silent." },
+
+  // ---- the drives, amps, cabs, delays and reverbs of the original firmware ----
+  "DRV:TS9": {
+    DRIVE: "How hard it is driven. Low with a high Level pushes an amp; higher adds its own grit.",
+    TONE: "Brightness. Higher is brighter.", LEVEL: "Output level. Higher drives an amp after it harder." },
+  "DRV:KLON": {
+    DRIVE: "How hard it is driven. Your clean guitar fades out of the mix as it rises.",
+    TREBLE: "Amount of treble.", LEVEL: "Output level. Higher drives an amp after it harder." },
+  "DRV:M77 OD": {
+    DRIVE: "How hard it is driven, from a boost to a thick overdrive.",
+    TONE: "Brightness. Higher is brighter.", LEVEL: "Output level. Higher drives an amp after it harder." },
+  "DRV:SWEDE HM-2": {
+    DIST: "Amount of distortion.",
+    LOW: "The low growl. Everything at 100 is the Swedish death metal sound.",
+    HIGH: "The buzz-saw upper middle.", LEVEL: "Output level." },
+  "AMP:TWIN": AMP_KNOBS,
+  "AMP:AC15 TB": AMP_KNOBS,
+  "AMP:JCM900": AMP_KNOBS,
+  "AMP:JCM2000": AMP_KNOBS,
+  "AMP:MARK IV": AMP_KNOBS,
+  "AMP:SHIRLEY": AMP_KNOBS,
+  "AMP:PRO MOD": AMP_KNOBS,
+  "AMP:5150": AMP_KNOBS,
+  "AMP:NAM": {
+    MODEL: "Which amp was captured: the built-in ones, then your own (Your captures, below the settings). The sound stops for a moment while it loads.",
+    GAIN: "How hot your guitar goes into the amp, 12 dB either way. The middle is as it was captured.",
+    BASS: "Amount of low end, after the amp.", MID: "Amount of middle, after the amp.", TREBLE: "Amount of treble, after the amp." },
+  "CAB:1x12 US OPEN": CAB_KNOBS,
+  "CAB:2x12 BLUE": CAB_KNOBS,
+  "CAB:4x12 GREEN": CAB_KNOBS,
+  "CAB:4x12 T75": CAB_KNOBS,
+  "CAB:4x12 V30": CAB_KNOBS,
+  "CAB:1x12 CREAM": CAB_KNOBS,
+  "CAB:DI (NO CAB)": {},
+  "DLY:DIGITAL": { ...DLY_KNOBS, TONE },
+  "DLY:ANALOG BBD": { ...DLY_KNOBS, FDBK: RUNAWAY, TONE },
+  "DLY:MEMORY MAN": { ...DLY_KNOBS, FDBK: RUNAWAY, RATE: "Speed of the chorus on the repeats.", DEPTH: "Depth of the chorus on the repeats." },
+  "DLY:TAPE EP-3": { ...DLY_KNOBS, FDBK: RUNAWAY, TONE, WOW },
+  "DLY:SPACE ECHO": { ...DLY_KNOBS, FDBK: RUNAWAY, HEADS: "Which of the three playback heads sound. More heads make a rhythm.", WOW },
+  "DLY:REVERSE": { ...DLY_KNOBS, TIME: "Length of the piece that is played backwards, 250 to 1000 ms." },
+  "DLY:LO-FI": { ...DLY_KNOBS, FDBK: RUNAWAY, GRIT: "How rough the repeats are." },
+  "DLY:DUAL TAP": { ...DLY_KNOBS, TONE },
+  "REV:ROOM": REV_KNOBS,
+  "REV:HALL": REV_KNOBS,
+  "REV:CATHEDRAL": REV_KNOBS,
+  "REV:PLATE": REV_KNOBS,
+  "REV:AMBIENT": REV_KNOBS,
+  "REV:SPRING": { ...REV_KNOBS, DRIP: "How much the springs splash when you pick hard." },
+  "REV:SHIMMER": { ...REV_KNOBS, SHIMMER: "How much of the octave above goes into the tail." },
+  "REV:GATED": { HOLD: "How long the burst lasts before it stops.", TONE: REV_KNOBS.TONE, MIX: REV_KNOBS.MIX },
 
   // ---- beside the blocks ----
   "VALVE": {

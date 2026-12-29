@@ -15,6 +15,7 @@ The web pages and scripts in this folder are served on GitHub Pages and must sta
 - [EDITOR-PROTOCOL.md](EDITOR-PROTOCOL.md); [AUDIO-SDK.md](AUDIO-SDK.md); [HARDWARE-HANDBOOK.md](HARDWARE-HANDBOOK.md); [STOCK-FIRMWARE.md](STOCK-FIRMWARE.md)
 
 **Planning**
+- [research/OPTIMISATION-PLAN.md](research/OPTIMISATION-PLAN.md) the plan to shrink the firmware and lower its load
 - [WORK-PACKAGES.md](WORK-PACKAGES.md) the current plan and log; [RANKED-UPDATES.md](RANKED-UPDATES.md) tickets 1 to 41
 
 **Research and history**

@@ -56,8 +56,8 @@ static void midi_persist(void) { midi_saved++; }
 #include "ui.h"
 static unsigned restore_count;
 static void ui_restore_shed(void) { restore_count++; ui_shed = 0; }
-static struct { px_global_t g; uint8_t lights, btn[UI_NBTN]; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1, {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5}};
-static unsigned st_btn_of(unsigned b) { return st_cfg.btn[b]; }
+static struct { px_global_t g; uint8_t lights, btn[UI_NBTN]; } st_cfg = {{0, {24, 24, 24, 24, 24}, 0}, 1, {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5, [PX_VALVE_ACTION + 1] = 2, 3, 4, 5}};
+static unsigned st_btn_of(unsigned a) { return st_cfg.btn[a <= PX_VALVE_ACTION ? a : a - PX_ACT_NEW(PX_NB0) + PX_VALVE_ACTION + 1u]; }
 static void audio_globals(const px_global_t *g) { (void)g; }
 static int st_commit(void) { return 0; }
 #include "px_level.h"
@@ -172,8 +172,8 @@ static int quick_wins(const char *d)
     load_preset(9); ui_blk = PRESET.order[0]; play_again();
     for (int i = 0; i < PX_NBLK; i++) {
         const int b = PRESET.order[i];
-        const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = i < 5 ? T_Y0 : T_Y1;
-        if (count_col(x + 3u, y + 3u, 40, 50, PRESET.on[b] ? BLK_COL[b] : C_OFF) < 1000 || !count_col(x + 7u, y + 25u, 36, 23, PRESET.on[b] ? C_INK : BLK_COL[b])
+        const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = T_Y0 + (uint32_t)(i / 5) * (T_H + T_GAP);
+        if (count_col(x + 3u, y + 3u, 40, T_H - 6u, PRESET.on[b] ? BLK_COL[b] : C_OFF) < 700 || !count_col(x + 7u, y + 8u, 36, 23, PRESET.on[b] ? C_INK : BLK_COL[b])
             || (count_col(x, y, T_W, 2, UI_TXT) == 90) != (i == 0) || (count_col(x, y + T_H / 2u, 3, 2, UI_WIRE) == 6) != (i != 0)) { printf("F13: the chain's cell %d\n", i); return 1; }
     }
     /* the names in sentence case, as the editor shows them (docs/edicons.js pretty) */
@@ -281,6 +281,15 @@ static int face_buttons(const char *d)        /* FX MOD AMP CAB DLY REV: a press
     uint8_t was[UI_NBTN]; memcpy(was, st_cfg.btn, sizeof was);
     load_preset(9); cur_preset = 9; ui_home(); ui_blk = PX_B_GATE;
     const px_preset_t p = PRESET;
+    /* the defaults: each restored block shares the button of its own name with the block that was there */
+    { static const uint8_t TWO[4][3] = {{UB_AMP, PX_B_SYN, PX_B_AMP}, {UB_CAB, PX_B_PITCH, PX_B_CAB}, {UB_DLY, PX_B_DRIVE, PX_B_DELAY}, {UB_REV, PX_B_FILTER, PX_B_REVERB}};
+      for (int i = 0; i < 4; i++) {
+          uint32_t seen = 0; ui_blk = PX_B_GATE;
+          for (int k = 0; k < 2; k++) { tap(TWO[i][0]); seen |= 1u << ui_blk; }
+          CHECK(seen == (1u << TWO[i][1] | 1u << TWO[i][2]) && !memcmp(&p, &PRESET, sizeof p), "AMP CAB DLY REV: each steps through its two blocks and switches nothing");
+      }
+      ui_blk = PX_B_GATE; }
+    for (int i = PX_VALVE_ACTION + 1; i < (int)UI_NBTN; i++) st_cfg.btn[i] = 6;   /* from here: one block on each, as the checks below were written */
     tap(UB_DLY); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_DRIVE, "a press selects the button's block on PLAY");
     tap(UB_DLY); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_DRIVE && !memcmp(&p, &PRESET, sizeof p), "again, with one block: nothing, and nothing switched");
     hold(1u << UB_DLY, 450); CHECK(ui_mode == M_CHAIN, "held 0.45 s: not yet");
@@ -433,8 +442,8 @@ static int overhaul(const char *d)
     tap(UB_PUSH); CHECK(cur_preset == 12 && ui_mode == M_CHAIN, "F8: PUSH loads the preset shown and returns to PLAY");
     tap(UB_HOME); ui_turn(-1, 0); tap(UB_HOME); CHECK(ui_mode == M_CHAIN && cur_preset == 12, "F8: HOME leaves the list without loading");
     tap(UB_HOME); tap(UB_FSUP); CHECK(ui_mode == M_CHAIN && cur_preset == 13, "F8: a footswitch on the list steps and shows PLAY");
-    { const int was = PRESET.on[PX_B_SYN]; tap(UB_HOME); tap(UB_AMP); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] == was, "F8: the AMP button on the list: PLAY, with SYNTH selected"); }
-    { tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_PITCH, "F8: the CAB button selects PITCH"); }
+    { const int was = PRESET.on[PX_B_SYN]; ui_blk = PX_B_AMP; tap(UB_HOME); tap(UB_AMP); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_SYN && PRESET.on[PX_B_SYN] == was, "F8: the AMP button on the list: PLAY, with SYNTH selected"); }
+    { ui_blk = PX_B_CAB; tap(UB_HOME); tap(UB_CAB); CHECK(ui_mode == M_CHAIN && ui_blk == PX_B_PITCH, "F8: the CAB button selects PITCH"); }
     ui_home(); full();
     /* F4: one unsaved edit survives a preset change and comes back with its slot */
     load_preset(9); cur_preset = 9; full();
@@ -768,11 +777,20 @@ static int any_setting(const char *d)
     load_preset(9); FCHECK(fx_ctl(0) == G && !fx_mom(0) && ui_fx[1] == 80 && fx_ctl(1) == G + 1u && fx_mom(1) && !ui_dirty() && heard(G) == 30, "the assignments come back with the preset, not engaged");
     ui_goto(10); FCHECK(!fx_has(0) && !fx_has(1), "another preset has its own"); ui_goto(9); ui_fx[1] = 70; ui_goto(10); ui_goto(9); FCHECK(ui_fx[1] == 70 && ui_dirty(), "an unsaved assignment is kept while another preset is looked at");
     hold(0, 300); hold(1u << UB_FSDN, 60); hold(1u << UB_FSDN | 1u << UB_MOD, 60); FCHECK(ui_fs_get(0) == PX_B_MOD && !fx_has(0) && !fxs[0].on, "hold the footswitch and press a block's button: the quick assignment replaces it"); hold(0, 500);
-    ui_fx[0] = 70; ui_fx[1] = 0; ui_fx[2] = G; ui_fx[3] = 101; ui_fx_check(); FCHECK(ui_fx[0] == 0xFF && ui_fx[2] == 0xFF, "a byte that is no assignment reads as none");
+    ui_fx[0] = FX_N; ui_fx[1] = 0; ui_fx[2] = G; ui_fx[3] = 101; ui_fx_check(); FCHECK(ui_fx[0] == 0xFF && ui_fx[2] == 0xFF, "a byte that is no assignment reads as none");
+    /* the four blocks after the ten: a setting, on / off, the quick assignment, a gesture */
+    FRESH(); { const unsigned D = fx_set_of(PX_B_DELAY, 2), R = fx_on_of(PX_B_REVERB);
+      PRESET.p[PX_B_DELAY][2] = 30; PRESET.on[PX_B_REVERB] = 0; ui_sw_set(0, D, 0, 90); ui_sw_set(1, R, 1, 0); hold(0, 300);
+      tap(UB_FSDN); FCHECK(heard(D) == 90 && PRESET.p[PX_B_DELAY][2] == 30, "DELAY's MIX on a footswitch, away from the preset's own value"); hold(0, 300);
+      tap(UB_FSDN); FCHECK(heard(D) == 30, "and back"); hold(0, 300);
+      hold(1u << UB_FSUP, 60); FCHECK(heard(R) == 1, "REVERB on while the footswitch is held"); hold(0, 300); FCHECK(heard(R) == 0, "and off");
+      FCHECK(D == 82 && R == 93 && fx_blk(D) == PX_B_DELAY && fx_par(D) == 2 && fx_blk(R) == PX_B_REVERB && fx_par(R) < 0, "their numbers, as stored and on the wire");
+      ui_act_put(0, px_act_of(PX_B_AMP)); FCHECK(ui_fs_act(0) == 32 && fx_ctl(0) == 90 && !fx_mom(0), "the quick assignment of AMP is its on / off");
+      const int amp = PRESET.on[PX_B_AMP]; ui_gesture(32); FCHECK(PRESET.on[PX_B_AMP] == !amp, "a gesture switches AMP"); ui_gesture(32); }
     /* the line on PLAY: every setting's name, on both sides, fits its buffer, and the usual case its box */
     unsigned worst = 0; char wt[UI_INFO] = "";
     for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) for (int k = 0; k < px_nparams(b, t); k++) {
-        char s[UI_INFO] = ""; PRESET.type[b] = (uint8_t)t; ui_fx[0] = ui_fx[2] = (uint8_t)(b * PX_NPAR + k); ui_fx[1] = ui_fx[3] = 0; ui_sw_line(s);
+        char s[UI_INFO] = ""; PRESET.type[b] = (uint8_t)t; ui_fx[0] = ui_fx[2] = (uint8_t)fx_set_of((unsigned)b, (unsigned)k); ui_fx[1] = ui_fx[3] = 0; ui_sw_line(s);
         const unsigned w = ft_width(&FT_SM, s); if (w > worst) { worst = w; strcpy(wt, s); }
     }
     printf("PLAY's footswitch line, the widest: %u px of 230, \"%s\"\n", worst, wt);

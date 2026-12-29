@@ -63,6 +63,7 @@ enum { PXM_NONE, PXM_ON, PXM_TOGGLE, PXM_TYPE, PXM_PARAM, PXM_MASTER };
 typedef struct { uint8_t kind, blk, k; } px_cc_t;
 #define PXM_CC_PATCH_VOL 3u                            /* the preset's patch volume */
 #define PXM_CC_MASTER 7u
+#define PXM_NB 12u                                     /* the blocks the map has numbers for: 0..11 (DELAY and REVERB have none) */
 #define PXM_CC_TOGGLE0 8u                              /* 8..19: block b flips on value 0, in the block order of 20..31 */
 #define PXM_CC_ON0    20u                              /* 20..31: block b on/off */
 #define PXM_CC_TYPE0  52u                              /* 52..63: block b model */
@@ -89,7 +90,7 @@ static void px_cc_build(void)
     px_cc_t t;
     uint32_t b, k;
     if (px_cc_tab_ok) return;
-    for (b = 0; b < PX_NBLK; b++) {
+    for (b = 0; b < PXM_NB; b++) {
         t.blk = (uint8_t)b; t.k = 0;
         t.kind = PXM_ON;   px_cc_tab[px_cc_of(&t)] = t;
         t.kind = PXM_TOGGLE; px_cc_tab[px_cc_of(&t)] = t;
@@ -202,7 +203,7 @@ static uint32_t px_midi_tx_next(px_midi_tx_t *t, const px_midi_cfg_t *cfg, const
         return pxm_cc_pkt(ch, PXM_CC_PATCH_VOL, pxm_to_cc(cur->patch_volume));
     }
     px_cc_build();
-    for (b = 0; b < PX_NBLK; b++) {
+    for (b = 0; b < PXM_NB; b++) {
         if (cur->on[b] != t->seen.on[b]) {
             t->seen.on[b] = cur->on[b];
             c.kind = PXM_ON; c.blk = (uint8_t)b; c.k = 0;

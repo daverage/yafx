@@ -13,7 +13,7 @@
 static uint8_t nor[0x100000];
 static int fails, ops, cut_at = -1, dead;          /* power cut: after cut_at flash operations nothing more happens */
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s\n", what); fails++; } } while (0)
-static int in_store(uint32_t off, uint32_t n) { return (off >= 0xF0000u && off + n <= 0xF4000u) || (off >= 0xE8000u && off + n <= 0xEC000u); }
+static int in_store(uint32_t off, uint32_t n) { return off >= 0xC0000u && off + n <= 0xCA000u; }
 
 /* ---- the firmware pieces px_store.h uses ---- */
 static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c)
@@ -54,12 +54,14 @@ static void load_preset(uint32_t i) { st_get(i, &PRESET); }
 #define ST_IRQ_OFF() ((void)0)
 static px_global_t a_gl;                        /* v75: the global settings the engine takes at boot, and the tuner's A (ui.h) */
 static float ui_tn_ref = 440.0f;
+static uint8_t model_off;                       /* the clock as delivered: 0 a BlackBox (396), ST_CLK_OFF a Pocket X (360) */
+#define CLK_MODEL_OFF model_off
 #include "../firmware/px_store.h"
 
 static void reboot(void) { memset(st_slot, 0, sizeof st_slot); st_cur = st_seq = 0; st_last = 0; st_midi = 0x55; mid_cfg.chan = 9; st_usb = 0xA5; px_ua_on = 7; px_store_boot(); }
 static void loader_bytes_clear(void)
 {
-    for (uint32_t s = 0xF0000u; s < 0xF4000u; s += 0x1000u)
+    for (uint32_t s = 0xC0000u; s < 0xCA000u; s += 0x1000u)
         for (uint32_t i = 0xF00; i < 0xF80; i++)
             if (nor[s + i] != 0xFF) { printf("FAIL byte %x not erased (update loader record zone)\n", s + i); fails++; return; }
 }
@@ -68,7 +70,8 @@ int main(void)
 {
     px_preset_t p, q, f;
     memset(nor, 0xFF, sizeof nor);
-    nor[0xEFFFF] = 0x11; nor[0xF4000] = 0x22;          /* neighbours: must not move */
+    memset(nor + 0xE8000, 0x77, 0x4000); memset(nor + 0xF0000, 0x77, 0x4000);   /* a ten-block version's store: must not move */
+    nor[0xBFFFF] = 0x11; nor[0xCA000] = 0x22;          /* neighbours: must not move */
     reboot();
     CHECK(!st_saved(5) && cur_preset == 0, "empty flash: factory presets, start on slot 1");
     px_preset_factory(&f, 5);
@@ -123,7 +126,7 @@ int main(void)
         reboot();
         CHECK(!st_ok && !st_saved(9), "foreign format: not read, the store is not writable");
         CHECK(st_save(9, &pq) != 0 && !memcmp(keep, nor, sizeof nor), "foreign format: a save is refused and flash is untouched");
-        memset(nor, 0xFF, sizeof nor); reboot();
+        memset(nor + 0xC0000, 0xFF, 0xA000); reboot();
         CHECK(st_ok, "foreign format: an erased store is usable again");
     }
 
@@ -164,6 +167,22 @@ int main(void)
         CHECK(st_cfg.g.hpf == 0 && st_cfg.tn == 0 && st_saved(2), "global settings: a damaged block reads the defaults, the presets are kept");
         st_cfg.g.hpf = 25; CHECK(st_save(2, &gp) == 0, "(saved again)"); reboot();
         CHECK(st_cfg.g.hpf == 25, "global settings: a save writes a good block again");
+        /* CLOCK SPEED (px_clock.h): read alone, before the store */
+        CHECK(st_clock_want() == 1 && !(st_cfg.lights & ST_CLK_OFF), "clock: an earlier save is 396");
+        const uint8_t li = st_cfg.lights; st_cfg.lights |= ST_CLK_OFF; CHECK(st_commit() == 0, "(clock saved)"); reboot();
+        CHECK(st_clock_want() == 0 && st_cfg.lights == (li | ST_CLK_OFF), "clock: 360 is kept, the lights with it");
+        const uint8_t was = nor[st_cur + ST_CFG_OFF + 3]; nor[st_cur + ST_CFG_OFF + 3] ^= 1u; CHECK(st_clock_want() == 1, "clock: a damaged block reads the default"); nor[st_cur + ST_CFG_OFF + 3] = was;
+        st_cfg.lights = li; CHECK(st_commit() == 0 && st_clock_want() == 1, "clock: the newest copy counts");
+        /* a Pocket X: the same save, which never had the setting changed, is 360; both choices are kept */
+        model_off = ST_CLK_OFF; reboot();
+        CHECK(st_clock_want() == 0 && st_cfg.lights == (li | ST_CLK_OFF), "clock, Pocket X: an earlier save is 360, the lights as they were");
+        nor[st_cur + ST_CFG_OFF + 3] ^= 1u; CHECK(st_clock_want() == 0, "clock, Pocket X: a damaged block reads 360"); nor[st_cur + ST_CFG_OFF + 3] ^= 1u;
+        st_cfg_defaults(); CHECK(st_cfg.lights == (ST_LIGHTS_DEFAULT | ST_CLK_OFF), "clock, Pocket X: the defaults are 360"); reboot();
+        st_cfg.lights = li; CHECK(st_commit() == 0, "(clock saved)"); reboot();
+        CHECK(st_clock_want() == 1 && st_cfg.lights == li, "clock, Pocket X: 396 is kept once chosen");
+        st_cfg.lights |= ST_CLK_OFF; CHECK(st_commit() == 0, "(clock saved)"); reboot();
+        CHECK(st_clock_want() == 0, "clock, Pocket X: 360 again");
+        model_off = 0; reboot(); CHECK(st_clock_want() == 1 && st_cfg.lights == li, "(back to a BlackBox)");
         {   /* a stored HIGH-PASS step past the range (with a matching check byte) reads as off, not as a wrapped 8-bit value */
             uint8_t *r = &nor[st_cur + ST_CFG_OFF];
             r[15] ^= (uint8_t)(r[3] ^ 60u); r[3] = 60u;   /* 60 * 5 = 300 used to wrap to 44 Hz */
@@ -292,7 +311,7 @@ int main(void)
         next.other[0].volume = 78;
         static uint8_t snapshot[sizeof nor];
         memcpy(snapshot, nor, sizeof nor);
-        for (int cut = 0; cut < 13800; cut += 47) {
+        for (int cut = 0; cut < 18500; cut += 47) {
             cut_at = cut;
             dead = ops = 0;
             const int rc = st_save_scene(slot, &patch, 0xFFu, 0, &next, 0xFFu, 0);
@@ -308,7 +327,7 @@ int main(void)
             memcpy(nor, snapshot, sizeof nor);
             reboot();
         }
-        for (uint32_t sector = ST_SCENE_A; sector < ST_SCENE_B + 0x2000u; sector += 0x1000u)
+        for (uint32_t sector = ST_SCENE_A; sector < ST_SCENE_B + ST_SCENE_SECS * 0x1000u; sector += 0x1000u)
             for (uint32_t offset = 0xF00; offset < 0xF80; offset++)
                 CHECK(nor[sector + offset] == 0xFF, "scene sectors keep the loader record area erased");
         CHECK(st_reset(slot) == 0, "factory reset clears the scene bank");
@@ -363,10 +382,11 @@ int main(void)
     }
     {   /* the face buttons' blocks: a block of their own in sector 1's gap */
         px_preset_t p; px_preset_factory(&p, 2);
-        CHECK(st_cfg.btn[PX_B_MOD] == 1 && st_cfg.btn[PX_B_FILTER] == 5 && !st_cfg.btn[PX_B_GATE] && !st_cfg.btn[10], "face buttons: the defaults in a store that never had them");
+        CHECK(st_cfg.btn[PX_B_MOD] == 1 && st_cfg.btn[PX_B_FILTER] == 5 && !st_cfg.btn[PX_B_GATE] && !st_cfg.btn[10] &&
+              st_btn_of(px_act_of(PX_B_AMP)) == 2 && st_btn_of(px_act_of(PX_B_CAB)) == 3 && st_btn_of(px_act_of(PX_B_DELAY)) == 4 && st_btn_of(px_act_of(PX_B_REVERB)) == 5, "face buttons: the defaults in a store that never had them");
         const uint8_t hpf = st_cfg.g.hpf;
-        st_cfg.btn[PX_B_GATE] = 5; st_cfg.btn[10] = 6; CHECK(st_save(2, &p) == 0, "(saved)"); reboot();
-        CHECK(st_cfg.btn[PX_B_GATE] == 5 && st_cfg.btn[10] == 6 && st_cfg.btn[PX_B_MOD] == 1 && st_cfg.g.hpf == hpf, "face buttons: kept after a reboot, the other settings beside them");
+        st_cfg.btn[PX_B_GATE] = 5; st_cfg.btn[10] = 6; st_cfg.btn[st_btn_at(px_act_of(PX_B_REVERB))] = 0; CHECK(st_save(2, &p) == 0, "(saved)"); reboot();
+        CHECK(st_cfg.btn[PX_B_GATE] == 5 && st_cfg.btn[10] == 6 && !st_btn_of(px_act_of(PX_B_REVERB)) && st_btn_of(px_act_of(PX_B_DELAY)) == 4 && st_cfg.btn[PX_B_MOD] == 1 && st_cfg.g.hpf == hpf, "face buttons: kept after a reboot, the other settings beside them");
         nor[st_cur + ST_BTN_OFF + 3] ^= 1u; reboot();
         CHECK(st_cfg.btn[PX_B_GATE] == 0 && st_cfg.btn[10] == 0 && st_saved(2) && st_cfg.g.hpf == hpf, "face buttons: damaged: the defaults, the rest stays");
         CHECK(st_reset(2) == 0, "(reset)");
@@ -382,14 +402,14 @@ int main(void)
         CHECK(st_save_scene(3, &p, 0xFFu, 0, 0, 1u, a) == 0 && st_save_scene(40, &p, 0xFFu, 0, 0, 1u, b) == 0, "any setting: two slots saved");
         reboot();
         st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: slot 4 (the first extension sector) after a power cycle");
-        st_fx_of(40, got); CHECK(!memcmp(got, b, 4), "any setting: slot 41 (the second)");
+        st_fx_of(40, got); CHECK(!memcmp(got, b, 4), "any setting: slot 41 (the third)");
         st_fx_of(4, got); CHECK(!memcmp(got, none, 4), "any setting: another slot has none");
         CHECK(st_save(7, &p) == 0, "another preset saved"); reboot();
         st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: kept when another preset is saved");
-        {   /* what 0.19.15 checks: the header's CRC covers the slots and the scene records only */
+        {   /* the header's CRC covers the slots and the scene records only */
             st_hdr_t h; memcpy(&h, nor + st_cur, sizeof h);
             uint32_t c = st_crc(); c = ota_crc16((const uint8_t *)st_scene, sizeof st_scene, c);
-            CHECK(h.ver == ST_VER && h.crc == (uint16_t)c, "any setting: an earlier version accepts the store");
+            CHECK(h.ver == ST_VER && h.crc == (uint16_t)c, "any setting: the header's CRC covers the slots and scenes only");
             st_scene_of(3, &sc); CHECK(!sc.start, "any setting: without scenes the preset has none");
         }
         memcpy(snapshot, nor, sizeof nor);
@@ -397,10 +417,10 @@ int main(void)
         st_fx_of(3, got); CHECK(!memcmp(got, none, 4) && st_saved(3), "any setting: damaged bytes read as none, the presets stay");
         st_fx_of(40, got); CHECK(!memcmp(got, b, 4), "any setting: the other sector's stay");
         memcpy(nor, snapshot, sizeof nor);
-        nor[st_scene_off(st_cur, 0) + ST_FX_OFF + 104] = 0xFF; reboot();
+        nor[st_scene_off(st_cur, 0) + ST_FX_OFF + ST_SCENE_PER * 4u] = 0xFF; reboot();
         st_fx_of(3, got); CHECK(!memcmp(got, none, 4), "any setting: a sector an earlier version wrote: none");
         memcpy(nor, snapshot, sizeof nor); reboot();
-        for (int cut = 0; cut < 14200; cut += 53) {
+        for (int cut = 0; cut < 18500; cut += 53) {
             cut_at = cut; dead = ops = 0;
             const int rc = st_save_scene(3, &p, 0xFFu, 0, 0, 1u, b);
             if (rc) { st_fx_of(3, got); CHECK(!memcmp(got, a, 4), "any setting: a failed save rolls back"); }
@@ -411,6 +431,20 @@ int main(void)
         CHECK(st_reset(3) == 0 && st_reset(40) == 0, "reset"); reboot();
         st_fx_of(3, got); CHECK(!memcmp(got, none, 4), "any setting: a factory reset clears it");
     }
+    {   /* the four blocks after the ten: a preset with them on, their settings and a footswitch on one of them */
+        px_preset_t p, g; uint8_t got[4];
+        const uint8_t a[4] = {90, 0, 70 + 2 * 5 + 1, 64};      /* AMP on / off; DELAY's second setting */
+        px_preset_factory(&p, 25);
+        p.on[PX_B_AMP] = p.on[PX_B_REVERB] = 1; p.type[PX_B_AMP] = PX_AMP_NAM; p.type[PX_B_REVERB] = PX_REV_AMBIENT; p.p[PX_B_REVERB][4] = 87;
+        CHECK(st_save_scene(25, &p, 0xFFu, 0, 0, 1u, a) == 0 && st_save_scene(26, &p, 0xFFu, 0, 0, 1u, a) == 0, "new blocks: saved on both sides of the sector's edge");
+        reboot();
+        st_get(25, &g); CHECK(!memcmp(&g, &p, sizeof g), "new blocks: slot 26 after a power cycle");
+        st_get(26, &g); CHECK(!memcmp(&g, &p, sizeof g), "new blocks: slot 27");
+        st_fx_of(26, got); CHECK(!memcmp(got, a, 4), "new blocks: on a footswitch");
+        st_reset(25); st_reset(26);
+    }
+    { int same = 1; for (uint32_t i = 0; i < 0x4000u; i++) if (nor[0xE8000u + i] != 0x77 || nor[0xF0000u + i] != 0x77) same = 0;
+      CHECK(same, "a ten-block version's store is not touched"); }
     loader_bytes_clear();
     printf(fails ? "%d FAILED\n" : "store tests passed\n", fails);
     return fails != 0;

@@ -14,7 +14,7 @@ checklist for the first test is in the release notes.
 | --- | --- |
 | Program Change 0 to 51 | Loads preset slot 1 to 52, as the footswitches do (unsaved changes are dropped). 52 and above are ignored |
 | Control Change, the map below | Switches or flips a block on or off, picks a block's model, sets one of its 5 settings, or sets the MASTER volume |
-| Everything else | Ignored: notes, pitch bend, bank select (0 and 32), modulation, sustain, "all notes off", MIDI clock and transport (v99: they set the delay time, and the delay is gone), system messages |
+| Everything else | Ignored: notes, pitch bend, bank select (0 and 32), modulation, sustain, "all notes off", MIDI clock and transport (they do not set the delay time), system messages |
 
 **Sends** (when SEND is on and a host is connected):
 
@@ -48,17 +48,21 @@ last model.
 | DRIVE | 27 | 59 | 87 | 88 | 89 | 90 | 91 |
 | FILTER | 28 | 60 | 92 | 93 | 94 | 95 | 96 |
 | BST (BOOST / PREAMP) | 29 | 61 | 97 | 102 | 103 | 104 | 105 |
+| AMP | 30 | 62 | 106 | 107 | 108 | 109 | 110 |
+| CAB | 31 | 63 | 111 | 112 | 113 | 114 | 115 |
 
-**Toggles (footswitches).** CC 8 to 17 flip a block with **value 0** and ignore every other value, so a footswitch that sends
+DELAY and REVERB have no numbers of their own: the free ones have run out. The web editor's MIDI page can still teach a controller to them.
+
+**Toggles (footswitches).** CC 8 to 19 flip a block with **value 0** and ignore every other value, so a footswitch that sends
 127 then 0 for a tap flips it once. The pedal holds the state, so a preset change cannot put the footswitch out of step, as
 it can with the on/off numbers above.
 
 **Any setting, momentary.** A controller that sends one value at the press and another at the release moves any setting in the tables above while it is
 held: for example the Drive setting's CC with 110, then 40. The pedal's own footswitches do the same without MIDI ([manual](MANUAL.md#5-footswitches)).
 
-| CC | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Block | GATE | DYNAMICS | PITCH | SYNTH | SFX | EQ | MOD | DRIVE | FILTER | BST |
+| CC | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Block | GATE | DYNAMICS | PITCH | SYNTH | SFX | EQ | MOD | DRIVE | FILTER | BST | AMP | CAB |
 
 The order is the order of the blocks above: CC 8 + n flips what CC 20 + n switches. The pedal never sends these numbers: it reports a
 block with its on/off number.

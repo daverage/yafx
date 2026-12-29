@@ -38,7 +38,7 @@ int main(void)
         }
         q = p; px_preset_sanitize(&q);
         CHECK(!memcmp(&p, &q, sizeof p), "slot %d (%s): px_preset_sanitize changes a factory preset", i + 1, p.name);
-        if (i >= 29) {                                 /* v99: a user slot, blank */
+        if (i >= 31) {                                 /* v99: a user slot, blank */
             int n = 0; for (int b = 0; b < PX_NBLK; b++) n += p.on[b];
             char want[14]; snprintf(want, sizeof want, "INIT %02d", i + 1);
             CHECK(n == 1 && p.on[PX_B_GATE] && p.patch_volume == 50 && !strcmp(p.name, want), "slot %d: a blank user slot (%s): only the gate, LEVEL 0 dB", i + 1, p.name);

@@ -5,7 +5,7 @@
 // own state, read through the editor protocol; nothing is kept in the page except the look.
 import { app, $, h, icon, pretty, on } from "./edcore.js";
 import { feedbackSelected, setOn, setValveOn, switchText } from "./edsound.js";
-import { VALVE_ACTION, WHAMMY_ACTION, FX } from "./pxedit.js";
+import { VALVE_ACTION, WHAMMY_ACTION, FX, blockOfAct } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
 import { createTunerPoll } from "./edtunerpoll.js";
 
@@ -18,7 +18,8 @@ try { const k = localStorage.getItem(KEY); if (LOOKS.includes(k)) look = k; } ca
 const blockName = (b) => app.cat.blocks[b];
 const typeName = (b) => { const t = app.st.preset.type[b], B = blockName(b); return (B.types[t] && B.types[t].title) || ""; };
 const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "Bypass", 16: "Tuner", 17: "Next preset", 18: "Previous preset", 19: "Stomp / Patch", 11: "Path A on / off", 14: "Path B on / off", 20: "Swap paths A / B" };
-const actName = (a) => (a === 15 || a === undefined ? "" : a < 10 ? `${blockName(a).title} on / off` : ACT[a] || "");
+const actName = (a) => (a === 15 || a === undefined ? "" : actBlock(a) !== null ? `${blockName(actBlock(a)).title} on / off` : ACT[a] || "");
+const actBlock = (a) => blockOfAct(a, app.cat.blocks.length);
 
 async function readFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; return; }
@@ -51,10 +52,10 @@ function render() {
   }));
   const side = (i, name) => {
     if (!fs) return "";
-    const t = i ? fs.right : fs.left, b = t < app.cat.blocks.length ? t : null, g = fs.gestures || [];
+    const t = i ? fs.right : fs.left, b = actBlock(t), g = fs.gestures || [];
     const valve = app.ed?.hasValve && t === VALVE_ACTION;
     const s = fs.switches?.[i];
-    if (s && t === 15 && s.ctl !== FX.NONE) {              // protocol 25: a setting, or a momentary switch: played on the pedal only
+    if (s && b === null && t === 15 && s.ctl !== FX.NONE) {              // protocol 25: a setting, or a momentary switch: played on the pedal only
       const w = switchText(s), is = !!fs.engaged[i];
       return h("button", { type: "button", class: `st-fs${is ? " on" : ""}`, disabled: true, style: w.block !== null ? `--c:${blockName(w.block).color}` : "" },
         h("small", { text: name }), h("b", { text: w.what }),

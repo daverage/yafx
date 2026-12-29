@@ -1,6 +1,10 @@
 # Neural amp models (NAM A2) on the pedal (v37)
 
-> **Removed in this fork.** This page describes the original OpenPocket (v42 and earlier). The NAM engine, its models and the editor's model library are not in v109. See [DIFFERENCES-FROM-UPSTREAM.md](DIFFERENCES-FROM-UPSTREAM.md).
+> **YAFX 0.20.0 and this page.** This page describes the original OpenPocket (v42 and earlier), whose NAM engine YAFX uses again since
+> 0.20.0, with the 12 factory models and 11 user slots (`firmware/px_models.h`, `docs/pxnam.js`, `docs/ednam.js`;
+> how to use them is in the [manual](MANUAL.md)), but not the model library, the TONE3000 browser or the vector-unit paths. A 48 kHz capture is
+> now fitted to 44.1 kHz: its taps go to the nearest frame and each kernel is solved to keep its frequency response (`retime48`). Its split between the cores
+> is a new one: see "The second core", pattern 5, in the [hardware handbook](HARDWARE-HANDBOOK.md).
 
 Since v37 the AMP block has a ninth type, **NAM**, that plays a [Neural Amp Modeler](https://www.neuralampmodeler.com/)
 network instead of an amp built from circuit stages. It plays the networks of NAM's **A2** architecture, at its

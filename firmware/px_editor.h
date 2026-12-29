@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 25u                             /* 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 27u                             /* 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -29,7 +29,7 @@
 typedef char ed_size_check[sizeof(px_preset_t) == ED_P_SIZE + 10u ? 1 : -1];
 enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_ORDER, ED_NAME, ED_PUT, ED_SELECT,
        ED_FOCUS, ED_LIST, ED_SLOT_GET, ED_SLOT_PUT, ED_COMMIT, ED_SAVE, ED_WATCH, ED_PING,
-       ED_NAM_LIST, ED_NAM_WRITE, ED_NAM_COMMIT, ED_NAM_ERASE, ED_DIAG,   /* 19..22: NAM retired (v70) */
+       ED_NAM_LIST, ED_NAM_WRITE, ED_NAM_COMMIT, ED_NAM_ERASE, ED_DIAG,   /* 19..22: the user's NAM captures (px_models.h) */
        ED_IR_LIST, ED_IR_WRITE, ED_IR_COMMIT, ED_IR_ERASE,     /* v38: 24..27, retired (v70) */
        ED_USB_AUDIO,                                           /* v42: 28 */
        ED_FOOTSWITCH,                                          /* v48: 29 */
@@ -196,13 +196,13 @@ static uint8_t ed_pct(uint32_t v) { return (uint8_t)(v > 100u ? 100u : v); }
 /* SET: one setting of PRESET (a block's value, on, type; the valve; the patch volume); 0 = no reply */
 static int ed_set(const uint8_t *a, uint32_t n)
 {
-    if (n < 4u || a[0] > PX_PATCH_ACTION) return 0;
-    const uint32_t b = a[0];
+    if (n < 4u || (a[0] != PX_PATCH_ACTION && a[0] != PX_VALVE_ACTION && px_act_block(a[0]) < 0)) return 0;
+    const uint32_t act = a[0], b = px_act_block(act) < 0 ? act : (uint32_t)px_act_block(act);
     uint32_t v = a[3];
-    if (b == PX_PATCH_ACTION) {
+    if (act == PX_PATCH_ACTION) {
         if (a[1] || a[2]) return 0;
         v = PRESET.patch_volume = ed_pct(v);
-    } else if (b == PX_VALVE_ACTION) {
+    } else if (act == PX_VALVE_ACTION) {
         if (a[1] == 0u && a[2] == 0u) v = PRESET.valve_drive = ed_pct(v);
         else if (a[1] == 0u && a[2] == 1u) v = PRESET.valve_level = (uint8_t)(v > PX_VALVE_LEVEL_MAX ? PX_VALVE_LEVEL_MAX : v);
         else if (a[1] == 1u) v = PRESET.valve_on = v != 0u;
@@ -217,7 +217,7 @@ static int ed_set(const uint8_t *a, uint32_t n)
         v = pxm_set_type(&PRESET, b, v < nt ? v : nt - 1u, 1);   /* (px_midi.h) */
         ed_ui_fix();
     } else return 0;
-    ed_b(b); ed_b(a[1]); ed_b(a[2]); ed_b(v);
+    ed_b(act); ed_b(a[1]); ed_b(a[2]); ed_b(v);
     return 1;
 }
 
@@ -338,7 +338,11 @@ static void ed_global(const uint8_t *a, uint32_t n)
         if (n >= 17u) st_cfg.g.trn = a[16] & (PX_TRN_LVL | PX_TRN_LIM);   /* what uses the baseline (protocol 19) */
         if (n >= 18u && a[17] <= 3u) st_cfg.g.hum = a[17];   /* HUM FILTER (protocol 21) */
         if (n >= 18u + ST_NBTN) for (uint32_t k = 0; k < ST_NBTN; k++) if (a[18 + k] <= ST_BTN_NONE) st_cfg.btn[k] = a[18 + k];   /* the face button of each block, then Valve (protocol 25) */
-        lt_fix();
+        if (n >= 21u + ST_NBTN) {                  /* the training's baseline, put back after an update (protocol 26; docs/pxstore.js) */
+            const uint8_t *q = a + 18u + ST_NBTN;
+            st_cfg.g.nl = q[0]; st_cfg.g.np = q[1]; st_cfg.g.lp = q[2];
+        }
+        lt_fix();                                  /* (no baseline: nothing uses it) */
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
     }
     ed_b(st_cfg.tn); ed_b(st_cfg.g.hpf / 5u);
@@ -509,7 +513,7 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         break;
     case ED_FOOTSWITCH:                                /* v48: the current preset's footswitches, STOMP mode, BYPASS */
         if (n >= 3u) {                                 /* (each: a value to set, or 127 to leave it) */
-            for (k = 0; k < 2u; k++) if (a[k] != 127u) ui_fs_put((int)k, ui_fs_valid(a[k]) ? a[k] : UI_FS_NONE);
+            for (k = 0; k < 2u; k++) if (a[k] != 127u) ui_act_put((int)k, ui_fs_valid(a[k]) || px_act_block(a[k]) >= 0 ? a[k] : UI_FS_NONE);
             if (a[2] != 127u) {
                 ui_scene_mode = 0;
                 ui_stomp = a[2] != 0u;
@@ -533,6 +537,18 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         break;
     case ED_SCENE:
         ed_scene(a, n);
+        break;
+    case ED_NAM_LIST:                                  /* the user's captures: per slot there (0/1), its name, its timing (1: made at 48 kHz) */
+        ed_b(PX_NAM_NFACT); ed_b(PX_NAM_NUSER);
+        for (i = 0; i < PX_NAM_NUSER; i++) { const int ok = nm_cache[i].ok; ed_b((uint32_t)ok); ed_str(ok ? nm_cache[i].name : "", 11); ed_b(ok ? nm_cache[i].timing : 0u); }
+        break;
+    case ED_NAM_WRITE:                                 /* slot, piece (2 bytes, 7 bits each), then up to 128 packed bytes */
+    case ED_NAM_COMMIT:                                /* slot, the header's first 28 bytes, packed */
+    case ED_NAM_ERASE:                                 /* slot */
+        if (n < (cmd == ED_NAM_WRITE ? 4u : cmd == ED_NAM_COMMIT ? 2u : 1u)) return;
+        rc = cmd == ED_NAM_WRITE ? nm_write_piece(a[0], (uint32_t)a[1] | (uint32_t)a[2] << 7, a + 3, n - 3u) : cmd == ED_NAM_COMMIT ? nm_commit(a[0], a + 1, n - 1u) : nm_erase(a[0]);
+        if (cmd != ED_NAM_WRITE || (!a[1] && !a[2])) nm_changed(a[0]);   /* (piece 0 empties the slot) */
+        ed_b(a[0]); ed_b((uint32_t)rc);
         break;
 #ifdef OP_HWFFT_PROBE
     case ED_DIAG:                                      /* (a diagnostic build: firmware/px_hwfft_probe.h) */

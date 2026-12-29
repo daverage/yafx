@@ -4,8 +4,9 @@
 // tests/edsim.c times a held button as firmware/openpocket.c does.
 
 export const BUTTONS = ["home", "fx", "amp", "mod", "dly", "rev", "cab", "fs_dn", "fs_up"];
-export const BUTTON_OF = ["fx", "mod", "amp", "cab", "dly", "rev"];   // the state's global.buttons: the button of each block 0..9, then Valve; 6 none
-export const DEFAULT_BUTTONS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];
+export const BUTTON_OF = ["fx", "mod", "amp", "cab", "dly", "rev"];   // the state's global.buttons: the button of each block 0..9, Valve, then the blocks after those; 6 none
+export const DEFAULT_BUTTONS = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0, 2, 3, 4, 5];
+const buttonAt = (block) => (block < 10 ? block : block + 1);
 
 export const FAST_MS = 45;                              // openpocket.c: detents closer than this are a fast turn
 export const MASTER_STEP = 2;                           // openpocket.c: the volume's hysteresis, the smallest move it follows
@@ -77,9 +78,9 @@ export function backlights(state) {
   const paged = state.mode === "block" || state.mode === "edit";
   const lit = { home: state.mode === "chain" ? "focus" : "on" }, of = state.global?.buttons ?? DEFAULT_BUTTONS;
   BUTTON_OF.forEach((name, n) => {
-    const mine = (i) => of[i] === n;
-    lit[name] = (paged && mine(state.block)) || (state.mode === "valve" && mine(10)) ? "focus"
-      : state.preset.on.some((x, i) => x && mine(i)) || (state.preset.valveOn && mine(10)) ? "on" : "off";
+    const mine = (i) => of[buttonAt(i)] === n, valve = of[10] === n;
+    lit[name] = (paged && mine(state.block)) || (state.mode === "valve" && valve) ? "focus"
+      : state.preset.on.some((x, i) => x && mine(i)) || (state.preset.valveOn && valve) ? "on" : "off";
   });
   if ((state.bypass || (state.global?.lights & 4)) && state.mode !== "tuner")
     for (const k of Object.keys(lit)) lit[k] = "off";

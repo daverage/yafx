@@ -44,7 +44,7 @@ static uint8_t lights_of(const px_preset_t *p, int tuner, int bypass, uint32_t n
     if (bypass) return v;
     static const uint8_t LT_OF[6] = {LT_FX, LT_MOD, LT_AMP, LT_CAB, LT_DLY, LT_REV};   /* (st_cfg.btn's order) */
     for (uint32_t i = 0; i < UI_NBTN; i++) {
-        const unsigned bt = st_btn_of(i);
+        const unsigned a = i < PX_NBLK ? px_act_of(i) : PX_VALVE_ACTION, bt = st_btn_of(a);
         if ((i < PX_NBLK ? p->on[i] : p->valve_on) && bt < 6u) v |= (uint8_t)(1u << LT_OF[bt]);
     }
     return v;

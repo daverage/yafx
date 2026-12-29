@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// F1b: around a firmware update the web app keeps the pedal's presets. Before the update it reads every saved slot and offers the player a backup file; after it,
-// the slots whose controls changed meaning (convertStore, docs/pxedit.js) are written back and read again. The pedal itself converts nothing.
-import { Editor, convertStore, storeStatus, cmpVer, CONVERTED_IN, filePresets, presetToJSON } from "./pxedit.js";
+// F1b: a firmware update keeps the player's pedal. Before it the web app reads every saved slot with its footswitches, and the pedal's own settings, into a
+// backup file; after it, that file is turned into what the new firmware reads (presetFromJSON: retired effects, controls with a new meaning, new blocks) and
+// whatever the pedal does not hold already is written back and read again. The pedal itself converts nothing.
+import { Editor, storeStatus, cmpVer, CONVERTED_IN, filePresets, presetToJSON, presetFromJSON, FX } from "./pxedit.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// does an update from a pedal at `from` to the firmware `target` need the presets turned? "convert" | "none" | "unsupported"
+// what an update from a pedal at `from` to the firmware `target` does with the backup: "convert" (written back, old controls turned), "keep" (written back where the
+// new firmware does not hold it), "none" (a target older than the converted controls: its own store is left alone) or "unsupported" (only the file)
 export function storePlan(from, target) {
   const s = storeStatus(from);
   if (s === "unsupported") return "unsupported";
-  return s === "supported" && cmpVer(target, CONVERTED_IN) >= 0 ? "convert" : "none";
+  if (cmpVer(target, CONVERTED_IN) < 0) return "none";
+  return s === "supported" ? "convert" : "keep";
 }
 
 // connects the editor protocol, or null when the pedal does not speak it (the official firmware, the update loader)
@@ -25,47 +29,146 @@ export async function openEditor(access, tries = 1, wait = 1000) {
   return null;
 }
 
-// every saved slot as the pedal holds it. -> { version, identity, slots: [{ slot, saved, name, preset }], cat }
-export async function readStore(ed, progress = () => {}) {
+// the footswitches of the preset the pedal plays, and its mode (null: a firmware without them)
+async function readSwitches(ed) {
+  if (!ed.hasFootswitch) return null;
+  const f = await ed.footswitch(), st = ed.hasScenes ? await ed.state() : null;
+  return { left: f.left, right: f.right, mode: st?.scenes?.mode ? "scene" : f.stomp ? "stomp" : "patch",
+    ...(f.gestures && { gestures: [...f.gestures] }), ...(f.switches && { switches: f.switches.map((s) => ({ ...s })) }) };
+}
+async function writeSwitches(ed, f) {
+  const set = { left: f.left, right: f.right, stomp: f.mode === "stomp" };
+  if (f.gestures) set.gestures = f.gestures;
+  // a footswitch that controls a setting reads as 15 (nothing) in left / right; the others are set by those two
+  if (f.switches && ed.hasFootswitchSettings) set.switches = f.switches.map((s, i) => ([f.left, f.right][i] === 15 && s.ctl !== FX.NONE ? s : null));
+  await ed.footswitch(set);
+  if (f.mode === "scene" && ed.hasScenes) await ed.scene(6, 1);
+}
+// (only what both firmwares know)
+const sameSwitches = (a, b) => a.left === b.left && a.right === b.right && a.mode === b.mode && (!a.gestures || !b.gestures || eq(a.gestures, b.gestures)) &&
+  (!a.switches || !b.switches || eq(a.switches, b.switches));
+
+// every saved slot as the pedal holds it, with its footswitches, and the pedal's settings. The footswitches are read by selecting each saved slot: the sound being
+// edited is dropped, as the update would. switches: false leaves them (and the sound) alone
+// -> { version, identity, slots: [{ slot, saved, name, preset, footswitches }], cat, settings: { slot, global, usb } }
+export async function readStore(ed, progress = () => {}, { switches = true } = {}) {
   const cat = await ed.catalog();
-  const list = await ed.list(), slots = [];
+  const list = await ed.list(), slots = [], settings = {};
   for (const e of list) {
     if (!e.saved) { slots.push({ slot: e.slot, saved: false, name: e.name, preset: null }); continue; }
     const g = await ed.slotGet(e.slot);
     slots.push({ slot: e.slot, saved: true, name: e.name, preset: g.preset });
     progress(slots.length / list.length);
   }
+  if (switches && list.length) {
+    settings.slot = (await ed.state()).slot + 1;
+    if (ed.hasGlobal) settings.global = await ed.global();
+    if (ed.hasUsbAudio) { const u = await ed.usbAudio(); if (u.rc !== 1) settings.usb = { on: u.on, reampIn: u.reampIn, reampOut: u.reampOut }; }
+    if (ed.hasFootswitch) {
+      for (const s of slots) if (s.saved) { await ed.select(s.slot); s.footswitches = await readSwitches(ed); }
+      await ed.select(settings.slot - 1);
+    }
+  }
   // the pedal says "v0.18.1"; the conversion rules compare plain "X.Y.Z" (the identity, "BlackBox_0.18.1", is the fallback)
   const version = String(ed.info.version).replace(/^v/i, ""), fromId = /_(\d+\.\d+\.\d+)$/.exec(String(ed.info.identity));
-  return { version: /^\d+\.\d+\.\d+$/.test(version) || !fromId ? version : fromId[1], identity: ed.info.identity, slots, cat };
+  return { version: /^\d+\.\d+\.\d+$/.test(version) || !fromId ? version : fromId[1], identity: ed.info.identity, slots, cat, settings };
 }
 
-// the backup file's text: the player's presets as the pedal held them, importable by the editor. For a store that will be converted the file says so (v 100), so that
-// importing it later converts the old controls the same way
-export function backupText(store, date = new Date()) {
+// the backup file: the player's presets as the pedal held them, importable by the editor, with their footswitches and the pedal's settings beside them. For a store
+// with old controls the file says so (v 100), so that they are converted whenever it is read
+export function backupFile(store, date = new Date()) {
   const old = storeStatus(store.version) === "supported";
-  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), ...(old ? { v: 100 } : {}) }));
-  return JSON.stringify({ ...filePresets(presets), firmware: store.version, saved: date.toISOString() }, null, 2);
+  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), ...(old ? { v: 100 } : {}),
+    ...(s.footswitches && { footswitches: s.footswitches }) }));
+  return { ...filePresets(presets), firmware: store.version, saved: date.toISOString(), ...(Object.keys(store.settings || {}).length && { settings: store.settings }) };
 }
+export const backupText = (store, date) => JSON.stringify(backupFile(store, date), null, 2);
 
-const same = (a, b) => a.name === b.name && JSON.stringify(a.type) === JSON.stringify(b.type) && JSON.stringify(a.on) === JSON.stringify(b.on) &&
-  JSON.stringify(a.p) === JSON.stringify(b.p) && JSON.stringify(a.order) === JSON.stringify(b.order) &&
-  JSON.stringify((a.sceneData || []).slice(0, 143)) === JSON.stringify((b.sceneData || []).slice(0, 143));
+const sound = (q) => [q.name, q.type, q.on.map((x) => (x ? 1 : 0)), q.p, q.order, q.patchVolume, !!q.valveOn, q.valveDrive, q.valveLevel, q.rtSplit ? [q.rtSplit, q.rtMerge, q.rtGa, q.rtGb, q.rtB] : 0];
+const sceneLen = (q) => 31 + 2 * (6 + q.p.length * q.p[0].length);   // (without the scenes' types)
+function same(a, b) {
+  const x = a.sceneData || [], y = b.sceneData || [], n = x.length === y.length ? x.length : Math.min(sceneLen(a), sceneLen(b));
+  return eq(sound(a), sound(b)) && eq(x.slice(0, n), y.slice(0, n));
+}
+// two entries of backup files: the same preset, whichever firmware each was read from
+const bare = (o) => JSON.stringify([o.name, o.patchVolume, o.blocks, o.order, o.sceneData, o.valve, o.routing]);
 
-// writes the converted slots to the (updated) pedal and reads each one back. store is what readStore returned before the update.
-// -> { converted, written, failed: [slot numbers], changes: [text] }
-export async function restoreStore(ed, store, progress = () => {}) {
-  const cv = convertStore(store.slots, store.cat, store.version);
-  const todo = cv.slots.filter((s) => s.changes.length);
-  const out = { converted: todo.length, written: 0, failed: [], changes: [] };
-  let n = 0;
-  for (const s of todo) {
-    let ok = false;
-    try {
-      ok = (await ed.slotPut(s.slot, s.preset, true)) === 0 && same((await ed.slotGet(s.slot)).preset, s.preset);
-    } catch (_) { }
-    if (ok) { out.written++; out.changes.push(`slot ${s.slot + 1} "${s.name}": ${s.changes.join("; ")}`); } else out.failed.push(s.slot + 1);
-    progress(++n / todo.length);
+// puts a backup file (backupFile, or its text read back) on the pedal: each entry as this firmware reads it; what the pedal holds already is not written again.
+// found(file): called before anything is written when the pedal holds other presets in slots the backup fills (a store an earlier install left): a backup of them
+// -> { presets, written, failed: [slot numbers], changes: [text], settings: [what was set], lost: [what could not be] }
+export async function restoreStore(ed, file, progress = () => {}, found = () => {}) {
+  const cat = await ed.catalog(), here = await readStore(ed, () => {}, { switches: false }), mine = new Map(backupFile(here).presets.map((o) => [o.slot, o]));
+  const list = (file.presets || []).filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= ed.info.nslot);
+  const out = { presets: list.length, written: 0, failed: [], changes: [], settings: [], lost: [] };
+  if (list.some((o) => mine.has(o.slot) && bare(mine.get(o.slot)) !== bare(o))) {
+    const todo = [];                                               // (another preset there, and not this one converted by an earlier try)
+    for (const o of list) if (mine.has(o.slot)) {
+      const q = here.slots[o.slot - 1].preset;
+      if (bare(mine.get(o.slot)) !== bare(o) && !same(presetFromJSON(o, cat, q).preset, q)) todo.push(o.slot);
+    }
+    if (todo.length) await found(backupFile(here), todo);
   }
+  const put = [];
+  let n = 0;
+  for (const o of list) {
+    const k = o.slot - 1;
+    try {
+      const now = await ed.slotGet(k), { preset, warn } = presetFromJSON(o, cat, now.preset);
+      if (!now.saved || !same(now.preset, preset)) {
+        if (await ed.slotPut(k, preset, false)) throw new Error("refused");
+        put.push({ k, preset });
+      }
+      if (warn.length) out.changes.push(`slot ${o.slot} "${preset.name}": ${warn.join("; ")}`);
+    } catch (_) { out.failed.push(o.slot); }
+    progress(++n / list.length * 0.6);
+  }
+  if (put.length && await ed.commit()) out.failed.push(...put.splice(0).map((x) => x.k + 1));
+  for (const { k, preset } of put) {
+    let good = false;
+    try { const g = await ed.slotGet(k); good = g.saved && same(g.preset, preset); } catch (_) { }
+    if (good) out.written++; else out.failed.push(k + 1);
+  }
+  // the footswitches belong to a preset, and only its SAVE stores them: the slots whose are not the pedal's already
+  n = 0;
+  let saves = 0;
+  if (ed.hasFootswitch) for (const o of list) {
+    if (o.footswitches && !out.failed.includes(o.slot)) try {
+      await ed.select(o.slot - 1);
+      if (!sameSwitches(o.footswitches, await readSwitches(ed))) {
+        await writeSwitches(ed, o.footswitches);
+        if (await ed.save(o.slot - 1) || !sameSwitches(o.footswitches, await readSwitches(ed))) out.lost.push(`the footswitches of slot ${o.slot}`);
+        saves++;
+      }
+    } catch (_) { out.lost.push(`the footswitches of slot ${o.slot}`); }
+    progress(0.6 + ++n / list.length * 0.35);
+  }
+  await restoreSettings(ed, file.settings || {}, list, saves, out);
+  progress(1);
   return out;
+}
+async function restoreSettings(ed, s, list, saves, out) {
+  if (Number.isInteger(s.slot) && s.slot >= 1 && s.slot <= ed.info.nslot) try {
+    await ed.select(s.slot - 1);
+    if ((saves || out.written) && list.some((o) => o.slot === s.slot) && !out.failed.includes(s.slot)) await ed.save(s.slot - 1);   // the preset it starts on is the last one SAVEd
+  } catch (_) { }
+  if (s.global && ed.hasGlobal) try {
+    const now = await ed.global(), { trained, normalPeak, loudPeak, baseline, ...want } = s.global;
+    const train = trained && baseline && ed.info.proto >= 26 && now.buttons && !eq(now.baseline, baseline) ? baseline : undefined;
+    // (a firmware that cannot take the training's measurement: what uses it stays off until the pedal is trained again)
+    if ((want.lvlTrained || want.limTrained) && !now.trained && !train) { want.lvlTrained = want.limTrained = false; out.lost.push("the level training (run it again)"); }
+    const send = { ...now, ...want }, keys = Object.keys(want).filter((k) => k in now);
+    if (send.buttons && now.buttons) send.buttons = now.buttons.map((v, i) => want.buttons?.[i] ?? v);
+    if (train || keys.some((k) => !eq(now[k], send[k]))) {
+      const got = await ed.global(send, train);
+      if (await ed.commit() || (train && !eq(got.baseline, train)) || keys.some((k) => !eq(got[k], send[k]))) out.lost.push("some global settings");
+      else out.settings.push("global settings");
+    }
+  } catch (_) { out.lost.push("the global settings"); }
+  // last: a change of USB AUDIO makes the pedal leave USB for a second, and this connection with it
+  if (s.usb && ed.hasUsbAudio) try {
+    const u = await ed.usbAudio();
+    if (u.rc !== 1 && (u.on !== s.usb.on || u.reampIn !== s.usb.reampIn || u.reampOut !== s.usb.reampOut)) {
+      if ((await ed.usbAudio(s.usb.on, s.usb)).rc) out.lost.push("USB AUDIO"); else out.settings.push("USB AUDIO");
+    }
+  } catch (_) { out.lost.push("USB AUDIO"); }
 }

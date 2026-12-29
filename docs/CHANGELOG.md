@@ -4,8 +4,22 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
-### Unreleased
+## YAFX 0.20.0
 
+- **Amps, cabs, delay and reverb are back**, from the original firmware: 8 amps and NAM with 12 models, 7 cabs, 8 delays, 8 reverbs, and the drives TS9, KLON, M77 OD and SWEDE HM-2. They are four new blocks, so there are 14; every existing effect sounds bit for bit the same.
+- They share the buttons that carry their names: AMP has Synth and Amp, CAB has Pitch and Cab, DLY has Drive and Delay, REV has Filter and Reverb.
+- **Gone: the PA output** (Global → PA output). Use the Cab and Reverb blocks.
+- **The installer keeps your pedal as you had it.** Before an update it saves your presets, their footswitches and modes, the global settings, the level training and USB AUDIO to a backup file. After it, it converts what the new version needs and puts everything back, then reads it again to check. It also works from 0.19.x, whose presets the new version keeps in another place. The MIDI channel cannot be read from the pedal: if you changed it, set it again. If the backup cannot be read, nothing is installed the first time you press Install. (An update with the command-line flasher does not do this.)
+- Not every combination fits the processor, and the editor marks what may not. Its figures for the new blocks were measured on a BlackBox: drives 10 to 11 %, amps 16 to 34, NAM 45 (55 with parallel paths), cabs 5 to 6, delays 3 to 5, reverbs 9 to 13, each alone. With NAM chosen the delay is at most about 0.3 s.
+- **CONTINUUM is gone from DRIVE / FUZZ**, to make room: the AMP block has the amps it was made of (AC15 TB, JCM900, 5150). A preset that used it keeps everything else, with its drive off: choose an AMP. A backup file that has it still imports, and says which presets.
+- **NAM can be combined with a synth or an octave.** The network is shared between the two cores by layers. This adds 1.5 ms of latency in presets that use NAM, except those with parallel paths. The sound is the same, bit for bit.
+- Measured on a BlackBox with a guitar playing, settings at half: NAM + Cab 49 % load, Mono Synth + NAM + Cab 61, Ensemble + NAM + Cab 69, Poly Octave or POG Octave HQ + NAM + Cab 78. **Still too much:** Poly Octave or POG Octave HQ with NAM, Cab and a Delay, with or without a reverb. The pedal switches off a block there.
+- **An octave or a synth with a modelled amp, Cab, Delay and Reverb fits.** The blocks at the end of the chain (AMP, CAB, DLY, REV, MOD, EQ) run on the second core. Measured on a BlackBox, settings at half: Poly Octave or POG Octave HQ + 5150 + Cab + Delay + HALL 56 % load, with a chorus and SHIMMER 59, with TWIN 48; Mono Synth + 5150 + Cab + Delay + HALL 52, Ensemble 65. It adds 1.5 ms of latency to those presets. The sound is the same, bit for bit, and switching the octave or a block on and off makes no step.
+- **Load your own NAM captures.** The pedal has 11 slots for them, kept through updates. In the web editor, choose NAM in the AMP block and add your .nam files (A2 format) under Your captures. A capture made at 48 kHz is fitted to the pedal's 44.1 kHz: on two real ones the difference from the original fell from 6 and 16 % to under 0.05 %. You can also play it as it was made, to compare.
+- Two new factory presets show NAM: 30 NAM CLEAN and 31 NAM LEAD.
+- **On a BlackBox the processor runs at 396 MHz instead of 360**, so every effect costs about a tenth less: Poly Octave + NAM + Cab + Delay now fits (76 % load). Global → Clock speed puts it back to 360 from the next start. If the pedal crashes at 396, it restarts at 360 and stays there until you choose 396 again; if the second core fails, it slows down at once. Tested for 40 minutes on one BlackBox, with nothing going wrong. **A Pocket X stays at 360 MHz**, as 396 has not been tested on one; you can choose 396 in the same place.
+- **No more crash about two seconds after an overload.** When a preset was far too heavy, the pedal gave up its second core and then tried to start it again while playing, which could crash it. The second core now stays off until you switch the pedal off and on.
+- Not brought back: your own cab impulse responses, tails after a preset change, and MIDI CC numbers for Delay and Reverb (none are free). AMP and CAB have theirs.
 - **The buttons have one rule.** FX, MOD, AMP, CAB, DLY and REV: press to select the button's block, press again for its next one, hold to edit it. HOME goes back to PLAY, and from PLAY to the patch list; hold it for the tuner, again for Global.
 - **Choose which blocks each button has**, in the web editor: Global → Pedal buttons. Several blocks can share a button. As delivered they are where they were.
 - **Moved:** MIDI is HOME + FX together (it was hold FX). The footswitch mode is HOME + CAB (it was hold CAB). Patch settings are HOME, then FX, and no longer follow Valve on the FX button. A second press of a block button no longer switches the block on or off: use a footswitch or the block's page.
@@ -13,9 +27,10 @@ Every release, newest first. This file replaces the per-version WHATS-NEW files.
 - **A footswitch can control any setting.** In STOMP mode each footswitch can switch any block, any setting of any block, Valve (on / off, Drive, Level), the patch volume, a path, BYPASS or a scene. LATCH changes it at a press and back at the next; MOMENTARY changes it while the switch is held. Set it on the pedal (Patch settings → Footswitches → LEFT or RIGHT) or in the web editor (Sound → Footswitches).
 - The switch plays on top of the preset: the saved value stays, and playing it does not mark the preset as edited.
 - Existing presets keep their assignments, the momentary Whammy and Feedback included. An earlier firmware shows the new kind as unassigned.
-- Fixed: these settings jumped with a click when moved a long way at once and now glide as the others do: CONTINUUM LEVEL, ACOUSTIC DRIVE's DRIVE, ENSEMBLE and CHOIR LEVEL, Smart Harmony MIX. Smart Harmony's INTERVAL no longer clicks when it goes from above the note to below it. A sound at rest is bit for bit the same.
+- Fixed: these settings jumped with a click when moved a long way at once and now glide as the others do: ACOUSTIC DRIVE's DRIVE, ENSEMBLE and CHOIR LEVEL, Smart Harmony MIX. Smart Harmony's INTERVAL no longer clicks when it goes from above the note to below it. A sound at rest is bit for bit the same.
+- On a phone the web editor shows five blocks in a row, so their names fit and a tap opens a block instead of switching it.
 - Fixed: after a save, the web editor's preset list could show presets under the wrong numbers, when the pedal answered late. The presets on the pedal were not moved by this.
-- Editor protocol 25 ([details](EDITOR-PROTOCOL.md#any-setting-on-a-footswitch-protocol-25)).
+- Editor protocol 27 ([a footswitch with any setting](EDITOR-PROTOCOL.md#any-setting-on-a-footswitch-protocol-25)).
 
 ## YAFX 0.19.15
 

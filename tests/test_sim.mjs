@@ -40,7 +40,7 @@ let info = await get("/api/info");
 ok(info.kind === "pedal" && info.port === "YAFX" && info.controls.includes("fs_up"), `info: ${info.kind} on port "${info.port}"`);
 let s = await state();
 ok(s.slot === 0 && s.name === "CLEAN COMP" && s.mode === "chain" && s.saved === 0 && s.dirty === 0, `state: slot 1 "${s.name}", chain page, factory sound`);
-ok(s.preset.p.length === 10 && s.preset.order.length === 10 && s.dsp.load === 42 && s.writes_ok === 1, "state: 10 blocks, the DSP load, flash writes allowed");
+ok(s.preset.p.length === 14 && s.preset.order.length === 14 && s.dsp.load === 42 && s.writes_ok === 1, "state: 14 blocks, the DSP load, flash writes allowed");
 
 // ---- 2. footswitches and the screen ----
 const shot0 = await png("/api/screen.rgb565"), f0 = s.frame;
@@ -149,14 +149,6 @@ ok(s.mode === "global" && s.global.eq[0] === 24, "HOME while editing a Global va
 await act("/api/press/push"); await act("/api/knob/3"); await act("/api/press/push");
 ok((await state()).global.eq[0] === 27, "PUSH keeps it");
 await act("/api/press/home");   // back to the list
-await act("/api/knob/1"); await act("/api/press/push");   // PA OUTPUT
-for (const [row, detents] of [[0, 1], [1, 1], [2, 2], [3, -1]]) {   // CAB IR on, ROOM REVERB on, MIX +10, DECAY -5
-  if (row) await act("/api/knob/1");
-  await act("/api/press/push"); await act(`/api/knob/${detents}`); await act("/api/press/push");
-}
-{ const g = (await state()).global;
-  ok(g.ir === 1 && g.rv === 1 && g.rvMix === 35 && g.rvDecay === 30 && g.rvTone === 50, "PA OUTPUT: cab IR, room and its settings apply live"); }
-await act("/api/press/home");   // back to the list, on PA OUTPUT
 const setGlobal = async (detents) => {
   await act("/api/knob/1");
   await act("/api/press/push");
@@ -174,8 +166,9 @@ await act("/api/knob/1"); await act("/api/press/push");   // LEVEL TRAINING: the
 await act("/api/press/push");   // OK: back to the list
 await setGlobal(1);  // Tuner lights: strobe
 await setGlobal(-1); // Button lights: off
+await setGlobal(-1); // Clock speed: 360 MHz
 const appliedGlobal = (await state()).global;
-ok(appliedGlobal.hpf === 25 && appliedGlobal.hum === 2 && appliedGlobal.lim === 4 && appliedGlobal.lvl === 4 && appliedGlobal.lights === 6,
+ok(appliedGlobal.hpf === 25 && appliedGlobal.hum === 2 && appliedGlobal.lim === 4 && appliedGlobal.lvl === 4 && appliedGlobal.lights === 14,
    "Global HPF, hum filter, limiter, leveller and lights apply live");
 ok(!existsSync(flash), "Global knob edits do not write flash");
 await act("/api/press/home");
@@ -226,10 +219,10 @@ await act("/api/press/home");
   ok((await state()).preset.on[3] === 1 - amp0 && (await state()).slot === slot0, "the left footswitch: SYNTH on / off, the preset stays");
   await act("/api/press/fs_dn");
   await act("/api/down/fs_up");
-  for (let i = 0; i < 12; i++) { await act("/api/down/fx"); await act("/api/up/fx"); }   // the 10 blocks, then BYP
+  for (let i = 0; i < 16; i++) { await act("/api/down/fx"); await act("/api/up/fx"); }   // Valve, the 14 blocks, then BYP
   await act("/api/up/fs_up");
   t = await state();
-  ok(t.fs[1] === 12, "hold the right footswitch + FX twelve times: Valve, every block, then BYPASS");
+  ok(t.fs[1] === 12, "hold the right footswitch + FX sixteen times: Valve, every block, then BYPASS");
   await act("/api/press/fs_up");
   ok((await state()).bypass === 1 && (await state()).dsp.bypass === 0, "the right footswitch: BYPASS on (the user's, not the overload's)");
   // v114: BYPASS fills the play screen with the alert colour (firmware/ui.h ui_byp_draw); leaving it redraws the page
@@ -355,7 +348,7 @@ const ed = new Editor(access);
 const inf = await ed.connect();
 ok(inf && inf.version === `v${VER}` && inf.identity === `PocketX_9${VER}`, "editor (pxedit.js) over the shim: INFO");
 const cat = await ed.catalog();
-ok(cat.blocks.length === 10 && cat.blocks[3].label === "SYN", "editor: the catalogue");
+ok(cat.blocks.length === 14 && cat.blocks[3].label === "SYN" && cat.blocks.slice(10).map((b) => b.label).join() === "AMP,CAB,DLY,REV", "editor: the catalogue");
 await ed.setParam(3, 1, 33);
 s = await state();
 ok(s.preset.p[3][1] === 33, "editor: SET reaches the simulated pedal (seen in /api/state)");
@@ -447,7 +440,7 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
     const fbHeld = await state();
     await act("/api/up/fs_up");
     const fbEnd = await state();
-    const level = (s) => presetBytes(s.preset, s.whammyUnison)[14 + 20 + sfx * 5];
+    const level = (s) => presetBytes(s.preset, s.whammyUnison)[14 + 2 * cat.blocks.length + sfx * 5];
     ok(level(fbIdle) === 0 && level(fbHeld) === 78 && level(fbEnd) === 0 && fbEnd.preset.p[sfx][0] === 78,
       "momentary Feedback: the switch gates only the live LEVEL");
   }

@@ -71,7 +71,7 @@ int main(void)
         static float ys[N];
         char msg[96];
         if (b == PX_B_GATE) continue;
-        px_preset_t q; px_preset_base(&q); memset(q.on, 0, sizeof q.on); q.on[PX_B_GATE] = 1; q.on[b] = 1;
+        px_preset_t q; px_preset_base(&q); memset(q.on, 0, sizeof q.on); q.on[PX_B_GATE] = 1; q.on[b] = 1; q.patch_volume = 20;   /* (9 dB down: an amp is loud, and twice that would reach the output's soft knee) */
         for (int k = 0; k < PX_NPAR; k++) q.p[b][k] = (uint8_t)(55 + 7 * k);
         run(&q, ys);
         int g = 0; while (q.order[g] != PX_B_GATE) g++;

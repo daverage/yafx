@@ -6,7 +6,7 @@
 import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog, toggle } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
 import { selectPreset, stepPreset } from "./edpresets.js";
-import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR } from "./pxmidi.js";
+import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR, NBLK_CC, PATCH } from "./pxmidi.js";
 
 const KEY = "openpocket-midi-v1";
 let cfg = { mappings: [], pc: true };
@@ -17,13 +17,13 @@ const log = [];                       // the monitor's lines, newest first
 const heard = new Map();              // controller input id -> its name
 
 function loadCfg() {
-  try { const j = JSON.parse(localStorage.getItem(KEY) || "{}"); cfg = { mappings: cleanMappings(j.mappings), pc: j.pc !== false }; } catch (_) { }
+  try { const j = JSON.parse(localStorage.getItem(KEY) || "{}"); cfg = { mappings: cleanMappings(j.mappings, j.v ?? 1), pc: j.pc !== false }; } catch (_) { }
 }
-function saveCfg() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (_) { } }
+function saveCfg() { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...cfg })); } catch (_) { } }
 
 // ---- names ----
 function tgtName(t) {
-  if (t.b === 11) return "Patch volume";
+  if (t.b === PATCH) return "Patch volume";
   if (t.kind === "preset") return t.step > 0 ? "Next preset" : "Previous preset";
   const B = blk(t.b);
   if (t.kind === "on") return `${B.title} on / off`;
@@ -249,7 +249,7 @@ function cell(tgt, title, cc, extra) {
   return h("button", { type: "button", class: `cc-cell${on_ ? " learning" : ""}${got.length ? " has" : ""}`, "data-t": key, "aria-pressed": on_ ? "true" : "false",
     title: on_ ? "Waiting for a control. Click again to stop." : `Click, then move a control on your controller: it will drive ${tgtName(tgt)}.`, onclick: () => startLearn(tgt) },
     h("span", { class: "cc-n", text: title }),
-    h("span", { class: "cc-c", text: on_ ? "Move a control…" : `CC ${cc}${extra ? ` · ${extra}` : ""}` }),
+    h("span", { class: "cc-c", text: on_ ? "Move a control…" : cc === null ? "No CC" : `CC ${cc}${extra ? ` · ${extra}` : ""}` }),
     got.map((m) => h("span", { class: "cc-l", text: `← ${srcName(m.src)}` })));
 }
 function renderMap() {
@@ -267,15 +267,15 @@ function renderMap() {
       on_ ? "Press a switch…" : `${step > 0 ? "Next" : "Previous"} preset${got.length ? `: ${got.map((m) => srcName(m.src)).join(", ")}` : ""}`);
   };
   const rows = app.cat.blocks.map((B, b) => {
-    const T = typeOf(p, b);
+    const T = typeOf(p, b), has = b < NBLK_CC, num = (f, ...a) => (has ? f(b, ...a) : null);   // (Delay and Reverb have no numbers of their own)
     return h("tr", { style: `--c:${B.color}` },
       h("th", { scope: "row" }, h("div", { class: `cc-t${p.on[b] ? " on" : ""}` }, h("b", { text: B.title }), h("small", { text: T.title }))),
-      h("td", {}, cell({ kind: "on", b, mode: "toggle" }, "On / off", ccOn(b), `flip ${ccToggle(b)}`)),
-      h("td", {}, cell({ kind: "type", b }, "Type", ccType(b))),
-      Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].title, ccParam(b, k))
-        : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}: the pedal stores CC ${ccParam(b, k)} and ignores it.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: `CC ${ccParam(b, k)}` })))));
+      h("td", {}, cell({ kind: "on", b, mode: "toggle" }, "On / off", num(ccOn), `flip ${ccToggle(b)}`)),
+      h("td", {}, cell({ kind: "type", b }, "Type", num(ccType))),
+      Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].title, num(ccParam, k))
+        : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}${has ? `: the pedal stores CC ${ccParam(b, k)} and ignores it` : ""}.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: has ? `CC ${ccParam(b, k)}` : "" })))));
   });
-  rows.unshift(h("tr", {}, h("th", { scope: "row" }, h("div", { class: "cc-t" }, h("b", { text: "Patch" }))), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: 11, k: 0 }, "Patch volume", 3))));
+  rows.unshift(h("tr", {}, h("th", { scope: "row" }, h("div", { class: "cc-t" }, h("b", { text: "Patch" }))), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: PATCH, k: 0 }, "Patch volume", 3))));
   const learned = cfg.mappings;
   el.append(
     h("div", { class: "card-head" }, h("h2", { id: "midimap-h", text: "Controls" })),

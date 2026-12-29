@@ -4,10 +4,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK, NPAR } from "../docs/pxmidi.js";
+import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK_CC, NPAR, PATCH } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
 import { Editor, sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
-import { reading, othersLoad, pct, WARN_AT } from "../docs/edcost.js";
+import { reading, othersLoad, loadWith, relief, pct, WARN_AT } from "../docs/edcost.js";
 import { costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
 import { createGlobalSync } from "../docs/edglobalsync.js";
@@ -20,8 +20,8 @@ const check = async (what, fn) => { await fn(); console.log(`${what.padEnd(76)} 
 // ---- MIDI ----
 await check("the Control Change map is the one docs/MIDI.md prints", () => {
   const md = readFileSync(`${ROOT}docs/MIDI.md`, "utf8");
-  const rows = [...md.matchAll(/^\| (GATE|DYNAMICS|PITCH|SYNTH|SFX|EQ|MOD|DRIVE|FILTER|BST \(BOOST \/ PREAMP\)) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm)];
-  assert.equal(rows.length, NBLK);
+  const rows = [...md.matchAll(/^\| (GATE|DYNAMICS|PITCH|SYNTH|SFX|EQ|MOD|DRIVE|FILTER|BST \(BOOST \/ PREAMP\)|AMP|CAB) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (\d+) \|$/gm)];
+  assert.equal(rows.length, NBLK_CC);
   rows.forEach((r, b) => {
     assert.equal(ccOn(b), +r[2]); assert.equal(ccType(b), +r[3]);
     for (let k = 0; k < NPAR; k++) assert.equal(ccParam(b, k), +r[4 + k]);
@@ -30,7 +30,7 @@ await check("the Control Change map is the one docs/MIDI.md prints", () => {
 });
 await check("every number of the map is unique, and ccTarget is its inverse", () => {
   const seen = new Set([7]);
-  for (let b = 0; b < NBLK; b++) {
+  for (let b = 0; b < NBLK_CC; b++) {
     for (const [cc, t] of [[ccOn(b), { kind: "on", b }], [ccToggle(b), { kind: "toggle", b }], [ccType(b), { kind: "type", b }],
       ...Array.from({ length: NPAR }, (_, k) => [ccParam(b, k), { kind: "param", b, k }])]) {
       assert.ok(!seen.has(cc), `CC ${cc} twice`); seen.add(cc);
@@ -38,6 +38,7 @@ await check("every number of the map is unique, and ccTarget is its inverse", ()
     }
   }
   assert.deepEqual(ccTarget(7), { kind: "master" });
+  assert.deepEqual(ccTarget(3), { kind: "param", b: PATCH, k: 0 });
   for (const free of [0, 6, 32, 38, 64, 98, 101, 120, 127]) assert.equal(ccTarget(free), null);
 });
 await check("values scale as the pedal's: 0..100 to 0..127 and back exactly", () => {
@@ -82,7 +83,7 @@ await check("what a learned control does: settings, switches (flip or follow), t
 });
 await check("stored controls that are not well formed are dropped", () => {
   const good = { id: "a", src: { ch: 1, cc: 11 }, tgt: { kind: "param", b: 5, k: 1 }, slot: null };
-  const list = [good, { src: { ch: 0, cc: 11 }, tgt: good.tgt, slot: null }, { src: good.src, tgt: { kind: "param", b: 12, k: 0 }, slot: null },
+  const list = [good, { src: { ch: 0, cc: 11 }, tgt: good.tgt, slot: null }, { src: good.src, tgt: { kind: "param", b: 14, k: 0 }, slot: null },
     { src: good.src, tgt: { kind: "on", b: 1 }, slot: null }, { src: good.src, tgt: { kind: "preset", step: 2 }, slot: null }, null, "x"];
   assert.deepEqual(cleanMappings(list), [good]);
   assert.deepEqual(cleanMappings("nonsense"), []);
@@ -152,6 +153,25 @@ await check("the load of the other blocks: the reading, less the block, plus wha
   assert.equal(othersLoad(reading({ load: 16, prof: Array(10).fill(0) }, now, [2]), cat.blocks, now, 3), 16 + costFit("PIT", "POLY OCTAVE"), "a block shed for the load comes back with its cost");
   assert.ok(costFit("SYN", "ENSEMBLE") > 0 && costFit("PIT", "POLY OCTAVE") > 0);
   assert.equal(pct(0.4), "under 1%"); assert.equal(pct(12.6), "13%"); assert.equal(pct(0), "0%");
+});
+await check("the load estimate knows what the second core takes over (measured on a pedal)", () => {
+  const L = ["GT", "PIT", "SYN", "AMP", "CAB", "DLY", "REV"], T = { PIT: ["POLY OCTAVE", "WHAMMY"], SYN: ["ENSEMBLE"], AMP: ["5150", "NAM"], CAB: ["4x12 V30"], DLY: ["DIGITAL"], REV: ["HALL"] };
+  const blocks = L.map((label) => ({ label, types: (T[label] || ["X"]).map((name) => ({ name })) })), fit = (b, t) => costFit(L[b], blocks[b].types[t].name);
+  const q = (...o) => { const p = { on: L.map(() => 0), type: L.map(() => 0), order: L.map((_, i) => i), rtSplit: 0 }; for (const [l, t = 0] of o) { p.on[L.indexOf(l)] = 1; p.type[L.indexOf(l)] = t; } return p; };
+  assert.equal(relief(blocks, q(["AMP"], ["CAB"])), 0, "no octave or synth: nothing is shared");
+  assert.equal(relief(blocks, q(["PIT", 1], ["AMP"])), 0, "nor behind an octave that runs on one core");
+  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 4 }), 0, "nor inside parallel paths");
+  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 3 }), fit(3, 0) / 2, "but after they merge it is");
+  assert.equal(relief(blocks, q(["PIT"], ["AMP"], ["CAB"])), (fit(3, 0) + fit(4, 0)) / 2, "half of the chain's end");
+  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), order: [0, 3, 1, 2, 4, 5, 6] }), 0, "an amp before the octave is not its end");
+  // POLY OCTAVE + NAM + CAB was measured at 82 with 7 idle: switching the CAB on from POLY OCTAVE + NAM (79)
+  const r = reading({ load: 79, c1: true }, q(["PIT"], ["AMP", 1])), w = loadWith(r, blocks, q(["PIT"], ["AMP", 1]), 4, 0, fit(4, 0));
+  assert.ok(Math.abs(w - 82) <= 3, `POLY OCTAVE + NAM + CAB: ${w}`);
+  // and NAM chosen beside a POLY OCTAVE alone (7 idle + 34): 79 measured
+  const o = loadWith(reading({ load: 41, c1: true }, q(["PIT"])), blocks, q(["PIT"]), 3, 1, fit(3, 1)); assert.ok(Math.abs(o - 79) <= 6, `POLY OCTAVE + NAM: ${o}`);
+  assert.equal(loadWith(reading({ load: 41, c1: false }, q(["PIT"])), blocks, q(["PIT"]), 3, 1, fit(3, 1)), 41 + fit(3, 1), "one core: nothing is taken over");
+  // at 396 MHz (CLOCK SPEED) the table's figures come to 360/396 of themselves
+  const f = loadWith(reading({ load: 41, c1: false, fast: true }, q(["PIT"])), blocks, q(["PIT"], ["CAB"]), 3, 1, 10), g = 41 + 10 + fit(4, 0) * 360 / 396; assert.ok(Math.abs(f - g) < 1e-9, `396 MHz: ${f}, not ${g}`);
 });
 const changed = (from, fn) => { const q = clonePreset(from); fn(q); return q; };
 await check("undo: what differs between two sounds", () => {
@@ -355,7 +375,7 @@ await check("preset file: validate every entry including legacy exports before i
 // WP B1: the editor's warning (the table's costFit summed with the idle load, warned from WARN_AT) against 130 chains measured on a pedal with a guitar playing
 await check("the may-not-fit warning covers every measured chain that the pedal shed", () => {
   const { chains } = JSON.parse(readFileSync(`${ROOT}tests/data/cost_chains.json`, "utf8"));
-  const est = (c) => c.idle + c.blocks.reduce((s, b) => s + costFit(...b.split(/:(.*)/s).slice(0, 2)), 0);
+  const est = (c) => c.idle + c.blocks.reduce((s, b) => s + (b === "DRV:CONTINUUM" ? 15.1 : costFit(...b.split(/:(.*)/s).slice(0, 2))), 0);   // (CONTINUUM, gone since: its cost then)
   const shed = chains.filter((c) => c.shed), warned = chains.filter((c) => est(c) >= WARN_AT);
   const missed = shed.filter((c) => est(c) < WARN_AT), alarms = warned.filter((c) => !c.shed);
   console.log(`   ${chains.length} chains, ${shed.length} shed: ${shed.length - missed.length} warned, ${missed.length} missed; ${alarms.length} false alarms (warning from ${WARN_AT}%)`);

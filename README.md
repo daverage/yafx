@@ -4,7 +4,7 @@
 
 **Open-source creative guitar effects firmware for the M-VAVE BlackBox and Donner Pocket X.**
 
-YAFX is an independent fork and evolution of [isod89's OpenPocket](https://github.com/isod89/openpocket), built on the original contributors' hardware research, firmware architecture, update path and development tools. OpenPocket focuses on amp modelling and comprehensive multi-effects; YAFX takes the same hardware in a different musical direction, concentrating on specialist pitch effects, guitar synthesis, circuit-inspired tone, creative effects and live performance. Neither project is intended to replace the other.
+YAFX is an independent fork and evolution of [isod89's OpenPocket](https://github.com/isod89/openpocket), built on the original contributors' hardware research, firmware architecture, update path and development tools. YAFX takes the same hardware in its own musical direction: specialist pitch effects, guitar synthesis, circuit-inspired tone, creative effects and live performance. Since 0.20.0 it also has OpenPocket's amps, cabinets, neural amp models, delays and reverbs, so it can be a complete rig or work alongside yours. Neither project is intended to replace the other.
 
 [Website](https://daverage.github.io/yafx/) · [Install firmware](https://daverage.github.io/yafx/install.html) · [Preset editor](https://daverage.github.io/yafx/editor.html) · [Sounds](https://daverage.github.io/yafx/sounds.html) · [Compare firmware](https://daverage.github.io/yafx/compare.html) · [Documentation](https://daverage.github.io/yafx/guide.html)
 
@@ -26,14 +26,16 @@ Parallel routing splits the chain into two paths, A and B, that run side by side
 | --- | --- |
 | Pitch & octaves | Poly Octave, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, Bass Sim, momentary Whammy, Smart Harmony, 13-interval Harmonizer and dual-voice Detune using the Pitch Shift engine |
 | Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; Mono Synth for single notes |
-| Tone & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face and Poly Oct Fuzz |
+| Amps & cabinets | Eight modelled amps, seven cabinets, and NAM with 12 built-in models and 11 slots for your own captures |
+| Drives & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face, Poly Oct Fuzz, Acoustic Drive, TS9, Klon, M77 OD and Swede HM-2 |
+| Delay & reverb | Eight delays and eight reverbs |
 | Creative effects | Acoustic simulation, Talk Box, modulation, filters, compression, EQ and noise suppression |
 | Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
 | Editing & recording | Browser editor, Stage view, tuner, MIDI learn, JSON preset backup, USB audio and reamping |
 
-Ten reorderable effect blocks, 29 factory sounds, 23 initially blank slots and up to three scenes per patch. No specialist guitar pickup needed.
+Fourteen reorderable effect blocks, 31 factory sounds, 21 initially blank slots and up to three scenes per patch. No specialist guitar pickup needed.
 
-YAFX is designed to complement your existing amplifier, modeller or pedalboard. It deliberately has no amp or cabinet blocks, NAM or delay; a simple cabinet and room on the output cover playing straight into a PA. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
+Use YAFX with your own amplifier, modeller or pedalboard, or straight into a PA or headphones with its amp and cabinet blocks. Not every combination fits the processor: the editor marks what may be too much. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 
 ## Install
 
@@ -44,9 +46,9 @@ YAFX is designed to complement your existing amplifier, modeller or pedalboard. 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Maintenance status.** The feature set is frozen at 0.19.14. Future work focuses on correctness, compatibility and reliability. See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
+**Status.** After 0.20.0 the work is on processor load, memory and reliability ([plan](docs/research/OPTIMISATION-PLAN.md)). See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
 
-**Known limits.** Development and timing checks use a BlackBox. Pocket X hardware remains unverified. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
+**Known limits.** Development and timing checks use a BlackBox. Pocket X hardware remains unverified, so it runs at 360 MHz there and at 396 MHz on a BlackBox. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 
 1. Back up your presets and retain a copy of the official firmware.
 2. Open the [USB browser installer](https://daverage.github.io/yafx/install.html) in desktop Chrome or Edge. Connect the powered pedal using a USB data cable, click **Connect**, and allow MIDI access.

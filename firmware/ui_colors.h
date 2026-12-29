@@ -12,4 +12,8 @@ static const uint16_t BLK_COL[PX_NBLK] = {
     0xFB2A,           /* DRV (DRIVE): red */
     0x471F,           /* FLT (FILTER): cyan */
     0xFE66,           /* BST: yellow */
+    0xFD0C,           /* AMP: apricot */
+    0xDDB1,           /* CAB: tan */
+    0x7EBF,           /* DLY (DELAY): sky */
+    0x9F54,           /* REV (REVERB): mint */
 };

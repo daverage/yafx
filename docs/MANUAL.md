@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.19.15). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.20.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -22,10 +22,10 @@ The six block buttons keep the names printed on the case, but they stand for YAF
 |---|---|
 | FX | Gate, Boost / Preamp, Dynamics, Special FX, EQ, Valve |
 | MOD | Modulation |
-| AMP | Synth |
-| CAB | Pitch |
-| DLY | Drive / Fuzz |
-| REV | Filter |
+| AMP | Synth, Amp |
+| CAB | Pitch, Cab |
+| DLY | Drive / Fuzz, Delay |
+| REV | Filter, Reverb |
 
 - **Press**: selects the button's block on PLAY. Press again for the next block on the same button, along the chain, with Valve last. If an effect's page is open, the press opens the page of the next block instead.
 - **Hold** (0.5 s): opens the page of the selected block.
@@ -47,7 +47,7 @@ Press the two together, in either order:
 
 ### The signal chain
 
-The default order is **Gate → Boost / Preamp → Dynamics → Pitch → Synth → Filter → Drive / Fuzz → Special FX → EQ → Modulation**, with the [Valve input](#7-valve-input) stage ahead of everything. Every preset keeps its own order (you can [move blocks](#moving-a-block)). Each block holds one effect type, an on/off state and up to five settings.
+The default order is **Gate → Boost / Preamp → Dynamics → Pitch → Synth → Filter → Drive / Fuzz → Special FX → Amp → Cab → EQ → Modulation → Delay → Reverb**, with the [Valve input](#7-valve-input) stage ahead of everything. Every preset keeps its own order (you can [move blocks](#moving-a-block)). Each block holds one effect type, an on/off state and up to five settings.
 
 ### One rule for every menu
 
@@ -80,7 +80,8 @@ Turn PARA to browse the list and press it to load a preset. The factory presets 
 | Synths | 21 Mono lead, 22 Jazz organ, 23 String pad, 24 Synth bass |
 | Special effects and utility | 25 Slicer, 26 Noisy room |
 | Parallel paths (0.19.0) | 27 Pad + clean, 28 Parallel fuzz, 29 Guitar + oct |
-| Your own | 30 to 52: blank (gate only) for your sounds |
+| Amp captures | 30 NAM clean, 31 NAM lead |
+| Your own | 32 to 52: blank (gate only) for your sounds |
 
 ## 3 Editing a sound
 
@@ -88,7 +89,7 @@ Press PUSH on a block, or press its button (MOD, AMP, CAB, DLY, REV, or FX for t
 
 ![An edit page](manual/03-edit.png)
 
-The edit page shows the effect's name, which block it is (here Drive, 7 of 10) and the DSP load. The first row is **ON / OFF**, then the **model** (which effect the block holds) and then the settings, each with its value and a bar. The page is filled with the effect's colour while the effect is on, with a red dot, and dark while it is off.
+The edit page shows the effect's name, which block it is (here Drive, 7 of 14) and the DSP load. The first row is **ON / OFF**, then the **model** (which effect the block holds) and then the settings, each with its value and a bar. The page is filled with the effect's colour while the effect is on, with a red dot, and dark while it is off.
 
 1. Turn PARA to the row you want.
 2. Press PUSH to edit it. The value shows < and > arrows.
@@ -105,7 +106,7 @@ On PLAY, **double-click PUSH** to grab the selected block. Turn PARA to move it 
 
 ### The overload guard
 
-If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from 75 % load.
+If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. Not every combination fits. An octave or a synth with a modelled amp, a Cab, a Delay and a Reverb does. Poly Octave or POG Octave HQ with a NAM amp and a Cab fits too, but not with a Delay as well: choose a modelled amp there. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from 75 % load.
 
 ## 4 Saving and presets
 
@@ -140,7 +141,7 @@ Press **HOME + CAB** together to cycle the footswitch mode: **PATCH → STOMP �
   - **ACTION**: **LATCH** changes it at a press and back at the next. **MOMENTARY** changes it only while you hold the switch.
   - The switch plays on top of the preset. The saved value stays as it is, and the preset does not become edited by playing it. If you turn that setting yourself, or change scene, a latched switch is off again. A momentary switch uses press and release, so it has no double tap or hold. Each switch controls one setting; to change several at once, put a scene on it.
   - Example: Drive, GAIN, CHANGE TO 85, MOMENTARY gives a push for a solo line that ends when you lift your foot.
-- **Quick assignment:** in STOMP mode hold a footswitch and tap a block button. MOD, AMP, CAB, DLY and REV step through their own blocks. Tapping FX cycles through Valve, all ten blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep the assignments.
+- **Quick assignment:** in STOMP mode hold a footswitch and tap a block button. MOD, AMP, CAB, DLY and REV step through their own blocks. Tapping FX cycles through Valve, all fourteen blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep the assignments.
 - **BYPASS** (also HOME + PUSH, in any mode): the dry guitar with every block off. The footer turns red (BYPASSED). Press again to return.
 - **Momentary Whammy:** switch on WHAMMY in the Pitch block, set SHIFT (for example +12) and GLIDE, and assign **WHM** to a footswitch in STOMP mode. Press to slide to the interval, hold to sustain it, release to glide back. In the editor choose **Whammy (momentary)** under Sound → Footswitches.
 - **Momentary Feedback:** FEEDBACK in the Special block takes the same assignment.
@@ -201,7 +202,6 @@ Open it by holding HOME for the tuner, releasing, and holding again. These setti
 | Setting | What it does |
 |---|---|
 | Output EQ | five bands (80 Hz, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz), -12 to +12 dB each |
-| PA output | for playing straight into a PA or desk: CAB IR (4x12 cabinet) and ROOM REVERB with mix, decay and tone |
 | Input high-pass | off, or 20 to 140 Hz, cuts steady low rumble before every effect |
 | Hum filter | off, 50 Hz, 60 Hz or AUTO: notches on the mains frequency and two harmonics |
 | Limiter | off, TRAINED, or a fixed ceiling from -0.5 to -12 dB |
@@ -210,6 +210,7 @@ Open it by holding HOME for the tuner, releasing, and holding again. These setti
 | Tuner reference A | 415 to 466 Hz |
 | Tuner lights | BLINK, NEEDLE or STROBE on the button lights |
 | Button lights | turn the lights off while you play (the editor calls it Lights off) |
+| Clock speed | 396 MHz (as delivered on a BlackBox) or 360 MHz (as delivered on a Pocket X, where 396 has not been tested). 396 leaves about a tenth more room for effects. It changes when you switch the pedal off and on. If the pedal crashes at 396, it restarts at 360 and stays there until you choose 396 again |
 | Diagnostics | at the bottom of the list: DSP load, which cores ran, input meters, battery |
 
 ![Output EQ](manual/12-output-eq.png)
@@ -234,7 +235,7 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 
 **As an app:** Chrome and Edge offer **Install app** in the editor's header. Installed, the editor opens full screen from your home screen or Start menu, and loads without a network (it still needs the pedal to show anything).
 
-**On a phone:** the editor has a bottom bar (Presets, Sound, MIDI). The signal chain, the preset list and the Stage view fit the screen; with parallel routing on, the chain scrolls sideways. Every control is at least 44 px high under a finger. Screen readers are supported: the tiles, switches and sliders are named, and the preset list works with the arrow keys (the Menu key or Shift+F10 opens the preset's actions).
+**On a phone:** the editor has a bottom bar (Presets, Sound, MIDI). The signal chain, the preset list and the Stage view fit the screen; with parallel routing on, the chain scrolls sideways. Every control is at least 44 px high under a finger (the on/off dot of a tile: 36 px); a tap anywhere else on a tile opens its effect. Screen readers are supported: the tiles, switches and sliders are named, and the preset list works with the arrow keys (the Menu key or Shift+F10 opens the preset's actions).
 
 ![The editor on a phone](screenshots/editor-mobile.png)
 
@@ -251,7 +252,7 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 
 ## 12 Installing and updating
 
-Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or Edge and follow it; updates keep your saved sounds (the update only writes the program area). Recovery and returning to the stock firmware are covered in [RESCUE.md](RESCUE.md) and [STOCK-FIRMWARE.md](STOCK-FIRMWARE.md). To build from source see [BUILDING.md](BUILDING.md).
+Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or Edge and follow it; an update keeps your pedal as you had it. The installer first downloads a backup file with your presets, their footswitches, the global settings, the level training and USB AUDIO. After the update it converts what the new version needs, puts it all back and checks it. Leave the page open until it says so. If something could not be put back, it says which slots: import the backup file in the editor. Set these yourself if you changed them: the MIDI channel. This works from version 0.18.0 up; from an older one you only get the file. Recovery and returning to the stock firmware are covered in [RESCUE.md](RESCUE.md) and [STOCK-FIRMWARE.md](STOCK-FIRMWARE.md). To build from source see [BUILDING.md](BUILDING.md).
 
 ## 13 If something goes wrong
 
@@ -336,7 +337,10 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | FUZZ FACE | A model of the Fuzz Face circuit. It cleans up when you turn down your guitar's volume. |
 | POLY OCT FUZZ | Adds octaves above and below, then drives them all into a fuzz. Huge on riffs. |
 | ACOUSTIC DRIVE | A drive made for piezo pickups. It breaks up without the usual boom, fizz and quack. |
-| CONTINUUM | One amp whose Gain runs from chiming to high gain. Use a cab after it: the pedal's PA output or your own. |
+| TS9 | The green overdrive with the mid hump, in the style of the Ibanez TS9. Tightens and pushes an amp. |
+| KLON | A transparent overdrive in the style of the Klon Centaur, with your clean guitar mixed in at low Drive. |
+| M77 OD | A hot boost and overdrive in the style of the MXR Custom Badass Modified OD. |
+| SWEDE HM-2 | The Swedish buzz-saw distortion, in the style of the Boss HM-2. |
 
 ### Special FX (SFX)
 
@@ -372,6 +376,70 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | HARMONIC TREM | Swaps between bass and treble instead of changing the volume, for a soft, phaser-like pulse. |
 | ROTARY | A rotating Leslie speaker that takes time to speed up and slow down, as the real one does. |
 | VIBRATO | Wavers the pitch of everything you play, without any of your straight guitar. |
+
+### Amp (AMP)
+
+| Effect | What it does |
+|---|---|
+| TWIN | A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it. |
+| AC15 TB | British chime that breaks up early, in the style of the Vox AC15 Top Boost. |
+| JCM900 | A bright British crunch, in the style of the Marshall JCM900. |
+| JCM2000 | A fuller British lead sound, in the style of the Marshall JCM2000. |
+| MARK IV | A smooth, focused American lead sound, in the style of the Mesa Boogie Mark IV. |
+| SHIRLEY | A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley. |
+| PRO MOD | Thick modern rock gain, in the style of the Splawn Pro Mod. |
+| 5150 | Tight, aggressive high gain, in the style of the Peavey 5150. |
+| NAM | Captures of real amps: twelve built in, 11 slots for yours. Heavy, and it shortens the delay. Put a Cab after it. |
+
+An amp has no speaker in it: switch on a Cab after it, or use a real one. The NAM models are TWIN, AC15, SUPER 59, SHIRL CL, JCM900, SHIRLEY, JCM2000, MARK IV, JVM OD2, PRO MOD, 5150 and 6505 RED. NAM is the heaviest effect in the pedal and shares memory with the Delay: while NAM is chosen, the delay goes no higher than about 0.3 seconds, though TIME still shows the longer figure.
+
+**Your own NAM captures.** The pedal has 11 slots for captures you made or downloaded, for example from TONE3000. They come after the built-in models in MODEL and stay through firmware updates.
+
+1. Get the capture in NAM's **A2** format, made at 48 or 44.1 kHz. The older A1 files do not run on the pedal.
+2. In the web editor, choose the **NAM** type in the AMP block. Under **Your captures**, press **Add .nam files** or drop the files there. The sound is interrupted for a moment while a capture is written.
+3. One file plays at once. Later, press its name there, or pick it in MODEL.
+
+If the capture has the cabinet in it, the editor offers to switch Cab off. A capture made at 48 kHz is **Fitted** to the pedal's 44.1 kHz; **As made** plays it without that, with its tone about 8 % lower, so that you can compare. **Rename** and this choice need the file, which the editor keeps in your browser on that computer. The pedal cannot send a capture back, and a preset backup does not have the captures in it: keep your .nam files. A preset whose capture was removed plays without an amp.
+
+### Cab (CAB)
+
+| Effect | What it does |
+|---|---|
+| 1x12 US OPEN | An open-backed American combo speaker: light, clear and airy. |
+| 2x12 BLUE | Two chiming British speakers in an open cab. Made for the AC15. |
+| 4x12 GREEN | A closed 4x12 with warm, woody sixties speakers. |
+| 4x12 T75 | A closed 4x12 with a scooped middle and a crisp top. |
+| 4x12 V30 | A closed 4x12 with a strong upper middle: the usual choice for high gain. |
+| 1x12 CREAM | A warm, even 1x12 for leads and smooth crunch. |
+| DI (NO CAB) | No cabinet: the amp as it is, for a real cab or another simulator after the pedal. |
+
+### Delay (DLY)
+
+| Effect | What it does |
+|---|---|
+| DIGITAL | Clean repeats, as clear as the first note. |
+| ANALOG BBD | Dark, warm repeats that soften as they fade, in the style of old analog pedals. |
+| MEMORY MAN | Analog repeats with a slow chorus on them, in the style of the Deluxe Memory Man. |
+| TAPE EP-3 | Tape repeats that wobble a little, in the style of the Echoplex EP-3. |
+| SPACE ECHO | A tape echo with three playback heads for rhythmic patterns, in the style of the Roland Space Echo. |
+| REVERSE | Plays what you just played backwards. |
+| LO-FI | Rough, worn-out repeats that get dirtier as they go. |
+| DUAL TAP | Two repeats at once, a quarter note and a dotted eighth. |
+
+### Reverb (REV)
+
+| Effect | What it does |
+|---|---|
+| ROOM | A small, natural room. Puts air around a dry sound. |
+| HALL | A concert hall with a smooth tail. |
+| CATHEDRAL | A very large stone space with a long tail. |
+| PLATE | The dense, bright studio plate. |
+| SPRING | The springs of a guitar amp, with their splash. |
+| SHIMMER | A long tail with an octave above rising out of it. |
+| GATED | The eighties drum-room burst that stops short. |
+| AMBIENT | An endless wash of up to 20 seconds, to play over. |
+
+Delay and Reverb fade out when you switch them off or change the preset: their tails do not ring on.
 
 More detail, including each setting, is in [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md) and [PEDALS.md](PEDALS.md).
 

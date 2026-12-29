@@ -332,7 +332,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "0.19.15"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
+#define OP_VERSION_NUM "0.20.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -594,6 +594,35 @@ static uint32_t op_lvr_stock(void)
 }
 #endif
 static struct { uint8_t vdc0, vdc1, sys0, sys1, rst, pinr; } op_pwr;   /* supplies, reset source, pin reset (fm1_cstart) */
+/* CLOCK SPEED (px_clock.h) */
+#include "fm1_clock.h"
+#include "px_clock.h"
+static clk_rec_t clk_rec __attribute__((section(".noinit")));
+static uint8_t clk_retired;                            /* it came down because the second core failed: saved when the output is muted */
+static int st_clock_want(void);                        /* px_store.h: the saved setting, read before anything else runs */
+static void clk_boot(uint32_t rst)                     /* fm1_cstart: interrupts off, one core, no screen, no radio */
+{
+    int want = st_clock_want();
+    __asm__ volatile("cli" ::: "memory");              /* (the flash reads turn the interrupts on) */
+    if (!fm1_clock_is_stock() && fm1_clock_set_mult(CLK_STOCK_MULT) != 1)   /* still at 396 after a reset: moved down, the PLL kept running */
+        (void)fm1_clock_stock();                       /* another boot loader's clock */
+#if !OP_BLE
+    want = 0;                                          /* (a build that leaves the boot loader's supply levels) */
+#endif
+    if (clk_decide(&clk_rec, want, fm1_vdc14() == 7u && fm1_sysvdd() == 15u, guard.failed != 0u, fm1_crash.magic == FM1_CRASH_MAGIC ? fm1_crash.count : 0u, rst))
+        clk_rec.fast = clk_fast = fm1_clock_set_mult(CLK_FAST_MULT) == 1;
+    if (clk_rec.bad) fm1_cpu1_bar.barred = 0;          /* the second core gets another chance at 360 */
+}
+/* back to 360 while it runs: before the flash is written by an update, for the rescue mode, and when the second core failed. About half a millisecond
+ * without interrupts, the second core parked (irq_save) */
+static void clk_drop(void)
+{
+    if (!clk_fast) return;
+    const uint32_t f = irq_save();
+    (void)fm1_clock_set_mult(CLK_STOCK_MULT);
+    irq_restore(f);
+    clk_rec.fast = clk_fast = 0;
+}
 static void op_stage(uint32_t s)
 {
     op_diag.stage = s;
@@ -605,7 +634,8 @@ static const int8_t QDEC[16] = {0,-1,1,0, 1,0,0,-1, -1,0,0,1, 0,1,-1,0};
 #include "px_cacheram.h"     /* v37: data-cache ways as RAM (melodee's routine): the tuner's buffers (app.ld .cram) */
 #include "px_audio.h"
 #ifndef OP_HWFFT
-#define OP_HWFFT 1         /* 0.11.0: the cab IR on the chip's FFT + vector unit (px_hwfft.h), after a start-up check; falls back to C */
+#define OP_HWFFT PX_PA     /* (only the PA output's cabinet uses it: 13.5 KB of RAM) */
+/* 1: 0.11.0: the cab IR on the chip's FFT + vector unit (px_hwfft.h), after a start-up check; falls back to C */
 #endif
 #if OP_HWFFT
 #include "px_hwfft.h"
@@ -667,15 +697,28 @@ static void load_preset(uint32_t i)
 #include "px_lights.h"      /* the button lights follow the blocks (issue #8; px_leds.h drives them) */
 #define PX_LIGHTS_OFF() lights_off()
 #include "px_usb.h"         /* USB-MIDI + update entry (web installer) */
+#define ST_BOOT_ALSO() nm_scan()
+static void nm_scan(void);
+#define CLK_MODEL_OFF (OP_PRODUCT[11] == 'P' ? ST_CLK_OFF : 0u)   /* "OP-PRODUCT:PocketX_...": 360 MHz as delivered (px_store.h) */
 #include "px_store.h"       /* the user's presets in flash */
 /* px_usb.h's flash write ranges (FL_RANGE_OK) hold the store's regions exactly */
 typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u && ST_B + 0x2000u == PX_FL_STORE_HI &&
-                                ST_SCENE_A == PX_FL_SCENE_LO && ST_SCENE_B - ST_SCENE_A == 0x2000u &&
-                                ST_SCENE_B + 0x2000u == PX_FL_SCENE_HI) ? 1 : -1];
+                                ST_SCENE_A == PX_FL_SCENE_LO && ST_SCENE_B - ST_SCENE_A == ST_SCENE_SECS * 0x1000u &&
+                                ST_SCENE_B + ST_SCENE_SECS * 0x1000u == PX_FL_SCENE_HI) ? 1 : -1];
+#define NM_RAM __attribute__((section(".pool.tail.nm_cache")))
+#include "px_models.h"      /* the user's NAM captures in flash */
+typedef char px_fl_nam_check[(NM_BASE == PX_FL_NAM_LO && NM_END == PX_FL_NAM_HI) ? 1 : -1];
 #include "px_level.h"
 #include "ui_global.h"
+static void nm_changed(uint32_t s)                     /* a capture was written or erased: the engine loads it again if it plays it */
+{
+    if (g_eng.nam_idx != (int)(PX_NAM_NFACT + s)) return;
+    g_eng.nam_idx = -1;
+    a_full = 1;                                        /* (the same knobs, another network: a full apply) */
+    audio_apply();
+}
 static uint32_t ed_load(void) { return a_bypass ? a_peak : a_load; }   /* PING: the DSP load, as at the bottom right */
-static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) | (a_shed ? 4u : 0u); }   /* v75: bit 2: a block is switched off for the load */
+static uint32_t ed_flags(void) { return (a_bypass ? 1u : 0u) | (a_c1 ? 2u : 0u) | (a_shed ? 4u : 0u) | (clk_fast ? 8u : 0u); }   /* v75: bit 2: a block is switched off for the load; bit 3: at 396 MHz (px_clock.h) */
 /* RANKED-UPDATES 11: one raw estimate serves the pedal's tuner page and the editor's stage view when both ask within TN_SHARE_MS: each keeps its own
  * smoothing (tn_smooth), reference A and open state; only the expensive pitch estimate is shared. Older than that, or never made: a new one. */
 #define TN_SHARE_MS 60u
@@ -762,7 +805,7 @@ static void rst_names(char *l, uint32_t r)
 }
 
 
-#define OP_CPU1_BUILD 403u   /* fm1_cpu1_bar_build's build id: a new value gives a 2nd core barred by an earlier build another chance */
+#define OP_CPU1_BUILD 404u   /* fm1_cpu1_bar_build's build id: a new value gives a 2nd core barred by an earlier build another chance */
 #define OP_DSP_HOLD_MS 1500u /* the DSP held off (a_hold) this long after boot */
 #define OP_BOOT_OK_MS 6000u  /* the boot counts as good (the boot guard cleared) after this: 4.5 s of DSP first */
 #define MASTER_ADC_LO 12     /* the MASTER knob's reading at its ends (volume 0 at or below, 100 at or above) */
@@ -783,7 +826,7 @@ static int boot_report(void)
         lcd_rect(0, 0, 240, 240, UI_BG);   /* v42: what happened and what to do first, the numbers for a bug report below */
         ft_box(0, 6, 240, "LAST START FAILED", &FT_MD, UI_BAD, UI_BG, 1);
         ft_box(0, 34, 240, "THE EFFECTS ARE OFF FOR THIS START", &FT_SM, UI_TXT, UI_BG, 1);
-        ft_box(0, 52, 240, "SWITCH OFF AND ON TO TRY AGAIN", &FT_SM, UI_TXT, UI_BG, 1);
+        ft_box(0, 52, 240, clk_rec.bad ? "CLOCK SET TO 360 MHZ. SWITCH OFF AND ON" : "SWITCH OFF AND ON TO TRY AGAIN", &FT_SM, UI_TXT, UI_BG, 1);
         l[0] = 0; b_str(l, "STOPPED AT: "); b_str(l, ST_NAME[st]);
         ft_box(0, 78, 240, l, &FT_SM, UI_DIM, UI_BG, 1);
         if (!crashed) {
@@ -862,6 +905,19 @@ static void status_corner(uint32_t now, int safe)
         ui_status(c, kind);
     }
 }
+/* the main loop: the second core failed at 396: 360 at once, one core until the next start; and the setting saved: after a crash once this start has proved
+ * good, after the second core's failure when the tuner mutes the output (or with any other save) */
+static void clk_service(uint32_t boots_ok)
+{
+    static uint8_t tried;
+    if (clk_fast && fm1_cpu1_gave_up && fm1_cpu1_gave_up != FM1_CPU1_BARRED) {
+        clk_drop();
+        st_cfg.lights |= ST_CLK_OFF; clk_rec.bad = clk_retired = clk_fell = 1;
+    }
+    if (!clk_rec.bad) return;
+    if (!(st_cfg.lights & ST_CLK_OFF)) { clk_rec.bad = 0; return; }   /* switched on again by hand */
+    if (boots_ok && !tried && (!clk_retired || ui_mode == M_TUNER)) { tried = 1; if (!st_commit()) clk_rec.bad = 0; }
+}
 static void app_main(void)
 {
     uint32_t boots_ok = 0;
@@ -910,6 +966,7 @@ static void app_main(void)
     a_hold = 1;                          /* DSP bypassed until the UI is up and 1.5 s have passed */
     px_flash_boot();                     /* the flash's size; a staging area an update left */
     px_store_boot();                     /* the saved presets and the settings; start on the last one saved */
+    if (clk_rec.bad) { st_cfg.lights |= ST_CLK_OFF; clk_fell = 1; }   /* unstable at 396: 360 from now on (clk_service saves it) */
     if (st_mode_of(cur_preset) > 2u) {   /* v100: a preset saved with its mode has it already (load_preset) */
         ui_scene_mode = ui_scene_start && (st_ui & 2u);
         ui_stomp = !ui_scene_mode && (st_ui & 1u);
@@ -926,6 +983,7 @@ static void app_main(void)
 #endif
 #endif
     px_usb_start();                      /* USB-MIDI device + update entry (web installer); v42: USB audio when set */
+    px_rig_boot(safe);                   /* the network's routines checked and timed, before the engine starts */
     audio_start();                       /* guitar -> DSP engine -> output, amp enabled */
 #if OP_BLE
     px_ble_go();                         /* the radio's interrupts, now that the boot's flash reads are done */
@@ -1015,6 +1073,7 @@ static void app_main(void)
             dbn_press(&btn[B_REV], k == KEY_REV);
             mv = adc_read2(ADC_CH_MASTER);
         }
+        clk_service(boots_ok);
         ui_buttons(now, btn_mask(btn, &bhome));
         a_upm = ui_pmute;
         a_ubyp = ui_byp;                 /* v48: BYPASS on a footswitch: the dry guitar */
@@ -1073,6 +1132,7 @@ void fm1_cstart(void)
     op_pwr.vdc0 = (uint8_t)vdc0; op_pwr.vdc1 = (uint8_t)fm1_vdc14();
     op_pwr.sys0 = (uint8_t)sys0; op_pwr.sys1 = (uint8_t)fm1_sysvdd();
     op_pwr.rst = (uint8_t)rst0; op_pwr.pinr = (uint8_t)pinr0;
+    clk_boot(rst0);                      /* before the second core, the screen and the radio */
     fm1_guard_enable((OP_GUARD_STACK ? FM1_GUARD_STACK : 0) | FM1_GUARD_WRITE | FM1_GUARD_BUS | FM1_GUARD_PC);
     app_main();
     for (;;) ;

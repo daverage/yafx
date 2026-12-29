@@ -78,7 +78,7 @@ const tests = {
     assert.deepEqual(run("down", "still", "far", "up"), { g: "idle", sent: ["down", "up"] });
   },
   "the backlights follow the blocks, the page and the focus"() {
-    const on = Array(10).fill(0), BLOCK = { amp: 3, cab: 2, mod: 6, dly: 7, rev: 8 }, FX_BLOCKS = [0, 9, 1, 4, 5];
+    const on = Array(14).fill(0), BLOCK = { amp: 3, cab: 2, mod: 6, dly: 7, rev: 8 }, FX_BLOCKS = [0, 9, 1, 4, 5];
     const state = (over) => ({ mode: "chain", block: BLOCK.amp, preset: { on }, ...over });
     assert.deepEqual(backlights(state()), { home: "focus", fx: "off", amp: "off", cab: "off", mod: "off", dly: "off", rev: "off" });
     const some = [...on];
@@ -89,6 +89,12 @@ const tests = {
     assert.equal(lit.rev, "focus"); assert.equal(lit.home, "on");
     assert.equal(backlights(state({ mode: "edit", block: FX_BLOCKS[0] })).fx, "focus");
     assert.equal(backlights(state({ mode: "tuner", block: BLOCK.rev })).rev, "off");
+    for (const [b, name] of [[10, "amp"], [11, "cab"], [12, "dly"], [13, "rev"]]) {   // the four new blocks: on their buttons, beside the older ones
+      const one = [...on]; one[b] = 1;
+      const l = backlights(state({ preset: { on: one } }));
+      assert.deepEqual(Object.keys(l).filter((k) => l[k] === "on"), [name]);
+      assert.equal(backlights(state({ mode: "block", block: b }))[name], "focus");
+    }
     const moved = { buttons: [0, 0, 3, 4, 0, 6, 1, 4, 5, 0, 5] }, two = [...on]; two[3] = 1; two[5] = 1;   // SYNTH on DLY, EQ on no button, Valve on REV
     lit = backlights(state({ global: moved, preset: { on: two, valveOn: true } }));
     assert.deepEqual(lit, { home: "focus", fx: "off", mod: "off", amp: "off", cab: "off", dly: "on", rev: "on" });

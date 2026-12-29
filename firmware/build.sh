@@ -42,7 +42,9 @@ DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4 $OP_DSP_EXTRA"   # OP_DSP_EXTRA: extr
 INC="-I$HERE/inc -I$HERE/../engine"
 $CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF -DOP_GUARD_STACK=$GUARD_STACK $INC $BLEDEF \
     -I"$BSP/chip" -I"$BSP/boards/fm1" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
-$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
+$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF -DPX_NAM_SLOTS=1 $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
+# a weak function in the engine that the firmware replaces is compiled into its callers' register use (engine/px_rig.h px_nam_user): none may be left
+if "$TC/common/bin/objdump" -t "$O/px_dsp.o" | grep -E "^[0-9a-f]+ .?w +F"; then echo "ERROR: weak functions in px_dsp.o"; exit 1; fi
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
 MAPOPT="-Map $O/openpocket.map"   # every build keeps its linker map (resource reports)
 # official JieLi I2S driver (LLVM bitcode from the AC79 SDK, Apache-2.0) -> pi32v2 object
@@ -50,23 +52,25 @@ $CC -Os -c -x ir "$HERE/sdk/iis.bc" -o "$O/iis.o"
 # v40: the audio path runs from RAM, as the stock firmware's does (no flash fetches through the cache, which the two cores
 # share): its functions' sections are renamed .ram_text.dsp.* (tools/ramcode.py; the code itself is unchanged), and the
 # linker puts them in the RAM code window (firmware/app.ld). --plain: px_dsp.o's hand-written routines (NAM, filters).
-RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap dly_block rv_block rv_front
+RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap
   bq_block bq_block2 drive_buffer pitch_run erb_bank pxt_run pxt_layer_run
   gate_run comp_run bq_chain lowest_pitch_run opl_erb_octaves opl_erb_bank opl_select pxl_run pxr_advance lf_run lf_pick
   bs_run bs_bank bs_band bs_mix bs_tick bs_chain organ_run organ_pick hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
   pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
   td_run td_whammy_run td_bass_run bg_run td_sample td_start td_job_run td_ujob_run td_corr td_dot2 td_dot4 td_dot8 td_align
   ap_block signature_block ep_block rm_block bbe_block bst_run ad_run fx_run sfx_run flt_run tb_run mo_track octaver_run mod_run as_run as_block
-  triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run cn_block cn_pre3 cn_pre4"   # v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
+  triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run
+  rig_run cab_detail_run cab_detail amp_stage nam_run pxn_process pxn_block pxn_direct pxn_post_part pxn_post45 pxn_range_cpu pxn_help_job pxn_hneed pxn_hstart pxn_hend pxn_lp_a pxn_lp_b nam_pipe px_nam_lp_serve"   # (the last row: the restored amps, cabinets, NAM.) v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"
-case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_FW="$RAM_FW wp4_fork wp4_join"; RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_b2x erb_l_pass px_wp4_lane_b bs_chain_par bs_l_bands px_bs_lane_b eo_octaves_par eo_range px_par_pass px_par_lane lw_octaves_par lw_r1 lw_r2 lw_prefix mo_par_begin mo_range mo_run_t";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does, and so do the hooks the engine's passes call through
+case "$OP_DSP_EXTRA" in *OP_WP4_ERB=0*) ;; *) RAM_FW="$RAM_FW wp4_fork wp4_join lw_poll lw_job lw_after"; RAM_DSP="$RAM_DSP erb_octaves_par erb_l_b1 erb_l_b2 erb_l_b2x erb_l_pass px_wp4_lane_b bs_chain_par bs_l_bands px_bs_lane_b eo_octaves_par eo_range px_par_pass px_par_lane lw_octaves_par lw_r1 lw_r2 lw_prefix mo_par_begin mo_range mo_run_t";; esac   # WP4 design B (default ON since the WP8 freeze; -DOP_WP4_ERB=0 turns it off): the bank's passes run from RAM, as the audio path does, and so do the hooks the engine's passes call through
 python3 "$HERE/../tools/ramcode.py" "$O/px_dsp.o" --plain $RAM_DSP
 python3 "$HERE/../tools/ramcode.py" "$O/openpocket.o" $RAM_FW
 # a direct call between the flash code and the RAM code is out of the CPU's call range: refuse it with its name
 # (v40: the audio path's RAM code, .ram_text.dsp.*, is within range by its place, firmware/app.ld)
 python3 "$HERE/../tools/check_calls.py" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o"
-"$TC/pi32v2/bin/ld" --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/iis.o" $MAPOPT -o "$O/openpocket.elf"
+# (--gc-sections: the engine and the network bring functions only the tests and the bench screens call)
+"$TC/pi32v2/bin/ld" --gc-sections -e _start --defsym "op_guard_stack=$GUARD_STACK" -T "$HERE/app.ld" "$O/crt0.o" "$O/vec.o" "$O/isr.o" $CPU1OBJ "$O/openpocket.o" "$O/px_dsp.o" "$O/px_math.o" "$O/iis.o" $MAPOPT -o "$O/openpocket.elf"
 # symbol map: used to translate a crash address (PC) into a function name
 "$TC/common/bin/objdump" -t "$O/openpocket.elf" 2>/dev/null | sort > "$O/symbols.txt" || true
 "$TC/common/bin/objcopy" -O binary -j .text     "$O/openpocket.elf" "$O/text.bin"

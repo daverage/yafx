@@ -75,25 +75,31 @@ static RAMFN void fm1_clock_set_stock_ram(void)
     fm1_clock_wait_us(20);
 }
 
-/* WP6 (from the research branch, v106): the same sequence with another PLL1 multiplier (24 / 12 * mult MHz, system clock 2/3): 279 = 372 MHz.
- * The flash divider and HSB/LSB dividers stay as they are (HSB /2, LSB /3 follow the system clock). Used only by the OP_CLKSEL build. */
-static RAMFN void fm1_clock_set_mult_ram(uint32_t mult)
+/* PLL1 moved to another multiplier while it runs (24 / 12 * mult MHz, the system clock 2/3 of it: 270 = 360 MHz, 297 = 396), a step at a time. The
+ * PLL is never stopped and the system clock never leaves it. Nothing may fetch from the flash meanwhile: its clock moves too, so the cache is idle and
+ * the flash controller off (as fm1_flash.h does for its own operations). Stopping PLL1 with the flash left on hung the chip about once in twenty
+ * to forty changes (2026-12-29). Interrupts off and CPU1 not running or parked: the caller's. */
+static RAMFN void fm1_clock_glide_ram(uint32_t mult)
 {
-    CLK_MUX_CON &= ~(1u << 8);
-    __asm__ volatile("csync" ::: "memory");
-    fm1_clock_wait_us(20);
-    CLK_PLL1_CON0 = CLK_STOCK_PLL0 & ~3u;
-    CLK_PLL1_CON1 = (CLK_STOCK_PLL1 & ~0xFFFu) | ((mult - 2u) & 0xFFFu);
-    CLK_PLL1_CON0 |= 1u;
-    fm1_clock_wait_us(100);
-    CLK_PLL1_CON0 |= 2u;
-    fm1_clock_wait_us(900);
-    CLK_SYS_CON = (CLK_SYS_CON & ~0xFFu) | CLK_STOCK_SYS;
-    CLK_HSB_CON = (CLK_HSB_CON & ~0x30700u) | CLK_STOCK_HSB;
-    CLK_MUX_CON |= (1u << 6) | (1u << 7);
-    CLK_MUX_CON |= (1u << 8);
-    __asm__ volatile("csync" ::: "memory");
-    fm1_clock_wait_us(20);
+    uint32_t sfc, now = (CLK_PLL1_CON1 & 0xFFFu) + 2u;
+    fl_cache_idle();
+    fl_csync();
+    while ((int32_t)SFC_CON < 0)
+        ;
+    sfc = SFC_CON;
+    SFC_CON = 0;
+    fl_csync();
+    while (now != mult) {
+        now = now < mult ? now + 1u : now - 1u;
+        CLK_PLL1_CON1 = (CLK_PLL1_CON1 & ~0xFFFu) | (now - 2u);
+        fl_csync();
+        fm1_clock_wait_us(10);
+    }
+    fm1_clock_wait_us(200);
+    while ((int32_t)SFC_CON < 0)
+        ;
+    SFC_CON = sfc;
+    fl_csync();
 }
 
 /* (interrupts off around it: the caller's, as fm1_main's start has them) */
@@ -106,16 +112,15 @@ static inline int fm1_clock_stock(void)
 }
 
 #define CLK_STOCK_MULT 270u
-/* WP6: the system clock at 24 / 12 * mult * 2/3 MHz. Returns 1 set and read back, 0 nothing to do (mult is the stock 270 and the clock is stock),
- * -1 the read-back differed: the stock clock is put back. */
+/* the system clock at 24 / 12 * mult * 2/3 MHz, from a running PLL1 (fm1_clock_stock first). Returns 1 set and read back, -1 not on PLL1 or the
+ * read-back differed (moved back to the stock multiplier). Interrupts off, CPU1 not running or parked */
 static inline int fm1_clock_set_mult(uint32_t mult)
 {
-    if (mult == CLK_STOCK_MULT) return fm1_clock_stock();
-    FL_FAR(fm1_clock_set_mult_ram)(mult);
-    uint32_t want = (CLK_STOCK_PLL1 & ~0xFFFu) | ((mult - 2u) & 0xFFFu);
-    if ((CLK_SYS_CON & 0xFFu) == CLK_STOCK_SYS && CLK_PLL1_CON0 == CLK_STOCK_PLL0 && (CLK_PLL1_CON1 & 0x07FFFFFFu) == want &&
-        (CLK_MUX_CON & (1u << 8)))
+    if ((CLK_SYS_CON & 0xFFu) != CLK_STOCK_SYS || CLK_PLL1_CON0 != CLK_STOCK_PLL0 || !(CLK_MUX_CON & (1u << 8)) || mult < CLK_STOCK_MULT || mult > 297u)
+        return -1;
+    FL_FAR(fm1_clock_glide_ram)(mult);
+    if ((CLK_PLL1_CON1 & 0x07FFFFFFu) == ((CLK_STOCK_PLL1 & ~0xFFFu) | (mult - 2u)))
         return 1;
-    FL_FAR(fm1_clock_set_stock_ram)();
+    FL_FAR(fm1_clock_glide_ram)(CLK_STOCK_MULT);
     return -1;
 }

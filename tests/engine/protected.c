@@ -20,6 +20,7 @@ static px_engine e;
 #define NSIG 11
 static float sig[NSIG][NSYN];
 static uint32_t rs = 4242u;
+#define NB 10                                          /* the chains are drawn from the ten blocks of the stored hashes (AMP, CAB, DELAY and REVERB came after them) */
 static uint32_t rnd(void) { rs = rs * 1664525u + 1013904223u; return rs >> 8; }
 static uint64_t H(uint64_t h, const float *o, int n)
 {
@@ -121,7 +122,8 @@ int main(int argc, char **argv)
     static const int BSQ[4] = {64, 48, 16, 1};
     for (int f = 0; f < 2; f++) for (int c = 0; c < 24; c++) {
         px_preset_t p; px_preset_factory(&p, c % 24);
-        for (int z = 0; z < PX_NBLK; z++) {
+        for (int z = NB; z < PX_NBLK; z++) p.on[z] = 0;
+        for (int z = 0; z < NB; z++) {
             p.on[z] = (rnd() & 3) != 0;
             unsigned types = (unsigned)px_ntypes(z);
             if (z == PX_B_SFX) types = 8;   /* the reference build predates APPLAUSE */
@@ -129,7 +131,7 @@ int main(int argc, char **argv)
             if (z == PX_B_PITCH) types = 7; /* (the 7 PITCH types of the stored hashes: DROP TUNE and later ones do not move the random choices) */
             if (z == PX_B_BST) types = PX_BST_RANGEMASTER; /* keep the previous eight random boost choices */
             if (z == PX_B_GATE) types = 2;   /* (the later gate types left out: keep the two gate choices) */
-            if (z == PX_B_DRIVE) types = 3;  /* (CONTINUUM appended: keep the three DRIVE choices; a number, the reference build has no PX_DRV_CONTINUUM) */
+            if (z == PX_B_DRIVE) types = 3;  /* (the three DRIVE choices the reference build has too) */
             if (z == PX_B_FILTER) types = 3; /* (TALK BOX appended: keep the three wahs) */
             const uint32_t choice = rnd();
             if (z != PX_B_SYN) { p.type[z] = (uint8_t)(choice % types); while (px_type_retired(z, p.type[z])) p.type[z] = (uint8_t)((p.type[z] + 1u) % types); }   /* F1: live types only (the web app converts the others) */
@@ -147,8 +149,8 @@ int main(int argc, char **argv)
         for (int at = 0, b = 0; at + bs <= frames; at += bs, b++) {
             if (b % 97 == 40) {
                 px_preset_t q = e.cur;
-                for (int j = 0; j < 4; j++) { const int z = (int)(rnd() % PX_NBLK); q.p[z][rnd() % 5] = (uint8_t)(rnd() % 101); }
-                const int z = (int)(rnd() % PX_NBLK); if (z != FX[f].blk && z != PX_B_SYN) q.on[z] ^= 1; else (void)0;
+                for (int j = 0; j < 4; j++) { const int z = (int)(rnd() % NB); q.p[z][rnd() % 5] = (uint8_t)(rnd() % 101); }
+                const int z = (int)(rnd() % NB); if (z != FX[f].blk && z != PX_B_SYN) q.on[z] ^= 1; else (void)0;
                 if (px_engine_change(&e, &q) == PX_CH_KNOBS) { px_engine_prepare(&e, &q); px_engine_knobs(&e, &q); }
             }
             px_engine_process(&e, in + at, out, bs);

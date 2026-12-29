@@ -13,14 +13,25 @@
 #pragma once
 
 enum {
-    FX_ON = PX_NBLK * PX_NPAR,         /* 0 .. 49: setting k of block b, b * 5 + k; 50 .. 59: block b on / off */
-    FX_VDRIVE = FX_ON + PX_NBLK, FX_VLEVEL, FX_VON, FX_VOL, FX_PA, FX_PB, FX_BYP, FX_SCENE, FX_N = FX_SCENE + PX_SCENES
+    FX_ON = PX_NB0 * PX_NPAR,          /* 0 .. 49: setting k of block b (0..9), b * 5 + k; 50 .. 59: block b on / off */
+    FX_VDRIVE = FX_ON + PX_NB0, FX_VLEVEL, FX_VON, FX_VOL, FX_PA, FX_PB, FX_BYP, FX_SCENE,
+    FX_SET2 = FX_SCENE + PX_SCENES,    /* 70 .. 89: the settings of the blocks after those, (b - 10) * 5 + k; 90 .. 93: them on / off */
+    FX_ON2 = FX_SET2 + (PX_NBLK - PX_NB0) * PX_NPAR, FX_N = FX_ON2 + PX_NBLK - PX_NB0
 };
+static int fx_blk(unsigned c)          /* the block a control belongs to; -1: none */
+{
+    return c < FX_ON ? (int)(c / PX_NPAR) : c < FX_VDRIVE ? (int)(c - FX_ON) : c < FX_SET2 || c >= FX_N ? -1
+         : (int)(c < FX_ON2 ? PX_NB0 + (c - FX_SET2) / PX_NPAR : PX_NB0 + c - FX_ON2);
+}
+static int fx_par(unsigned c) { return c < FX_ON ? (int)(c % PX_NPAR) : c >= FX_SET2 && c < FX_ON2 ? (int)((c - FX_SET2) % PX_NPAR) : -1; }   /* which of its settings; -1: not a setting */
+static unsigned fx_set_of(unsigned b, unsigned k) { return b < PX_NB0 ? b * PX_NPAR + k : FX_SET2 + (b - PX_NB0) * PX_NPAR + k; }
+static unsigned fx_on_of(unsigned b) { return b < PX_NB0 ? FX_ON + b : FX_ON2 + b - PX_NB0; }
+static int fx_is_scene(unsigned c) { return c >= FX_SCENE && c < FX_SCENE + PX_SCENES; }
 #define FX_WHAMMY 126u                 /* (ui_sw_view only: the older momentary Whammy / Feedback) */
 #define FX_NONE 127u
 #define FX_MOM  0x80u
 #define UI_FS_SET 16u                  /* ui_fs_get: the footswitch has an assignment of this kind */
-typedef char fx_codes_check[(FX_ON == 50 && FX_N == 70) ? 1 : -1];   /* (stored and on the wire: never renumber) */
+typedef char fx_codes_check[(FX_ON == 50 && FX_SET2 == 70 && FX_ON2 == 90 && FX_N == 94) ? 1 : -1];   /* (stored and on the wire: never renumber) */
 
 static struct { uint8_t on, ctl, base, type, scene; } fxs[2];   /* engaged: by which assignment, the value and type PRESET had, the scene it was in */
 static uint8_t fx_loads;                                        /* counts the presets loaded: a page still editing the one before */
@@ -31,12 +42,12 @@ static int fx_has(int i) { return fx_ctl(i) < FX_N; }
 static int fx_mom(int i) { return fx_has(i) && (ui_fx[2 * i] & FX_MOM); }
 static unsigned fx_max(unsigned c)     /* the largest value of a control; 1: on / off, 0: it has no value */
 {
-    return c < FX_ON || c == FX_VDRIVE || c == FX_VOL ? 100u : c == FX_VLEVEL ? PX_VALVE_LEVEL_MAX : c < FX_VDRIVE || c == FX_VON ? 1u : 0u;
+    return fx_par(c) >= 0 || c == FX_VDRIVE || c == FX_VOL ? 100u : c == FX_VLEVEL ? PX_VALVE_LEVEL_MAX : fx_blk(c) >= 0 || c == FX_VON ? 1u : 0u;
 }
 static uint8_t *fx_ref(px_preset_t *p, unsigned c)              /* where a preset keeps it; 0: not in the preset */
 {
-    if (c < FX_ON) return &p->p[c / PX_NPAR][c % PX_NPAR];
-    if (c < FX_VDRIVE) return &p->on[c - FX_ON];
+    const int b = fx_blk(c), k = fx_par(c);
+    if (b >= 0) return k >= 0 ? &p->p[b][k] : &p->on[b];
     return c == FX_VDRIVE ? &p->valve_drive : c == FX_VLEVEL ? &p->valve_level : c == FX_VON ? &p->valve_on : c == FX_VOL ? &p->patch_volume : 0;
 }
 static int fx_held(int i) { return ui_stomp && fxs[i].on && fx_ref(&PRESET, fxs[i].ctl) != 0; }   /* footswitch i is changing the preset's sound */
@@ -66,7 +77,7 @@ static void fx_grab(int i, unsigned c)
 {
     const uint8_t *v = fx_ref(&PRESET, c);
     fxs[i].base = v ? *v : 0u;
-    fxs[i].type = c < FX_ON ? PRESET.type[c / PX_NPAR] : 0u;
+    fxs[i].type = fx_par(c) >= 0 ? PRESET.type[fx_blk(c)] : 0u;
     fxs[i].scene = ui_scene;
 }
 static void ui_fx_release(int i)       /* back to the preset's own; a momentary switch puts back what it switched */
@@ -76,7 +87,7 @@ static void ui_fx_release(int i)       /* back to the preset's own; a momentary 
     fxs[i].on = 0;
     if (c == FX_BYP) ui_byp = ui_stomp ? fxs[i].base : 0u;
     else if ((c == FX_PA || c == FX_PB) && PRESET.rt_split) ui_pmute = (uint8_t)((ui_pmute & ~(1u << (c - FX_PA))) | fxs[i].base << (c - FX_PA));
-    else if (c >= FX_SCENE && ui_scene == c - FX_SCENE) ui_scene_select(fx_back[i]);   /* (another scene chosen meanwhile stays) */
+    else if (fx_is_scene(c) && ui_scene == c - FX_SCENE) ui_scene_select(fx_back[i]);   /* (another scene chosen meanwhile stays) */
 }
 static void ui_fx_reset(void)          /* another preset is loaded: nothing engaged; what a held switch did outside the preset is undone */
 {
@@ -93,7 +104,7 @@ static void ui_fx_press(int i)         /* a latching one: pressed again, it goes
     const unsigned c = fx_ctl(i);
     const int mom = fx_mom(i);
     if (!fx_has(i) || (mom && fxs[i].on)) return;
-    if (c >= FX_SCENE) {
+    if (fx_is_scene(c)) {
         const uint8_t to = (uint8_t)(c - FX_SCENE), was = ui_scene;
         if (!ui_scene_start || to >= ui_scene_count) return;
         if (was != to) { fx_back[i] = was; ui_scene_select(to); if (mom) { fxs[i].on = 1; fxs[i].ctl = (uint8_t)c; } }
@@ -119,7 +130,7 @@ static void ui_fx_service(void)
         const uint8_t *v = fx_ref(&PRESET, c);
         if (!v) continue;
         if (fxs[i].scene != ui_scene) { if (fx_mom(i)) fx_grab(i, c); else fxs[i].on = 0; }
-        else if (*v != fxs[i].base || (c < FX_ON && PRESET.type[c / PX_NPAR] != fxs[i].type)) fxs[i].on = 0;
+        else if (*v != fxs[i].base || (fx_par(c) >= 0 && PRESET.type[fx_blk(c)] != fxs[i].type)) fxs[i].on = 0;
     }
 }
 
@@ -127,6 +138,11 @@ static void ui_fx_service(void)
 static const uint8_t FX_OF_FS[16] = {FX_ON, FX_ON + 1, FX_ON + 2, FX_ON + 3, FX_ON + 4, FX_ON + 5, FX_ON + 6, FX_ON + 7, FX_ON + 8, FX_ON + 9,
                                      FX_VON, FX_PA, FX_BYP, FX_WHAMMY, FX_PB, FX_NONE};
 static uint32_t ui_fs_get(int i);
+static uint32_t ui_fs_act(int i)       /* the block, or other thing, the footswitch turns on and off: ui_fs_get's codes, and PX_ACT_NEW's for a block that has none there */
+{
+    const unsigned c = fx_ctl(i);
+    return fx_has(i) && !fx_mom(i) && c >= FX_ON2 && c < FX_N ? px_act_of((unsigned)fx_blk(c)) : ui_fs_get(i);
+}
 static void ui_fs_put(int i, uint32_t t);
 static unsigned ui_sw_view(int i, int *mom, unsigned *val)
 {
@@ -151,11 +167,11 @@ static void ui_fx_check(void)
 {
     for (int i = 0; i < 2; i++) if (!fx_has(i) || ui_fx[2 * i + 1] > fx_max(fx_ctl(i))) ui_fx[2 * i] = ui_fx[2 * i + 1] = 0xFFu;
 }
-static const char *fx_setting_name(unsigned c) { const char *s = px_param_name((int)(c / PX_NPAR), PRESET.type[c / PX_NPAR], (int)(c % PX_NPAR)); return c % PX_NPAR < (unsigned)px_nparams((int)(c / PX_NPAR), PRESET.type[c / PX_NPAR]) ? s : "--"; }
+static const char *fx_setting_name(unsigned c) { const int b = fx_blk(c), k = fx_par(c); return k < px_nparams(b, PRESET.type[b]) ? px_param_name(b, PRESET.type[b], k) : "--"; }
 static void fx_text(char *s, unsigned c, unsigned v)            /* a value as its own page shows it */
 {
     char x[12] = "";
-    if (c < FX_ON) { if (!px_param_text((int)(c / PX_NPAR), PRESET.type[c / PX_NPAR], (int)(c % PX_NPAR), (int)v, x)) num3(x, v); b_str(s, x); }
+    if (fx_par(c) >= 0) { if (!px_param_text(fx_blk(c), PRESET.type[fx_blk(c)], fx_par(c), (int)v, x)) num3(x, v); b_str(s, x); }
     else if (c == FX_VDRIVE) { b_num(s, (unsigned)px_valve_drive_db((uint8_t)v)); b_str(s, " DB"); }
     else if (c == FX_VLEVEL) global_db(s, (int)v - (int)PX_VALVE_LEVEL_UNITY);
     else if (c == FX_VOL) { ui_db_tenths(s, ((int)v - 50) * 3); b_str(s, " DB"); }

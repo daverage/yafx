@@ -40,7 +40,7 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
                          const px_scene_record *scene, uint8_t mode, const uint8_t *fx);
 static int ui_gs_diff(void);
 static uint8_t st_fs_of(uint32_t k);
-static unsigned st_btn_of(unsigned b);  /* the face button of block b (PX_VALVE_ACTION: Valve), 0..5 FX MOD AMP CAB DLY REV, 6 none */
+static unsigned st_btn_of(unsigned act);  /* the face button of a block (px_act_of) or Valve (PX_VALVE_ACTION), 0..5 FX MOD AMP CAB DLY REV, 6 none */
 #define UI_NBTN (PX_NBLK + 1u)
 static void st_gs_of(uint32_t k, uint8_t *out);
 static int st_reset(uint32_t k);
@@ -67,11 +67,13 @@ static int ui_vsel_on(void) { return ui_vsel == ui_blk + 1u; }
 
 /* geometry (font heights: FT_SM 15, FT_LB 17, FT_MD 23, FT_NM 35, FT_HG 44, FT_XL 86) */
 #define P_TOP    7u                    /* PLAY: load, volume, footswitch mode, battery */
-#define T_X0     5u                    /* PLAY: the chain, two rows of five cells, a 40 x 50 tile in each */
-#define T_Y0     29u
-#define T_Y1     95u
+#define T_X0     5u                    /* PLAY: the chain, three rows of five cells, a 40 x 50 tile in each */
+#define T_Y0     28u
+#define T_GAP    3u                    /* between the rows (the wire back to the left runs there) */
+#define T_ROWS   3u
+#define T_Y1     (T_Y0 + (T_ROWS - 1u) * (T_H + T_GAP))   /* the last row */
 #define T_W      46u
-#define T_H      56u
+#define T_H      40u
 #define P_NAME_Y 157u                  /* PLAY: the number and the name */
 #define P_INFO_Y 195u                  /* PLAY: scene, footswitches, or how to bring shed effects back */
 #define P_FOOT_Y 216u                  /* PLAY: the selected effect, and what PUSH does */
@@ -479,7 +481,7 @@ static int ui_save_patch(uint32_t k)
 
 static int ui_gs_diff(void) { uint8_t s[4]; st_gs_of(cur_preset, s); return memcmp(s, ui_gs, 4) != 0; }
 enum { UI_GA_PA = 11, UI_GA_BYP = 12, UI_GA_PB = 14, UI_GA_NONE = 15, UI_GA_TUNER = 16, UI_GA_NEXT = 17, UI_GA_PREV = 18, UI_GA_MODE = 19, UI_GA_SWAP = 20, UI_GA_DEFAULT = 0xFF };
-static int ui_ga_valid(uint32_t a) { return a < PX_NBLK || a == PX_VALVE_ACTION || a == UI_GA_PA || a == UI_GA_PB || a == UI_GA_BYP || (a >= UI_GA_TUNER && a <= UI_GA_SWAP); }
+static int ui_ga_valid(uint32_t a) { return px_act_block(a) >= 0 || a == PX_VALVE_ACTION || a == UI_GA_PA || a == UI_GA_PB || a == UI_GA_BYP || (a >= UI_GA_TUNER && a <= UI_GA_SWAP); }
 static uint8_t ui_ga_resolve(unsigned gesture, uint8_t action)
 {
     if (action == UI_GA_DEFAULT) return gesture & 1u ? UI_GA_NONE : UI_GA_NEXT;
@@ -512,7 +514,7 @@ static void ui_fs_mode_load(uint8_t m)          /* after ui_scene_load; m > 2 (n
     ui_stomp = m == 1u;
     if (!ui_stomp) ui_byp = 0;
 }
-static int ui_fs_valid(uint32_t t) { return t < PX_NBLK || t == PX_VALVE_ACTION || t == UI_FS_BYP || t == UI_FS_WHAMMY || t == UI_FS_PA || t == UI_FS_PB; }
+static int ui_fs_valid(uint32_t t) { return t < PX_NB0 || t == PX_VALVE_ACTION || t == UI_FS_BYP || t == UI_FS_WHAMMY || t == UI_FS_PA || t == UI_FS_PB; }
 /* a path's mute from a footswitch: only while routing is on. SWAP: A alone, then B alone, then A alone ... (from anything else: A alone) */
 static void ui_path_mute(unsigned which) { if (PRESET.rt_split) ui_pmute ^= (uint8_t)(1u << which); }
 static void ui_path_swap(void) { if (PRESET.rt_split) ui_pmute = (uint8_t)(ui_pmute == 2u ? 1u : 2u); }
@@ -589,16 +591,16 @@ static void ui_status(const char *s, int kind)
     if ((was == UI_ST_BYPASS) != (kind == UI_ST_BYPASS)) { uc.full = 1; return; }   /* an overload comes or goes: another page */
     if (uc.screen == SCR_PLAY || uc.screen == SCR_EDIT) ui_status_draw();
 }
-static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL", "EQ", "MOD", "DRIVE", "FILTER", "BOOST"};   /* the editor's names, docs/edicons.js */
-static const char *ui_sw_name(uint32_t t) { return t < PX_NBLK ? UI_BN[t] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? (ui_feedback_sfx() && !ui_whammy_pitch() ? "FEEDBACK" : "WHAMMY") : t == UI_FS_PA ? "PATH A" : t == UI_FS_PB ? "PATH B" : "--"; }
+static const char *const UI_BN[PX_NBLK] = {"GATE", "DYNAMICS", "PITCH", "SYNTH", "SPECIAL", "EQ", "MOD", "DRIVE", "FILTER", "BOOST", "AMP", "CAB", "DELAY", "REVERB"};   /* the editor's names, docs/edicons.js */
+static const char *ui_sw_name(uint32_t t) { return px_act_block(t) >= 0 ? UI_BN[px_act_block(t)] : t == PX_VALVE_ACTION ? "VALVE" : t == UI_FS_BYP ? "BYPASS" : t == UI_FS_WHAMMY ? (ui_feedback_sfx() && !ui_whammy_pitch() ? "FEEDBACK" : "WHAMMY") : t == UI_FS_PA ? "PATH A" : t == UI_FS_PB ? "PATH B" : "--"; }
 static void ui_sw_text(char *s, int i)  /* what footswitch i controls, added to s */
 {
     if (!fx_has(i)) { b_str(s, ui_sw_name(ui_fs_get(i))); return; }
     const unsigned c = fx_ctl(i);
     char l[2] = {(char)('A' + c - FX_SCENE), 0};
-    if (c < FX_ON) { b_str(s, px_block_label((int)(c / PX_NPAR))); b_str(s, " "); b_str(s, fx_setting_name(c)); }
-    else if (c < FX_VDRIVE) b_str(s, UI_BN[c - FX_ON]);
-    else if (c >= FX_SCENE) { b_str(s, "SCENE "); b_str(s, l); }
+    if (fx_par(c) >= 0) { b_str(s, px_block_label(fx_blk(c))); b_str(s, " "); b_str(s, fx_setting_name(c)); }
+    else if (fx_blk(c) >= 0) b_str(s, UI_BN[fx_blk(c)]);
+    else if (fx_is_scene(c)) { b_str(s, "SCENE "); b_str(s, l); }
     else b_str(s, c == FX_VDRIVE ? "VALVE DRIVE" : c == FX_VLEVEL ? "VALVE LEVEL" : c == FX_VON ? "VALVE" : c == FX_VOL ? "VOLUME" : c == FX_PA ? "PATH A" : c == FX_PB ? "PATH B" : "BYPASS");
 }
 static void ui_sw_line(char *t) { b_str(t, "L "); ui_sw_text(t, 0); b_str(t, "  R "); ui_sw_text(t, 1); }
@@ -665,7 +667,7 @@ static int ui_tile_on(int i) { const char br = ui_tile_branch(i); return ui_fx_v
 static void draw_tile(int i)
 {
     const int b = PRESET.order[i], on = ui_tile_on(i), sel = b == (int)ui_blk && !ui_vsel_on();
-    const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = i < 5 ? T_Y0 : T_Y1, tx = x + 3u, ty = y + 3u;
+    const uint32_t x = T_X0 + (uint32_t)(i % 5) * T_W, y = T_Y0 + (uint32_t)(i / 5) * (T_H + T_GAP), tx = x + 3u, ty = y + 3u;
     const uint16_t bg = on ? BLK_COL[b] : C_OFF, fg = on ? C_INK : BLK_COL[b], ring = sel ? UI_TXT : UI_BG;
     lcd_rect(x, y, T_W, 2, ring); lcd_rect(x, y + T_H - 2u, T_W, 2, ring);
     lcd_rect(x + 2u, y + 2u, T_W - 4u, 1, UI_BG); lcd_rect(x + 2u, y + T_H - 3u, T_W - 4u, 1, UI_BG);
@@ -677,18 +679,19 @@ static void draw_tile(int i)
     }
     if (sel) for (uint32_t c = 0; c < 4u; c++) lcd_rect(c & 1u ? x + T_W - 1u : x, c & 2u ? y + T_H - 1u : y, 1, 1, UI_BG);
     for (uint32_t k = 0; k < 4u; k++) {                /* the two rows at the top and at the bottom, with the corners cut */
-        const uint32_t in = k & 1u ? 1u : 2u, yy = k < 2u ? ty + k : ty + 51u - k;
+        const uint32_t in = k & 1u ? 1u : 2u, yy = k < 2u ? ty + k : ty + T_H - 5u - k;
         lcd_rect(tx, yy, in, 1, UI_BG); lcd_rect(tx + in, yy, 40u - 2u * in, 1, bg); lcd_rect(tx + 40u - in, yy, in, 1, UI_BG);
     }
-    lcd_rect(tx, ty + 2u, 40, 20, bg);
-    lcd_rect(tx, ty + 22u, 4, 23, bg);
-    ft_caps = 1; ft_box(tx + 4u, ty + 22u, 36, px_block_label(b), &FT_MD, fg, bg, 0); ft_caps = 0;
-    lcd_rect(tx, ty + 45u, 40, 3, bg);
+    lcd_rect(tx, ty + 2u, 40, T_H - 10u, bg);
+    ft_caps = 1;
+    if (ui_tile_branch(i)) ft_box(tx + 4u, ty + 17u, 36, px_block_label(b), &FT_SM, fg, bg, 0);   /* (under its path's letter) */
+    else ft_box(tx + 4u, ty + 5u, 36, px_block_label(b), &FT_MD, fg, bg, 0);
+    ft_caps = 0;
     { const char br = ui_tile_branch(i);
       if (br) {                                        /* its path: a bar along the top (A teal, B yellow) and the letter; the split and the merge are a tick on the wire */
           const char s[2] = {(char)(br & ~32), 0};
           lcd_rect(tx + 2u, ty, 36, 3, (br & ~32) == 'A' ? UI_WIRE : UI_ACC);
-          ft_box(tx + 4u, ty + 4u, 16, s, &FT_SM, fg, bg, 0);
+          ft_box(tx + 4u, ty + 3u, 16, s, &FT_SM, fg, bg, 0);
       }
       if (PRESET.rt_split && px_routing_ok(&PRESET, PRESET.order)) {
           if (i == (int)PRESET.rt_split) lcd_rect(x, y + T_H / 2u - 9u, 2, 18, UI_TXT);
@@ -700,14 +703,21 @@ static void draw_tile(int i)
 static void draw_tiles(int force)
 {
     ui_order_fix();
-    if (force) {                                       /* around the cells: the wire in, from the first row to the second, and out */
-        const uint32_t w0 = T_Y0 + T_H / 2u, w1 = T_Y1 + T_H / 2u, mid = T_Y0 + T_H + 4u, r = T_X0 + 5u * T_W;
-        lcd_rect(0, T_Y0, T_X0, T_H, UI_BG); lcd_rect(r, T_Y0, 240u - r, T_H, UI_BG);
-        lcd_rect(0, T_Y0 + T_H, 240, T_Y1 - T_Y0 - T_H, UI_BG);
-        lcd_rect(0, T_Y1, T_X0, T_H, UI_BG); lcd_rect(r, T_Y1, 240u - r, T_H, UI_BG);
-        lcd_rect(0, w0, T_X0, 2, UI_WIRE); lcd_rect(r, w0, 3, 2, UI_WIRE);
-        lcd_rect(r + 1u, w0, 2, mid - w0, UI_WIRE); lcd_rect(2, mid, r + 1u, 2, UI_WIRE);
-        lcd_rect(2, mid, 2, w1 + 2u - mid, UI_WIRE); lcd_rect(4, w1, 1, 2, UI_WIRE); lcd_rect(r, w1, 240u - r, 2, UI_WIRE);
+    if (force) {                                       /* around the cells: the wire in, from the end of each row to the start of the next, and out after the last tile */
+        const uint32_t r = T_X0 + 5u * T_W;
+        for (uint32_t k = 0; k < T_ROWS; k++) {
+            const uint32_t y = T_Y0 + k * (T_H + T_GAP), w = y + T_H / 2u, last = k + 1u == T_ROWS;
+            lcd_rect(0, y, T_X0, T_H, UI_BG); lcd_rect(r, y, 240u - r, T_H, UI_BG);
+            if (!last) lcd_rect(0, y + T_H, 240, T_GAP, UI_BG);
+            if (k) { lcd_rect(2, y - T_GAP, 2, w + 2u - y + T_GAP, UI_WIRE); lcd_rect(4, w, 1, 2, UI_WIRE); } else lcd_rect(0, w, T_X0, 2, UI_WIRE);
+            if (last) {
+                const uint32_t n = PX_NBLK - 5u * k, x = T_X0 + n * T_W;    /* (the cells after the last block: the wire goes on) */
+                if (n < 5u) { lcd_rect(x, y, r - x, T_H, UI_BG); lcd_rect(x, w, r - x, 2, UI_WIRE); }
+                lcd_rect(r, w, 240u - r, 2, UI_WIRE);
+            } else {
+                lcd_rect(r, w, 3, 2, UI_WIRE); lcd_rect(r + 1u, w, 2, y + T_H - w, UI_WIRE); lcd_rect(2, y + T_H, r + 1u, 2, UI_WIRE);
+            }
+        }
     }
     for (int i = 0; i < PX_NBLK; i++) {
         int b = PRESET.order[i], on = ui_tile_on(i), sel = (b == (int)ui_blk && !ui_vsel_on());
@@ -981,12 +991,13 @@ static struct { uint8_t row, editing, action, sub, srow, fs, fx[4], load; } uf; 
 static const uint8_t UI_GA_OPTIONS[] = {
     UI_GA_NEXT, UI_GA_PREV, UI_GA_TUNER, UI_GA_MODE, UI_GA_NONE, UI_GA_BYP, PX_VALVE_ACTION, UI_GA_SWAP, UI_GA_PA, UI_GA_PB,
     PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD,
+    PX_ACT_NEW(PX_B_AMP), PX_ACT_NEW(PX_B_CAB), PX_ACT_NEW(PX_B_DELAY), PX_ACT_NEW(PX_B_REVERB),
     UI_GA_DEFAULT
 };
 
 static const char *ui_ga_name(uint8_t action, unsigned row)
 {
-    if (action < PX_NBLK) return px_block_label(action);
+    if (px_act_block(action) >= 0) return px_block_label(px_act_block(action));
     switch (action) {
     case PX_VALVE_ACTION: return "VALVE";
     case UI_GA_BYP: return "BYPASS";
@@ -1077,14 +1088,14 @@ enum { UF_CONTROL, UF_SETTING, UF_VALUE, UF_ACTION };
 enum { UFG_VALVE = PX_NBLK, UFG_VOL, UFG_BYP, UFG_PA, UFG_PB, UFG_SCENE, UFG_NONE = UFG_SCENE + PX_SCENES };
 static unsigned uf_group(unsigned c)   /* CONTROL: a block, Valve, the volume ... */
 {
-    if (c < FX_VDRIVE) return c < FX_ON ? c / PX_NPAR : c - FX_ON;
+    if (fx_blk(c) >= 0) return (unsigned)fx_blk(c);
     if (c <= FX_VON) return UFG_VALVE;
     return c < FX_N ? UFG_VOL + c - FX_VOL : UFG_NONE;
 }
 static unsigned uf_nset(unsigned g) { return g < PX_NBLK ? 1u + (unsigned)px_nparams((int)g, PRESET.type[g]) : g == UFG_VALVE ? 3u : 1u; }
 static unsigned uf_code(unsigned g, unsigned n)   /* setting n of a group: ON / OFF first */
 {
-    if (g < PX_NBLK) return n ? g * PX_NPAR + n - 1u : FX_ON + g;
+    if (g < PX_NBLK) return n ? fx_set_of(g, n - 1u) : fx_on_of(g);
     if (g == UFG_VALVE) return n ? FX_VDRIVE + n - 1u : FX_VON;
     return g < UFG_NONE ? FX_VOL + g - UFG_VOL : FX_NONE;
 }
@@ -1112,7 +1123,7 @@ static void uf_turn(int dd, int fast)
     const unsigned n = uf_rows(row), c = ui_sw_view(uf.sub - 1, &mom, &v), g = uf_group(c);
     if (!uf.editing) { uf.srow = (uint8_t)ui_row_step(uf.srow, n, dd); return; }
     if (row[uf.srow] == UF_CONTROL) {
-        static const uint8_t STEP[] = {UFG_NONE, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD,
+        static const uint8_t STEP[] = {UFG_NONE, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_AMP, PX_B_CAB, PX_B_DELAY, PX_B_REVERB,
                                        UFG_VALVE, UFG_VOL, UFG_BYP, UFG_PA, UFG_PB, UFG_SCENE, UFG_SCENE + 1, UFG_SCENE + 2};
         const unsigned m = sizeof STEP - PX_SCENES + (ui_scene_start ? ui_scene_count : 0u);
         unsigned k = 0;
@@ -1149,7 +1160,7 @@ static void uf_draw(void)
             else value = c == FX_NONE ? "NOTHING" : ui_sw_name(g == UFG_VALVE ? PX_VALVE_ACTION : c == FX_BYP ? UI_FS_BYP : c == FX_PA ? UI_FS_PA : c == FX_PB ? UI_FS_PB : UI_FS_WHAMMY);
         } else if (row[i] == UF_SETTING) {
             label = "SETTING";
-            value = fx_max(c) == 1u ? "ON / OFF" : c < FX_ON ? fx_setting_name(c) : c == FX_VDRIVE ? "DRIVE" : "LEVEL";
+            value = fx_max(c) == 1u ? "ON / OFF" : fx_par(c) >= 0 ? fx_setting_name(c) : c == FX_VDRIVE ? "DRIVE" : "LEVEL";
         } else if (row[i] == UF_VALUE) {
             label = "CHANGE TO"; fx_text(t, c, v); bar = (int)(v * 100u / fx_max(c));
         } else { label = "ACTION"; value = mom ? "MOMENTARY" : "LATCH"; }
@@ -1570,15 +1581,16 @@ static void ui_preset_step(int dd)
 /* the FX button's blocks (the FX light follows them: px_lights.h) */
 /* v70: FX is INPUT / TONE / UTILITY: the gate, the compressor, the special effects and the EQ; v75: and PRE / BOOST (BST) */
 /* the face buttons FX MOD AMP CAB DLY REV (bt 0..5): each has the blocks st_cfg.btn gives it, Valve (PX_VALVE_ACTION) as one of them, in the preset's chain
- * order with Valve last. next: the one after the selected block; else the selected one, if it is the button's. -1: the button has none */
+ * order with Valve last; as an action (px_act_of). next: the one after the selected block; else the selected one, if it is the button's. -1: the button has none */
 static int ui_btn_block(unsigned bt, int next)
 {
     ui_order_fix();
     const int at = ui_vsel_on() ? PX_NBLK : (int)ui_pos_of(ui_blk), n = PX_NBLK + 1;
-    const int mine = st_btn_of(at < PX_NBLK ? PRESET.order[at] : PX_VALVE_ACTION) == bt;
-    if (mine && !next) return at < PX_NBLK ? PRESET.order[at] : PX_VALVE_ACTION;
+    const unsigned cur = at < PX_NBLK ? px_act_of(PRESET.order[at]) : PX_VALVE_ACTION;
+    const int mine = st_btn_of(cur) == bt;
+    if (mine && !next) return (int)cur;
     for (int i = 0; i < n; i++) {
-        const int p = mine ? (at + 1 + i) % n : i, b = p < PX_NBLK ? PRESET.order[p] : PX_VALVE_ACTION;
+        const int p = mine ? (at + 1 + i) % n : i, b = p < PX_NBLK ? (int)px_act_of(PRESET.order[p]) : (int)PX_VALVE_ACTION;
         if (st_btn_of((unsigned)b) == bt) return b;
     }
     return -1;
@@ -1587,14 +1599,14 @@ static void list_close(void);
 static void ui_btn_go(int b, int page) /* select it, on PLAY or on its page */
 {
     if (ui_mode == M_LIST) list_close();
-    if (b == PX_VALVE_ACTION) ui_vsel = (uint8_t)(ui_blk + 1u); else { ui_blk = (uint32_t)b; ui_vsel = 0; }
+    if (b == PX_VALVE_ACTION) ui_vsel = (uint8_t)(ui_blk + 1u); else { ui_blk = (uint32_t)px_act_block((unsigned)b); ui_vsel = 0; }
     if (page && b == PX_VALVE_ACTION) ui_ve_open(M_VALVE, 0);
     else { ve.on = 0; ui_mode = page ? M_BLOCK : M_CHAIN; ui_item = 0; }
 }
 static void ui_btn_select(unsigned bt) /* a press: the button's next block; on an effect's page, that block's page */
 {
     const int page = UI_PAGE || ui_mode == M_VALVE, b = ui_btn_block(bt, 1);
-    if (b < 0 || (page && b == (ui_vsel_on() ? (int)PX_VALVE_ACTION : (int)ui_blk))) return;   /* (its only block, already open) */
+    if (b < 0 || (page && b == (ui_vsel_on() ? (int)PX_VALVE_ACTION : (int)px_act_of(ui_blk)))) return;   /* (its only block, already open) */
     ui_btn_go(b, page);
 }
 static void ui_btn_edit(unsigned bt)   /* held: the page of the button's selected block */
@@ -1950,7 +1962,7 @@ static void ui_fs_toggle(int i)        /* a footswitch in STOMP mode: what it is
 {
     uint32_t t = ui_fs_get(i);
     if (t == UI_FS_SET) ui_fx_press(i);
-    else if (t < PX_NBLK) PRESET.on[t] ^= 1u;
+    else if (t < PX_NB0) PRESET.on[t] ^= 1u;
     else if (t == PX_VALVE_ACTION) PRESET.valve_on ^= 1u;
     else if (t == UI_FS_BYP) ui_byp ^= 1u;
     else if (t == UI_FS_PA || t == UI_FS_PB) ui_path_mute(t == UI_FS_PB);
@@ -1965,6 +1977,11 @@ static void ui_stomp_toggle(void)
     else ui_stomp ^= 1u;
     if (!ui_stomp) ui_byp = ui_whammy_down = 0;     /* PATCH mode never leaves the sound bypassed */
 }
+static void ui_act_put(int i, uint32_t t) /* t: ui_fs_put's codes, and PX_ACT_NEW's: those blocks are kept as controls (px_fsx.h) */
+{
+    if (t >= PX_ACT_NEW(PX_NB0) && px_act_block(t) >= 0) { if (ui_fs_act(i) != t) ui_sw_set(i, fx_on_of((unsigned)px_act_block(t)), 0, 0); }
+    else ui_fs_put(i, t);
+}
 /* holding footswitch i, a block button or FX assigns it (FX steps through every block, BYPASS, WHAMMY and nothing; the others through their own blocks) */
 static void ui_fs_assign(int i, int b)
 {
@@ -1972,18 +1989,20 @@ static void ui_fs_assign(int i, int b)
     if (b == UB_FX) {
         /* v70: every block; special assignments are after the block list. */
         static const uint8_t STEP[] = {PX_VALVE_ACTION, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX,
-                                       PX_B_EQ, PX_B_MOD, UI_FS_BYP, UI_FS_WHAMMY, UI_FS_PA, UI_FS_PB, UI_FS_NONE};
-        uint32_t cur = ui_fs_get(i); int k = 0;
+                                       PX_B_EQ, PX_B_MOD, PX_ACT_NEW(PX_B_AMP), PX_ACT_NEW(PX_B_CAB), PX_ACT_NEW(PX_B_DELAY), PX_ACT_NEW(PX_B_REVERB), UI_FS_BYP, UI_FS_WHAMMY, UI_FS_PA, UI_FS_PB, UI_FS_NONE};
+        uint32_t cur = ui_fs_act(i); int k = 0;
         for (unsigned q = 0; q < sizeof STEP; q++) if (STEP[q] == cur) { k = (int)q + 1; break; }
         t = STEP[(unsigned)k % sizeof STEP];
     } else if (b >= UB_MOD && b <= UB_REV) {
-        const uint32_t cur = ui_fs_get(i), at = cur < UI_NBTN ? cur : UI_NBTN - 1u;
+        const uint32_t cur = ui_fs_act(i), at = px_act_block(cur) >= 0 ? (uint32_t)px_act_block(cur) : UI_NBTN - 1u;   /* (the blocks by id, then Valve) */
         uint32_t k = 1;
-        while (k <= UI_NBTN && st_btn_of((at + k) % UI_NBTN) != (unsigned)(b - UB_FX)) k++;
+#define FS_AT(j) ((j) % UI_NBTN < PX_NBLK ? px_act_of((j) % UI_NBTN) : PX_VALVE_ACTION)
+        while (k <= UI_NBTN && st_btn_of(FS_AT(at + k)) != (unsigned)(b - UB_FX)) k++;
         if (k > UI_NBTN) return;       /* (a button with no block) */
-        t = (at + k) % UI_NBTN;
+        t = FS_AT(at + k);
+#undef FS_AT
     } else return;
-    ui_fs_put(i, t);
+    ui_act_put(i, t);
 }
 static void ui_paths_action(int a)
 {
@@ -2067,7 +2086,7 @@ static void ui_action(int a)
 static void ui_gesture(uint8_t a)
 {
     if (!ui_ga_valid(a)) return;
-    if (a < PX_NBLK) PRESET.on[a] ^= 1u;
+    if (px_act_block(a) >= 0) PRESET.on[px_act_block(a)] ^= 1u;
     else if (a == PX_VALVE_ACTION) PRESET.valve_on ^= 1u;
     else if (a == UI_GA_BYP) ui_byp ^= 1u;
     else if (a == UI_GA_PA || a == UI_GA_PB) ui_path_mute(a == UI_GA_PB);

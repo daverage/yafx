@@ -3,7 +3,7 @@
 // page, on the pedal or by a MIDI controller. A step holds the settings that changed, before and after, and the scene they were changed in.
 // It starts anew with another preset, a revert, a file, or when the scenes are switched on or off.
 import { app, $, on, emit, act, blk, pretty } from "./edcore.js";
-import { clonePreset, VALVE_ACTION, PATCH_ACTION } from "./pxedit.js";
+import { clonePreset, VALVE, PATCH } from "./pxedit.js";
 import { comparing } from "./edpresets.js";
 import { flushed, setFocus, valueText } from "./edsound.js";
 
@@ -107,10 +107,10 @@ async function send(d, i) {
   for (const [[b], v] of has("on/")) await ed.setOn(b, v);
   const one = (k) => d.get(k)[i];
   if (d.has("order")) await ed.order(one("order"));
-  if (d.has("valveOn")) await ed.setOn(VALVE_ACTION, one("valveOn"));
-  if (d.has("valveDrive")) await ed.setParam(VALVE_ACTION, 0, one("valveDrive"));
-  if (d.has("valveLevel")) await ed.setParam(VALVE_ACTION, 1, one("valveLevel"));
-  if (d.has("patchVolume")) await ed.setParam(PATCH_ACTION, 0, one("patchVolume"));
+  if (d.has("valveOn")) await ed.setOn(VALVE, one("valveOn"));
+  if (d.has("valveDrive")) await ed.setParam(VALVE, 0, one("valveDrive"));
+  if (d.has("valveLevel")) await ed.setParam(VALVE, 1, one("valveLevel"));
+  if (d.has("patchVolume")) await ed.setParam(PATCH, 0, one("patchVolume"));
   if (d.has("name")) await ed.name(one("name"));
 }
 async function step(dir) {

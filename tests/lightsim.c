@@ -15,8 +15,9 @@
 #define UI_NFX 5
 static const uint8_t UI_FXB[UI_NFX] = { PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_SFX, PX_B_EQ };
 #define UI_NBTN (PX_NBLK + 1u)
-static uint8_t btn_of[UI_NBTN] = {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5};   /* (px_store.h's defaults) */
-static unsigned st_btn_of(unsigned b) { return btn_of[b]; }
+static uint8_t btn_of[UI_NBTN] = {[PX_B_MOD] = 1, [PX_B_SYN] = 2, [PX_B_PITCH] = 3, [PX_B_DRIVE] = 4, [PX_B_FILTER] = 5,
+                                     [PX_VALVE_ACTION + 1] = 2, 3, 4, 5};   /* (px_store.h's defaults) */
+static unsigned st_btn_of(unsigned a) { return btn_of[a <= PX_VALVE_ACTION ? a : a - PX_ACT_NEW(PX_NB0) + PX_VALVE_ACTION + 1u]; }
 
 /* ---- port C and the 595: DS PC8, SHCP PC5, STCP PC6, OE PC7 (low = outputs on); a 0 on an output lights it */
 enum { R_OUT = 0, R_DIR = 2, R_PU = 4, R_PD = 5 };
@@ -48,11 +49,11 @@ static uint8_t want_of(int b)                   /* the light a block alone shoul
 {
     for (int i = 0; i < UI_NFX; i++) if (UI_FXB[i] == b) return 1u << W_FX;
     switch (b) {
-    case PX_B_SYN: return 1u << W_AMP;            /* v70: AMP is SYNTH, CAB is PITCH */
+    case PX_B_SYN: case PX_B_AMP: return 1u << W_AMP;            /* v70: AMP is SYNTH, CAB is PITCH; the restored blocks light the button of their own name beside them */
     case PX_B_MOD: return 1u << W_MOD;
-    case PX_B_DRIVE: return 1u << W_DLY;
-    case PX_B_FILTER: return 1u << W_REV;
-    case PX_B_PITCH: return 1u << W_CAB;
+    case PX_B_DRIVE: case PX_B_DELAY: return 1u << W_DLY;
+    case PX_B_FILTER: case PX_B_REVERB: return 1u << W_REV;
+    case PX_B_PITCH: case PX_B_CAB: return 1u << W_CAB;
     }
     return 0u;
 }

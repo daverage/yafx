@@ -34,7 +34,6 @@
 _Static_assert(ERB_P_BANDS == PX_WP4_BANDS, "px_dsp.h PX_WP4_BANDS");
 _Static_assert(ERB_L_NB % 6 == 0, "a band's refresh comes round every ERB_L_NB / 6 steps");
 #ifndef PX_WP4_M
-#define PX_WP4_M 14u                                    /* the first band of the helper's range at the start (the firmware adapts it) */
 #endif
 enum { ERB_H_R, ERB_H_I, ERB_H_PW, ERB_H_IV, ERB_H_UE, ERB_H_UP2, ERB_H_N };       /* the history: real, imag, power, 1/|z| factor, up_env, scratch for the +2 term */
 enum { ERB_T_R1 = ERB_H_N, ERB_T_R2, ERB_T_L, ERB_T_L2, ERB_H_ROWS };              /* the helper's terms: the +1's two adds, the -1, the -24 */

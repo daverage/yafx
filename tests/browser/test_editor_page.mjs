@@ -138,7 +138,7 @@ ok(await page.inputValue("#name") === "Clean comp" && await text("#num") === "01
   ok(await tip() === "", "Esc closes it");
   await page.evaluate(() => document.activeElement.blur());
 }
-ok(await page.locator("#tiles .tile").count() === 10, "10 blocks in the chain");
+ok(await page.locator("#tiles .tile").count() === 14, "14 blocks in the chain");
 await page.waitForFunction(() => /42%/.test(document.getElementById("loadv").textContent), null, { timeout: 4000 }).catch(() => {});
 ok(/42%/.test(await text("#loadv")) && await page.getAttribute("#load", "data-level") === "ok", "top bar: the DSP load (PING)");
 await page.waitForFunction(() => /Dynamics/.test(document.querySelector("#ps0 .sum").textContent), null, { timeout: 8000 }).catch(() => {});
@@ -192,7 +192,7 @@ ok(!(await page.isVisible('#sceneactive button[value="2"]')), "Two scenes: C is 
   await page.click("#stomp");
   await page.waitForSelector('#stomp[aria-pressed="true"]');
   ok(!(await page.isVisible("#fslset")) && !(await page.isVisible("#fslact")), "Any setting: nothing assigned shows one list");
-  await page.selectOption("#fsl", "7");
+  await page.selectOption("#fsl", "b7");
   await page.waitForSelector("#fslset");
   ok(await page.inputValue("#fslset") === "57" && await page.inputValue("#fslact") === "0" && !(await page.isVisible("#fslval")), "Any setting: an effect starts as On / off, Latch");
   await page.selectOption("#fslset", "35");
@@ -269,7 +269,7 @@ await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="false"]');
 await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="true"]');
-ok(await page.evaluate(() => document.querySelector("#rtlB").value === "100" && document.querySelectorAll("#tiles .tile").length === 10), "Routing: switched off and on again, the layout and the levels of the last time come back");
+ok(await page.evaluate(() => document.querySelector("#rtlB").value === "100" && document.querySelectorAll("#tiles .tile").length === 14), "Routing: switched off and on again, the layout and the levels of the last time come back");
 await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="false"]');
 ok((await pedalState()).rt[0] === 0 && await page.locator("#tiles .tile.rt-b").count() === 0, "Routing: off is the serial chain again");
@@ -327,10 +327,10 @@ ok((await pedalState()).on[6] === (modOn ? 0 : 1) && new RegExp(modOn ? "Off" : 
 const before = (await pedalState()).order;
 const t0 = await page.locator("#tiles .tile").nth(0).boundingBox();
 const t3 = await page.locator("#tiles .tile").nth(3).boundingBox();
-await page.mouse.move(t0.x + t0.width / 2, t0.y + 14);
+await page.mouse.move(t0.x + t0.width / 2, t0.y + t0.height - 24);
 await page.mouse.down();
-await page.mouse.move(t0.x + t0.width / 2 + 20, t0.y + 14, { steps: 4 });
-await page.mouse.move(t3.x + t3.width / 2, t3.y + 14, { steps: 10 });
+await page.mouse.move(t0.x + t0.width / 2 + 20, t0.y + t0.height - 24, { steps: 4 });
+await page.mouse.move(t3.x + t3.width / 2, t3.y + t3.height - 24, { steps: 10 });
 await shot("editor_3_drag.png");
 await page.mouse.up();
 await sleep(300);
@@ -661,13 +661,15 @@ await sleep(200);
   await sleep(3200);                                   // (a reading is taken with the sound at rest)
   await tile(3);
   const opts = () => page.$$eval("#type option", (o) => o.map((x) => x.textContent));
+  const { COST, COST_MAX } = await import("../../docs/pxcost.js");   // (the figures are measured again now and then)
+  const fig = (t) => { const c = COST[`SYN:${t}`], m = COST_MAX[`SYN:${t}`] || 0; return m - c >= 4 ? `${Math.round(c)}–${Math.round(m)}%` : `${Math.round(c)}%`; };
   let list = await opts();
-  ok(list.some((t) => /^Ensemble · 27%$/.test(t)) && list.every((t) => /\d%/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
+  ok(list.includes(`Ensemble · ${fig("ENSEMBLE")}`) && list.every((t) => /\d%/.test(t)) && !list.some((t) => /may not fit/.test(t)), "cost: every SYNTH type with its share; at 12 % they all fit");
   ok(/^About \d+% DSP when on, \d+% in all$/.test(await text("#typecost")), `cost: the line for a block that is off: ${await text("#typecost")}`);
   say("#dsp load 55");
   await until(() => [...document.querySelectorAll("#type option")].some((o) => /may not fit/.test(o.textContent)));
   list = await opts();
-  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 22) && list.some((t) => /^Hammond · 30% · may not fit$/.test(t)) && list.some((t) => /^Mono synth · 23% · may not fit$/.test(t)), "cost: at 55 % the heavy types are marked, the light ones are not");
+  ok(list.filter((t) => /may not fit/.test(t)).every((t) => +/(\d+)%/.exec(t)[1] >= 22) && list.includes(`Hammond · ${fig("HAMMOND")} · may not fit`) && list.includes(`Mono synth · ${fig("MONO SYNTH")} · may not fit`), "cost: at 55 % the heavy types are marked, the light ones are not");
   await pickOpt("#type", /^Hammond ·/);
   await until(() => /^Hammond/.test(document.getElementById("type").selectedOptions[0].textContent) && document.getElementById("typecost").classList.contains("warn"));
   ok(/may not fit \(limit 85%\)/.test(await text("#typecost")) && !(await page.isDisabled("#type")), "cost: a type that may not fit can still be chosen, and the line says so");
@@ -827,7 +829,7 @@ await sleep(200);
   await page.click("#glob");
   await page.waitForSelector("#glbuttons select");
   const row = (name) => page.locator("#glbuttons label", { hasText: name }).locator("select");
-  ok(await page.locator("#glbuttons select").count() === 11 && await row("Synth").inputValue() === "2" && await row("Valve").inputValue() === "0", "Global, Pedal buttons: ten blocks and Valve, the buttons as they always were");
+  ok(await page.locator("#glbuttons select").count() === 15 && await row("Synth").inputValue() === "2" && await row("Valve").inputValue() === "0", "Global, Pedal buttons: the blocks and Valve, the buttons as they always were");
   await row("Synth").selectOption("5");
   ok(await until(() => /Saved on the pedal/.test(document.getElementById("globpop").textContent)), "Global: a block moved to another button is written to the pedal");
   await page.locator("#glbuttons").scrollIntoViewIfNeeded();
@@ -838,6 +840,43 @@ await sleep(200);
   await page.locator("#globpop button", { hasText: "Back to the defaults" }).click();
   ok(await until(() => document.querySelectorAll("#glbuttons select")[3]?.value === "2"), "Global: the defaults put the buttons back");
   await page.keyboard.press("Escape"); await sleep(200);
+}
+
+// ---- the user's NAM captures ----
+{
+  const until = (fn) => page.waitForFunction(fn, null, { timeout: 6000 }).then(() => true, () => false);
+  await go("sound");
+  await page.locator(`#tiles .tile[data-b="10"] .tsel`).click();
+  ok(await page.isHidden("#captures"), "captures: not shown for another amp");
+  await pickOpt("#type", /^\s*(NAM|Nam)/);
+  ok(await until(() => !document.getElementById("captures").hidden && /0 of 11 slots/.test(document.getElementById("captures").textContent)), "captures: the NAM type shows the slots");
+  const kernels = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 15, 6, 6, 6, 6, 6, 6, 6], dil = [1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41, 101, 239];
+  const nam = (name, rate = 48000) => ({ name: `${name}.nam`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ architecture: "WaveNet", sample_rate: rate, metadata: { name, gear_type: "amp_cab" }, weights: Array.from({ length: 1871 }, (_, i) => Math.sin(i * 1.7) / 9),
+    config: { head: null, layers: [{ input_size: 1, condition_size: 1, channels: 3, bottleneck: 3, kernel_sizes: kernels, dilations: dil, head: { out_channels: 1, kernel_size: 16, bias: true }, activation: kernels.map(() => ({ type: "LeakyReLU", negative_slope: 0.01 })), layer1x1: { active: true } }] } })) });
+  await clearToasts();
+  await page.setInputFiles("#namfile", nam("Old Stack Crunch"));
+  ok(await toast(/OLD STACK C is on the pedal/, 20000), "captures: a .nam file is fitted and sent");
+  ok(await until(() => /OLD STACK C/i.test(document.querySelector("#captures .cap-row.now")?.textContent) && /Old stack c/i.test(document.querySelector("#p0")?.selectedOptions?.[0]?.textContent)), "captures: it plays at once, and Model names it");
+  let ampOn = 0; for (let i = 0; i < 30 && !ampOn; i++) { ampOn = (await pedalState()).on[10]; if (!ampOn) await sleep(100); }
+  ok(ampOn === 1, "captures: Amp is switched on to play it");
+  const cabOn = async () => (await pedalState()).on[11];
+  if (!await cabOn()) { await page.locator('#tiles .tile[data-b="11"] .pw').click(); await sleep(400); }
+  await page.waitForSelector("#namcab"); await shot("editor_13_captures.png");
+  await page.click("#namcab"); await sleep(400);
+  ok(!await cabOn() && await until(() => !document.getElementById("namcab")), "captures: one with a cabinet in it offers to switch Cab off");
+  await clearToasts();
+  await page.setInputFiles("#namfile", [nam("Old Stack Crunch"), { name: "bad.nam", mimeType: "application/json", buffer: Buffer.from("{}") }]);
+  ok(await toast(/OLD STACK 2 is on the pedal/, 20000) && await toast(/bad.nam: not an A2 model/), "captures: a second of the same name gets another; a file that is no capture is refused with the reason");
+  await clearToasts();
+  await page.locator('#captures .cap-row[data-slot="0"] button', { hasText: "As made" }).click();
+  ok(await toast(/plays as it was made/, 20000) && await page.locator('#captures .cap-row[data-slot="0"] button', { hasText: "As made" }).getAttribute("aria-pressed") === "true", "captures: played as it was made, to compare");
+  await clearToasts();
+  await page.locator('#captures .cap-row[data-slot="0"] button', { hasText: "Rename" }).click(); await dialog();
+  await page.fill("#dlg-input", "jtm"); await page.click("#dlg-ok");
+  ok(await toast(/It is JTM now/, 20000), "captures: renamed");
+  await page.locator('#captures .cap-row[data-slot="1"] button', { hasText: "Remove" }).click(); await dialog(); await page.click("#dlg-ok");
+  ok(await until(() => document.querySelectorAll("#captures .cap-row").length === 1), "captures: removed");
+  ok((await pedalState()).writesOk, "captures: only the pedal's own range was written");
 }
 
 // ---- phone width ----
@@ -853,6 +892,8 @@ for (const v of ["presets", "sound", "midi"]) {
 await go("sound");
 const tw = await page.locator("#tiles .tile .pw").first().boundingBox();
 ok(tw.width >= 44 && tw.height >= 24, `phone: a block's switch is ${Math.round(tw.width)} x ${Math.round(tw.height)} px`);
+const mid = await page.evaluate(() => [...document.querySelectorAll("#tiles .tile")].filter((t) => { const r = t.getBoundingClientRect(), l = t.querySelector(".tl").getBoundingClientRect(); return !document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".tsel") || l.right > r.right; }).map((t) => t.dataset.b));
+ok(!mid.length, `phone: the middle of every block opens it and its name stays inside (${mid.join(", ") || "all"})`);
 
 await browser.close();
 sim.stdin.end();

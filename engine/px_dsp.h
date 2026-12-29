@@ -39,12 +39,14 @@ extern "C" {
 /* the blocks, listed by id (the preset's order[] gives the signal order). v75 appended BST; v99 gave DELAY's and REVERB's ids (7, 8) to
  * DRIVE / FUZZ and FILTER, so a preset is still 10 blocks. */
 enum { PX_B_GATE, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_DRIVE, PX_B_FILTER,
-       PX_B_BST, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
+       PX_B_BST, PX_B_AMP, PX_B_CAB, PX_B_DELAY, PX_B_REVERB, PX_NBLK };   /* v75: BST (PRE / BOOST) is appended last, so older presets keep their indices; it is processed where the preset's order puts it (by default after the gate) */
 enum { PX_BST_RANGEMASTER_LEGACY, PX_BST_EPBOOST, PX_BST_MAXIMIZER, PX_BST_VOXWAH, PX_BST_ENHANCE, PX_BST_FUZZFACE,
        PX_BST_ACOUSTIC, PX_BST_SIGNATURE, PX_BST_RANGEMASTER, PX_BST_BMBOOST, PX_BST_COUNT };   /* stored BOOST / PREAMP type IDs (v99: VOXWAH and FUZZFACE reserved) */
-enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC, PX_DRV_CONTINUUM,
-       PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; the web app's conversion makes it CONTINUUM, the same knobs) */
-       PX_DRV_COUNT };   /* CONTINUUM: appended (engine/px_continuum.h) */   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
+enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC,
+       PX_DRV_X_CONTINUUM,                              /* reserved: CONTINUUM (0.9.0 .. 0.19.15), one amp in the place of the AMP block, which is back */
+       PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; the web app's conversion made it CONTINUUM) */
+       PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2,   /* the original firmware's fitted drives (engine/px_rig.h) */
+       PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
@@ -115,6 +117,28 @@ enum { PX_EQ_5BAND, PX_EQ_GEQ, PX_EQ_PARAM, PX_EQ_COUNT };
 enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_STONE, PX_MOD_UNIVIBE,
        PX_MOD_OPTOTREM, PX_MOD_BIASTREM, PX_MOD_HARMTREM, PX_MOD_ROTARY, PX_MOD_VIBRATO, PX_MOD_COUNT };
 
+/* the original firmware's blocks (engine/px_rig.h) */
+enum { PX_AMP_TWIN, PX_AMP_AC15, PX_AMP_JCM900, PX_AMP_JCM2000, PX_AMP_MARK4, PX_AMP_SHIRLEY, PX_AMP_PROMOD, PX_AMP_5150,
+       PX_AMP_NFIT, PX_AMP_NAM = PX_AMP_NFIT, PX_AMP_COUNT };   /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE */
+enum { PX_CAB_112JN, PX_CAB_212BLUE, PX_CAB_412GB, PX_CAB_412T75, PX_CAB_412V30, PX_CAB_112CREAM, PX_CAB_DI,
+       PX_CAB_IR,                                      /* reserved: USER IR (its slots in the flash are not back) */
+       PX_CAB_COUNT };
+enum { PX_DLY_DIGITAL, PX_DLY_ANALOG, PX_DLY_MEMORY, PX_DLY_TAPE, PX_DLY_SPACE, PX_DLY_REVERSE, PX_DLY_LOFI, PX_DLY_DUAL, PX_DLY_COUNT };
+enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, PX_REV_SHIMMER, PX_REV_GATED, PX_REV_AMBIENT, PX_REV_COUNT };
+#define PX_NAM_NFACT 12
+#define PX_NAM_NUSER 11                                /* the user's captures (firmware/px_models.h) */
+#define PX_NAM_N (PX_NAM_NFACT + PX_NAM_NUSER)
+int  px_nam_model(int v);                              /* the MODEL knob (0..100) <-> a model */
+int  px_nam_knob(int model);
+int  px_nam_name(int model, char *buf12);
+int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz */
+int  px_nam_check(uint32_t (*ticks)(void));            /* start-up, before px_engine_init: the hand routines checked, the ways of running timed */
+void px_nam_helper(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));   /* the second core, for the network's frames (before px_nam_check) */
+uint32_t px_nam_tuned(int mode);                       /* that timing: ticks for 256 frames */
+#define PX_DLY_N 45056                                 /* 2.04 s of delay at half rate, 16 bits */
+#define PX_RV_M 16384                                  /* the reverb's ring, 16 bits */
+#define PX_PS_N 2048
+
 /* ---------------------------------------------------------------- preset --- */
 typedef struct {
     char    name[14];
@@ -133,6 +157,12 @@ typedef struct {
 #define PX_VALVE_LEVEL_UNITY 24u   /* half-dB steps, -12 to +12 dB */
 #define PX_VALVE_LEVEL_MAX 48u
 #define PX_VALVE_ACTION 10u        /* footswitch action, outside the reorderable blocks */
+/* What a footswitch, a gesture, a face button or the editor's SET calls a block. Blocks 0..9: their id, as always. 10 .. 31 were taken by then (Valve, the
+ * patch, BYPASS, the paths ...), so the blocks after them are 32 + (id - 10): no number that is stored or on the wire changes its meaning. */
+#define PX_NB0 10u
+#define PX_ACT_NEW(b) ((b) + 22u)
+static inline unsigned px_act_of(unsigned b) { return b < PX_NB0 ? b : PX_ACT_NEW(b); }
+static inline int px_act_block(unsigned a) { return a < PX_NB0 ? (int)a : a >= PX_ACT_NEW(PX_NB0) && a < PX_ACT_NEW((unsigned)PX_NBLK) ? (int)(a - 22u) : -1; }
 int px_valve_drive_db(int control);
 #define PX_RT_UNITY 80u            /* a branch level of 80 is 0 dB; 100 is +6 dB */
 /* 1 = the routing is usable: 1 <= split < merge <= PX_NBLK, levels 0..100, and the GATE (which carries the anti-denormal
@@ -223,25 +253,16 @@ typedef struct {
     int model, model_t, top_t, top_left;
     float model_gain, model_step;
 } px_as;
+typedef struct { float b0, b1, a1, z; } px_op;         /* first-order section (RC) */
+#define PX_CABM 6                                      /* cabinet detail: cone breakup modes */
+#define PX_CABT 8                                      /* cabinet detail: sparse taps (mic comb, back wave) */
+typedef struct { float tg[PX_CABT], m[PX_CABM][3], dg; uint8_t ti[PX_CABT]; int nt; } px_cabd;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
 /* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
     float p0, p1, p2, rec, g, thr, close, floor, krel, kfast, katt, krec;
     unsigned cnt, slot, rem, hold, late; int open, tight, off, active;
 } px_tg;
-/* DRIVE CONTINUUM (engine/px_continuum.h): the oversampling filters, four stages, the tone stack and power stage, the glides; about 600 bytes */
-#ifndef CN_OS
-#define CN_OS 2                                       /* the preamp's oversampling (2 or 4: 4 is -36 dB of aliasing against -29, for 1.6x the time) */
-#endif
-typedef struct { float b0, b1, a1, x1, y1; } px_cnop;  /* a first-order section */
-typedef struct {
-    px_hb os[4];                                       /* os_up / os_down (at x2 only [0] and [3] run) */
-    px_cnop lp[4], hp[4];
-    px_bq tight, bright, bass, mid, treb, pres, res, voice;
-    float sg[4], sb[4], so[4], env[4], w4;
-    float g, gt, tb, tbt, tm, tmt, tt, ttt, level, comp, sagk, sag, pw, pwn, envk, bk;
-    int fresh;
-} px_cn;
 
 typedef struct {
     px_bq hp, shelf, lp, mid, t1, t2, t3;
@@ -396,6 +417,9 @@ void px_learn_unpack(int slot, const uint8_t *b);
 #define PX_PA_MIX_DEFAULT 25u
 #define PX_PA_DEC_DEFAULT 35u
 #define PX_PA_TONE_DEFAULT 50u
+#ifndef PX_PA
+#define PX_PA 0                                        /* 1: the PA output (cabinet IR and room, 43 KB): its memory went to the delay, the reverb and NAM */
+#endif
 #include "px_pa.h"
 void px_global_default(px_global_t *g);
 void px_engine_globals(struct px_engine_s *e, const px_global_t *g);
@@ -416,7 +440,8 @@ typedef struct px_engine_s {
     float sr;
     px_preset_t cur;
 
-    float dc_x1, dc_y1, odc_x1, odc_y1, dn;          /* dn: alternating 1e-15 anti-denormal offset */
+    float dc_x1, dc_y1, odc_x1, odc_y1, dn;
+    float rig_dn;                                      /* the same for the restored blocks, which may run on the other core (px_tail_*) */          /* dn: alternating 1e-15 anti-denormal offset */
 
     /* gate */
     float gate_env, gate_g, gate_thr, gate_rel, gate_close, gate_open_step;
@@ -479,7 +504,6 @@ typedef struct px_engine_s {
     uint8_t bst_edit_pending, bst_applied[PX_NPAR];
     px_as as;                                          /* v101 SFX ACOUSTIC SIM (engine/px_acsim.h) */
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
-    px_cn cn;                                          /* DRIVE CONTINUUM (engine/px_continuum.h) */
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     float fz_env, fz_m, fft_a, fft_k, fft_lp;           /* the guitar-volume stand-in and FUZZ FACE's TONE (0.19) */
     px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
@@ -538,7 +562,46 @@ typedef struct px_engine_s {
     float lv_meas, lv_env, lv_lo, lv_hi;               /* the correction measured (0: not yet); the guitar's level, and the range near normal it is measured in */
     float lv_crest, lv_pi, lv_po, lv_wi, lv_wo; uint32_t lv_wn;   /* how much more the sound raises the peaks than the loudness (bass does: 1 .. 2.4), its quarter-second peaks in and out */
     float lm_base, lm_post, lm_ea, lm_eb; uint32_t lm_n;   /* the trained ceiling over the guitar; what the PA output and the global EQ do to the level, its energies and samples */
+#if PX_PA
     pa_ir_t pa_ir; pa_rv_t pa_rv;                      /* the PA output (engine/px_pa.h), run when glob.ir / glob.rv */
+#endif
+    /* the restored blocks (engine/px_rig.h) */
+    uint8_t arena;                                     /* who has the arena: 0 nobody yet, 1 the delay, 2 NAM and a shorter delay */
+    px_drive_state drive; int drv_os; px_hb os_drv[4], os_amp[4];
+    int   amp_n, amp_hard, amp_nam, nam_idx;
+    float amp_g[4], amp_bias[4], amp_boff[4], amp_env[4], amp_envk, amp_bk;
+    px_bq amp_tight, amp_bright;
+    px_op amp_hp[4], amp_lp[4];
+    px_bq ts_low, ts_mid, ts_high, amp_pres, amp_res, amp_voice;
+    float amp_sag, amp_sagk, amp_pw, amp_pwn, amp_out, nam_in_g, nam_out_g;
+    px_bq cab[8]; float cab_g; int cab_n;
+    px_bq rig_t[13]; int amp_left, cab_left; float amp_pos, amp_pos_t;             /* AMP's five settable filters, then CAB's: where they are gliding to, in how many steps (px_rig.h rig_edit); AMP's GAIN and where it is going, 0..1 */
+    float cab_rb[64], cab_ms[PX_CABM][2];
+    px_cabd cd; int cab_rw, cab_firon;
+    int16_t *dly_buf, *rv_m, *sh_buf; int dly_n;       /* the delay line (dly_n ticks + 3), the reverb's ring, SHIMMER's */
+    int dly_w, dly_type, dly_heads, rev_start, rev_cnt, dly_tick;
+    float dly_xa, dly_y0, dly_y1, dly_dp;              /* the input kept for the tick, the last two outputs, the last tap */
+    px_hb dly_hbd, dly_hbu, rv_hbd, rv_hbu;            /* v98 PX_HALF_HB: the half-band filters to and from the half rate */
+    float dly_len, dly_tgt, dly_fb, dly_mix, dly_ph, dly_ph2, dly_inc, dly_inc2, dly_wow, dly_flut, dly_mod;
+    float dly_sat, dly_satn, dly_q, dly_hn, dly_hf, rev_xf, dly_env, dly_rq;
+    px_bq dly_lp, dly_hp;
+    /* reverb (v35): pre-delay + early reflections, 4 input diffusers, then either an 8-line feedback delay network
+     * with modulated lines and per-line high-frequency decay, or Dattorro's plate tank (8 units, 2 modulated);
+     * all lines in one 16-bit ring that turns once per sample at 22.05 kHz (+ spring dispersion, shimmer, gate) */
+    int   rv_lay, rv_alg;                              /* layout in use (type + 1; 0: none), 0 FDN / 1 plate */
+    int   rv_b[13], rv_n[13], rv_ptr, rv_tick;         /* units: 0 pre-delay, 1..4 diffusers, 5..12 lines / tank */
+    float rv_sr, rv_xa, rv_y0, rv_y1;                  /* half rate: its rate, the input kept, the last two outputs */
+    float rv_d[13], rv_dg[4];                          /* delay of each unit (samples), diffuser gains */
+    int   rv_pd, rv_ner, rv_ert[4]; float rv_erg[4];   /* pre-delay, early reflections (taps, gains) */
+    float rv_g[8], rv_p[8], rv_s[8];                   /* FDN: loop gain (low), damping pole, damping state */
+    float rv_ph1, rv_ph2, rv_inc1, rv_inc2, rv_mdep;   /* modulation: two slow LFOs, depth (samples) */
+    float rv_dec, rv_dd2, rv_damp, rv_bw, rv_fl, rv_fr; /* plate: decay, decay diffusion 2, damping, input band, feedback */
+    int   rv_tap[14];                                  /* plate: output taps (samples into tank units) */
+    float rv_in, rv_out, rv_mix, rv_env, rv_rq, rv_fade;
+    int   rv_gate, rv_hold_n, sp_on; float rv_hold, rv_genv, rv_gg, rv_gate_rel;
+    float sp_z[6], sp_a;
+    int   sh_w; float sh_ph, sh_out, sh_lp, sh_k, rv_shim, sh_hp, sh_hk;
+    px_bq rv_tone, rv_hp;
 } px_engine;
 float px_engine_leveller_db(const px_engine *e);      /* v107: the leveller's correction now, dB (0 when it is off) */
 
@@ -598,6 +661,7 @@ extern int (*px_hw_cab128)(const float *in, float *out);
 #if PX_WP4_ERB
 extern int (*px_wp4_fork)(void (*fn)(uint32_t), uint32_t arg);   /* the firmware's: hand a function to the second core (1 = taken) */
 extern int (*px_wp4_join)(void);                                  /* ...and wait for it (0 done, < 0 it failed) */
+#define PX_WP4_M 14u                                    /* the first band of the helper's range at the start (the firmware adapts it) */
 extern uint32_t px_wp4_m;                                         /* the first band of the second core's range (of 26) */
 typedef struct {                                                  /* the master's record of its last call and the counters (the firmware's E3 metrics and its split adaptation read it) */
     uint32_t a0[2], a1[2], j1[2];                                 /* per pass (0 = B1, 1 = B2): posted, the master's own range done, joined */
@@ -608,6 +672,19 @@ extern px_wp4_stat_t px_wp4_stat;
 #define PX_WP4_BANDS 36u                                          /* the bank's bands (px_erb.h ERB_P_BANDS; checked in px_erb_par.h) */
 extern int px_wp4_on;                                             /* the engine runs as the master this block (CPU0): the bank may be shared */
 int px_engine_wp4_wants(const px_engine *e);
+/* the NAM network split between the cores by layers (engine/px_rig.h nam_pipe) */
+extern int px_nam_lp_on, px_nam_lp_fail;                          /* on: the second core serves it (set around each block; 2: none, the host's tests); fail: it stopped answering */
+extern uint32_t px_nam_lp_waited;
+/* The chain's end on the second core (engine/px_tail.h): on, fail as for the network's; wants: this preset, now; serve: the second core's
+ * call, 1 when there was work; recover: that core is gone (and held) */
+extern int px_tail_on, px_tail_fail;
+int px_engine_tail_wants(const px_engine *e), px_tail_serve(void);
+void px_tail_recover(void);
+extern void (*pxn_lp_poll)(void);
+int px_engine_lp_wants(const px_engine *e), px_nam_lp_serve(void);
+void px_nam_lp_recover(void), pxn_lp_split(int s), pxn_lp_clock(uint32_t (*ticks)(void), uint32_t limit);
+int pxn_lp_split_now(void);
+uint32_t pxn_frame_ticks(void);
 void px_wp4_lane_b(uint32_t arg);
 void px_bs_lane_b(uint32_t arg);                                  /* v107: the bank synths' second-core range (px_banksyn.h) */
 extern uint32_t px_bs_m;

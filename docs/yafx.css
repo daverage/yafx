@@ -63,7 +63,7 @@ nav .nav-install:hover { color: var(--on-c); background: var(--page); }
 .simulator-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .simulator-gallery .caption { margin-top: .7rem; }
 /* the signal chain, as on the pedal: a tile for each effect, on the wire */
-.chain { position: relative; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; width: min(var(--max), calc(100% - 48px)); margin: clamp(2rem, 5vw, 3.5rem) auto; padding: 0; list-style: none; }
+.chain { position: relative; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 10px; width: min(var(--max), calc(100% - 48px)); margin: clamp(2rem, 5vw, 3.5rem) auto; padding: 0; list-style: none; }
 .hero { overflow-x: clip; }
 .chain::before { content: ""; position: absolute; inset-inline: -50vw; top: calc(50% - 1px); height: 2px; background: var(--wire); }
 .chain li { position: relative; aspect-ratio: 1.15; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 5px; padding: 8px 10px; background: var(--c); color: var(--on-c); font: 700 clamp(1.3rem, 2.5vw, 2rem)/1 var(--head); }
@@ -148,7 +148,7 @@ caption { text-align: left; padding-bottom: .6rem; }
 
 @media (max-width: 850px) {
   .hero-grid, .split, .docs-layout { grid-template-columns: minmax(0, 1fr); }
-  .chain { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+  .chain { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
   .chain::before { display: none; }
   .grid { grid-template-columns: repeat(2, 1fr); }
   .navwrap { align-items: flex-start; flex-direction: column; gap: .7rem; }
@@ -162,7 +162,7 @@ caption { text-align: left; padding-bottom: .6rem; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .section { padding: 2.4rem 0; }
   .chain { gap: 6px; }
-  .chain li { padding: 6px; aspect-ratio: .85; }
+  .chain li { padding: 4px; aspect-ratio: .85; font-size: 1rem; }
   .chain li span { display: none; }
   .toc ul { columns: 1; }
   .doc-content table { font-size: .86rem; display: block; overflow-x: auto; }

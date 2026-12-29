@@ -64,7 +64,50 @@ export const ABOUT = {
   "DRV:FUZZ FACE": "A model of the Fuzz Face circuit. It cleans up when you turn down your guitar's volume.",
   "DRV:POLY OCT FUZZ": "Adds octaves above and below, then drives them all into a fuzz. Huge on riffs.",
   "DRV:ACOUSTIC DRIVE": "A drive made for piezo pickups. It breaks up without the usual boom, fizz and quack.",
-  "DRV:CONTINUUM": "One amp whose Gain runs from chiming to high gain. Use a cab after it: the pedal's PA output or your own.",
+  "DRV:TS9": "The green overdrive with the mid hump, in the style of the Ibanez TS9. Tightens and pushes an amp.",
+  "DRV:KLON": "A transparent overdrive in the style of the Klon Centaur, with your clean guitar mixed in at low Drive.",
+  "DRV:M77 OD": "A hot boost and overdrive in the style of the MXR Custom Badass Modified OD.",
+  "DRV:SWEDE HM-2": "The Swedish buzz-saw distortion, in the style of the Boss HM-2.",
+
+  // ---- amps ----
+  "AMP:TWIN": "A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it.",
+  "AMP:AC15 TB": "British chime that breaks up early, in the style of the Vox AC15 Top Boost.",
+  "AMP:JCM900": "A bright British crunch, in the style of the Marshall JCM900.",
+  "AMP:JCM2000": "A fuller British lead sound, in the style of the Marshall JCM2000.",
+  "AMP:MARK IV": "A smooth, focused American lead sound, in the style of the Mesa Boogie Mark IV.",
+  "AMP:SHIRLEY": "A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley.",
+  "AMP:PRO MOD": "Thick modern rock gain, in the style of the Splawn Pro Mod.",
+  "AMP:5150": "Tight, aggressive high gain, in the style of the Peavey 5150.",
+  "AMP:NAM": "Captures of real amps: twelve built in, 11 slots for yours. Heavy, and it shortens the delay. Put a Cab after it.",
+
+  // ---- cabs ----
+  "CAB:1x12 US OPEN": "An open-backed American combo speaker: light, clear and airy.",
+  "CAB:2x12 BLUE": "Two chiming British speakers in an open cab. Made for the AC15.",
+  "CAB:4x12 GREEN": "A closed 4x12 with warm, woody sixties speakers.",
+  "CAB:4x12 T75": "A closed 4x12 with a scooped middle and a crisp top.",
+  "CAB:4x12 V30": "A closed 4x12 with a strong upper middle: the usual choice for high gain.",
+  "CAB:1x12 CREAM": "A warm, even 1x12 for leads and smooth crunch.",
+  "CAB:DI (NO CAB)": "No cabinet: the amp as it is, for a real cab or another simulator after the pedal.",
+
+  // ---- delay ----
+  "DLY:DIGITAL": "Clean repeats, as clear as the first note.",
+  "DLY:ANALOG BBD": "Dark, warm repeats that soften as they fade, in the style of old analog pedals.",
+  "DLY:MEMORY MAN": "Analog repeats with a slow chorus on them, in the style of the Deluxe Memory Man.",
+  "DLY:TAPE EP-3": "Tape repeats that wobble a little, in the style of the Echoplex EP-3.",
+  "DLY:SPACE ECHO": "A tape echo with three playback heads for rhythmic patterns, in the style of the Roland Space Echo.",
+  "DLY:REVERSE": "Plays what you just played backwards.",
+  "DLY:LO-FI": "Rough, worn-out repeats that get dirtier as they go.",
+  "DLY:DUAL TAP": "Two repeats at once, a quarter note and a dotted eighth.",
+
+  // ---- reverb ----
+  "REV:ROOM": "A small, natural room. Puts air around a dry sound.",
+  "REV:HALL": "A concert hall with a smooth tail.",
+  "REV:CATHEDRAL": "A very large stone space with a long tail.",
+  "REV:PLATE": "The dense, bright studio plate.",
+  "REV:SPRING": "The springs of a guitar amp, with their splash.",
+  "REV:SHIMMER": "A long tail with an octave above rising out of it.",
+  "REV:GATED": "The eighties drum-room burst that stops short.",
+  "REV:AMBIENT": "An endless wash of up to 20 seconds, to play over.",
 
   // ---- filter ----
   "FLT:FIXED WAH": "A wah pedal parked in one place, for a nasal, cutting lead tone.",

@@ -322,7 +322,8 @@ body[data-view="sound"] #view-sound { display: flex; flex-direction: column; min
 .tile .fsb { position: absolute; inset-block-start: 9px; inset-inline-start: 10px; color: inherit; font: 700 1rem/1 var(--head); pointer-events: none; }
 @media (hover: hover) and (pointer: fine) { .tile:not(.on):hover { background: var(--raised); } .tile .pw:hover i { outline: 2px solid currentColor; outline-offset: 2px; } }
 @container (max-width: 900px) { .chain { grid-template-columns: repeat(var(--half, 5), minmax(0, 1fr)); } }
-@container (max-width: 420px) { .chain { gap: 8px; } .tile { block-size: 76px; } .tile::before { inset-block-start: 37px; } .tile .tsel { padding: 0 7px 8px; } .tile .tl { font-size: 1.625rem; } }
+@container (min-width: 421px) and (max-width: 1180px) { .chain { column-gap: 8px; } .tile .tsel { padding-inline: 6px; } .tile .tl { font-size: 1.5rem; } }   /* fourteen tiles in one row: the names stay inside */
+@container (max-width: 420px) { .chain { gap: 8px; grid-template-columns: repeat(5, minmax(0, 1fr)); } .tile { block-size: 76px; } .tile::before { inset-block-start: 37px; } .tile .tsel { padding: 0 7px 8px; } .tile .tl { font-size: 1.625rem; } }
 /* routing on: two rows, the paths; tiles and the SPLIT / MERGE markers are placed by column (edsound renderTiles) */
 .chain { --th: 88px; }
 .chain.routed { grid-template-columns: var(--tpl); grid-template-rows: var(--th) var(--th); row-gap: 14px; }
@@ -516,6 +517,19 @@ input[type="range"]:focus-visible { outline: none; }
 }
 .blocknote { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 4px 22px 8px; font-size: 0.875rem; }
 .blocknote p { flex: 1 1 28ch; }
+/* the NAM type's captures */
+.captures { margin: 10px 22px 14px; padding-block-start: 14px; border-block-start: 1px solid var(--line-soft); font-size: 0.875rem; }
+.captures.drop { outline: 2px dashed currentColor; outline-offset: 6px; }
+.cap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.cap-head h3 { font: 700 1.25rem/1 var(--head); text-transform: uppercase; }
+.cap-head .btn { margin-inline-start: auto; }
+.captures > p { max-inline-size: 72ch; margin-block: 10px 0; }
+.cap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-block: 8px; border-block-start: 1px solid var(--line-soft); }
+.cap-head + .cap-row, .cap-note + .cap-row { margin-block-start: 10px; }
+.cap-pick { flex: 1 1 24ch; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); align-items: baseline; min-block-size: 44px; align-content: center; padding: 0; border: 0; background: none; color: inherit; text-align: start; }
+.cap-pick .dim { grid-column: 2; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-pick .n { font-variant-numeric: tabular-nums; }
+.cap-row.now .cap-pick b::after { content: " · playing"; font-weight: 600; }
 
 /* ---- cards (models, MIDI) ---- */
 .card { padding-block: 4px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -889,3 +903,4 @@ summary { min-block-size: 24px; }
   .tile .pw { block-size: 44px; }
   .mvl, .mvr, #mvl, #mvr { min-inline-size: 44px; min-block-size: 44px; }
 }
+@container (max-width: 420px) { .tile .pw { block-size: 36px; } }   /* a phone: the middle of a tile opens the effect, only the dot's corner switches it */

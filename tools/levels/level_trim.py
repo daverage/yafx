@@ -20,7 +20,7 @@ ARR = {"DYN": "CMP_DB", "PIT": "PIT_DB", "SYN": "SYN_DB", "SFX": "SFX_DB", "MOD"
 # blocks that px_dsp.c does not trim at all: the gate and the EQ do not change the level, the BST circuits set their own
 NOT_TRIMMED = {"GT", "EQ", "BST"}
 # types that set their own level (their table entry is part of the design): reported, never adjusted
-EXEMPT = {("DRV", "FUZZ FACE"): "its circuit sets its level (v99)", ("DRV", "CONTINUUM"): "matched over GAIN by its own table, CN_COMP",
+EXEMPT = {("DRV", "FUZZ FACE"): "its circuit sets its level (v99)",
           ("FLT", "FIXED WAH"): "its own LEVEL knob (v99)"}
 
 def sh(cmd, **kw):

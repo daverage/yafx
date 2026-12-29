@@ -7,9 +7,10 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packModel, pack7, NW } from "../docs/pxnam.js";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
-import { storePlan, readStore, backupText, restoreStore } from "../docs/pxstore.js";
-import { C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, convertStore, storeStatus, FX } from "../docs/pxedit.js";
+import { storePlan, readStore, backupFile, backupText, restoreStore } from "../docs/pxstore.js";
+import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, FX } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SIM = process.env.EDSIM || join(ROOT, "build", "edsim");
@@ -58,8 +59,8 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 25 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
-ok(info && info.nblk === 10 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 10 blocks, 5 parameters, 52 slots, names of 13");
+ok(info && info.proto === 27 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.nblk === 14 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 14 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
 const cached = { blocks: cat.blocks.map((block, i) => i === 1 ? { ...block, types: block.types.slice(0, -1) } : block) };
@@ -77,7 +78,7 @@ const refreshed = await ed.catalog();
 globalThis.localStorage.getItem = () => null;
 ok(refreshed.blocks[1].types.length === 5 && refreshed.blocks[1].types.at(-1).name === "", "catalogue refreshes a cached build with fewer compressor types");
 const ntypes = cat.blocks.reduce((n, b) => n + b.types.length, 0);
-ok(cat.blocks.length === 10 && cat.blocks.map((b) => b.label).join() === "GT,DYN,PIT,SYN,SFX,EQ,MOD,DRV,FLT,BST", `catalogue: 10 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
+ok(cat.blocks.length === 14 && cat.blocks.map((b) => b.label).join() === "GT,DYN,PIT,SYN,SFX,EQ,MOD,DRV,FLT,BST,AMP,CAB,DLY,REV", `catalogue: 14 blocks, ${ntypes} types (${Date.now() - t0} ms)`);
 ok(cat.blocks[3].name === "SYNTH" && cat.blocks[3].color === "#ff7920", `catalogue: the SYNTH block and its tile colour (${cat.blocks[3].color})`);
 ok(cat.blocks[2].types.some((t) => t.name === "PITCH SHIFT") && cat.blocks[2].types.some((t) => t.name === "BASS SIM" && t.params.length === 5) &&
    !cat.blocks[2].types.some((t) => ["POLY SHIFTER", "DOWN TUNE", "DROP TUNE"].includes(t.name)), "Catalogue: Pitch Shift available, Poly Shifter and Down Tune retired");
@@ -179,7 +180,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
      "Scenes: recall keeps shared models and routing, and leaves the patch clean");
   const saved = (await ed.slotGet(slot)).preset;
   const transfer = presetFromJSON(presetToJSON(saved, cat, slot), cat, original).preset;
-  ok(saved.sceneData?.length === 163 && JSON.stringify(saved.sceneData) === JSON.stringify(transfer.sceneData),
+  ok(saved.sceneData?.length === 31 + 2 * (6 + info.nblk * info.npar) + 2 * info.nblk && JSON.stringify(saved.sceneData) === JSON.stringify(transfer.sceneData),
      "Scenes: editor preset files retain all three scenes");
   ok(await ed.slotPut(slot - 1, transfer, true) === 0, "Scenes: restore all scenes from an editor preset file");
   await ed.select(slot - 1);
@@ -214,8 +215,8 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
 {
   const slot = 50;
   const fz = cat.blocks.findIndex((b) => b.label === "DRV"), fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE");
-  ok(storePlan("0.18.1", "0.19.0") === "convert" && storePlan("0.19.0", "0.19.1") === "none" && storePlan("0.18.1", "0.18.2") === "none" && storePlan("0.17.9", "0.19.0") === "unsupported",
-    "Store plan: converts 0.18.x to 0.19 and up only; nothing for a current store; nothing below 0.18.0 is converted");
+  ok(storePlan("0.18.1", "0.19.0") === "convert" && storePlan("0.19.0", "0.19.1") === "keep" && storePlan("0.19.15", "0.19.15") === "keep" && storePlan("0.18.1", "0.18.2") === "none" &&
+    storePlan("0.19.15", "0.18.1") === "none" && storePlan("0.17.9", "0.19.0") === "unsupported", "Store plan: converts 0.18.x, keeps 0.19 and up, leaves older targets alone; nothing below 0.18.0 is converted");
   {   // the pedal reports "v0.18.1" (the simulator's own reports bare): the store's version must still be the plain release the conversion rules compare
     const stub = (v, id) => ({ info: { version: v, identity: id }, catalog: async () => ({}), list: async () => [] });
     const a = await readStore(stub("v0.18.1", "BlackBox_0.18.1")), b = await readStore(stub("0.18.1", "BlackBox_0.18.1")), c = await readStore(stub("unknown", "BlackBox_0.18.1"));
@@ -229,30 +230,30 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(store.slots.length === 52 && store.slots[slot].saved && store.slots[slot].preset.p[fz][2] === 40, "Store: every slot is read, the saved ones with their presets");
   const file = JSON.parse(backupText({ ...store, version: "0.18.1" }));
   ok(file.format === "openpocket-presets" && file.presets.some((x) => x.name === "OLD FUZZ" && x.v === 100), "Store: the backup file lists the saved presets and marks them as an old store");
-  const back = await restoreStore(ed, { ...store, version: "0.18.1" });
+  const back = await restoreStore(ed, file);
   const now = (await ed.slotGet(slot)).preset;
-  ok(back.written >= 1 && back.failed.length === 0 && now.p[fz][2] === 50 && now.p[fz][1] === 50 && now.name === "OLD FUZZ", "Store: the Fuzz Face slot is written back with TONE 50 and read again");
-  const none = await restoreStore(ed, { ...store, version: "0.19.0" });
-  ok(none.converted === 0, "Store: a current store has nothing to write back");
+  ok(back.written >= 1 && back.failed.length === 0 && back.changes.length === 1 && now.p[fz][2] === 50 && now.p[fz][1] === 50 && now.name === "OLD FUZZ", "Store: the Fuzz Face slot is written back with TONE 50 and read again");
+  const again = await restoreStore(ed, file), kept = await restoreStore(ed, backupFile(await readStore(ed)));
+  ok(again.written === 0 && kept.written === 0 && !kept.changes.length && !kept.settings.length && !kept.lost.length && !kept.failed.length, "Store: what the pedal holds already is not written again");
   await ed.slotPut(slot, null, true);
   await ed.select(0);
 }
 
 // G1 (protocol 23): a scene holds its own effect types
 {
-  const slot = 50, drive = 7, nb = 10, np = 5;
+  const slot = 50, drive = 7, nb = 14, np = 5;
   await ed.select(slot);
   const base = (await ed.slotGet(slot)).preset;
-  const q = { ...base, sceneData: [5, ...new Array(162).fill(0)] };
+  const q = { ...base, sceneData: [5, ...new Array(30 + 2 * (6 + nb * np) + 2 * nb).fill(0)] };
   q.sceneData = q.sceneData.slice();
   const typesAt = 31 + 2 * (6 + nb * np);
-  for (let i = 0; i < 20; i++) q.sceneData[typesAt + i] = 0x7F;
+  for (let i = 0; i < 2 * nb; i++) q.sceneData[typesAt + i] = 0x7F;
   const bType = (base.type[drive] + 1) % 6;
   for (let i = 0; i < nb; i++) q.sceneData[typesAt + i] = base.type[i];
-  q.sceneData[typesAt + drive] = bType;                      // scene B: all ten types, DRIVE another one
+  q.sceneData[typesAt + drive] = bType;                      // scene B: all the types, DRIVE another one
   ok(await ed.slotPut(slot, q, true) === 0, "Scene types: a patch whose scene B has its own DRIVE type is accepted");
   const got = (await ed.slotGet(slot)).preset;
-  ok(got.sceneData.length === 163 && got.sceneData[typesAt + drive] === bType && got.sceneData[typesAt + nb + drive] === 0x7F,
+  ok(got.sceneData.length === 31 + 2 * (6 + nb * np) + 2 * nb && got.sceneData[typesAt + drive] === bType && got.sceneData[typesAt + nb + drive] === 0x7F,
      "Scene types: the type reads back for B and stays the patch's for C");
   await ed.select(0);
   await ed.select(slot);
@@ -260,7 +261,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok((await ed.state()).preset.type[drive] === bType, "Scene types: selecting B changes the block's type");
   await ed.scene(2, 0);
   ok((await ed.state()).preset.type[drive] === base.type[drive], "Scene types: selecting A restores the patch's type");
-  const mixed =  /* all ten types or all 0x7F */ { ...q, sceneData: q.sceneData.slice() };
+  const mixed =  /* all the types or all 0x7F */ { ...q, sceneData: q.sceneData.slice() };
   for (let i = 0; i < nb; i++) mixed.sceneData[typesAt + i] = i === 0 ? 0x7F : 0;
   ok(await ed.slotPut(slot, mixed, true) !== 0, "Scene types: a record mixing the patch's type with set ones is refused");
   await ed.slotPut(slot, null, false);
@@ -293,7 +294,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
     ok(sw(a) === "35:80,56m:0" && a.left === 15 && a.right === 15 && a.gestures.join() === "20,11,14,15", "FOOTSWITCH 25: a Drive setting to 80, Mod while held; the first two bytes read nothing, the gestures stay");
     const b = await ed.footswitch({ switches: [undefined, { ctl: FX.ON + 6, momentary: false }] });
     ok(sw(b) === "35:80,56:0" && b.left === 15 && b.right === 6, "FOOTSWITCH 25: one left alone; a latching on / off is the older assignment");
-    const c = await ed.footswitch({ switches: [{ ctl: FX.VLEVEL, momentary: true, value: 100 }, { ctl: 70, value: 1 }] });
+    const c = await ed.footswitch({ switches: [{ ctl: FX.VLEVEL, momentary: true, value: 100 }, { ctl: 94, value: 1 }] });
     ok(sw(c) === "61m:48,56:0", "FOOTSWITCH 25: a value past the end stops there; an unknown control changes nothing");
     const st = await ed.state();
     ok(!(await ed.save(st.slot)), "saved");
@@ -408,7 +409,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
 
 // ---- 2. live editing ----
 const amp = 3;                                  // (v70: the SYNTH block)
-const comp = 1, valve = 10;
+const comp = 1, valve = VALVE;
 ok(ed.hasValve && ed.hasValveLevel && !st.preset.valveOn && st.preset.valveDrive === 71 && st.preset.valveLevel === 24,
   "Valve defaults to off with +12 dB Drive and 0 dB Level");
 const v1 = await ed.setParam(amp, 0, 77);
@@ -421,7 +422,7 @@ ok((await ed.state()).preset.on[7] === 1, "SET: the DRIVE block switched on");
 ok(await ed.name("my toneé longer than thirteen") === "my tone? long", "NAME: 13 characters at most, other characters become ?");
 const ord = [...st.preset.order]; [ord[0], ord[8]] = [ord[8], ord[0]];
 ok(await ed.order(ord) === 0 && (await ed.state()).preset.order.join() === ord.join(), "ORDER: the block order changed");
-ok(await ed.order([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) === 1, "ORDER: not a permutation -> refused");
+ok(await ed.order([0, 0, ...Array.from({ length: info.nblk - 2 }, (_, i) => i + 1)]) === 1, "ORDER: not a permutation -> refused");
 const bad = clonePreset(st.preset); bad.p[0][0] = 100; bad.on[3] = 1; bad.type[4] = 60;
 ok(await ed.put(bad) === 1, "PUT: a type that does not exist -> refused");
 await ed.focus(7);
@@ -497,14 +498,14 @@ ok((await ed.request(C.PUT, oldWire))[0] === 1 && (await ed.state()).preset.valv
   const gi = valvePreset.order.indexOf(0), p = clonePreset(valvePreset);
   ok(branchOf(p, 0) === null && routingProblem(p) === "", "Routing: none means no branches");
   Object.assign(p, routingOn(p));
-  ok(p.rtSplit === gi + 1 && p.rtMerge === 10 && p.rtGa === 80 && p.rtGb === 80 && p.rtB === 0 && routingProblem(p) === "", "Routing: switching it on splits after the gate, merges at the end, 0 dB each");
-  const order = p.order, mid = order[gi + 1], last = order[9];
+  ok(p.rtSplit === gi + 1 && p.rtMerge === 14 && p.rtGa === 80 && p.rtGb === 80 && p.rtB === 0 && routingProblem(p) === "", "Routing: switching it on splits after the gate, merges at the end, 0 dB each");
+  const order = p.order, mid = order[gi + 1], last = order[13];
   p.rtB = 1 << mid;
   ok(branchOf(p, 0) === "pre" && branchOf(p, mid) === "B" && branchOf(p, order[gi + 2]) === "A", "Routing: a block's branch follows the split, the merge and the mask");
   p.rtMerge = 9;
   ok(branchOf(p, last) === "post" && routingProblem(p) === "", "Routing: after the merge is the common path");
   ok(routingProblem({ ...p, rtMerge: p.rtSplit }) !== "" && routingProblem({ ...p, order: [...order.filter((x) => x), 0], rtSplit: 1, rtMerge: 9 }) !== "", "Routing: split >= merge and a split before the gate are refused");
-  const bb = cat.blocks.map((x) => x.label), on = new Array(10).fill(0), c = routeCost({ ...p, on: on.map(() => 1) }, cat.blocks);
+  const bb = cat.blocks.map((x) => x.label), on = new Array(14).fill(0), c = routeCost({ ...p, on: on.map(() => 1) }, cat.blocks);
   ok(c.pre >= 0 && c.A + c.B > 0 && Math.abs(c.pre + c.A + c.B + c.post - routeCost({ ...routingOff(), order: p.order, on: on.map(() => 1), type: p.type }, cat.blocks).pre) < 1e-9, "Routing: the cost is split between the parts and adds up to the serial chain's");
   ok(levelText(80) === "0.0 dB" && levelText(100) === "6.0 dB" && levelText(0) === "Off", "Routing: level texts, 80 is 0 dB and 100 is +6 dB");
   const file = presetToJSON(p, cat, 3), back2 = presetFromJSON(JSON.parse(JSON.stringify(file)), cat, clonePreset(valvePreset)).preset;
@@ -533,27 +534,77 @@ ok(r.warn.length === 0 && JSON.stringify(r.preset) === JSON.stringify(q), "file:
   ok(rangeMaster === 8 && cat.blocks[bst].types[0].name === ""
     && cat.blocks[bst].types[rangeMaster].params[3].name === "GAIN", "Range Master replaces the old type and exposes Gain");
 }
-{ // F1: a store from a 0.18.x pedal is converted by the web app (convertStore): Fuzz Face PICKUP becomes TONE 50 and Hammond PERC becomes RELEASE 5, in the preset and both scenes
+{ // F1: a store from a 0.18.x pedal is converted by the web app (backupFile, presetFromJSON): Fuzz Face PICKUP becomes TONE 50 and Hammond PERC becomes RELEASE 5, in the preset and both scenes
   const fz = cat.blocks.findIndex((b) => b.label === "DRV"), sy = cat.blocks.findIndex((b) => b.label === "SYN");
   const fzT = cat.blocks[fz].types.findIndex((t) => t.name === "FUZZ FACE"), hmT = cat.blocks[sy].types.findIndex((t) => t.name === "HAMMOND");
   const base = clonePreset(q); base.type[fz] = fzT; base.p[fz] = [65, 50, 40, 50, 0]; base.type[sy] = hmT; base.p[sy] = [30, 60, 35, 30, 50];
   const n = info.nblk * info.npar, at = 31, rec = new Array(31 + 2 * (6 + n)).fill(0); rec[0] = 1;
   for (let s = 0; s < 2; s++) base.p.flat().forEach((v, k) => { rec[at + s * (6 + n) + 2 + k] = v; });
   base.sceneData = rec;
-  const slots = [{ slot: 0, saved: true, preset: base }, { slot: 1, saved: false, preset: null }];
-  const cv = convertStore(slots, cat, "0.18.1");
-  const sc = (p, s, b, k) => p.sceneData[at + s * (6 + n) + 2 + b * info.npar + k];
-  ok(cv.status === "supported" && cv.changed === 1 && cv.slots[0].preset.p[fz][2] === 50 && cv.slots[0].preset.p[fz][1] === 50 && cv.slots[0].preset.p[sy][1] === 5 && cv.slots[0].preset.p[sy][2] === 35,
-    "convertStore: a 0.18.1 pedal's Fuzz Face and Hammond values are converted, the rest kept");
-  ok([0, 1].every((s) => sc(cv.slots[0].preset, s, fz, 2) === 50 && sc(cv.slots[0].preset, s, sy, 1) === 5 && sc(cv.slots[0].preset, s, fz, 1) === 50), "and in both scenes");
+  const store = (version) => backupFile({ version, cat, slots: [{ slot: 0, saved: true, preset: base }, { slot: 1, saved: false, preset: null }] });
+  const cv = presetFromJSON(store("0.18.1").presets[0], cat, q), sc = (p, s, b, k) => p.sceneData[at + s * (6 + n) + 2 + b * info.npar + k];
+  ok(store("0.18.1").presets.length === 1 && cv.preset.p[fz][2] === 50 && cv.preset.p[fz][1] === 50 && cv.preset.p[sy][1] === 5 && cv.preset.p[sy][2] === 35 && cv.warn.length === 2,
+    "a 0.18.1 pedal's Fuzz Face and Hammond values are converted and listed, the rest kept");
+  ok([0, 1].every((s) => sc(cv.preset, s, fz, 2) === 50 && sc(cv.preset, s, sy, 1) === 5 && sc(cv.preset, s, fz, 1) === 50), "and in both scenes");
   ok(base.p[fz][2] === 40 && sc(base, 0, fz, 2) === 40, "the backup's own preset is not changed");
-  ok(!cv.slots[1].preset && cv.slots[0].changes.length === 2, "an empty slot stays empty; the changes are listed");
-  ok(convertStore(slots, cat, "0.19.0").changed === 0 && convertStore(slots, cat, "0.19.0").status === "current", "a pedal at 0.19.0 or later: nothing to convert");
-  ok(convertStore(slots, cat, "0.17.1").status === "unsupported" && convertStore(slots, cat, "0.17.1").changed === 0, "older than 0.18.0: unsupported, nothing touched");
-  ok(storeStatus("0.18.0") === "supported" && storeStatus("v39") === "unsupported", "storeStatus: 0.18.0 is the first supported version; a non-version is unsupported");
+  const cur = presetFromJSON(store("0.19.0").presets[0], cat, q);
+  ok(!cur.warn.length && cur.preset.p[fz][2] === 40, "a pedal at 0.19.0 or later: nothing to convert");
+  ok(storeStatus("0.18.0") === "supported" && storeStatus("0.17.1") === "unsupported" && storeStatus("v39") === "unsupported", "storeStatus: 0.18.0 is the first supported version; a non-version is unsupported");
+}
+{ // an update that starts with an empty store (the firmware keeps it in another place): presets, footswitches, mode and settings come back from the backup file
+  const from = sim([]), to = sim([]);
+  await from.ready; await to.ready;
+  const a = new Editor(from.access), b = new Editor(to.access);
+  await a.connect(); await b.connect(); await a.catalog(); await b.catalog();
+  const P = async (k, name) => { const x = clonePreset((await a.slotGet(k)).preset); x.name = name; await a.slotPut(k, x, true); await a.select(k); };
+  await P(3, "PLAIN"); await P(7, "SWITCHES");
+  await a.footswitch({ left: 5, right: 12, stomp: true, gestures: [16, 15, 18, 2], switches: [null, { ctl: 5 * 2 + 1, momentary: true, value: 77 }] });
+  await a.save(7);
+  await P(9, "SCENES"); await a.scene(1, 1); await a.scene(6, 1); await a.save(9);
+  const g = await a.global(); await a.global({ ...g, tuner: 432, hpf: 80, eq: [1, 0, -2, 0, 3], hum: 1, lightsOff: true, lim: -0.5, limTrained: true, buttons: g.buttons.map((v, i) => (i === 1 ? 5 : v)) }, [60, 38, 24]);
+  await a.usbAudio(true, { reampIn: 20, reampOut: 30 });
+  await a.select(7);
+  const file = JSON.parse(backupText(await readStore(a)));
+  ok(file.settings.slot === 8 && (await a.state()).slot === 7 && file.presets.length === 3 && file.presets[1].footswitches.mode === "stomp" && file.presets[2].footswitches.mode === "scene" && file.settings.global.limTrained,
+    "Backup: the presets with their footswitches and modes, the settings and the slot played, which is left as it was");
+  ok(parsePresetFile(JSON.stringify(file), cat).length === 3, "Backup: the editor imports the same file");
+  const r = await restoreStore(b, file), again = JSON.parse(backupText(await readStore(b)));
+  ok(r.written === 3 && !r.failed.length && !r.lost.length && r.settings.length === 2, `Restore: three presets and the settings written ${JSON.stringify([r.failed, r.lost, r.settings])}`);
+  ok(JSON.stringify({ ...again, saved: 0 }) === JSON.stringify({ ...file, saved: 0 }), "Restore: the other pedal then gives the same backup, byte for byte");
+  // a pedal that holds other presets in those slots: they are handed over before they are replaced; slots the backup does not name stay
+  const c = clonePreset((await b.slotGet(3)).preset); c.name = "OTHER"; await b.slotPut(3, c, false); await b.slotPut(20, { ...c, name: "MINE" }, true);
+  let other = null;
+  const r2 = await restoreStore(b, file, () => {}, (f, slots) => { other = { f, slots }; });
+  ok(r2.written === 1 && other.slots.join() === "4" && other.f.presets.some((x) => x.name === "OTHER") && (await b.slotGet(3)).preset.name === "PLAIN" && (await b.slotGet(20)).preset.name === "MINE",
+    "Restore: other presets found on the pedal are handed over first, and slots the backup does not name are left");
+  await from.end(); await to.end();
+}
+{ // protocol 26: a file of a pedal with ten blocks: its blocks as they are, the four it does not know off and at the end, in both scenes as well
+  const n = info.nblk * info.npar, ten = JSON.parse(JSON.stringify(presetToJSON(q, cat, 0)));
+  ten.blocks = ten.blocks.slice(0, 10); ten.order = ten.order.filter((l) => cat.blocks.findIndex((b) => b.label === l) < 10);
+  const rec = 6 + 50; ten.sceneData = new Array(31 + 2 * rec + 20).fill(0); ten.sceneData[0] = 1;
+  for (let s = 0; s < 2; s++) for (let k = 0; k < 50; k++) ten.sceneData[31 + s * rec + 2 + k] = 10 * s + k;
+  for (let s = 0; s < 2; s++) for (let k = 0; k < 4; k++) ten.sceneData[31 + s * rec + 52 + k] = 100 + 10 * s + k;
+  const like = clonePreset(q); like.on = like.on.map(() => 1);
+  const m = presetFromJSON(ten, cat, like), d = m.preset.sceneData;
+  ok(m.warn.length === 0 && m.preset.on.length === 14 && m.preset.on.slice(10).join() === "0,0,0,0" && m.preset.order.slice(10).join() === "10,11,12,13"
+    && JSON.stringify(m.preset.p.slice(0, 10)) === JSON.stringify(q.p.slice(0, 10)) && m.preset.on.slice(0, 10).join() === q.on.slice(0, 10).join(), `file: ten blocks grow to fourteen, the new ones off (${m.warn.join("; ")})`);
+  ok(d.length === 31 + 2 * (6 + n) + 28 && [0, 1].every((s) => d[31 + s * (6 + n) + 2 + 49] === 10 * s + 49 && d[31 + s * (6 + n) + 2 + 50] === like.p[10][0] && d[31 + s * (6 + n) + 2 + n + 3] === 103 + 10 * s),
+    "file: and its scenes' settings and tails stay in their places");
 }
 const odd = presetFromJSON({ name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [1, 2, 3] }, { block: "AMP" }] }, cat, q);
 ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.preset.name === "X", "file: unknown type and block are reported, the rest comes through");
+{ // CONTINUUM is gone: a file that has it imports, its drive off in the preset and in the scene that had it on
+  const drv = cat.blocks.findIndex((b) => b.label === "DRV"), f = JSON.parse(JSON.stringify(presetToJSON(q, cat, 2))), nb = cat.blocks.length, rec = 6 + nb * 5;
+  Object.assign(f.blocks[drv], { on: true, type: "CONTINUUM", params: [55, 80, 68, 48, 50] });
+  f.sceneData = [1, ...Array(30).fill(0), ...Array(2 * rec).fill(0), ...Array(2 * nb).fill(0)];
+  for (let s = 0; s < 2; s++) { f.sceneData[31 + s * rec + 1] = 1 << drv - 7 | 2; f.sceneData[31 + 2 * rec + s * nb + drv] = 3; }
+  const list = parsePresetFile(JSON.stringify(filePresets([f])).replace('"type":3', '"type":"CONTINUUM"'), null), r = presetFromJSON(list[0], cat, q), d = r.preset.sceneData;
+  ok(drv === 7 && r.preset.on[drv] === 0 && r.preset.type[drv] === 0 && r.warn.length === 1 && /CONTINUUM is gone/.test(r.warn[0]), "file: a preset with CONTINUUM imports, its drive off, and says so");
+  ok([0, 1].every((s) => d[31 + s * rec + 1] === 2 && d[31 + 2 * rec + s * nb + drv] === 0), "file: and off in its scenes, the other blocks as they were");
+  let refused = ""; try { parsePresetFile(JSON.stringify(filePresets([{ ...f, sceneData: undefined }])), cat); } catch (e) { refused = e.message; }
+  ok(!refused, "file: the check before an import takes it" + refused);
+}
 { // WP A1: an unknown type leaves the block untouched, on any preset; its settings are never applied to the type already there
   const bad = { name: "X", blocks: [{ block: "SYN", on: true, type: "NO SUCH SYNTH", params: [91, 92, 93, 94, 95] }] };
   const syn = cat.blocks.findIndex((b) => b.label === "SYN");
@@ -583,12 +634,12 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
 }
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);
-await ed.setParam(11, 0, 68);
+await ed.setParam(PATCH, 0, 68);
 const volumeAfter = (await ed.state()).preset;
 ok(volumeAfter.patchVolume === 68 && JSON.stringify({ ...volumeAfter, patchVolume: 0 }) === JSON.stringify({ ...volumeBefore, patchVolume: 0 }), "Patch volume SET leaves every other preset field unchanged");
 const volumeJSON = presetToJSON(volumeAfter, cat);
 ok(presetFromJSON(volumeJSON, cat, volumeBefore).preset.patchVolume === 68, "Patch volume JSON round trip");
-await ed.setParam(11, 0, volumeBefore.patchVolume);
+await ed.setParam(PATCH, 0, volumeBefore.patchVolume);
 // v75 (protocol 9): GLOBAL (the settings outside the presets) and TUNER
 {
   const g0 = await ed.global();
@@ -605,12 +656,19 @@ await ed.setParam(11, 0, volumeBefore.patchVolume);
   ok(g4.ir && g4.rv && g4.rvMix === 40, "GLOBAL: an older page's 11 values leave the PA output as it was");
   const gh = await ed.global({ ...g4, hum: 3 });
   ok(gh.hum === 3 && (await ed.global(older)).hum === 3 && (await ed.global({ ...gh, hum: 9 })).hum === 3, "GLOBAL: HUM FILTER set, kept by an older page, clamped (protocol 21)");
-  const db = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0];
+  const db = [0, 0, 3, 2, 0, 0, 1, 4, 5, 0, 0, 2, 3, 4, 5];
   ok(gh.buttons.join() === db.join(), `GLOBAL: the face buttons' blocks as before by default (${gh.buttons})`);
-  const gb = await ed.global({ ...gh, buttons: [6, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5] });
-  ok(gb.buttons.join() === "6,0,3,5,0,0,1,4,5,0,5" && gb.hum === 3, "GLOBAL: the face buttons set");
-  ok((await ed.global(older)).buttons.join() === gb.buttons.join() && (await ed.global({ ...gb, buttons: [9, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5] })).buttons[0] === 6, "GLOBAL: kept by an older page; a button that does not exist changes nothing");
+  const gb = await ed.global({ ...gh, buttons: [6, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5, 1, 6, 0, 2] });
+  ok(gb.buttons.join() === "6,0,3,5,0,0,1,4,5,0,5,1,6,0,2" && gb.hum === 3, "GLOBAL: the face buttons set");
+  ok((await ed.global(older)).buttons.join() === gb.buttons.join() && (await ed.global({ ...gb, buttons: [9, 0, 3, 5, 0, 0, 1, 4, 5, 0, 5, 1, 6, 0, 2] })).buttons[0] === 6, "GLOBAL: kept by an older page; a button that does not exist changes nothing");
   await ed.global({ ...gb, buttons: db });
+  // CLOCK SPEED (protocol 27)
+  ok(g0.fast === true, "GLOBAL: 396 MHz as delivered");
+  const gc = await ed.global({ ...gb, buttons: db, fast: false }), { fast, ...noClock } = gc;
+  ok(gc.fast === false && gc.tunerLights === gb.tunerLights && gc.lightsOff === gb.lightsOff, "GLOBAL: the clock set to 360, the lights as they were");
+  const kept = await ed.global({ ...noClock, lightsOff: true });
+  ok(kept.fast === false && kept.lightsOff === true && (await ed.global({ ...kept, lightsOff: gb.lightsOff })).fast === false, "GLOBAL: an older page keeps the clock");
+  ok((await ed.global({ ...gc, fast: true })).fast === true, "GLOBAL: 396 again");
   // the level training (protocol 19)
   ok(ed.hasTraining && g4.trained === false && !g4.lvlTrained, "TRAIN: no baseline at first");
   const g5 = await ed.global({ ...g4, hum: 3, lvl: 3, lim: -0.5, lvlTrained: true, limTrained: true });
@@ -734,6 +792,39 @@ ok(savedValve.valveOn && savedValve.valveDrive === 75 && savedValve.valveLevel =
 st = await ed.state();
 ok(st.slot === 4, "power cycle: the pedal starts on the last slot SAVEd (imports do not move it)");
 await s.end();
+
+{ // protocol 27: the user's NAM captures, straight into the pedal's slots
+  const file = join(TMP, "nam.bin"), nam = { b: cat.blocks.findIndex((b) => b.label === "AMP") };
+  nam.t = cat.blocks[nam.b].types.findIndex((t) => t.name === "NAM");
+  let p = sim(["--dump", file]); await p.ready;
+  let e = new Editor(p.access); await e.connect(); e.cat = JSON.parse(JSON.stringify(cat));
+  const refused = async (fn, re) => { try { await fn(); return false; } catch (x) { return re.test(x.message); } };
+  const weights = Float32Array.from({ length: NW }, (_, i) => Math.sin(i) / 8), good = packModel("TEST AMP", weights, -3.5, 1), names = () => e.cat.blocks[nam.b].types[nam.t].params[0].texts;
+  const l0 = await e.namList(); e.namTexts(l0);
+  ok(e.hasNam && l0.nfact === 12 && l0.slots.length === 11 && l0.slots.every((x) => !x.used) && names()[13] === "SUPER 59" && names().includes("U11 EMPTY"), "NAM: 12 models built in, 11 empty slots");
+  let last = 0; await e.namPut(2, good, (f) => { last = f; });
+  const l1 = await e.namList(); e.namTexts(l1);
+  ok(last === 1 && l1.slots.filter((x) => x.used).length === 1 && l1.slots[2].used && l1.slots[2].name === "TEST AMP" && l1.slots[2].timing === 1, "NAM: a capture sent, listed with its name and timing");
+  ok(names().includes("TEST AMP") && !names().includes("U3 EMPTY") && names().includes("U4 EMPTY"), "NAM: MODEL shows its name");
+  const badCrc = packModel("BAD", weights, 0, 1); badCrc.weights[100] ^= 1;
+  ok(await refused(() => e.namPut(3, badCrc), /refused/) && !(await e.namList()).slots[3].used, "NAM: weights that do not match their check are refused, the slot stays empty");
+  const nan = weights.slice(); nan[7] = NaN;
+  ok(await refused(() => e.namPut(3, packModel("NAN", nan, 0, 1)), /refused/) && !(await e.namList()).slots[3].used, "NAM: a weight that is not a number is refused");
+  ok(await refused(() => e.namPut(11, good), /refused/), "NAM: a slot that does not exist is refused");
+  ok((await e.request(C.NAM_WRITE, [2, 1, 0, ...pack7(good.weights.subarray(112, 224))]))[1] === 1 && (await e.namList()).slots[2].used, "NAM: nothing is written over a capture that is there");
+  await e.namPut(2, packModel("SECOND", weights, 0, 0));
+  ok((await e.namList()).slots[2].name === "SECOND", "NAM: a new upload takes the place of the old one");
+  await e.namPut(4, good); await e.namErase(4);
+  ok(!(await e.namList()).slots[4].used, "NAM: a slot emptied");
+  for (let i = 0; i < 20; i++) await e.request(C.NAM_WRITE, [5, i, 0, ...pack7(good.weights.subarray(i * 112, (i + 1) * 112))]);   // the cable pulled here
+  ok((await p.dump()).split("|")[2] === "1", "NAM: only the pedal's own range was written");
+  await p.end();
+  p = sim([file]); await p.ready;
+  e = new Editor(p.access); await e.connect();
+  const l2 = await e.namList();
+  ok(l2.slots[2].used && l2.slots[2].name === "SECOND" && l2.slots.filter((x) => x.used).length === 1, "NAM: power cycle: the capture is there, a cut upload left its slot empty");
+  await p.end();
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nall editor tests passed");
 process.exit(failed ? 1 : 0);

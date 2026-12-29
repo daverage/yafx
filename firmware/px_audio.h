@@ -243,13 +243,20 @@ static void dsp_out(void)                              /* a_out -> a_res: safety
 static uint32_t a_pair_dt;                             /* WP7: the first call's ticks of a 128-frame pair, until the second comes */
 static uint8_t a_pair_n;
 #endif
+#if DSP_CPU1 && OP_WP4_ERB
+static uint8_t a_lw;                                   /* NAM: CPU1's worker runs (lw_job, below) */
+static uint32_t lw_pct;                                /* CPU1's work with it, in % of a block */
+#else
+#define a_lw 0
+#define lw_pct 0u
+#endif
 #include "px_timing.h"                                   /* RANKED-UPDATES 26: the block time's histogram */
 static void dsp_load(uint32_t t0, uint32_t lim)        /* the block's load, the safety bypass (over lim % 8 blocks running) */
 {
     const uint32_t dt = fm1_ticks() - t0;
     uint32_t pct = dt * 100u / A_BUDGET;
     pt_add(pct);
-    a_lds += pct - a_lds / (8u * A_QX);
+    a_lds += (a_lw && lw_pct > pct ? lw_pct : pct) - a_lds / (8u * A_QX);   /* (the busier core's) */
     a_load = a_lds / (8u * A_QX);
     if (pct > a_peak) a_peak = pct;
     if (pct > a_peak_all) a_peak_all = pct;
@@ -299,7 +306,87 @@ static uint8_t a_job;                                  /* a block is in progress
 static void a_c1_off(void) { a_c1 = 0; }               /* one core from now on */
 static void dsp_job(uint32_t arg) { (void)arg; dsp_block(); }
 #endif
-static void a_collect(void)                            /* collects the block in progress on CPU1 */
+#if DSP_CPU1 && OP_WP4_ERB
+/* NAM: CPU1 runs one worker (lw_job) for as long as the network is split by layers (engine/px_rig.h nam_pipe), or the chain's
+ * end is handed over (engine/px_tail.h): the network's blocks CPU0 handed over, on through the interrupts, and between two of its layers whatever the engine hands to the second
+ * core (the octaves' and synths' banks: wp4_fork). It returns when asked (lw_end), so a flash write or a full change finds
+ * CPU1 in its own loop as before. */
+static struct { volatile uint32_t req, check, arg, stop; void (*volatile fn)(uint32_t); } lw;            /* CPU0's words */
+static struct { volatile uint32_t done, busy; } lw1 __attribute__((aligned(32)));                         /* CPU1's */
+static uint32_t lw_b1, lw_n, lw_s0, lw_s1;             /* the split's figures (lw_after) */
+static int32_t lw_d;                                   /* the last block: CPU1's work less CPU0's, ticks */
+static void lw_poll(void)
+{
+    const uint32_t q = lw.req;
+    if (q == lw1.done) return;
+    fm1_cpu1_sync();
+    void (*const fn)(uint32_t) = lw.fn;
+    const uint32_t arg = lw.arg;
+    if (lw.check != FM1_CPU1_CHECK(fn, arg, q)) return;   /* (a misread: read again) */
+    fn(arg);
+    fm1_cpu1_sync();
+    lw1.done = q;
+    fm1_cpu1_sync();
+}
+static void lw_job(uint32_t a)
+{
+    (void)a;
+    for (;;) {
+        const uint32_t t0 = fm1_ticks();
+        fm1_cpu1_sync();
+        if (lw.req != lw1.done) lw_poll();
+        else if (px_tail_serve()) { }                  /* (before the stop: the chain's end handed over is always finished) */
+        else if (lw.stop) return;
+        else if (!px_nam_lp_serve()) { for (int k = 0; k < 16; k++) __asm__ volatile("nop"); continue; }
+        lw1.busy += fm1_ticks() - t0;
+    }
+}
+static void lw_lost(uint32_t why)                      /* it does not answer: one core, the network from silence */
+{
+    if (fm1_cpu1_on) fm1_cpu1_retire(fm1_cpu1_fault.count ? FM1_CPU1_FAULT : why);
+    a_lw = 0;
+    a_c1_off();
+    px_nam_lp_recover();
+    px_tail_recover();
+}
+static void lw_end(void)
+{
+    if (!a_lw) return;
+    lw.stop = 1;
+    fm1_cpu1_sync();
+    if (fm1_cpu1_wait() < 0) { lw_lost(FM1_CPU1_LATE); return; }
+    a_lw = 0;
+    px_nam_lp_on = px_tail_on = 0;
+}
+static void lw_begin(void)
+{
+    if (a_lw) return;
+    lw.stop = 0; lw.req = lw1.done;
+    lw_b1 = lw1.busy; lw_n = lw_s0 = lw_s1 = 0;
+    pxn_lp_poll = lw_poll;
+    pxn_lp_clock(fm1_ticks, FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US);
+    if (fm1_cpu1_run(lw_job, 0)) a_lw = 1;
+}
+/* after a block (t: CPU0's ticks for it, its wait for the network taken out): every 8 blocks the layers move towards the
+ * core with less to do. One layer moved takes its cost from one core and gives it to the other */
+static void lw_after(uint32_t t)
+{
+    const uint32_t b = lw1.busy, d = b - lw_b1;
+    lw_b1 = b;
+    lw_d = (int32_t)(d - t);
+    lw_s0 += t; lw_s1 += d;
+    if (++lw_n < 8u) return;
+    const int32_t c = (int32_t)(pxn_frame_ticks() * A_FR / 25u) * 8 + 1;
+    int32_t diff = (int32_t)(lw_s1 - lw_s0), st = 0;
+    if (diff > c || diff < -c) { st = diff / (2 * c); if (!st) st = diff > 0 ? 1 : -1; }
+    if (st && px_nam_lp_on) pxn_lp_split(pxn_lp_split_now() + (int)st);
+    lw_pct = lw_s1 / 8u * 100u / A_BUDGET;
+    lw_n = lw_s0 = lw_s1 = 0;
+}
+#else
+static inline void lw_end(void) { }
+#endif
+static void a_collect_job(void)                        /* collects the block in progress on CPU1 */
 {
 #if DSP_CPU1
     if (a_job) {
@@ -309,6 +396,7 @@ static void a_collect(void)                            /* collects the block in 
 #endif
 }
 
+static void a_collect(void) { a_collect_job(); lw_end(); }   /* CPU1 idle: before a full change, a flash write, an update */
 /* ---- tuner: the interrupt stores the input low-passed and decimated by 4 (11025 Hz); the main loop estimates the note (px_tuner.h, v75) ---- */
 #define TN_MEM
 #define TN_READY 1
@@ -354,12 +442,28 @@ static void a_testsig(void)
  * and the wait for it (a failure retires CPU1 as today: this call's join returns < 0 and the master finishes the helper's range itself) */
 static int wp4_fork(void (*fn)(uint32_t), uint32_t arg)
 {
+    if (a_lw) {                                        /* the worker takes it, between two of the network's layers */
+        const uint32_t q = lw.req + 1u;
+        lw.fn = fn; lw.arg = arg; lw.check = FM1_CPU1_CHECK(fn, arg, q);
+        fm1_cpu1_sync();
+        lw.req = q;
+        fm1_cpu1_sync();
+        return 1;
+    }
     const int r = fm1_cpu1_run(fn, arg);
     if (!r && !fm1_cpu1_on) a_c1_off();                /* retired (a fault, a misread: fm1_cpu1_run's own check): one core from now on */
     return r;
 }
 static int wp4_join(void)
 {
+    if (a_lw) {
+        const uint32_t t0 = fm1_ticks();
+        for (;;) {
+            fm1_cpu1_sync();
+            if (lw1.done == lw.req) return 0;
+            if (fm1_cpu1_fault.count || fm1_ticks() - t0 >= FM1_CPU1_TIMEOUT_US * FM1_TICKS_PER_US) { lw_lost(FM1_CPU1_LATE); return -1; }
+        }
+    }
     const int r = fm1_cpu1_wait();
     if (r < 0) a_c1_off();
     return r;
@@ -386,8 +490,13 @@ static inline __attribute__((always_inline)) void wp4_after(void)
     }
 #endif
     const uint32_t m = px_wp4_m;
+    if (px_tail_on) {                                        /* CPU1 has the chain's end as well (px_tail.h): the bands even out the cores' whole work, not the bank's two halves */
+        wp4_dsum += (uint32_t)lw_d;
+        wp4_csum += 2u * (tm / m);                           /* (CPU1's own time for them may hold a wait for a block of the tail) */
+    } else {
     wp4_dsum += th - tm;                                     /* (signed: a helper earlier than the master adds a negative) */
     wp4_csum += tm / m + th / (PX_WP4_BANDS - m);           /* what one band moved changes it by: both sides' cost per band */
+    }
     if (++wp4_nblk >= 16u) {
         int32_t step = (int32_t)wp4_dsum / (int32_t)(wp4_csum ? wp4_csum : 1u);
         if (step > 3) step = 3; else if (step < -3) step = -3;
@@ -401,7 +510,7 @@ static inline __attribute__((always_inline)) void wp4_after(void)
 static void a_block(const uint8_t *data, int len)      /* a guitar block: its DSP started, or run */
 {
     wp4_chk_wait();                                    /* (WP4 parity image only) */
-    a_collect();                                       /* a_in must no longer be read by CPU1 */
+    a_collect_job();                                   /* a_in must no longer be read by CPU1 */
     const uint32_t *s = (const uint32_t *)data;
     uint32_t n = (uint32_t)len / 8u;                   /* 2 32-bit words per frame */
     if (n > A_FR) n = A_FR;
@@ -434,16 +543,29 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
     if (a_c1) {                                        /* CPU1 runs the chain */
         a_commit();
 #if OP_WP4_ERB
-        if (!a_bypass && !a_hold && !a_ubyp && px_engine_wp4_wants(&g_eng)) {   /* a bank the two cores can share: CPU0 runs the chain here, CPU1 its half of the bank's bands */
+        if (!a_bypass && !a_hold && !a_ubyp && (px_engine_wp4_wants(&g_eng) || px_engine_tail_wants(&g_eng))) {   /* a bank the two cores can share: CPU0 runs the chain here, CPU1 its half of the bank's bands */
+            const uint32_t lt0 = fm1_ticks(), lw0 = px_nam_lp_waited;
+            const int nam = px_engine_lp_wants(&g_eng), tail = px_engine_tail_wants(&g_eng);   /* (never both) */
+            if (nam || tail) lw_begin(); else lw_end();
+            px_nam_lp_on = a_lw && nam;
+            px_tail_on = a_lw && tail;                 /* (px_tail.h) */
+            static uint8_t was;
+            if (was != px_tail_on) {
+                was = (uint8_t)px_tail_on;
+                px_wp4_m = PX_WP4_M; wp4_dsum = wp4_csum = wp4_nblk = 0;   /* another way to share the bank: from the start */
+            }
             px_wp4_on = 1;
             dsp_block();
             px_wp4_on = 0;
+            if (px_nam_lp_fail || px_tail_fail) lw_lost(FM1_CPU1_LATE);
+            if (a_lw) lw_after(fm1_ticks() - lt0 - (px_nam_lp_waited - lw0));
             if (px_wp4_stat.end) wp4_after();
             px_wp4_stat.end = 0;                       /* (a block the bank did not take, the engine's own idle path: no figures) */
             return;                                    /* (a_job stays 0: the output is made; a_send collects nothing) */
         }
 #endif
-        if (fm1_cpu1_run(dsp_job, 0)) {
+        lw_end();
+        if (a_c1 && fm1_cpu1_run(dsp_job, 0)) {
             a_job = 1;
             return;
         }
@@ -454,7 +576,7 @@ static void a_block(const uint8_t *data, int len)      /* a guitar block: its DS
 }
 static void a_send(int32_t *d, uint32_t n)             /* an output block filled: the block a_block just started */
 {
-    a_collect();                                       /* the previous block must be finished */
+    a_collect_job();                                   /* the previous block must be finished */
     if (n > A_FR) n = A_FR;
     for (uint32_t i = 0; i < n; i++) d[2u * i] = d[2u * i + 1u] = a_res[i];
 #if OP_UAUDIO
@@ -595,6 +717,17 @@ static void b_fix2(char *d, uint32_t v100)           /* 123 -> "1.23" */
 }
 static uint32_t b_ticks(void) { return fm1_ticks(); }
 static struct iis_platform_data a_pd;
+/* NAM: its hand-written routines checked against the C ones and the ways of running it timed (one core, or its frames shared with CPU1 over the mailbox the
+ * banks use), the fastest kept. Not after a failed start (safe mode, the DSP off): a routine that faults here then costs one start, not every one. */
+static void px_rig_boot(int safe)
+{
+#if DSP_CPU1 && OP_WP4_ERB
+    if (fm1_cpu1_on) px_nam_helper(wp4_fork, wp4_join);
+#endif
+    fm1_wdt_feed();
+    if (!safe) px_nam_check(b_ticks);
+    fm1_wdt_feed();
+}
 static void audio_start(void)
 {
     op_stage(ST_ENG_INIT);
@@ -647,50 +780,14 @@ static void audio_prof(uint32_t now)                    /* (main loop) once a se
 /* v40.3: the status corner's LOADING (a_ld) was for NAM models; nothing loads now. PING still reports a_ldms, a_ldn. */
 static uint8_t a_ld;
 static uint32_t a_ldms, a_ldn;
+/* The second core, once retired, stays off until the pedal is switched off and on. v107 started it again while the audio ran (2 s after the load had
+ * dropped): on a BlackBox, 2026-12-29, that failed 9 times of 9, with no answer from the core or a crash in the engine, also with every interrupt off. */
 /* call from the main loop, after the controls and before the screen: applies preset changes (40 ms debounce; v40.3: a
  * preset loaded, at once) */
-#if DSP_CPU1
-/* v107: the second core back after an overload. A job that came back late (FM1_CPU1_LATE: a chain far over its time) or a misread
- * retires the core until power-off (fm1_cpu1.h); a late job is the load's fault, not the core's, and the misread check stops a bad
- * job before it runs. So once the load has stayed under C1_REVIVE_LOAD for C1_REVIVE_MS, with the safety bypass off, the core is
- * started again: the output muted for two blocks, the audio interrupt held while it boots (at most 20 ms), then on again. A fault
- * on the core (FM1_CPU1_FAULT) or a core that did not answer keeps it off; C1_REVIVE_MAX restarts per power-on at most. */
-#ifndef C1_REVIVE_LOAD
-#define C1_REVIVE_LOAD 70u
-#endif
-#ifndef C1_REVIVE_MS
-#define C1_REVIVE_MS 2000u
-#endif
-#ifndef C1_REVIVE_MAX
-#define C1_REVIVE_MAX 20u
-#endif
-static uint8_t a_c1_revived;                            /* restarts since power-on (the MIDI page can show it) */
-static void a_c1_revive(uint32_t now)
-{
-    static uint32_t quiet_since;
-    const uint8_t why = fm1_cpu1_gave_up;
-    if (a_c1 || a_hold || (why != FM1_CPU1_LATE && why != FM1_CPU1_MISREAD) || a_c1_revived >= C1_REVIVE_MAX) { quiet_since = now; return; }
-    if (a_bypass || a_load >= C1_REVIVE_LOAD) { quiet_since = now; return; }
-    if (now - quiet_since < C1_REVIVE_MS) return;
-    quiet_since = now;
-    a_mute = 1;
-    for (int i = 0; i < 12; i++) { fm1_wdt_feed(); fm1_delay_ms(1); }   /* > 2 blocks: the DMA plays zeros */
-    fm1_irq_mask(FM1_IRQ_ALNK0);
-    fm1_cpu1_bar.barred = 0;                            /* (the bar is for a core that cannot be trusted: this one was only late) */
-    const int ok = fm1_cpu1_start() == 0;
-    if (ok) { a_c1_revived++; a_c1 = 1; }
-    else fm1_cpu1_bar_set();
-    fm1_irq_unmask(FM1_IRQ_ALNK0);
-    a_mute = 0;
-}
-#endif
 static int audio_knobs_only(void) { px_preset_t pp; ui_to_px(&pp); return px_engine_change(&g_eng, &pp) == PX_CH_KNOBS; }
 static void audio_poll(uint32_t now, int at_once)
 {
     audio_prof(now);
-#if DSP_CPU1
-    a_c1_revive(now);
-#endif
     static uint32_t last_h, t_change, t_apply, vol_shown = 1000u;
     static int pending, last_whammy_unison;
     if (a_nan) audio_reset();

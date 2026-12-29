@@ -23,9 +23,9 @@ MEMORY
 }
 SECTIONS
 {
-    .text : { KEEP(*(.text.crt0)) *(EXCLUDE_FILE(*libjl.a:*) .text*) *(EXCLUDE_FILE(*libjl.a:*) .rodata*) _etext_fw = .;
+    .text : { KEEP(*(.text.crt0)) *(EXCLUDE_FILE(*libjl.a:*) .text*) _etext_fw = .; *(EXCLUDE_FILE(*libjl.a:*) .rodata*)
               *libjl.a:*(.text* .rodata*) *(.*_code) *(.*_const) . = ALIGN(4); *(.pxbank*) . = ALIGN(4); _etext = .; } > XIP
-    /* (_etext_fw: the end of the firmware's own flash code; the Bluetooth controller library's (libjl.a) comes after
+    /* (_etext_fw: the end of the firmware's own flash code, its constants after it: loads reach them anywhere, calls do not; the Bluetooth controller library's (libjl.a) comes after
      * it and never calls the RAM code: firmware/build.sh sends its memcpy / memset to flash copies. v48: .pxbank, a data bank
      * (none since Synth2), after it too: data, read by loads, outside the call range) */
     .ram_text : { _rt_start = .; KEEP(*(.ram_text*))

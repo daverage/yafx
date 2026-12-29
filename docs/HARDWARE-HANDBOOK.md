@@ -24,6 +24,7 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
 | --- | --- | --- |
 | Cores | two pi32v2 cores (JieLi's own ISA), CPU0 and CPU1, shared memory | read, measured |
 | Core clock | **360 MHz** under M-VAVE's bootloader (PLL1 = 24 MHz / 12 x 270 = 540 MHz, system clock 2/3 of it); **320 MHz** under m-bootloader 1.2 (PLL1 off), so every firmware ran 11 % slower and the peripheral clock was 53 MHz instead of 60 | measured (fm1-x0x debug build; `fm1_clock.h` puts the stock clock back) |
+| Changing the core clock | Move only PLL1's multiplier (`0x119AC` bits 0..11), one step at a time with 10 us between, while the PLL keeps running and the system clock stays on it. Interrupts off, the second core parked, the cache idle and the flash controller off (`SFC_CON` = 0) meanwhile. 270 = 360 MHz, 297 = 396 MHz, about half a millisecond. **Stopping PLL1 to set it again, with the flash controller left on, hangs the chip now and then** (at change 23 of 1000 in one run) | measured on a BlackBox, 2026-12-29: 1000 of 1000 changes at the start, 2400 of 2400 with the audio and both cores running, no late block (`fm1_clock.h` `fm1_clock_glide_ram`) |
 | Bus clocks | HSB /2 = 180 MHz, LSB /3 = 60 MHz (0x10008 = 0x00010200) | measured |
 | Time base | **TIMER4 free-running at 24 MHz** from the crystal (`0x10804`, `fm1_ticks()`, `FM1_TICKS_PER_US 24`) | measured |
 | FPU | single-precision float in hardware, **only with `-mcpu=r3 -mfprev1`** (the SDK's options for the WL82). Without them clang emits soft-float calls (`__addsf3`...) | measured |
@@ -40,8 +41,8 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
   our hand routine).
 - **Load-use stall:** a multiply-add paired with the load of the value it needs next waits (3.2 cycles against 2.2
   without the wait). Load each value 2 to 4 steps before its use (`tools/gen_rdq.py` unrolls that way).
-- **Hardware loops** (`rep N { ... }`) have no branch cost. The compiler uses them for simple counted loops. The stock
-  firmware's sample loops are all hardware loops.
+- **Hardware loops** (`rep N { ... }`) have no branch cost. The compiler does not use them for ordinary C loops
+  (checked 2026-12-29): they must be written by hand. The stock firmware's sample loops are all hardware loops.
 - **Flash code runs through the instruction cache** (XIP), shared by both cores. A cache miss on flash is expensive. The
   stock firmware keeps every per-sample routine in RAM (section 9), and so does OpenPocket since v40, with one
   exception (next point).
@@ -90,6 +91,21 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
      on this block, then both share the network. This costs one extra block of latency (`tests/engine/pipe_test.c`: same
      output, one block later).
   4. **v39 "wet lanes"**: delay and reverb run beside the chain, two blocks late (section 8).
+  5. **YAFX, branch `full-pedal`: only the network one block late, the chain on CPU0** (`nam_pipe` in `engine/px_rig.h`,
+     `lw_job` in `firmware/px_audio.h`). CPU0 runs the first layers of this block, hands it over and plays the block
+     before (64 frames, 1.45 ms). CPU1 runs the other layers across the interrupts, and takes the octave and synth
+     banks' shares between two layers. The layers are balanced again every 8 blocks. Output equal to one core's bit for
+     bit (`tests/engine/nam_pipe_test.c`). Not used with parallel paths: the other path would have to be as late. The
+     queue and the output blocks (4,728 B) come out of the delay line: 0.31 s at most with NAM, 2.0 s without.
+  6. **YAFX, branch `full-pedal`: the end of the chain one block late** (`engine/px_tail.h`), for an octave or a synth
+     before a modelled amp, cab, delay or reverb. CPU0 swaps its 64 samples with the block before and goes on; CPU1 runs
+     the rest and takes the banks' shares between two blocks of it. The octave's bands (`px_wp4_m`) then even out the two
+     cores' whole work: POLY OCTAVE + 5150 + CAB + DLY + HALL went from 77 % on CPU1 and 40 on CPU0 to 56 on both.
+     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`.
+- **Lesson from pattern 6 (measured as a defect):** a worker that serves two queues must not look into one whose memory
+  has gone to somebody else. NAM's unfinished blocks stayed queued when an amp took its place, CPU1 ran them out of the
+  delay line, and was retired. A retired CPU1 stays barred until power-off, also over a reflash, unless `OP_CPU1_BUILD`
+  changes: raise it with every change of CPU1's job, and check `c1` in PING before measuring.
 - **Lesson from v40.4 (measured):** a job per interrupt that must end before the next one puts the two cores' work in
   series. With the network split by layers, CPU1's last network block could only start when CPU0 had finished its own
   share, so a block needed CPU0's share plus one network block on CPU1 (12 % of the block) within 2.9 ms: loads above
@@ -165,7 +181,9 @@ PCM ring at `0x1F29EE0`, inside the cache-way range above (**likely**: the stock
 | `0xBE000` | stock BTIF (Bluetooth pairing) |
 | `0xBF000..0xFF000` | stock file `EXT_RESERVED/pd40j` (256 KB): 20 amp models x 8 KB, 20 cabinets x 4 KB at `+0x28000`, the preset bank at `+0x3C000` (80 x 92 B + `PATCHEND`), the `GLB1` settings log at `+0x3E000` (`STOCK-FIRMWARE.md` 10.4). OpenPocket's own areas below reuse this range: installing OpenPocket overwrites the stock user data |
 | `0xC0000..0xE0000` | OpenPocket: NAM user models (16 x 8 KB) |
+| `0xCA000..0xE0000` | YAFX (editor protocol 27): the user's NAM captures (11 x 8 KB, `firmware/px_models.h`). The loader leaves the range alone |
 | `0xE0000..` | update loader staging (5 x 4 KB) |
+| `0xC0000..0xCA000` | YAFX with 14 blocks (editor protocol 26): presets A at `0xC0000`, B at `0xC2000`, scenes A at `0xC4000`, B at `0xC7000`. It is inside the stock `pd40j` file, so the stock amp models there are overwritten by the first save |
 | `0xF0000..0xF4000` | OpenPocket presets, A/B copies, header written last (sequence + CRC16), read back after writing; bytes `0xF00..0xF7F` of each sector left erased (the loader reads that area) |
 | `0xF4000..0xFC000` | OpenPocket: cabinet IRs (8 x 4 KB) |
 | near `0xFF000` | key/MAC area |
@@ -251,6 +269,18 @@ window (`SFCENC_CON`, `fm1_flash.h`, `ble_vm.h`), not through `0x02xxxxxx`.
   `z = sum(x*y) >> q`. We use it as a matrix-vector engine for the network layers (a weight row against many X rows).
 - **Speed:** about **4.8 cycles per multiply-add**, about as fast as a good CPU loop. The gain comes from running it
   beside the CPU (split each layer in two halves: while the unit does one, the CPU gathers or post-processes the other).
+- **Beside the CPU, measured on a BlackBox (2026-12-29, 24 MHz ticks, 32 frames of a six-tap NAM layer):** its sums on the CPU
+  (`rdm`) 429, the same on the unit 608, the X rows gathered for it 187, the smallest command 6. The CPU ran 1 to 5 % slower
+  with the unit busy, with both reading ordinary RAM: no cache-way RAM is needed. A fifteen-tap layer: 892 on the CPU,
+  505 to gather. So each tick of the unit saves the CPU 0.4 at most.
+- **Rounding:** this command rounds to nearest at q, a CPU shift rounds down: half the results are 1 higher. With 2^(q-1) taken
+  off the sum they are identical (NAM: the bias weight less 8, since its input is 2^20): 0 of 2,688 values differed, in four
+  runs, on audio and on large made-up inputs.
+- **The whole network, measured on a BlackBox (2026-12-29, 256 frames, 24 MHz ticks; 139,320 = real time):** one core 123,474; two cores
+  **73,684**; the unit in turn 244,720; the unit beside one core 158,783 at best; two cores and the unit 123,835 at best, all with the X rows in
+  ordinary RAM. Every way with the unit is slower than the same cores without it, so YAFX does not use it for NAM.
+- **A cabinet block by FFT on the unit, measured:** 64 frames against 8 partitions: about 1,080 ticks (3.1 % of a block), of which the
+  multiply takes 446, the copies and conversions 460, the two transforms 180. The modelled CAB takes 5 %.
 - **Memory contention:** its inputs went into the cache-way RAM (`0x1F28000`), so it does not fight the CPUs for SRAM.
 - **Check it at boot:** run it against the C result on a pattern. If it is absent, unclocked, or off by more than 1 LSB,
   do not use it (we time out after 400 000 polls).
@@ -418,6 +448,10 @@ Measured on the pedal or proven on the PC against a reference. The engine is `en
 - Avoid `uint64_t` division and modulo (no `__udivdi3`). Keep 64-bit for multiply-accumulate only.
 - Engine code is portable C: it builds for the PC (tests) and as WebAssembly (`engine/wasm.sh`, the simulator's sound)
   from the same sources.
+- **No weak functions that another file replaces.** The compiler uses the register list of the weak body it can see when it
+  compiles the callers, so a caller keeps values in registers that the real function overwrites. The linker still picks the
+  real function, and nothing warns. Measured: r1 was lost and the pedal crashed on a wild write. Leave the weak body out of
+  the build with `#ifndef` instead; `firmware/build.sh` refuses weak functions in `px_dsp.o`.
 
 ---
 

@@ -59,7 +59,7 @@ int main(void)
         static const uint8_t RESERVED[] = {0, 6, 32, 38, 64, 65, 66, 67, 68, 69, 98, 99, 100, 101};
         memset(used, 0, sizeof used);
         px_cc_build();
-        for (b = 0; b < PX_NBLK; b++) {
+        for (b = 0; b < PXM_NB; b++) {
             uint32_t cs[3 + PX_NPAR], i;
             t.blk = (uint8_t)b; t.k = 0;
             t.kind = PXM_ON; cs[0] = px_cc_of(&t);
@@ -73,14 +73,14 @@ int main(void)
                 for (k = 0; k < sizeof RESERVED; k++) if (RESERVED[k] == cs[i]) bad++;
             }
         }
-        ok(n == PX_NBLK * (3 + PX_NPAR) && !dup, "72 settings and toggles, each on its own Control Change number");
+        ok(n == PXM_NB * (3 + PX_NPAR) && !dup, "96 settings and toggles, each on its own Control Change number");
         ok(!bad, "none above 119 (120..127 are channel-mode messages) or on a reserved number (bank, data entry, pedals, RPN)");
         ok(!used[PXM_CC_MASTER], "7 (volume) is not used by a block");
         bad = 0;
         for (b = 0; b < 128; b++) {
             if (!used[b]) { if (px_cc_tab[b].kind != PXM_NONE && b != PXM_CC_MASTER) bad++; continue; }
         }
-        for (b = 0; b < PX_NBLK; b++) {
+        for (b = 0; b < PXM_NB; b++) {
             t.blk = (uint8_t)b; t.k = 2; t.kind = PXM_PARAM;
             if (px_cc_tab[px_cc_of(&t)].kind != PXM_PARAM || px_cc_tab[px_cc_of(&t)].blk != b || px_cc_tab[px_cc_of(&t)].k != 2) bad++;
         }
@@ -172,7 +172,7 @@ int main(void)
         pkt = px_midi_tx_next(&tx, &cfg, &cur, 7);
         ok((pkt & 15u) == 0xB && ((pkt >> 16) & 0xFF) == 52u + PX_B_PITCH, "a new model sends the model Control Change (52 + block)");
         n = 0;
-        for (uint32_t b = 0; b < PX_NBLK; b++) cur.p[b][4] = (uint8_t)(cur.p[b][4] ^ 1), n++;
+        for (uint32_t b = 0; b < PXM_NB; b++) cur.p[b][4] = (uint8_t)(cur.p[b][4] ^ 1), n++;
         {
             uint32_t sent = 0;
             while (px_midi_tx_next(&tx, &cfg, &cur, 7)) sent++;
@@ -197,7 +197,7 @@ int main(void)
         uint32_t master = 0, bad = 0, i, sent = 0, want = 0, pkt;
         int mset = 0;
         px_preset_factory(&a, 20); px_preset_factory(&b, 20);
-        for (i = 0; i < PX_NBLK; i++) {
+        for (i = 0; i < PXM_NB; i++) {
             b.on[i] ^= 1; b.p[i][1] = (uint8_t)((b.p[i][1] + 37) % 101); b.type[i] = (uint8_t)px_live_type((int)i, (px_live_index((int)i, b.type[i]) + 1) % px_nlive((int)i));   /* (live models only: a retired one is not sent) */
             want += 2u + (b.type[i] != a.type[i]);
         }
@@ -242,7 +242,7 @@ int main(void)
         int ms = 0;
         px_preset_factory(&p, 3);
         q = p;
-        for (b = 0; b < PX_NBLK; b++) {
+        for (b = 0; b < PXM_NB; b++) {
             uint32_t was = p.on[b];
             if (!px_midi_cc_apply(&p, 8u + b, 0, &mv, &ms) || p.on[b] == was) same = 0;
             px_midi_cc_apply(&q, 20u + b, was ? 0u : 127u, &mv, &ms);
@@ -250,7 +250,7 @@ int main(void)
             if (!px_midi_cc_apply(&p, 8u + b, 0, &mv, &ms) || p.on[b] != was) same = 0;
             px_midi_cc_apply(&q, 20u + b, was ? 127u : 0u, &mv, &ms);
         }
-        ok(same, "CC 8 to 16, value 0: each flips the same block as CC 20 to 28, there and back");
+        ok(same, "CC 8 to 19, value 0: each flips the same block as CC 20 to 31, there and back");
         ok(px_midi_cc_apply(&p, 12, 127, &mv, &ms) == 0 && px_midi_cc_apply(&p, 12, 1, &mv, &ms) == 0 && !memcmp(&p, &q, sizeof p),
            "a toggle fires on value 0 only: a 127 then 0 tap flips once");
         p.on[PX_B_DRIVE] = 0;

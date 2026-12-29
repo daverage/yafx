@@ -5,7 +5,9 @@ export const ENGINE_RATE = 44100;
 export const BLOCK = 128;
 // tools/calib_levels.py: a guitar at the pedal's level, which a full-scale DI recording reaches at this gain
 export const GUITAR_LEVEL = 0.15;
-const NAME = 14, NBLK = 10, NPAR = 5;                    // v75: 10 blocks (v70: 9)
+const NAME = 14, NBLK = 14, NPAR = 5;                    // (v75: 10 blocks, v70: 9)
+
+export const PRESET_BYTES = NAME + NBLK * (3 + NPAR) + 10;   // sizeof(px_preset_t)
 
 // `preset` is the sound as `GET /api/state` reports it; the bytes are px_preset_t (engine/px_dsp.h)
 // `switched` is what a footswitch is changing now, [control, value] pairs (firmware/px_fsx.h), as the state reports it
@@ -14,15 +16,21 @@ export function presetBytes(preset, whammyUnison = false, switched = []) {
     preset = { ...preset, on: [...preset.on], p: preset.p.map((v) => [...v]) };
     for (const [c, v] of switched) {
       if (c < 50) preset.p[Math.floor(c / NPAR)][c % NPAR] = v;
+      else if (c >= 90) preset.on[c - 80] = v;
+      else if (c >= 70) preset.p[Math.floor(c / NPAR) - 4][c % NPAR] = v;
       else if (c < 60) preset.on[c - 50] = v;
       else if (c < 64) preset[["valveDrive", "valveLevel", "valveOn", "patchVolume"][c - 60]] = v;
     }
   }
-  if (preset.on.length === NBLK - 1) {          // a nine-block preset (v70..v74): BST added, off, right after the gate in the order
+  if (preset.on.length === 9) {          // a nine-block preset (v70..v74): BST added, off, right after the gate in the order
     preset = { ...preset, on: [...preset.on, 0], type: [...preset.type, 0], p: [...preset.p, [50, 0, 0, 0, 0]],
-      order: preset.order.flatMap((b) => (b === 0 ? [0, NBLK - 1] : [b])) };
+      order: preset.order.flatMap((b) => (b === 0 ? [0, 9] : [b])) };
   }
-  const size = NAME + NBLK * 3 + NBLK * NPAR;
+  if (preset.on.length === 10) {                // a ten-block preset: AMP, CAB, DELAY and REVERB added, off, at the end
+    const more = [10, 11, 12, 13];
+    preset = { ...preset, on: [...preset.on, 0, 0, 0, 0], type: [...preset.type, 0, 0, 0, 0], p: [...preset.p, ...more.map(() => [50, 50, 50, 50, 50])], order: [...preset.order, ...more] };
+  }
+  const size = NAME + NBLK * 3 + NBLK * NPAR;           // PX_PRESET_BASE_SIZE
   const b = new Uint8Array(size + 10);
   b.set([...preset.name].slice(0, NAME - 1).map((c) => c.charCodeAt(0)));
   b.set(preset.on, NAME);
@@ -58,8 +66,8 @@ export class PxEngine {
   }
   factory(index) { this.x.px_factory(index); this.x.px_apply(); }
   preset(bytes) {
-    if (bytes.length !== 104) throw new Error("Expected the current 104-byte preset format");
-    const view = new Uint8Array(this.x.memory.buffer, this.x.px_preset(), 104);
+    if (bytes.length !== PRESET_BYTES) throw new Error(`Expected the current ${PRESET_BYTES}-byte preset format`);
+    const view = new Uint8Array(this.x.memory.buffer, this.x.px_preset(), PRESET_BYTES);
     view.set(bytes);
     this.x.px_apply();
   }

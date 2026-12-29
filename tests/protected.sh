@@ -14,7 +14,7 @@ B=build/protected
 G=tests/engine/protected_golden
 # SYNTH: none (v99: POLY OCT FUZZ is in DRIVE, P lines; the bank synths' last bits differ between compilers); PITCH 5 (LOWEST OCTAVE HQ) left out; SFX 14..20, the hidden and retired types (PULSE, CHIP, CROSS,
 # FORMANT, CROSS SAW, CROSS TRI, CROSS OSC: not in the menus), whose last bits differ between the Mac's and the container's compiler
-FILTER='^A blk 3 type \|^A blk 2 type 5 \|^A blk 4 type \(1[4-9]\|20\) \|runs$'
+FILTER='^A blk 3 type \|^A blk 2 type 5 \|^A blk 4 type \(1[4-9]\|20\) \|^A blk 7 type [35-8] \|^A blk 1[0-3] \|runs$'   # (the restored drives and blocks: no stored hashes; DRIVE 3, CONTINUUM, is gone)
 mkdir -p "$B"
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -o "$B/new-run" tests/engine/protected.c firmware/px_math.c -lm
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -o "$B/eq-new" tests/engine/equiv.c firmware/px_math.c -lm
