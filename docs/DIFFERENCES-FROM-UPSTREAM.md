@@ -53,7 +53,7 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
   with a momentary footswitch mode. Details: [PEDALS.md](PEDALS.md).
 - **Synths** (v96 onward): [SOUNDS-AND-CONTROLS.md](SOUNDS-AND-CONTROLS.md#syn--waveform-following-synths).
 - **Boost / Preamp block** (v75 onward) with BMBoost, Signature, Range Master, EP Boost, Maximizer and Acoustic Pre.
-- **Special FX and drives:** Acoustic Sim (v101), Bass Sim, Talk Box, Fuzz Face solved sample by sample, Poly Oct Fuzz, Acoustic Drive,
+- **Special FX and drives:** Acoustic Sim (v101), Bass Sim, Talk Box, Fuzz Face fitted to its solved circuit, Poly Oct Fuzz, Acoustic Drive,
   wahs, tremolos, rotary.
 - **Valve input stage** (v81), independent patch volume (v95), noise suppressor (v95).
 - **Scenes** (v97) and **per-patch footswitch modes** (v100). Footswitch gestures can be edited on the pedal (v108).

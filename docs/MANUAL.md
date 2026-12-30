@@ -106,7 +106,7 @@ On PLAY, **double-click PUSH** to grab the selected block. Turn PARA to move it 
 
 ### The overload guard
 
-If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. Not every combination fits. An octave or a synth with a modelled amp, a Cab, a Delay and a Reverb does. Poly Octave or POG Octave HQ with a NAM amp and a Cab fits too, but not with a Delay as well: choose a modelled amp there. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from 75 % load.
+If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. Not every combination fits. An octave or a synth with a modelled amp, a Cab, a Delay and a Reverb does. Poly Octave or POG Octave HQ with a NAM amp and a Cab fits too, but not with a Delay as well: choose a modelled amp there. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from 75 % load. The preset keeps about the loudness it had: a switched-off boost, drive or amp leaves its level behind, not its sound.
 
 ## 4 Saving and presets
 

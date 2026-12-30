@@ -438,7 +438,7 @@ Only proceed to more complicated drive algorithms if the initial results demonst
 - Significant additional compensation requirements.
 - No measurable processing reduction.
 
-Do not replace the existing Sixpence, Rangemaster, Fuzz Face, Valve or Continuum circuit models with generic waveshapers.
+Do not replace the existing Sixpence, Rangemaster, Fuzz Face, Valve or Continuum circuit models with generic waveshapers. (The Fuzz Face is since 2026-12-30 a model fitted to its solved circuit, chosen by the owner by ear: [PEDALS.md](PEDALS.md).)
 
 ---
 

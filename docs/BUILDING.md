@@ -19,7 +19,7 @@ Every command is `node tools/op.mjs <command>` (Node 18 or newer); `make` is a s
 | Linux | Docker, Node 18+, `make` optional |
 | Windows | Docker Desktop (WSL 2 backend), Node 18+ (nodejs.org). `make` is not needed. Without Docker: WSL with the toolchain installed in it once (`wsl sh firmware/setup.sh`); `build.bat` then builds there |
 
-The toolchain is JieLi's compiler, and it only exists for x86-64 Linux. The container is therefore always `linux/amd64`. On
+Two compilers build the firmware: pi32v2-llvm (LLVM 23, open source) builds the sound engine, JieLi's builds the rest and links it. JieLi's only exists for x86-64 Linux. The container is therefore always `linux/amd64`. On
 Apple silicon and other ARM machines Docker emulates it (Rosetta or QEMU); you change nothing.
 
 ## Commands
@@ -67,15 +67,17 @@ If the installer reports **update mode** after a disconnect, use **Resume the up
 - The base image `debian:stable-slim`, by digest (`Dockerfile`).
 - The JieLi toolchain `jieli-linux-toolchains-20260730.1.tar.xz`, by URL and SHA-256 (`firmware/setup.sh`). The build fails if
   the checksum differs.
+- The engine's compiler `pi32v2-llvm-23.1.8-6-linux-x64.tar.xz` ([tidelands/pi32v2-llvm](https://github.com/tidelands/pi32v2-llvm)), by
+  URL and SHA-256, in the same script. It goes next to JieLi's (`~/.jieli/pi32v2-llvm`; `PI32V2_LLVM=/path` uses another copy).
 
-To update either pin, change it in one commit, run `make clean package test`, and compare the new `build/SHA256SUMS` with the
+To update a pin, change it in one commit, run `make clean package test`, and compare the new `build/SHA256SUMS` with the
 old one.
 
 ## Licence of the toolchain
 
-The toolchain is JieLi's proprietary software. It is **not** in this repository and is not redistributed by it: the image
+JieLi's toolchain is proprietary software. It is **not** in this repository and is not redistributed by it: the image
 build downloads it from JieLi's own server (`jl-update.oss-cn-shenzhen.aliyuncs.com`, the file `https://pkgman.jieliapp.com/s/linux-toolchain`
-redirects to). If you publish a container image, do not include the toolchain layer. The Apache-2.0 SDK parts in
+redirects to). If you publish a container image, do not include the toolchain layer. pi32v2-llvm is Apache-2.0 with LLVM exceptions. The Apache-2.0 SDK parts in
 `firmware/sdk/` is covered by `NOTICE.md`.
 
 ## Reproducibility
@@ -91,7 +93,8 @@ request on a native x86-64 runner and uploads the packages with their checksums.
 - **`Cannot connect to the Docker daemon`**: start Docker Desktop (or `colima start`).
 - **`exec format error` on Apple silicon**: Docker's emulation is off. In Docker Desktop, turn on *Use Rosetta* (or install QEMU
   with `docker run --privileged --rm tonistiigi/binfmt --install amd64`).
-- **`checksum mismatch` while building the image**: JieLi replaced the file at that URL. Do not bypass the check; open an
+- **`no pi32v2-llvm in ...`** with `NATIVE=1`: the toolchain was installed before the engine had its own compiler; run `sh firmware/setup.sh` again.
+- **`checksum mismatch` while building the image**: the file at the URL it names was replaced. Do not bypass the check; open an
   issue with the new SHA-256.
 - **No network for the toolchain download**: build once on a connected machine; the image `openpocket-build` keeps it.
 - **Files owned by root on Linux**: `tools/op.mjs` runs the container as your user; if you ran `docker run` by hand, `sudo chown -R $USER .`.

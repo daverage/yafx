@@ -41,7 +41,7 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
   our hand routine).
 - **Load-use stall:** a multiply-add paired with the load of the value it needs next waits (3.2 cycles against 2.2
   without the wait). Load each value 2 to 4 steps before its use (`tools/gen_rdq.py` unrolls that way).
-- **Hardware loops** (`rep N { ... }`) have no branch cost. The compiler does not use them for ordinary C loops
+- **Hardware loops** (`rep N { ... }`) have no branch cost. **One `rep` runs at most 32 times**: from a count of 32 up it runs (count & 31) + 1 times and leaves the rest in the register, so a longer loop needs `if (rN != 0) goto` back to the `rep`. The compiler does not use them for ordinary C loops
   (checked 2026-12-29): they must be written by hand. The stock firmware's sample loops are all hardware loops.
 - **Flash code runs through the instruction cache** (XIP), shared by both cores. A cache miss on flash is expensive. The
   stock firmware keeps every per-sample routine in RAM (section 9), and so does OpenPocket since v40, with one
@@ -101,7 +101,8 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
      before a modelled amp, cab, delay or reverb. CPU0 swaps its 64 samples with the block before and goes on; CPU1 runs
      the rest and takes the banks' shares between two blocks of it. The octave's bands (`px_wp4_m`) then even out the two
      cores' whole work: POLY OCTAVE + 5150 + CAB + DLY + HALL went from 77 % on CPU1 and 40 on CPU0 to 56 on both.
-     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`.
+     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`. After 0.20.0 a chain with no
+     octave or synth does it too when its blocks add up to about half a core (`tail_heavy`, from a fixed table of costs).
 - **Lesson from pattern 6 (measured as a defect):** a worker that serves two queues must not look into one whose memory
   has gone to somebody else. NAM's unfinished blocks stayed queued when an amp took its place, CPU1 ran them out of the
   delay line, and was retired. A retired CPU1 stays barred until power-off, also over a reflash, unless `OP_CPU1_BUILD`
