@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.20.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.21.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -106,7 +106,7 @@ On PLAY, **double-click PUSH** to grab the selected block. Turn PARA to move it 
 
 ### The overload guard
 
-If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. Not every combination fits. An octave or a synth with a modelled amp, a Cab, a Delay and a Reverb does. Poly Octave or POG Octave HQ with a NAM amp and a Cab fits too, but not with a Delay as well: choose a modelled amp there. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from 75 % load. The preset keeps about the loudness it had: a switched-off boost, drive or amp leaves its level behind, not its sound.
+If the preset asks too much of the processor (above about 85 % load, or three late audio blocks within about a second), the pedal switches off the heaviest effect so the sound does not click. The page shows the DSP load in red and a notice. Switch off or change an effect, or press PUSH in Diagnostics to try again. Not every combination fits. An octave or a synth with a modelled amp, a Cab, a Delay and a Reverb does. Poly Octave or POG Octave HQ with a NAM amp and a Cab fits too, but not with a Delay as well: choose a modelled amp there. It restores a shed block by itself after about 2 seconds of calm load. The editor's DSP meter turns red when late blocks happened in the last 10 seconds, and its "may not fit" warning appears from an estimated 74 % load. The preset keeps about the loudness it had: a switched-off boost, drive or amp leaves its level behind, not its sound.
 
 ## 4 Saving and presets
 

@@ -332,7 +332,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "0.20.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
+#define OP_VERSION_NUM "0.21.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -805,7 +805,7 @@ static void rst_names(char *l, uint32_t r)
 }
 
 
-#define OP_CPU1_BUILD 404u   /* fm1_cpu1_bar_build's build id: a new value gives a 2nd core barred by an earlier build another chance */
+#define OP_CPU1_BUILD 405u   /* fm1_cpu1_bar_build's build id: a new value gives a 2nd core barred by an earlier build another chance */
 #define OP_DSP_HOLD_MS 1500u /* the DSP held off (a_hold) this long after boot */
 #define OP_BOOT_OK_MS 6000u  /* the boot counts as good (the boot guard cleared) after this: 4.5 s of DSP first */
 #define MASTER_ADC_LO 12     /* the MASTER knob's reading at its ends (volume 0 at or below, 100 at or above) */

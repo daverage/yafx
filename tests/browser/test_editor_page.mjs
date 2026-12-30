@@ -429,7 +429,7 @@ ok((await pedalState()).slot === 2, "Cancel: still on the same preset");
 await page.click("#saveas");
 await dialog();
 await page.click("#pick-9");
-ok(/factory preset LFO wah/.test(await text(".pick-note")) && /Save as 10/.test(await text("#dlg-ok")), "Save as: choosing 10 says what is there (a factory preset) before anything is written");
+ok(/factory preset Talk box/.test(await text(".pick-note")) && /Save as 10/.test(await text("#dlg-ok")), "Save as: choosing 10 says what is there (a factory preset) before anything is written");
 await clearToasts();
 await page.click("#dlg-ok");
 ok(await toast(/Saved as 10/), "Save as 10");

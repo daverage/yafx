@@ -79,6 +79,7 @@ static inline float hb1_tick(px_hb *s, int odd, float a)
 static void hb_br3(float *xs, float *ys, float c0, float c1, float c2, const float *in, float *out, int n)
 {   /* out[2i] (stride 2) = the branch on in[2i] (stride 2): x2 up and down both take every other sample */
     float x0 = xs[0], x1 = xs[1], x2 = xs[2], y0 = ys[0], y1 = ys[1], y2 = ys[2];
+    PX_UNROLL(2)
     for (int i = 0; i < n; i++) {
         float a = in[2 * i], t;
         t = (a - y0) * c0 + x0; x0 = a; y0 = t; a = t;
@@ -215,6 +216,7 @@ static inline triode_currents triode_load_line(float vin, float vk)
  */
 static __attribute__((noinline)) void triode_block(px_engine *e, float *samples, int n)
 {
+    PX_NEAR(e, triode);
     const float drive = e->triode.drive, makeup = PXT_PLATE_SCALE / drive;
     hb1_up(&e->triode.up, samples, px_os_u, n, px_os_d);
     {   /* v98: the state in locals through the loop */
@@ -291,6 +293,33 @@ static __attribute__((noinline)) void drive_buffer(px_drive_state *state, px_hb 
     os_up(filters, samples, up, n, os, middle, exchange);
     drive_block(state, up, os * n, os, tone, exchange);
     os_down(filters, up, samples, n, os, middle, exchange);
+}
+
+/* FUZZ FACE over a block (px_fflite.h). A knob's move is spread over the blocks after it. */
+static __attribute__((noinline)) void fl_run(px_fflite *r, px_hb *os, float *xb, int n, float strim)
+{
+    const float v0 = r->c[5]; float g = r->c[0]; const float g0 = g;
+    for (int k = 0; k < 6; k++) { const float d = r->t[k] - r->c[k], m = 1e-4f * px_abs(r->t[k]); r->c[k] = px_abs(d) <= m ? r->t[k] : r->c[k] + 0.15f * d; }
+    const float gs = (r->c[0] - g0) / (float)n, kl = r->c[1]; float l = r->l;
+    for (int i = 0; i < n; i++) { g += gs; l += kl * (g * xb[i] - l) + ((i & 1) ? 1e-15f : -1e-15f); xb[i] = l; }
+    r->l = l;
+    float *const u = px_os_u;
+    os_up(os, xb, u, n, PX_FL_OS, px_os_m, px_os_d);
+    {   /* each side: straight up to T of its limit L, then L - B / (a + D): the same value and slope at T L */
+        const float lo = r->c[3], hi = r->c[4], kh = r->c[2], tl = 0.88f * lo, th = 0.92f * hi,
+                    bl = 0.0144f * lo * lo, dl = -0.76f * lo, bh = 0.0064f * hi * hi, dh = -0.84f * hi;
+        float h = r->h;
+        for (int i = 0; i < PX_FL_OS * n; i++) {
+            const float v = u[i] - h; float y = v;
+            if (v > th) y = hi - bh / (v + dh); else if (v < -tl) y = bl / (dl - v) - lo;
+            h += kh * (y + 0.02f * (v - y)); u[i] = y;   /* (past a limit the base currents go on charging the capacitors a little) */
+        }
+        r->h = h;
+    }
+    os_down(os, u, xb, n, PX_FL_OS, px_os_m, px_os_d);
+    float z = r->z, v = v0 * strim; const float hk = r->hk, vs = (r->c[5] - v0) * strim / (float)n;
+    for (int i = 0; i < n; i++) { const float x = xb[i]; z += hk * (x - z); v += vs; xb[i] = (x - z) * v; }
+    r->z = z;
 }
 
 /* v98: the pitch shifters', the shimmer's and the modulation's rings are 16-bit, PX_RG_Q a unit (+-2.0), as the delay */

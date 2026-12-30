@@ -128,6 +128,7 @@ static __attribute__((noinline)) void bbe_block(px_bbe *b, float *restrict xb, i
 }
 static __attribute__((noinline)) void bst_run(px_engine *e, int type, float *restrict xb, int n, float strim)
 {
+    PX_NEAR(e, bst_fade);
     float *const w = px_os_u, *const old = px_os_t;    /* (the oversampling's buffers: no boost oversamples) */
     int at = 0;
     if (e->bst_fade) {                                 /* a new voicing: the circuit before the edit fades into the one after it (bst_edit) */
@@ -253,6 +254,7 @@ static __attribute__((noinline)) void sfx_run(px_engine *e, int type, float *res
 }
 static __attribute__((noinline)) void flt_run(px_engine *e, int type, float *restrict xb, int n, float strim)
 {
+    PX_NEAR(e, vw);
     if (type == PX_FLT_TALKBOX) { tb_run(&e->tb, xb, n, strim); return; }
     if (type != PX_FLT_VOXWAH) { fx_run(&e->flt, e->sr, type == PX_FLT_ENVWAH ? PX_SFX_AUTOWAH : PX_SFX_LFOWAH, xb, n, strim); return; }
     int at = 0;
@@ -408,6 +410,7 @@ PX_AINL static inline float mod_tick(px_engine *e, float sr, int mod_t, float x)
 static __attribute__((noinline)) void mod_run(px_engine *e, int type, float *restrict xb, int n, float strim)
 {
     const float sr = e->sr;
+    PX_NEAR(e, mod_w);
 #define MOD_CASE(T) case T: RUN_LOOP(mod_tick(e, sr, T, x)); break
     switch (type) {
     MOD_CASE(PX_MOD_CHORUS);

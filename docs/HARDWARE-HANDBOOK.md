@@ -101,7 +101,7 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
      before a modelled amp, cab, delay or reverb. CPU0 swaps its 64 samples with the block before and goes on; CPU1 runs
      the rest and takes the banks' shares between two blocks of it. The octave's bands (`px_wp4_m`) then even out the two
      cores' whole work: POLY OCTAVE + 5150 + CAB + DLY + HALL went from 77 % on CPU1 and 40 on CPU0 to 56 on both.
-     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`. After 0.20.0 a chain with no
+     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`. Since 0.21.0 a chain with no
      octave or synth does it too when its blocks add up to about half a core (`tail_heavy`, from a fixed table of costs).
 - **Lesson from pattern 6 (measured as a defect):** a worker that serves two queues must not look into one whose memory
   has gone to somebody else. NAM's unfinished blocks stayed queued when an amp took its place, CPU1 ran them out of the

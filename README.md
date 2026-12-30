@@ -46,7 +46,7 @@ Use YAFX with your own amplifier, modeller or pedalboard, or straight into a PA 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Status.** After 0.20.0 the work is on processor load, memory and reliability ([plan](docs/research/OPTIMISATION-PLAN.md)). See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
+**Status.** After 0.21.0 the work is on processor load, memory and reliability ([plan](docs/research/OPTIMISATION-PLAN.md)). See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
 
 **Known limits.** Development and timing checks use a BlackBox. Pocket X hardware remains unverified, so it runs at 360 MHz there and at 396 MHz on a BlackBox. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 

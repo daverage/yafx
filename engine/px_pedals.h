@@ -393,6 +393,8 @@ static inline float pxp_vw_tick(px_vw *v, float x)
 }
 
 /* ---- FUZZ FACE (v75): the Dallas Arbiter circuit, solved per sample ----
+ * NOT what the pedal plays any more: the reference its fitted model (px_fflite.h) was made from and is tested against (tests/engine/fuzzface_test.c).
+ * The model still takes the level laws from here (pxp_ff_makeup_db, PXP_FF_IN, PXP_FF_OUT).
  * The topology and values are the ElectroSmash analysis of the first (germanium PNP) Fuzz Face (https://electrosmash.com/fuzz-face; the text is read, its schematic image is not): the guitar
  * through C1 2.2 uF into Q1's base; Q1's collector feeds Q2's base directly and sits on R1 33k; Q2's emitter goes to ground through the 1k FUZZ pot (its wiper, with C2 20 uF to ground, takes the
  * emitter resistance away for the signal: more fuzz = less AC degeneration) and, through R4 100k, back to Q1's base (the global shunt-series feedback: it sets Q1's bias and the low input
@@ -440,7 +442,7 @@ static inline float pxp_explim(float x, float lim, float *d)
     const float e = pxp_exp_table(lim); *d = e; return e * (1.0f + (x - lim));
 }
 /* the junction currents and slopes of one transistor: be, bc = the junction voltages; Isbf = Is / beta_f, Isbr = Is / beta_r, ibr = 1 / beta_r */
-static inline void pxp_ff_bjt(float Is, float Isbf, float Isbr, float ibr, float lim, float be, float bc, float *ic, float *ib, float *gbe, float *gbc, float *dicbc)
+static inline __attribute__((always_inline)) void pxp_ff_bjt(float Is, float Isbf, float Isbr, float ibr, float lim, float be, float bc, float *ic, float *ib, float *gbe, float *gbc, float *dicbc)
 {
     float d1, d2 = 0.0f; const float eb = pxp_explim(be * (1.0f / PXP_VT), lim, &d1);
     float ec = 0.0f; if (bc > -0.30f) ec = pxp_explim(bc * (1.0f / PXP_VT), lim, &d2);   /* (a junction far in reverse is nothing: no second exponential) */

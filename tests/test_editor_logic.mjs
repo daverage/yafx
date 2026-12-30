@@ -8,7 +8,7 @@ import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, type
 import { parseValue } from "../docs/edcore.js";
 import { Editor, sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
 import { reading, othersLoad, loadWith, relief, pct, WARN_AT } from "../docs/edcost.js";
-import { costFit } from "../docs/pxcost.js";
+import { COST_MEASURED, costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
 import { createGlobalSync } from "../docs/edglobalsync.js";
 import { createTunerPoll } from "../docs/edtunerpoll.js";
@@ -161,8 +161,17 @@ await check("the load estimate knows what the second core takes over (measured o
   assert.equal(relief(blocks, q(["AMP"], ["CAB"])), 0, "no octave or synth: nothing is shared");
   assert.equal(relief(blocks, q(["PIT", 1], ["AMP"])), 0, "nor behind an octave that runs on one core");
   assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 4 }), 0, "nor inside parallel paths");
-  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 3 }), fit(3, 0) / 2, "but after they merge it is");
-  assert.equal(relief(blocks, q(["PIT"], ["AMP"], ["CAB"])), (fit(3, 0) + fit(4, 0)) / 2, "half of the chain's end");
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a}, not ${b}`), idle = COST_MEASURED.idle;
+  // behind a bank both cores share: half of all that is not the bank (the firmware's own work too), and 0.87 of the bank
+  near(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 3 }), (idle + fit(3, 0)) / 2 + 0.13 * fit(1, 0), "but after they merge it is");
+  near(relief(blocks, q(["PIT"], ["AMP"], ["CAB"])), (idle + fit(3, 0) + fit(4, 0)) / 2 + 0.13 * fit(1, 0), "half of the chain's end");
+  near(relief(blocks, q(["PIT"], ["CAB"])), fit(4, 0), "never more than the end itself");
+  // a heavy chain with no bank (px_tail.h tail_heavy): the larger of the front with the firmware's work, and the end
+  const h = q(["PIT", 1], ["AMP"], ["CAB"], ["DLY"], ["REV"]);          // 10 + 44 + 145 + 30 + 17 + 51: 297 of the 280 it takes
+  near(relief(blocks, h), idle + fit(1, 1), "a heavy chain is shared without an octave or a synth");
+  near(relief(blocks, { ...h, on: h.on.map((v, i) => (L[i] === "DLY" ? 0 : v)), valveOn: false }), idle + fit(1, 1), "280 is enough");
+  assert.equal(relief(blocks, q(["PIT", 1], ["AMP"], ["CAB"], ["DLY"])), 0, "246 is not");
+  assert.ok(relief(blocks, { ...q(["AMP"], ["CAB"], ["REV"], ["DLY"]), valveOn: true }) > 0, "the valve counts");
   assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), order: [0, 3, 1, 2, 4, 5, 6] }), 0, "an amp before the octave is not its end");
   // POLY OCTAVE + NAM + CAB was measured at 82 with 7 idle: switching the CAB on from POLY OCTAVE + NAM (79)
   const r = reading({ load: 79, c1: true }, q(["PIT"], ["AMP", 1])), w = loadWith(r, blocks, q(["PIT"], ["AMP", 1]), 4, 0, fit(4, 0));
@@ -372,16 +381,20 @@ await check("preset file: validate every entry including legacy exports before i
     assert.throws(() => parse(bad && { ...good, slot: 2, ...bad }), /Entry 2/);
 });
 
-// WP B1: the editor's warning (the table's costFit summed with the idle load, warned from WARN_AT) against 130 chains measured on a pedal with a guitar playing
+// WP B1: the editor's warning (the table's costFit summed with the idle load, less what the second core takes off, warned from WARN_AT) against 232 chains measured on a pedal with a guitar playing
 await check("the may-not-fit warning covers every measured chain that the pedal shed", () => {
   const { chains } = JSON.parse(readFileSync(`${ROOT}tests/data/cost_chains.json`, "utf8"));
-  const est = (c) => c.idle + c.blocks.reduce((s, b) => s + (b === "DRV:CONTINUUM" ? 15.1 : costFit(...b.split(/:(.*)/s).slice(0, 2))), 0);   // (CONTINUUM, gone since: its cost then)
+  const est = (c) => {
+    const L = c.order.split(" "), of = (l) => c.blocks.find((b) => b.startsWith(`${l}:`))?.slice(l.length + 1);   // (the blocks in the chain's order)
+    const p = { on: L.map((l) => (of(l) ? 1 : 0)), type: L.map(() => 0), order: L.map((_, i) => i), rtSplit: 0 };
+    return c.idle + L.reduce((s, l) => s + (of(l) ? costFit(l, of(l)) : 0), 0) - relief(L.map((label) => ({ label, types: [{ name: of(label) }] })), p);
+  };
   const shed = chains.filter((c) => c.shed), warned = chains.filter((c) => est(c) >= WARN_AT);
   const missed = shed.filter((c) => est(c) < WARN_AT), alarms = warned.filter((c) => !c.shed);
   console.log(`   ${chains.length} chains, ${shed.length} shed: ${shed.length - missed.length} warned, ${missed.length} missed; ${alarms.length} false alarms (warning from ${WARN_AT}%)`);
-  assert.equal(chains.length, 130);
+  assert.equal(chains.length, 232); assert.ok(shed.length >= 8);
   assert.deepEqual(missed.map((c) => [Math.round(est(c)), c.blocks.join(" ")]), [], "a chain the pedal shed is not warned");
-  assert.ok(alarms.length <= 10, `too many false alarms: ${alarms.length}`);
+  assert.ok(alarms.length <= 0.06 * (chains.length - shed.length), `too many false alarms: ${alarms.length}`);
 });
 
 // the pedal answers in order, and a flash write holds an answer back: the request goes out again and both answers come. The second one must not be taken as

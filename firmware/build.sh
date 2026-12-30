@@ -17,6 +17,12 @@ if [ ! -x "$TC/pi32v2/bin/ld" ]; then
   echo "ERROR: linker '$TC/pi32v2/bin/ld' missing (incomplete toolchain)."
   exit 1
 fi
+# the engine's compiler: pi32v2-llvm (LLVM 23), next to JieLi's (firmware/setup.sh); everything else is built and linked with JieLi's
+LL="${PI32V2_LLVM:-$(dirname "$TC")/pi32v2-llvm}"
+if [ ! -x "$LL/bin/clang" ]; then
+  echo "ERROR: no pi32v2-llvm in $LL: run sh firmware/setup.sh again, or set PI32V2_LLVM=/path/to/pi32v2-llvm"
+  exit 1
+fi
 GUARD_STACK=1
 O="$HERE/build"; APP="$HERE/openpocket.bin"; PKG="$HERE/../docs/firmware"
 # Bluetooth MIDI alpha is in the standard firmware. OP_BLE=0 omits the stack for diagnostic builds.
@@ -42,7 +48,11 @@ DSPDEF="-DPX_SR=44100.0f -DPX_OVERSAMPLE=4 $OP_DSP_EXTRA"   # OP_DSP_EXTRA: extr
 INC="-I$HERE/inc -I$HERE/../engine"
 $CC $FP -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function $DSPDEF -DOP_GUARD_STACK=$GUARD_STACK $INC $BLEDEF \
     -I"$BSP/chip" -I"$BSP/boards/fm1" -c "$HERE/openpocket.c" -o "$O/openpocket.o"
-$CC $FP -O2 -ffunction-sections -fno-builtin $DSPDEF -DPX_NAM_SLOTS=1 $INC -c "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.o"
+# the engine: compiled to assembly, its short loops turned into the chip's hardware loop, assembled (-mcpu=r3 includes -mfprev1;
+# -ffp-contract=off: no fused multiply-add, as JieLi's compiler does)
+LLCC="$LL/bin/clang -target pi32v2 -mcpu=r3"
+$LLCC -O2 -ffp-contract=off -ffunction-sections -fno-builtin $DSPDEF -DPX_NAM_SLOTS=1 $INC -S "$HERE/../engine/px_dsp.c" -o "$O/px_dsp.s"
+python3 "$HERE/../tools/reploops.py" "$O/px_dsp.s" "$O/px_dsp.rep.s" "$O/px_dsp.o" -- $LLCC
 # a weak function in the engine that the firmware replaces is compiled into its callers' register use (engine/px_rig.h px_nam_user): none may be left
 if "$TC/common/bin/objdump" -t "$O/px_dsp.o" | grep -E "^[0-9a-f]+ .?w +F"; then echo "ERROR: weak functions in px_dsp.o"; exit 1; fi
 $CC $FP -O2 -fno-builtin -c "$HERE/px_math.c" -o "$O/px_math.o"
@@ -56,10 +66,11 @@ RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap
   bq_block bq_block2 drive_buffer pitch_run erb_bank pxt_run pxt_layer_run
   gate_run comp_run bq_chain lowest_pitch_run opl_erb_octaves opl_erb_bank opl_select pxl_run pxr_advance lf_run lf_pick
   bs_run bs_bank bs_band bs_mix bs_tick bs_chain organ_run organ_pick hum_detect hum_input suppressor_detect suppressor_detect_block tg_detect
-  pxp_ff_solve pxp_ff_core pxp_ff_block pxp_up pxp_down
+  fl_run pxp_up pxp_down
   td_run td_whammy_run td_bass_run bg_run td_sample td_start td_job_run td_ujob_run td_corr td_dot2 td_dot4 td_dot8 td_align
   ap_block signature_block ep_block rm_block bbe_block bst_run ad_run fx_run sfx_run flt_run tb_run mo_track octaver_run mod_run as_run as_block
   triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run
+  hb_br3 td_ncorr td_job_eval td_aa_track bs_kband_set amp_gain
   rig_run cab_detail_run cab_detail amp_stage nam_run pxn_process pxn_block pxn_direct pxn_post_part pxn_post45 pxn_range_cpu pxn_help_job pxn_hneed pxn_hstart pxn_hend pxn_lp_a pxn_lp_b nam_pipe px_nam_lp_serve"   # (the last row: the restored amps, cabinets, NAM.) v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job
   fm1_alnk0_irq tn_capture fm1_cpu1_run fm1_cpu1_wait fm1_cpu1_retire b_ticks memcpy memset"

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * The end of the chain on the second core (engine/px_tail.h) against one core: chains with an octave or a synth before the
- * amp, cab, delay and reverb, the second core's work done at random moments, the settings turned and blocks switched while
+ * amp, cab, delay and reverb, and heavy chains without one, the second core's work done at random moments, the settings turned and blocks switched while
  * playing. The output must be the one-core output bit for bit, one audio block (64 frames) later. Then the hand-over itself
  * coming and going (its last block switched off and on): no step in the sound. Built with the sanitizers by
  * tests/run_tests.sh. */
@@ -13,8 +13,9 @@ static unsigned r = 12345u;
 static unsigned rnd(void) { r = r * 1103515245u + 12345u; return r >> 8; }
 static px_engine e;
 static int handed;
+static float cabg;
 /* act: 0 nothing; 1 knobs and blocks of the tail and before it; 2 the SFX block between CAB and DELAY on and off (the AMP and the CAB change
- * core); 3 the only block of the tail off and on */
+ * core); 3 the only block of the tail off and on; 4 the CAB shed for the load and back */
 static void run(const px_preset_t *p0, float *out, int split, int act)
 {
     px_preset_t p = *p0;
@@ -36,6 +37,8 @@ static void run(const px_preset_t *p0, float *out, int split, int act)
         else if (act == 3 && b == 300) p.on[PX_B_REVERB] = 0;
         else if (act == 3 && b == 450) p.on[PX_B_REVERB] = 1;
         else ch = 0;
+        if (act == 4 && b == 300) { px_engine_shed(&e, PX_B_CAB); cabg = e.sgn[PX_B_CAB]; }
+        if (act == 4 && b == 500) px_engine_unshed1(&e, PX_B_CAB);
         px_tail_on = split && px_engine_tail_wants(&e) ? 2 : 0;
         if (split && rnd() % 2u) px_tail_serve();
         if (ch) { px_engine_prepare(&e, &p); px_engine_knobs(&e, &p); }
@@ -50,19 +53,21 @@ static float step(const float *x, int from, int to) { float m = 0; for (int i = 
 int main(void)
 {
     static const struct { const char *n; int b, t; } PRE[] = {{"POLY OCTAVE", PX_B_PITCH, PX_PIT_POLYOCT_HQ}, {"POG OCTAVE HQ", PX_B_PITCH, PX_PIT_POG_HQ},
-        {"MONO SYNTH", PX_B_SYN, PX_SYN_MONO}, {"POLY OCT FUZZ", PX_B_DRIVE, PX_DRV_OCTFUZZ}, {"FEEDBACK", PX_B_SFX, PX_SFX_FEEDBACK}};
+        {"MONO SYNTH", PX_B_SYN, PX_SYN_MONO}, {"POLY OCT FUZZ", PX_B_DRIVE, PX_DRV_OCTFUZZ}, {"FEEDBACK", PX_B_SFX, PX_SFX_FEEDBACK},
+        {"TS9", PX_B_DRIVE, PX_DRV_TS9}, {"FUZZ FACE", PX_B_DRIVE, PX_DRV_FUZZFACE}};   /* (the last two: no bank, handed over for the chain's cost) */
     int bad = 0;
     for (int i = 0; i < FR * AB; i++) sig[i] = 0.3f * sinf((float)i * 0.0157f) * (float)(i % 9000 < 5000) + 0.01f * ((float)(rnd() & 0xFFFFu) / 32768.0f - 1.0f);
     /* every reverb, delay, amp and cabinet at least once, the octaves and synths in turn; then the live changes */
-    for (int c = 0; c < 12; c++) {
+    for (int c = 0; c < 20; c++) {
         px_preset_t p;
         px_preset_factory(&p, 0);
         for (int b = 0; b < PX_NBLK; b++) p.on[b] = 0;
         p.valve_on = c & 1; p.rt_split = 0; px_order_default(p.order);
-        const int k0 = c % 5, act = c < 8 ? 0 : c < 10 ? 1 : c - 8;
+        const int k0 = c < 12 ? c % 5 : 5 + (c & 1), act = c < 8 ? 0 : c < 10 ? 1 : c < 12 ? c - 8 : c < 18 ? 0 : c - 17;
         p.on[PRE[k0].b] = 1; p.type[PRE[k0].b] = (uint8_t)PRE[k0].t;
         p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 1;
-        p.type[PX_B_AMP] = (uint8_t)(c % PX_AMP_NAM); p.type[PX_B_CAB] = (uint8_t)(c % PX_CAB_COUNT);
+        p.type[PX_B_AMP] = (uint8_t)(c < 12 ? c % PX_AMP_NAM : PX_AMP_JCM2000 + (c - 12) % 5);   /* (12 on: the high-gain amps) */
+        p.type[PX_B_CAB] = (uint8_t)(c % (c < 12 ? PX_CAB_COUNT : PX_CAB_DI));
         p.type[PX_B_DELAY] = (uint8_t)(c % PX_DLY_COUNT); p.type[PX_B_REVERB] = (uint8_t)(c % PX_REV_COUNT);
         for (int b = 0; b < PX_NBLK; b++) if (b != PX_B_GATE) for (int k = 0; k < 5; k++) p.p[b][k] = 50;
         p.p[PX_B_DELAY][0] = 20;
@@ -91,6 +96,17 @@ int main(void)
         }
         if (d || sum < 1e-6 || sum != sum) bad++;
     }
+    {                                                  /* the CAB shed in the middle of the tail: its gain goes with the AMP, on the second core. (Not bit for bit: the gain is read a block apart) */
+        px_preset_t p; px_preset_factory(&p, 0); px_order_default(p.order); p.rt_split = 0; p.valve_on = 0;
+        for (int b = 0; b < PX_NBLK; b++) { p.on[b] = 0; if (b != PX_B_GATE) for (int k = 0; k < 5; k++) p.p[b][k] = 50; }
+        p.on[PX_B_DRIVE] = p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 1;
+        p.type[PX_B_DRIVE] = PX_DRV_TS9; p.type[PX_B_AMP] = PX_AMP_5150; p.type[PX_B_CAB] = p.type[PX_B_DELAY] = 0; p.type[PX_B_REVERB] = 1;
+        run(&p, ref, 0, 4); run(&p, got, 1, 4);
+        double d = 0, s = 0; for (int i = 0; i < FR * (AB - 1); i++) { const double q = got[i + FR] - ref[i]; d += q * q; s += (double)ref[i] * ref[i]; }
+        const double db = 10.0 * log10(d / s);
+        printf("the CAB shed and back: %.1f dB from one core, gain %.3f, %d blocks handed over\n", db, (double)cabg, handed);
+        if (!(db < -40.0) || handed != AB || cabg == 1.0f) bad++;
+    }
     {                                                  /* NAM's blocks left in its queue when an amp takes its place: never run (their memory is the delay's) */
         px_preset_t p; px_preset_factory(&p, 0);
         p.on[PX_B_AMP] = 1; p.type[PX_B_AMP] = PX_AMP_NAM; p.p[PX_B_AMP][0] = 0; p.rt_split = 0;
@@ -102,6 +118,24 @@ int main(void)
         const int ran = px_nam_lp_serve();
         printf("NAM's blocks left (%d) and another amp chosen: %s\n", left, ran || pxn_lp_in != pxn_lp_out ? "still there, FAILED" : "gone");
         if (!left || ran || pxn_lp_in != pxn_lp_out) bad++;
+    }
+    {                                                  /* the rule: a heavy chain goes over, a light one stays (no more latency than it needs), and every type has a cost */
+        px_preset_t p; px_preset_factory(&p, 0); px_order_default(p.order); p.rt_split = 0; p.valve_on = 0;
+        for (int b = 0; b < PX_NBLK; b++) { p.on[b] = 0; p.type[b] = 0; }
+        p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 1;
+        px_engine_init(&e, 44100.0f); px_engine_set(&e, &p); const int twin = px_engine_tail_wants(&e);
+        p.type[PX_B_AMP] = PX_AMP_5150; p.on[PX_B_DRIVE] = 1; p.type[PX_B_DRIVE] = PX_DRV_TS9;
+        px_engine_set(&e, &p); const int high = px_engine_tail_wants(&e);
+        p.type[PX_B_AMP] = PX_AMP_NAM; px_engine_set(&e, &p); const int nam = px_engine_tail_wants(&e);
+        int none = 0;
+        for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) {
+            if (px_type_retired(b, t) || (b == PX_B_AMP && t == PX_AMP_NAM) || (b == PX_B_CAB && t == PX_CAB_IR)) continue;
+            px_preset_t q = p; for (int i = 0; i < PX_NBLK; i++) q.on[i] = 0;
+            q.on[b] = 1; q.type[b] = (uint8_t)t;
+            if (!tail_cost(&q, b) && !tail_bank(&q)) { none++; printf("no cost for block %d type %d (engine/px_tail.h TAIL_COST)\n", b, t); }
+        }
+        printf("TWIN with cab, delay, reverb: %d (0), 5150 with a drive before it: %d (1), NAM: %d (0), types without a cost: %d\n", twin, high, nam, none);
+        if (twin || !high || nam || none) bad++;
     }
     printf("tail_test: %s\n", bad ? "FAILED" : "ok");
     return bad != 0;

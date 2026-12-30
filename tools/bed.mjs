@@ -19,8 +19,10 @@ for f in ['chords', 'lead', 'chug', 'arpeggio']:
 sf.write('build/bed.wav', np.concatenate(out * 3), 44100)`], { cwd: root });
   const us = await ed.usbAudio(); if (!us.on) throw new Error("USB AUDIO is off in the pedal (needed for the guitar bed; --silent to skip)");
   await ed.usbAudio(true, { reamp: true });
-  let going = true, player = null;
-  (async () => { while (going) await new Promise((r) => { player = execFile("python3", ["tools/reamp/play.py", "build/bed.wav", "--peak-db", "-6", "--tail", "0.2"], { cwd: root }, () => r()); }); })();
+  let going = true, player = null, failed = "";
+  (async () => { while (going && !failed) await new Promise((r) => { player = execFile("python3", ["tools/reamp/play.py", "build/bed.wav", "--peak-db", "-6", "--tail", "0.2"], { cwd: root },
+    (e, _out, err) => { if (e && going) { failed = String(err || e.message).trim().split("\n").pop(); console.error("the guitar bed stopped, what follows is measured with silence:", failed); } r(); }); }); })();
   await new Promise((r) => setTimeout(r, 2500));
+  if (failed) { await ed.usbAudio(true).catch(() => {}); throw new Error("the guitar bed does not play"); }
   return async () => { going = false; player?.kill?.(); await new Promise((r) => setTimeout(r, 600)); await ed.usbAudio(true).catch(() => {}); };
 }

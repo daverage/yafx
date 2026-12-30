@@ -189,8 +189,8 @@ static PX_HOT float bs_mix(px_bsyn *b, float s0, float s1, float am)
 }
 static PX_HOT float bs_bank(px_engine *e, float x)
 {
-    px_erb_octave *s = &e->erb_syn;
-    px_bsyn *b = &e->bs;
+    px_erb_octave *s = &e->erb_syn; PX_BASE(s);
+    px_bsyn *b = &e->bs; PX_BASE(b);
     float s0 = 0.0f, s1 = 0.0f;
     bs_kband_set();
     for (int i = 0; i < BS_NB; ++i) {
@@ -218,7 +218,7 @@ static inline void bs_tick(px_engine *e, px_bsyn *b, float x)   /* what moves am
 /* the rate chain around bs_bank (erb_octaves2's): 44.1 -> 11.025 kHz and back */
 static PX_HOT float bs_chain(px_engine *e, float input)
 {
-    px_erb_octave *s = &e->erb_syn;
+    px_erb_octave *s = &e->erb_syn; PX_BASE(s);
     const unsigned pos = s->pos;
     s->input[pos] = input;
     if ((pos & 1) == 0) {
@@ -400,7 +400,7 @@ BS_INL float bs_drones(px_bsyn *b, int open)
 
 static void bs_setup(px_engine *e, int t, const uint8_t *q)
 {
-    px_bsyn *b = &e->bs;
+    px_bsyn *b = &e->bs; PX_BASE(b);
     const int ens = q[0] * BS_ENS_N / 101;       /* ENSEMBLE's VOICE */
     const bs_voice *v = t == PX_SYN_BS_ARCADE ? &BS_ARCADE_V : t == PX_SYN_ENSEMBLE ? &BS_ENS[ens].v : &BS_CHOIR_V;
     float wadd[8]; int two = 0;
@@ -477,7 +477,7 @@ static float bs_wv[PX_MAX_BLOCK];                        /* v107: the bank's out
 /* over a block: the SYN input in, the synth out (no guitar unless the type mixes some in) */
 static void bs_run(px_engine *e, int t, float *xb, int n, float strim)
 {
-    px_bsyn *b = &e->bs;
+    px_bsyn *b = &e->bs; PX_BASE(b);
     const float sr = e->sr;
 #if PX_WP4_ERB
     float *const wv = bs_wv;

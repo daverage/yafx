@@ -339,6 +339,14 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(COST_MEASURED.sources === engineHash(), `pxcost.js was measured on the engine as it is (stamp ${COST_MEASURED.sources}, engine ${engineHash()}): measure again with tools/cost_table.mjs --out, tools/cost_ranges.mjs and tools/cost_validate.mjs, then --write; or, when the validation shows it still holds, --restamp`);
   ok(/^\d{4}-\d\d-\d\d$/.test(COST_MEASURED.date) && /^BlackBox_\d+\.\d+\.\d+$/.test(COST_MEASURED.identity), "pxcost.js carries the date and firmware of its measurement");
   const { COST_MAX, costFit } = await import("../docs/pxcost.js");
+  {                                                      // docs/edcost.js knows when the pedal shares a heavy chain by the firmware's own table (engine/px_tail.h TAIL_COST)
+    const { HEAVY, HEAVY_BASE, HEAVY_VALVE, HEAVY_FROM, HEAVY_WORTH } = await import("../docs/edcost.js"), h = readFileSync(new URL("../engine/px_tail.h", import.meta.url), "utf8");
+    const def = (n) => +h.match(new RegExp(`#define ${n} (\\d+)`))[1], id = ["GATE", "COMP", "PITCH", "SYN", "SFX", "EQ", "MOD", "DRIVE", "FILTER", "BST", "AMP", "CAB", "DELAY", "REVERB"], fw = {};
+    for (const m of h.matchAll(/^ {4}\[PX_B_(\w+)\] = \{(.*)\},$/gm)) { const B = cat.blocks[id.indexOf(m[1])]; fw[B.label] = Object.fromEntries([...m[2].matchAll(/\[(\d+)\] = (\d+)/g)].map((x) => [B.types[+x[1]].name, +x[2]])); }
+    const flat = (t) => Object.entries(t).flatMap(([b, x]) => Object.entries(x).map(([n, c]) => `${b}:${n}=${c}`)).sort().join();
+    ok(Object.keys(fw).length === 13 && flat(fw) === flat(HEAVY) && HEAVY_BASE === def("TAIL_BASE") && HEAVY_VALVE === def("TAIL_VALVE") && HEAVY_FROM === def("TAIL_HEAVY") && HEAVY_WORTH === def("TAIL_WORTH"),
+      "edcost.js: the heavy chain's table is the firmware's");
+  }
   ok(costFit("PIT", "WHAMMY") > costPct("PIT", "WHAMMY") && costFit("PIT", "WHAMMY") < COST_MAX["PIT:WHAMMY"] && costFit("MOD", "CE CHORUS") === costPct("MOD", "CE CHORUS"), "pxcost.js: the fit check counts halfway to the dearest setting, and a type with no range at its default");
   ok(Object.keys(COST_MAX).every((k) => k in COST && COST_MAX[k] >= COST[k] - 3), "pxcost.js: every dearest-setting figure belongs to a listed type and is not below its default");
   ok(costPct("DRV", "POLY OCT FUZZ") > costPct("MOD", "CE CHORUS") * 3 && costPct("PIT", "POLY OCTAVE") > 30 && costPct("GT", "NOISE GATE") < 2, "pxcost.js: POLY OCTAVE is heavy, POLY OCT FUZZ well over a chorus, the gate next to nothing");

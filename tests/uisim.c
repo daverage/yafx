@@ -651,9 +651,9 @@ static int gestures(void)
     GCHECK(ui_mode == M_TUNER && cur_preset == 9, "PATCH mode: a hold takes its preset step back and opens the tuner");
     hold(1u << UB_FSDN, 60); hold(0, 400);
     ui_gs[1] = 0xFF; tap(UB_FSUP); hold(0, 120); tap(UB_FSUP); hold(0, 400);
-    GCHECK(PRESET.on[PX_B_COMP] == 0, "PATCH mode: a double tap runs no gesture");
+    { px_preset_t as; st_get(cur_preset, &as); GCHECK(PRESET.on[PX_B_COMP] == as.on[PX_B_COMP], "PATCH mode: a double tap runs no gesture"); }   /* (as the slot it stepped to has it) */
     /* v100: SCENE mode: the press steps the scene at once; a double tap or a hold takes the step(s) back, then its action runs */
-    load_preset(9); cur_preset = 9; ui_scene_enable(1); ui_scene_switches(1); hold(0, 400);
+    load_preset(9); cur_preset = 9; PRESET.on[PX_B_COMP] = 0; ui_scene_enable(1); ui_scene_switches(1); hold(0, 400);   /* (COMP off in all three scenes, whatever the factory preset has) */
     ui_gs[0] = 0xFF; ui_gs[1] = UI_GA_TUNER; ui_gs[2] = PX_B_COMP; ui_gs[3] = 0xFF; PRESET.on[PX_B_COMP] = 0;
     tap(UB_FSUP); hold(0, 500);
     GCHECK(ui_scene_mode && ui_scene == 1u && PRESET.on[PX_B_COMP] == 0, "SCENE mode: a single tap steps A to B at once, no gesture");

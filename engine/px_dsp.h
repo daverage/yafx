@@ -258,6 +258,7 @@ typedef struct { float b0, b1, a1, z; } px_op;         /* first-order section (R
 #define PX_CABT 8                                      /* cabinet detail: sparse taps (mic comb, back wave) */
 typedef struct { float tg[PX_CABT], m[PX_CABM][3], dg; uint8_t ti[PX_CABT]; int nt; } px_cabd;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
+typedef struct { float c[6], t[6], hk, l, h, z; } px_fflite;   /* FUZZ FACE (engine/px_fflite.h): gain, the two filters, the two limits, VOLUME: now and wanted; hk 0: not set up */
 /* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
     float p0, p1, p2, rec, g, thr, close, floor, krel, kfast, katt, krec;
@@ -441,7 +442,7 @@ typedef struct px_engine_s {
     px_preset_t cur;
 
     float dc_x1, dc_y1, odc_x1, odc_y1, dn;
-    float rig_dn;                                      /* the same for the restored blocks, which may run on the other core (px_tail_*) */          /* dn: alternating 1e-15 anti-denormal offset */
+    float rig_dn;                                      /* the same for the AMP, which may run on the other core (px_tail_*) */          /* dn: alternating 1e-15 anti-denormal offset */
 
     /* gate */
     float gate_env, gate_g, gate_thr, gate_rel, gate_close, gate_open_step;
@@ -506,7 +507,7 @@ typedef struct px_engine_s {
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     float fz_env, fz_m, fft_a, fft_k, fft_lp;           /* the guitar-volume stand-in and FUZZ FACE's TONE (0.19) */
-    px_ff ff;                                          /* BST FUZZ FACE: the two-transistor circuit, solved per sample (engine/px_pedals.h) */
+    px_fflite fl;                                      /* DRIVE FUZZ FACE: the circuit's fitted model (engine/px_fflite.h); its half-bands are os_drv */
     px_range_master range_master;
     px_bmboost bmboost;
     px_enhance enh;                                    /* SFX ENHANCE v4 (about 40 bytes); set up by pxe_init in px_engine_init and when the SFX type or on/off changes */
@@ -546,6 +547,9 @@ typedef struct px_engine_s {
     uint32_t pf[PX_PF_N];                              /* v38: time spent per block (px_clock ticks); 0.11.0: then the output stage, the input stage, the firmware's I/O (PX_PF_*) */
     float pfs[PX_NBLK];                                /* v75: each block's time per call, smoothed (ticks): what px_engine_heaviest ranks */
     uint16_t shed;                                     /* v75: blocks switched off by the load safeguard (px_engine_shed): bit b = block b */
+    /* a shed block leaves its level behind: sge: each block's energy in and out, smoothed over the playing; sgn: the gain that stands in for it (1: not shed);
+     * sgl: that gain at the end of the last block (a change is ramped); sgb: the same energies for the whole chain (px_engine_bypass) */
+    float sge[PX_NBLK][2], sgn[PX_NBLK], sgl[PX_NBLK], sgb[2];
     /* v75: the global settings (px_global_t) and what they run: the input high-pass, the output EQ and limiter */
     px_global_t glob;
     px_bq g_hp, g_eq[5];
@@ -639,6 +643,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p);
 int  px_engine_heaviest(const px_engine *e);
 void px_engine_shed(px_engine *e, int b);
 void px_engine_unshed(px_engine *e);
+void px_engine_bypass(const px_engine *e, const float *in, float *out, int n);   /* the safety BYPASS: the dry guitar at the level the preset had */
 void px_engine_unshed1(px_engine *e, int b);          /* D4: one shed block back */
 void px_engine_prepare(const px_engine *e, const px_preset_t *p);
 void px_engine_process(px_engine *e, const float *in, float *out, int n);

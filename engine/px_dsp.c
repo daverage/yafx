@@ -102,12 +102,28 @@ static inline float bq_run(px_bq *b, float x)
     b->z2 = b->b2 * x - b->a2 * y;
     return y;
 }
+/* PX_UNROLL(n) before a loop: n passes for each jump back, the same operations in the same order. The pedal's compiler (LLVM 23) leaves
+ * the hot ones as they are, a jump back costs 7 to 10 cycles, and these are too long for the hardware loop (tools/reploops.py) */
+#if defined(__PI32V2__) && __clang_major__ >= 20
+#define PX_PRAGMA(x) _Pragma(#x)
+#define PX_UNROLL(n) PX_PRAGMA(clang loop unroll_count(n))
+/* PX_BASE(p): a struct deep in px_engine is addressed from its own start. Without it this compiler counts every field from the engine's start, out of a
+ * load's reach, and keeps the fields' addresses on the stack: two loads and a wait for each. No code of its own */
+#define PX_BASE(p) __asm__("" : "+r"(p))
+/* PX_NEAR(e, f): the same for the engine's own fields: from here on they are reached from the field f, as if e pointed there */
+#define PX_NEAR(e, f) do { char *b_ = (char *)(e) + offsetof(px_engine, f); PX_BASE(b_); (e) = (px_engine *)(void *)(b_ - offsetof(px_engine, f)); } while (0)
+#else
+#define PX_UNROLL(n)
+#define PX_BASE(p) ((void)0)
+#define PX_NEAR(e, f) ((void)0)
+#endif
 /* the same over a buffer, in place: the coefficients and state in registers through the loop (same operations, same
  * result as bq_run sample by sample) */
 static void bq_block(px_bq *q, float *b, int n)
 {
     const float b0 = q->b0, b1 = q->b1, b2 = q->b2, a1 = q->a1, a2 = q->a2;
     float z1 = q->z1, z2 = q->z2;
+    PX_UNROLL(4)
     for (int k = 0; k < n; k++) {
         const float x = b[k], y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;
@@ -719,37 +735,38 @@ static void setname(px_preset_t *p, const char *s)
 enum { NPRESETS = 52, NFACTORY = 31 };   /* the rest up to 52 are user slots, blank; D5: 27..29 are the parallel-routing presets; 30, 31: NAM */
 int px_preset_count(void) { return NPRESETS; }
 void px_preset_base(px_preset_t *p) { base_preset(p); }
-/* Factory presets (v75: a bank in groups; tools/research/preset_levels.c matches their loudness). v99: 26 factory presets, one or two per common use
+/* Factory presets (v75: a bank in groups; tools/research/preset_levels.c matches their loudness). v99: 26 factory presets (31 now), one or two per common use
  * of each effect, and 26 user slots (27..52), blank (INIT NN: the gate only) until the player saves there. Each is the blank base (the gate on, everything else off)
  * with up to six blocks switched on; lvl is its PRESET LEVEL (the gate block's 3rd setting, 50 = 0 dB, 0.3 dB a step; 0 here means 50) as calibrated, so that every sound
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
- *   01..05 clean, boost and dynamics   06..08 drive and fuzz   09..11 wah   12..17 modulation   18..20 pitch   21..24 synths   25..26 special effects and utility */
+ *   01..05 clean, boost, amp and dynamics   06..08 drive and fuzz   09..11 wah and talk box   12..17 modulation, bass   18..20 pitch   21..24 synths   25..26 special effects
+ * After 0.20.0: 04, 05, 10, 12, 16, 18 and 26 are new (were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES, NOISY ROOM); the others keep their slots */
 typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; uint8_t rt_ga, rt_gb; uint16_t rt_bmask; } fact_spec;   /* rt_ga != 0: parallel routing, split after the gate, merge at the end, rt_bmask = the blocks on branch B */   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
-    /* 01..05 clean, boost and dynamics */
+    /* 01..05 clean, boost, amp and dynamics */
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
     {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
     {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 50, 0)}},
-    {"EP PUSH",       38, {FB(PX_B_BST, PX_BST_EPBOOST, 40, 30, 0, 0, 0), FB(PX_B_MOD, PX_MOD_CHORUS, 28, 45, 35, 0, 0)}},
-    {"SLOW SWELL",    38, {FB(PX_B_COMP, PX_CMP_SWELL, 55, 50, 50, 0, 0)}},
+    {"SURF TWIN",      4, {FB(PX_B_COMP, PX_CMP_STUDIO, 30, 40, 15, 60, 0), FB(PX_B_AMP, PX_AMP_TWIN, 30, 45, 45, 60, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 55, 50, 0, 0), FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 45, 50, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 50, 55, 30, 50, 0)}},
+    {"SHIMMER SWELL", 31, {FB(PX_B_COMP, PX_CMP_SWELL, 45, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_TAPE, 35, 40, 30, 45, 20), FB(PX_B_REVERB, PX_REV_SHIMMER, 65, 50, 40, 45, 0)}},
     /* 06..08 drive and fuzz */
     {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}},
     {"SILICON FUZZ",  54, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 100, 50, 100)}},
     {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 90, 100)}},
-    /* 09..11 wah */
+    /* 09..11 wah and talk box */
     {"ENV WAH",       53, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
-    {"LFO WAH",       49, {FB(PX_B_FILTER, PX_FLT_AUTOWAH, 40, 60, 55, 50, 0)}},
+    {"TALK BOX",      50, {FB(PX_B_COMP, PX_CMP_SQUASH, 45, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_TALKBOX, 10, 50, 50, 50, 50)}},
     {"FUZZ + WAH",    50, {FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}},
-    /* 12..17 modulation */
-    {"CE CHORUS",     50, {FB(PX_B_MOD, PX_MOD_CHORUS, 30, 50, 50, 0, 0)}},
+    /* 12..17 modulation, bass guitar */
+    {"80S CLEAN",     51, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_MOD, PX_MOD_DIMENSION, 60, 60, 0, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 20, 50, 0), FB(PX_B_REVERB, PX_REV_PLATE, 45, 55, 22, 0, 0)}},
     {"JET FLANGER",   51, {FB(PX_B_MOD, PX_MOD_FLANGER, 30, 60, 50, 45, 55)}},
     {"PHASE 90",      51, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 50, 0, 0, 0)}},
     {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
-    {"SURF TREM",     51, {FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 55, 50, 0, 0)}},
+    {"BASS GUITAR",   50, {FB(PX_B_PITCH, PX_PIT_BASS, 0, 100, 50, 50, 50), FB(PX_B_COMP, PX_CMP_STUDIO, 40, 40, 50, 60, 0)}},
     {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
     /* 18..20 pitch */
-    {"POLY OCTAVES",  48, {FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}},
+    {"SMART THIRDS",  57, {FB(PX_B_PITCH, PX_PIT_SMARTHARM, 0, 0, 55, 60, 0), FB(PX_B_DRIVE, PX_DRV_TS9, 45, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 28, 30, 20, 50, 0)}},
     {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
     {"-1 STEP",       50, {FB(PX_B_PITCH, PX_PIT_PROPITCH, 42, 50, 100, 0, 0)}},   /* v106: PITCH SHIFT -2 semitones, fully wet (was DETUNE); 0.9.0: named -1 STEP (was DROP D) */
     /* 21..24 synths */
@@ -757,15 +774,15 @@ static const fact_spec FACT[] = {
     {"JAZZ ORGAN",    62, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 5, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
     {"STRING PAD",    50, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
     {"SYNTH BASS",    51, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
-    /* 25..26 special effects and utility */
+    /* 25..26 special effects */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
-    {"NOISY ROOM",    51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 67, 20, 0, 0, 0), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 35, 50, 50, 0)}},
+    {"FEEDBACK LEAD", 11, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 50, 20, 0, 0, 0), FB(PX_B_SFX, PX_SFX_FEEDBACK, 70, 45, 0, 40, 40), FB(PX_B_AMP, PX_AMP_SHIRLEY, 60, 50, 55, 50, 50), FB(PX_B_CAB, PX_CAB_412GB, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 15, 45, 0)}},
     /* 27..29 parallel routing (D5): A = the guitar, B = a second sound under or beside it */
     {"PAD + CLEAN",   45, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}, 80, 55, 1u << PX_B_SYN},
-    {"PARALLEL FUZZ", 66, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}, 80, 50, 1u << PX_B_DRIVE},
+    {"PARALLEL FUZZ", 64, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}, 80, 50, 1u << PX_B_DRIVE},
     {"GUITAR + OCT",  37, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}, 80, 60, 1u << PX_B_PITCH},
     /* 30..31 a NAM amp with its cabinet (MODEL 2 = TWIN, 33 = MARK IV) */
-    {"NAM CLEAN",      7, {FB(PX_B_AMP, PX_AMP_NAM, 2, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 50, 50, 20, 40, 0)}},
+    {"NAM CLEAN",         7, {FB(PX_B_AMP, PX_AMP_NAM, 2, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 50, 50, 20, 40, 0)}},
     {"NAM LEAD",      14, {FB(PX_B_AMP, PX_AMP_NAM, 33, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_412V30, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 21, 30, 20, 50, 30)}},
 };
 typedef char fact_count_check[sizeof FACT / sizeof FACT[0] == NFACTORY ? 1 : -1];   /* the table holds exactly the factory slots */
@@ -1636,12 +1653,13 @@ static void ofz_reset(px_engine *e)
     e->ofz.fuzz.dcs = e->ofz.lp = 0.0f;
 }
 #include "px_rig.h"                                    /* the original's drives, amps, NAM, cabinets, delays and reverbs: setup */
+#include "px_fflite.h"                                 /* FUZZ FACE: setup */
 static void rc_drv(px_engine *e)
 {
     const uint8_t *q = e->cur.p[PX_B_DRIVE];
     const float sr = e->sr;
     const int t = (e->cur.type[PX_B_DRIVE] % PX_DRV_COUNT);
-    if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); if (rig_drive(t)) rig_drive_reset(e); e->ofz.type = t; }
+    if (t != e->ofz.type) { if (t == PX_DRV_OCTFUZZ) ofz_reset(e); if (rig_drive(t)) rig_drive_reset(e); if (t == PX_DRV_FUZZFACE) e->fl.hk = 0.0f; e->ofz.type = t; }
     switch (t) {
     case PX_DRV_OCTFUZZ: {                             /* DOWN, UP, FUZZ, TONE, LEVEL */
         const float a = f01(q[0]), b = f01(q[1]), f = f01(q[4]);
@@ -1657,7 +1675,8 @@ static void rc_drv(px_engine *e)
     case PX_DRV_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
     case PX_DRV_TS9: case PX_DRV_KLON: case PX_DRV_M77: case PX_DRV_HM2: rc_rig_drive(e, t); break;
     default:                                           /* FUZZ, VOLUME, TONE, BIAS, TRANSISTOR */
-        pxp_ff_set(&e->ff, (float)q[0], (float)q[1], 50.0f /* the pickup: P90 */, (float)q[3], (float)q[4]);
+        if (e->fl.hk == 0.0f) { memset(&e->fl, 0, sizeof e->fl); memset(e->os_drv, 0, sizeof e->os_drv); }   /* from silence */
+        fl_set(&e->fl, sr, q);
         e->fft_a = fuzz_tone_a(q[2]); e->fft_k = onepole_k(sr, 1.0f / (2.0f * PI_F * 1500.0f));
         break;
     }
@@ -1976,7 +1995,7 @@ static void bst_reset(px_engine *e)
     memset(&e->signature, 0, sizeof e->signature);
 }
 /* v99: DRIVE's and FILTER's circuits to rest */
-static void drv_reset(px_engine *e) { pxp_ff_init(&e->ff, e->sr); memset(&e->ad, 0, sizeof e->ad); }
+static void drv_reset(px_engine *e) { e->fl.hk = 0.0f; memset(&e->ad, 0, sizeof e->ad); }
 static void flt_reset(px_engine *e) { pxp_vw_init(&e->vw, e->sr); memset(&e->flt, 0, sizeof e->flt); }
 void px_engine_init(px_engine *e, float sr)
 {
@@ -1997,6 +2016,8 @@ void px_engine_init(px_engine *e, float sr)
 void px_engine_set(px_engine *e, const px_preset_t *p)
 {
     e->shed = 0;                                       /* v75: a new preset: nothing shed */
+    memset(e->sge, 0, sizeof e->sge); e->sgb[0] = e->sgb[1] = 0.0f;
+    for (int b = 0; b < PX_NBLK; b++) e->sgn[b] = e->sgl[b] = 1.0f;
 #if PX_WP4_ERB
     tail_reset();                                      /* (the caller has stopped the other core) */
 #endif
@@ -2085,11 +2106,11 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
     e->triode.level = valve_output_gain(p->valve_level);
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     for (int b = 0; b < PX_NBLK; b++)                  /* v75: a shed block that is switched or given another type is the user's again */
-        if (old.on[b] != p->on[b] || old.type[b] != p->type[b]) e->shed &= (uint16_t)~(1u << b);
+        if (old.on[b] != p->on[b] || old.type[b] != p->type[b]) { e->shed &= (uint16_t)~(1u << b); e->sge[b][0] = e->sge[b][1] = 0.0f; }
     const int ff_enabled = p->on[PX_B_DRIVE] && !old.on[PX_B_DRIVE]
                         && p->type[PX_B_DRIVE] == PX_DRV_FUZZFACE;
     if (ff_enabled) {
-        pxp_ff_init(&e->ff, e->sr);
+        e->fl.hk = 0.0f;
         rc_drv(e);
     }
     px_may_load = 0;
@@ -2168,6 +2189,30 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
         lv_arm(e, 0);                                  /* v107: a change that is not the patch volume: the leveller measures again from where it is */
 }
 /* ---- v75: load shedding ---- */
+/* What a shed block did to the level stays: without it a boost, an amp or a compressor that goes takes 10 to 20 dB with it. The energies in and out of
+ * every running block (every 4th sample, over about half a second of playing; not while it fades) give the gain the signal gets in its place. */
+static inline float sg_en(const float *x, int n) { float s = 0.0f; for (int k = 0; k < n; k += 4) s += x[k] * x[k]; return s; }
+static inline void sg_put(float *q, float in, float out, int n)
+{
+    if (in < 0.25e-6f * (float)n) return;              /* under -60 dBFS: not playing */
+    q[0] += (in - q[0]) * 0.003f; q[1] += (out - q[1]) * 0.003f;
+}
+static float sg_gain(const float *q, float none)       /* none: nothing was played yet */
+{
+    if (q[0] <= 0.0f) return none;
+    const float g = sqrtf(q[1] / q[0]);
+    return g < 0.03f ? 0.03f : g > 30.0f ? 30.0f : g;
+}
+static inline void sg_ramp(float *x, int n, float a, float z)
+{
+    const float d = (z - a) / (float)n;
+    for (int k = 0; k < n; k++) { a += d; x[k] *= a; }
+}
+void px_engine_bypass(const px_engine *e, const float *in, float *out, int n)
+{
+    const float g = sg_gain(e->sgb, e->patch_g);
+    for (int k = 0; k < n; k++) out[k] = in[k] * g;
+}
 /* D4: with parallel routing, a block that is the only one running on its branch is the branch's whole sound: shedding it silences the branch. It is
  * passed over for the heaviest block that leaves every branch sounding, unless that one saves less than half as much (then the load would stay over
  * and the BYPASS, which silences everything, would follow). */
@@ -2204,6 +2249,7 @@ void px_engine_shed(px_engine *e, int b)
 {
     if (b < 0 || b >= PX_NBLK || b == PX_B_GATE || (e->shed >> b & 1)) return;
     e->shed |= (uint16_t)(1u << b);
+    e->sgn[b] = sg_gain(e->sge[b], 1.0f);
     px_engine_knobs(e, &e->cur);                       /* the same settings: the block fades out */
 }
 void px_engine_unshed(px_engine *e)
@@ -2224,7 +2270,7 @@ static void px_tick(px_engine *e)
     }
     for (int b = 0; b < PX_NBLK; b++) {
         e->bfa[b] = e->bf[b];
-        if (!e->bfd[b]) continue;
+        if (!e->bfd[b]) { if (!(e->shed >> b & 1)) e->sgn[b] = 1.0f; continue; }   /* (back, or the player's again) */
         float f = e->bf[b] + (float)e->bfd[b] * (1.0f / (float)PX_FADE_TICKS);
         if (f >= 1.0f) { f = 1.0f; e->bfd[b] = 0; }
         else if (f <= 0.0f) { f = 0.0f; e->bfd[b] = 0; e->run.on[b] = 0; }
@@ -2467,6 +2513,7 @@ static void td_aa_track(px_engine *e, float r, float rt)   /* the shifter's anti
 }
 static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int n0, float strim)
 {
+    PX_NEAR(e, dt);
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
     float blend = e->ps_whammy_blend;
     td_aa_track(e, r, rt);
@@ -2480,6 +2527,7 @@ static __attribute__((noinline)) void td_whammy_run(px_engine *e, float *xb, int
 }
 static __attribute__((noinline)) void td_bass_run(px_engine *e, float *xb, int n0, float strim)   /* BASS SIM: an octave down, then the bass */
 {
+    PX_NEAR(e, dt);
     td_set_ratio(&e->dt, e->ps_rt);
     for (int k = 0; k < n0; ++k) xb[k] = td_sample(&e->dt, xb[k]);
     e->dn = ((n0 - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2487,6 +2535,7 @@ static __attribute__((noinline)) void td_bass_run(px_engine *e, float *xb, int n
 }
 static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, float strim)   /* WP10: time-domain voice per sample; the dry is mixed in only if MIX < 100 */
 {
+    PX_NEAR(e, dt);
     const float mm = e->psh.mix, rt = e->ps_rt, gl = e->ps_glide; float r = e->ps_r;
     if (e->dt_type == PX_PIT_WHAMMY) { td_whammy_run(e, xb, n0, strim); return; }
     if (e->dt_type == PX_PIT_BASS) { td_bass_run(e, xb, n0, strim); return; }
@@ -2511,6 +2560,7 @@ static __attribute__((noinline)) void td_run(px_engine *e, float *xb, int n0, fl
 }
 static __attribute__((noinline)) void pitch_run(px_engine *e, int type, float *xb, int n0, float strim)
 {
+    PX_NEAR(e, pog);
     if ((1u << type) & ((1u << PX_PIT_HARMONY2) | (1u << PX_PIT_DETUNE) | (1u << PX_PIT_PROPITCH) | (1u << PX_PIT_WHAMMY) | (1u << PX_PIT_BASS) | (1u << PX_PIT_SMARTHARM)))   /* one mask test: a chain of compares grew this frame by 8 bytes */
         { td_run(e, xb, n0, strim); return; }          /* WP10 (its own function: pitch_run's frame stays the default build's, the second core's stack has no room on the POLY OCTAVE path) */
     if (type == PX_PIT_LOWEST_HQ) {
@@ -2720,7 +2770,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const int flt_t = p->type[PX_B_FILTER] % PX_FLT_COUNT;
     const int syn_t = p->type[PX_B_SYN];               /* (a retired or unknown type is not run: px_syn_runs) */
     /* the blocks to run, in this preset's order (GATE always: it carries the anti-denormal offset) */
-    uint8_t st[PX_NBLK + 3];                           /* (D3: 0xF0 + n marks a split / swap / merge of the parallel routing) */
+    uint8_t st[PX_NBLK + 3];                           /* (D3: 0xF0 + n marks a split / swap / merge of the parallel routing; 0xE0: only a shed block's gain) */
+    static float pa[PX_NBLK + 3], pz[PX_NBLK + 3];     /* the gain after each: the shed blocks' that followed it (static: CPU1's stack is small) */
     float tr[PX_NBLK + 3];                             /* each block's level trim */
     int ns = 0;
     const int rt = p->rt_split && px_routing_ok(p, e->ord) ? p->rt_split : 0;
@@ -2729,19 +2780,25 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     const int sfx_gone = px_type_retired(PX_B_SFX, sfx_t);
     int rt_n[4] = {0, 0, 0, 0};                        /* the blocks that run in each part (a branch with none is silent: see the merge) */
     for (int pass = 0; pass < (rt ? 4 : 1); pass++) {
-    if (pass) st[ns++] = (uint8_t)(0xF0 + pass - 1);
+    if (pass) { pa[ns] = pz[ns] = 1.0f; st[ns++] = (uint8_t)(0xF0 + pass - 1); }
     for (int i = 0; i < PX_NBLK; i++) {
         int b = e->ord[i];
         if (rt) {                                      /* pass 0: before the split; 1: branch A; 2: branch B; 3: after the merge */
             const int seg = i < rt ? 0 : i < rt_m ? (px_rt_branch_b(p, b) ? 2 : 1) : 3;
             if (seg != pass) continue;
         }
-        if (b != PX_B_GATE && !p->on[b]) continue;
+        if (b != PX_B_GATE && !p->on[b]) {
+            if (e->sgn[b] != 1.0f || e->sgl[b] != 1.0f) {   /* shed: its gain goes on the block before it (so the tail's cut, px_tail.h, stays where it is) */
+                if (!ns || st[ns - 1] >= 0xF0) { st[ns] = 0xE0; tr[ns] = pa[ns] = pz[ns] = 1.0f; ns++; }
+                pa[ns - 1] *= e->sgl[b]; pz[ns - 1] *= e->sgn[b]; e->sgl[b] = e->sgn[b];
+            }
+            continue;
+        }
         if (b == PX_B_SYN && !px_syn_runs(syn_t)) continue;   /* Synth2: a retired SYNTH type is bypassed (docs/research/synth2/SYNTH2-PLAN.md) */
         if (b == PX_B_PITCH && pit_t == PX_PIT_DROP) continue;
         if (b == PX_B_DRIVE && px_type_retired(b, drv_t)) continue;   /* CONTINUUM: a stored one is bypassed */
         if (b == PX_B_SFX && sfx_gone) continue;   /* APPLAUSE was removed, and v75 moved three pedals to BST: a stored one is bypassed, its settings kept */
-        tr[ns] = e->btr[b];
+        tr[ns] = e->btr[b]; pa[ns] = pz[ns] = 1.0f; e->sgl[b] = e->sgn[b];
         if (b == PX_B_MOD && e->mod_mix < 0.5f &&
             (mod_t == PX_MOD_CHORUS || mod_t == PX_MOD_DIMENSION ||
              mod_t == PX_MOD_FLANGER || mod_t == PX_MOD_UNIVIBE))
@@ -2772,11 +2829,14 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     /* v37: block by block over the n samples (each block's state stays in registers through its loop; the order of
      * each sample's operations is unchanged, so the output is the same as sample by sample) */
     float xb[PX_MAX_BLOCK], sg[PX_MAX_BLOCK], hf[PX_MAX_BLOCK];
+    {
+    float dn = e->dn, x1 = e->dc_x1, y1 = e->dc_y1;
     for (int k = 0; k < n; k++) {
-        e->dn = (k & 1) ? 1e-15f : -1e-15f;            /* anti-denormal (-300 dB): digital silence never decays */
-        float x = in[k] + e->dn;
-        { float y = x - e->dc_x1 + 0.9995f * e->dc_y1; e->dc_x1 = x; e->dc_y1 = y; x = y; }
-        xb[k] = x;
+        dn = (k & 1) ? 1e-15f : -1e-15f;               /* anti-denormal (-300 dB): digital silence never decays */
+        const float x = in[k] + dn, y = x - x1 + 0.9995f * y1;
+        x1 = x; y1 = y; xb[k] = y;
+    }
+    e->dn = dn; e->dc_x1 = x1; e->dc_y1 = y1;
     }
     if (e->g_hp_on) bq_block(&e->g_hp, xb, n);         /* v75: the global input high-pass */
     hum_input(e, xb, n);
@@ -2792,17 +2852,18 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     tail_item it[TAIL_N];
 #if PX_WP4_ERB
     int rig = 0;
-    while (nf > 0 && st[nf - 1] < 0xF0 && tail_kind(st[nf - 1])) rig |= st[--nf] >= PX_B_AMP;
+    while (nf > 0 && st[nf - 1] < 0xE0 && tail_kind(st[nf - 1])) rig |= st[--nf] >= PX_B_AMP;
     const int want = px_tail_on && rig && n == PX_MAX_BLOCK;
     const int here = !want && tp.st != TP_ON;          /* the whole chain on this core */
     if (here) { nf = ns; tp.st = TP_OFF; }
-    for (int s = 0; s < nf; s++) if (st[s] < 0xF0 && (tp.mask >> st[s] & 1u)) { tail_join(); break; }   /* (it was the tail's until now) */
+    for (int s = 0; s < nf; s++) if (st[s] < 0xE0 && (tp.mask >> st[s] & 1u)) { tail_join(); break; }   /* (it was the tail's until now) */
 #endif
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
-        if (sblk < 0xF0 && tail_kind(sblk)) {
+        if (sblk == 0xE0) { sg_ramp(xb, n, pa[s], pz[s]); continue; }
+        if (sblk < 0xE0 && tail_kind(sblk)) {
             const float fa = e->bfa[sblk], fz = e->bf[sblk];
-            tail_item t = { (uint8_t)sblk, (uint8_t)(sblk == PX_B_MOD ? mod_t : 0), fa < 1.0f || fz < 1.0f, tr[s], fa, fz };
+            tail_item t = { (uint8_t)sblk, (uint8_t)(sblk == PX_B_MOD ? mod_t : 0), fa < 1.0f || fz < 1.0f, tr[s], fa, fz, e->sgn[sblk], pa[s], pz[s] };
             if (s >= nf) { it[s - nf] = t; continue; }
             tail_one(e, &t, xb, n);
             e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;
@@ -2828,14 +2889,15 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         const float fa = e->bfa[sblk], fz = e->bf[sblk];
         const int fading = p->on[sblk] && (fa < 1.0f || fz < 1.0f);   /* (GATE runs off too: not a fade) */
         static float dryb[PX_MAX_BLOCK];               /* (static: CPU1's stack is small, and tail_one has one of its own) */
-        if (fading) for (int k = 0; k < n; k++) dryb[k] = xb[k];
+        if (fading) { const float dg = e->sgn[sblk]; for (int k = 0; k < n; k++) dryb[k] = xb[k] * dg; }
+        const float se = sg_en(xb, n);
         /* v40.4: the blocks that run over the block pass by pass (above); the others sample by sample, below */
         if (sblk == PX_B_SYN && syn_t == PX_SYN_HAMMOND2) { organ_run(e, xb, n, strim); goto faded; }
         if (sblk == PX_B_SYN && px_syn_bs(syn_t)) { bs_run(e, syn_t, xb, n, strim); goto faded; }
         if (sblk == PX_B_DRIVE && rig_drive(drv_t)) { rig_run(e, sblk, xb, n, strim); e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) {
             fz_vol(e, xb, n);
-            pxp_ff_block(&e->ff, xb, n, strim);
+            fl_run(&e->fl, e->os_drv, xb, n, strim);
             if (e->fft_a != 0.0f) for (int k = 0; k < n; k++) { const float x = xb[k]; e->fft_lp += e->fft_k * (x - e->fft_lp); xb[k] = x + e->fft_a * (x - e->fft_lp); }   /* TONE: treble off, never on */
             e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }   /* v107: over the block */
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_OCTFUZZ) {   /* v99 (was SYNTH): the octaves on its own bank, the Fuzz Face clipper, tone, level */
@@ -2950,7 +3012,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             const float dg = (fz - fa) / (float)n;
             float g = fa;
             for (int k = 0; k < n; k++) { g += dg; xb[k] = dryb[k] + (xb[k] - dryb[k]) * g; }
-        }
+        } else sg_put(e->sge[sblk], se, sg_en(xb, n), n);
+        if (pa[s] != 1.0f || pz[s] != 1.0f) sg_ramp(xb, n, pa[s], pz[s]);
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
 #if PX_WP4_ERB
@@ -2982,15 +3045,18 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         const float c = e->lm_base * e->lv_crest * pg * e->lm_post * (e->lv_on ? e->lv_gt : 1.0f) / e->lv_meas;
         if (c < lim_c) lim_c = c;
     }
+    float x1 = e->odc_x1, y1 = e->odc_y1, lv_g = e->lv_g, lim_g = e->g_lim_g;   /* (in registers through the loop) */
+    const float lv_gt = e->lv_gt, lv_k = e->lv_k; const int lv_on = e->lv_on;
+    { const float g = lv_on ? pg * lv_g : pg; sg_put(e->sgb, sg_en(in, n), sg_en(xb, n) * g * g, n); }
     for (int k = 0; k < n; k++) {
         float x = xb[k];
-        { float y = x - e->odc_x1 + 0.9990f * e->odc_y1; e->odc_x1 = x; e->odc_y1 = y; x = y; }
+        { float y = x - x1 + 0.9990f * y1; x1 = x; y1 = y; x = y; }
         x *= pg;
-        if (e->lv_on) { e->lv_g += (e->lv_gt - e->lv_g) * e->lv_k; x *= e->lv_g; }   /* v107: the leveller's correction */
+        if (lv_on) { lv_g += (lv_gt - lv_g) * lv_k; x *= lv_g; }   /* v107: the leveller's correction */
         if (lim_c > 0.0f) {                             /* v75: the global limiter: the gain falls to the ceiling at once (a third of the way a sample) and comes back with a time constant of ~57 ms at 44.1 kHz (0.0004 a sample; the old text said 2 ms) */
             const float a = px_abs(x), tg = a > lim_c ? lim_c / a : 1.0f;
-            e->g_lim_g += (tg - e->g_lim_g) * (tg < e->g_lim_g ? 0.35f : 0.0004f);
-            x *= e->g_lim_g;
+            lim_g += (tg - lim_g) * (tg < lim_g ? 0.35f : 0.0004f);
+            x *= lim_g;
         }
         {   /* v36: soft limiter instead of a hard clip: transparent up to 0.8, then rounds off smoothly to 1.2 (above full scale on purpose:
              * the firmware's soft knee, px_knee.h, takes the output the rest of the way and stays below 1.0; v115 review) */
@@ -2999,6 +3065,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         out[k] = x;
     }
+    e->odc_x1 = x1; e->odc_y1 = y1; e->lv_g = lv_g; e->g_lim_g = lim_g;
     if (px_clock) e->pf[PX_PF_OUT] += px_clock() - po0;
     }
 }

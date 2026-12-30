@@ -183,7 +183,8 @@ static void dsp_block(void)
     if (!a_bypass && !a_hold && !a_ubyp) {
         for (uint32_t o = 0; o < A_FR; o += PX_MAX_BLOCK)
             px_engine_process(&g_eng, a_in + o, a_out + o, PX_MAX_BLOCK);
-    } else {
+    } else if (a_bypass && !a_hold && !a_ubyp) px_engine_bypass(&g_eng, a_in, a_out, A_FR);   /* the safety BYPASS: at the preset's level (the player's own is the guitar as it is) */
+    else {
         for (uint32_t i = 0; i < A_FR; i++) a_out[i] = a_in[i];
     }
     const uint32_t te1 = fm1_ticks();

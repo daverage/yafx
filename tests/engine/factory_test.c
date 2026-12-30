@@ -1,4 +1,4 @@
-/* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, D5: 3 more with routing, slots 30..52 blank user slots):
+/* The factory bank (v75: 52 slots, engine/px_dsp.c FACT; v99: 26 factory presets, D5: 3 more with routing, 30 and 31 NAM, slots 32..52 blank user slots):
  *  - every slot has a name (letters, digits and a few signs, at most 13), the names are different, the order is a permutation, every setting 0..100
  *  - no retired type anywhere, every type is a live one; a preset's blocks that are on are the ones it names (INIT NN: only the gate)
  *  - the mean is within 0.5 dB of the dry guitar except for the intentional

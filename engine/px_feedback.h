@@ -53,7 +53,7 @@ static __attribute__((noinline)) void fbk_tune(px_fbk *f)
 }
 static __attribute__((noinline)) void fbk_run(px_engine *e, float *xb, int n, float strim)
 {
-    px_fbk *f = &e->fbk; px_mono *m = &f->m;
+    px_fbk *f = &e->fbk; PX_BASE(f); px_mono *m = &f->m; PX_BASE(m);
     if (f->level <= 0.0f) { f->G = 0.0f; f->hold = 0.0f; f->ctr = 0; return; }   /* the stomp not held, or LEVEL 0: no work, the guitar passes */
 #if PX_WP4_ERB
     /* 0.19.9: the tracker's lags on two cores (px_mono.h) in a block where its gate (below) is open at every kept sample: since only falls (to 1, at a pick) or grows by one a sample */

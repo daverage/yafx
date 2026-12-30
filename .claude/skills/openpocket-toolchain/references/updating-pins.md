@@ -1,6 +1,8 @@
 # Updating a pin safely
 
-Two pins exist: the base image digest in `Dockerfile` and the toolchain URL plus SHA-256 in `firmware/setup.sh`.
+Three pins exist: the base image digest in `Dockerfile`, and in `firmware/setup.sh` a URL plus SHA-256 for JieLi's toolchain and for
+pi32v2-llvm, which builds the engine. A new pi32v2-llvm can change the second core's stack use and what is built in (fast code RAM):
+read `docs/research/OPTIMISATION-PLAN.md`, step 4, first.
 
 1. Record the reference first: `node tools/op.mjs clean`, then `node tools/op.mjs package`, and keep a copy of
    `build/SHA256SUMS`.

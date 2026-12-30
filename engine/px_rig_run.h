@@ -15,6 +15,7 @@ static float px_cab_h[64 + 2 * PX_MAX_BLOCK] PX_LO(px_cab_h);   /* the last 64 i
  * inputs laid out in a row (each tap then reads straight on), then the breakup resonators, two at a time */
 static __attribute__((noinline)) void cab_detail_run(px_engine *e, float *xb, int n, float strim)
 {
+    PX_NEAR(e, cab_rb);
     const px_cabd *c = &e->cd;
     float *const h = px_cab_h, *const y = px_cab_h + 64 + PX_MAX_BLOCK;
     float *rb = e->cab_rb;
@@ -113,6 +114,7 @@ PX_AINL static inline float rv_front(px_engine *e, int16_t *m, int p, const int 
 }
 PX_INL static inline float rv_fdn(px_engine *e, float in)
 {
+    PX_NEAR(e, rv_b);
     int16_t *m = e->rv_m; const int p = e->rv_ptr, *b = e->rv_b; const float rq = e->rv_rq;
     float er, d = rv_front(e, m, p, b, rq, in * RV_Q, &er), y[8];
     e->rv_ph1 = wrap1(e->rv_ph1 + e->rv_inc1);
@@ -139,6 +141,7 @@ PX_INL static inline float rv_fdn(px_engine *e, float in)
 }
 PX_INL static inline float rv_plate(px_engine *e, float in)
 {
+    PX_NEAR(e, rv_b);
     int16_t *m = e->rv_m; const int p = e->rv_ptr, *b = e->rv_b; const float rq = e->rv_rq;
     float er, d = rv_front(e, m, p, b, rq, in * RV_Q, &er);
     e->rv_ph1 = wrap1(e->rv_ph1 + e->rv_inc1);
@@ -193,7 +196,7 @@ static inline float dly_tap_at(const int16_t *buf, int N, int w, float d)
     if (i < 0) i += N;
     return dly_read(buf, i, 1.0f - f);
 }
-PX_AINL static inline void dly_loop(px_engine *e, const float *xb, float *wo, int n, const int T, const int M, const int FL,
+PX_AINL static inline void dly_loop(px_engine *e, float *xb, int n, const float strim, const int T, const int M, const int FL,
                                     const int Q, const int S)
 {
     /* v39: in a wet lane its output is heard lg frames late: the taps heard read lg frames less far back, the ones fed
@@ -221,7 +224,7 @@ PX_AINL static inline void dly_loop(px_engine *e, const float *xb, float *wo, in
 #else
             xa = x; tick = 1;
 #endif
-            wo[k] = y1 * mix;
+            xb[k] = (xb[k] + y1 * mix) * strim;
             continue;
         }
 #if PX_HALF_HB
@@ -283,14 +286,14 @@ PX_AINL static inline void dly_loop(px_engine *e, const float *xb, float *wo, in
         if (++w >= N) w = 0;
 #if PX_HALF_HB
         y0 = hb1_tick(&hbu, 0, d); y1 = hb1_tick(&hbu, 1, d); tick = 0;
-        wo[k] = y0 * mix;
+        xb[k] = (xb[k] + y0 * mix) * strim;
 #else
         {   /* v40: a gentle lift of the top (+1 dB at 5 kHz), for what the pair's average and the interpolation take off */
             const float dl = 1.15f * d - 0.15f * dp;
             dp = d; d = dl;
         }
         y0 = y1; y1 = d; tick = 0;
-        wo[k] = 0.5f * (y0 + d) * mix;                 /* v39: the wet part only (wo may be xb: x is read first) */
+        xb[k] = (xb[k] + 0.5f * (y0 + d) * mix) * strim;
 #endif
     }
 #if PX_HALF_HB
@@ -301,23 +304,25 @@ PX_AINL static inline void dly_loop(px_engine *e, const float *xb, float *wo, in
     e->dly_env = env; e->dly_rq = rq; e->dly_dp = dp;
     e->dly_lp.z1 = lp.z1; e->dly_lp.z2 = lp.z2; e->dly_hp.z1 = hp.z1; e->dly_hp.z2 = hp.z2;   /* (the state only: a knob may set the coefficients meanwhile, on the other core) */
 }
-static __attribute__((noinline)) void dly_block(px_engine *e, const float *xb, float *wo, int n, int t)
+static __attribute__((noinline)) void dly_block(px_engine *e, float *xb, int n, int t, float strim)
 {
     /* v98: the types that read one plain tap share a copy (T only picks REVERSE, SPACE and DUAL, so DIGITAL, ANALOG, MEMORY, TAPE and LOFI were the same
      * code). Three copies here, five in the original (code space): plain, plain with modulation and saturation (flutter decided per sample), and the
      * general loop for the rest. The same operations in the same order in each: the sound does not depend on which one runs */
+    PX_NEAR(e, dly_w);
     const int m = e->dly_wow > 0.0f || e->dly_mod > 0.0f, fl = e->dly_flut > 0.0f, q = e->dly_q > 0.0f, s = e->dly_sat > 0.0f;
     const int plain = t != PX_DLY_REVERSE && t != PX_DLY_SPACE && t != PX_DLY_DUAL;
     if (plain && !q) {
-        if (!m && !fl && !s) { dly_loop(e, xb, wo, n, PX_DLY_DIGITAL, 0, 0, 0, 0); return; }
-        if (m && s) { dly_loop(e, xb, wo, n, PX_DLY_DIGITAL, 1, fl, 0, 1); return; }
+        if (!m && !fl && !s) { dly_loop(e, xb, n, strim, PX_DLY_DIGITAL, 0, 0, 0, 0); return; }
+        if (m && s) { dly_loop(e, xb, n, strim, PX_DLY_DIGITAL, 1, fl, 0, 1); return; }
     }
-    dly_loop(e, xb, wo, n, t, m, fl, q, s);                /* (anything else: decided per sample) */
+    dly_loop(e, xb, n, strim, t, m, fl, q, s);                /* (anything else: decided per sample) */
 }
-PX_AINL static inline void rv_loop(px_engine *e, const float *xb, float *wo, int n, const int ALG, const int SP, const int SH,
+PX_AINL static inline void rv_loop(px_engine *e, float *xb, int n, const float strim, const int ALG, const int SP, const int SH,
                                    const int GT)
 {   /* v98: the loop's own state in locals (the tank, rv_plate / rv_fdn, keeps reading rv_ptr, rv_rq and dn from e) */
     const float rv_in = e->rv_in, rv_out = e->rv_out, mix = e->rv_mix, sp_a = e->sp_a, shim = e->rv_shim;
+    const float dg = 1.0f - 0.4f * mix;                /* the dry part */
     const float sh_k = e->sh_k, sh_hk = e->sh_hk, hold = e->rv_hold, gate_rel = e->rv_gate_rel;
     int tick = e->rv_tick, sh_w = e->sh_w, hold_n = e->rv_hold_n;
     float xa = e->rv_xa, y0 = e->rv_y0, y1 = e->rv_y1, env = e->rv_env, fade = e->rv_fade, sh_out = e->sh_out;
@@ -327,8 +332,7 @@ PX_AINL static inline void rv_loop(px_engine *e, const float *xb, float *wo, int
     px_bq hp = e->rv_hp, tone = e->rv_tone;
     int16_t *const sh_buf = e->sh_buf;
     for (int k = 0; k < n; k++) {
-        const float dn = (k & 1) ? 1e-15f : -1e-15f;
-        e->rig_dn = dn;
+        const float dn = (k & 1) ? 1e-15f : -1e-15f;   /* (not in e->rig_dn: the AMP's, maybe on the other core) */
         float x = xb[k];
         float inr = x * rv_in + sh_out + dn;
         if (SP) {                                      /* spring dispersion: chirpy all-pass chain */
@@ -377,7 +381,7 @@ PX_AINL static inline void rv_loop(px_engine *e, const float *xb, float *wo, int
             if (gg < 1e-6f) gg = 0.0f;
             acc *= gg;
         }
-        wo[k] = acc * mix * 1.4f;                          /* v39: the wet part only; the dry part: x * (1 - 0.4 mix) */
+        xb[k] = (x * dg + acc * mix * 1.4f) * strim;
     }
     e->rv_tick = tick; e->sh_w = sh_w; e->rv_hold_n = hold_n;
     e->rv_xa = xa; e->rv_y0 = y0; e->rv_y1 = y1; e->rv_env = env; e->rv_fade = fade; e->sh_out = sh_out;
@@ -385,15 +389,16 @@ PX_AINL static inline void rv_loop(px_engine *e, const float *xb, float *wo, int
     for (int i = 0; i < 6; i++) e->sp_z[i] = sp_z[i];
     e->rv_hp.z1 = hp.z1; e->rv_hp.z2 = hp.z2; e->rv_tone.z1 = tone.z1; e->rv_tone.z2 = tone.z2;   /* (the state only, as above) */
 }
-static __attribute__((noinline)) void rv_block(px_engine *e, const float *xb, float *wo, int n)
+static __attribute__((noinline)) void rv_block(px_engine *e, float *xb, int n, float strim)
 {
+    PX_NEAR(e, rv_b);
     const int alg = e->rv_alg != 0, sp = e->sp_on != 0, sh = e->rv_shim > 0.0f, gt = e->rv_gate != 0;
-    if (!alg && !sp && !sh && !gt) rv_loop(e, xb, wo, n, 0, 0, 0, 0);          /* room, hall, cathedral, ambient */
-    else if (alg && !sp && !sh && !gt) rv_loop(e, xb, wo, n, 1, 0, 0, 0);      /* plate */
-    else rv_loop(e, xb, wo, n, alg, sp, sh, gt);                                 /* spring, shimmer, gated (v98: spring's own copy went, RAM code space) */
+    if (!alg && !sp && !sh && !gt) rv_loop(e, xb, n, strim, 0, 0, 0, 0);          /* room, hall, cathedral, ambient */
+    else if (alg && !sp && !sh && !gt) rv_loop(e, xb, n, strim, 1, 0, 0, 0);      /* plate */
+    else rv_loop(e, xb, n, strim, alg, sp, sh, gt);                                 /* spring, shimmer, gated (v98: spring's own copy went, RAM code space) */
 }
 
-static float px_wb[PX_MAX_BLOCK] PX_LO(px_wb), px_os_p[PX_MAX_BLOCK] PX_LO(px_os_p);
+static float px_os_p[PX_MAX_BLOCK] PX_LO(px_os_p);
 /* The fitted amps' oversampling buffers: a piece of the network's rings, which nothing uses while the AMP type is not NAM
  * (rig_layout loads the model again when it is). Not the drives' (px_os_*): with the chain's end on the second core
  * (px_tail_*) an amp there and a drive here run at the same time. */
@@ -403,6 +408,7 @@ static float px_wb[PX_MAX_BLOCK] PX_LO(px_wb), px_os_p[PX_MAX_BLOCK] PX_LO(px_os
 typedef char px_amp_os_room[(PX_OVERSAMPLE + 6) * PX_MAX_BLOCK * 4u <= RIG_R1_BYTES ? 1 : -1];
 static __attribute__((noinline)) void amp_run(px_engine *e, float *xb, int n, float strim)   /* a fitted amp */
 {
+    PX_NEAR(e, amp_n);
     /* supply sag: slow (~11 ms), its two divisions once a block */
     const float sag_pa = 1.0f / (1.0f + e->amp_sag * e->amp_sagk), sag_pre = 1.0f / (1.0f + e->amp_sag * e->amp_sagk * 0.3f);
     float *const ub = AMP_OS_U, *const pre = px_os_p;
@@ -459,15 +465,11 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
         cab_detail_run(e, xb, n, strim);
         return;
     case PX_B_DELAY:
-        dly_block(e, xb, px_wb, n, p->type[PX_B_DELAY] % PX_DLY_COUNT);
-        for (int k = 0; k < n; k++) xb[k] = (xb[k] + px_wb[k]) * strim;
+        dly_block(e, xb, n, p->type[PX_B_DELAY] % PX_DLY_COUNT, strim);   /* (it and the reverb share no buffer: they may be on different cores, px_tail.h) */
         return;
-    default: {
-        rv_block(e, xb, px_wb, n);
-        const float dg = 1.0f - 0.4f * e->rv_mix;
-        for (int k = 0; k < n; k++) xb[k] = (xb[k] * dg + px_wb[k]) * strim;
+    default:
+        rv_block(e, xb, n, strim);
         return;
-    }
     }
     for (int k = 0; k < n; k++) xb[k] *= strim;
 }

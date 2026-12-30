@@ -93,12 +93,12 @@ static inline float sh_track(px_sharm *h, float x)
 /* one block: the guitar at full level plus the added note at MIX */
 static __attribute__((noinline)) void sh_run(px_engine *e, float *xb, int n, float strim)
 {
-    px_sharm *h = &e->sh; float r = e->ps_r;
+    px_sharm *h = &e->sh; PX_BASE(h); td_t *dt = &e->dt; PX_BASE(dt); float r = e->ps_r;
     if (r <= 0.0f) r = h->rt;
     {   /* the anti-alias low-pass for the higher of the ratio and its target (as td_aa_track, which only the runs build has) */
         const float rm = r > h->rt ? r : h->rt;
-        if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(&e->dt, 0.45f / rm); e->dt_rm = rm; } }
-        else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) e->dt.aab[k] = 0.0f; e->dt.aaz[0] = e->dt.aaz[1] = 0.0f; e->dt_rm = 1.0f; }
+        if (rm > 1.0f) { if (px_abs(rm - e->dt_rm) > 0.004f * rm) { td_lowpass(dt, 0.45f / rm); e->dt_rm = rm; } }
+        else if (e->dt_rm > 1.0f) { for (int k = 0; k < 5; ++k) dt->aab[k] = 0.0f; dt->aaz[0] = dt->aaz[1] = 0.0f; e->dt_rm = 1.0f; }
     }
 #if PX_WP4_ERB
     mo_pctx px; const mo_plan *pl = n >= 16 ? mo_par_begin(&h->m, xb, n, &px) : 0;   /* 0.19.9: the tracker's lags on two cores (px_mono.h) */
@@ -119,8 +119,8 @@ static __attribute__((noinline)) void sh_run(px_engine *e, float *xb, int n, flo
         gt = sh_track(h, x);
         h->g += (gt - h->g) * (gt > h->g ? 0.01f : 0.03f);   /* in over ~2 ms, out over ~0.7 ms */
         r += (h->rt - r) * (h->g < 0.05f ? 1.0f : h->glk);   /* while it is silent the voice jumps to the new interval */
-        td_set_ratio(&e->dt, r);
-        const float wet = td_sample(&e->dt, x);
+        td_set_ratio(dt, r);
+        const float wet = td_sample(dt, x);
         xb[k] = (x + wet * h->mix * h->g) * strim;
     }
     e->ps_r = r; e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;

@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at 0.20.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
+repository at 0.21.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -13,12 +13,12 @@ says so.
 
 The original is a **guitar amp-and-effects multi-effects** (amps, cabinets, neural amp models, drives, delay, reverb).
 YAFX puts **pitch shifting, octaves, waveform-following synths, boosts, scenes and live footswitch control** first. For a long
-time it had no amps, cabinets, delay or reverb; since 0.20.0 it has the original's back, in four blocks of their own. What it still
+time it had no amps, cabinets, delay or reverb; now it has the original's back, in four blocks of their own. What it still
 does not have is your own cabinet impulse responses and the original's pitch-tracking synths. Neither is intended to replace the other.
 
 ## At a glance
 
-| | Original (v42) | YAFX (0.20.0) |
+| | Original (v42) | YAFX (0.21.0) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation; amps, cabinets, delay and reverb beside them |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 14 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, amp, cab, EQ, modulation, delay, reverb. A separate Valve input stage sits ahead of them |
@@ -44,7 +44,7 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 - **Delay and reverb tails** that ring on after a preset change.
 - **The pitch-tracking synths.** They were replaced by the filter-bank and waveform-following synths (v96). Mono Synth, a new one, tracks single notes again.
 
-**Removed once, and back since 0.20.0:** the amp, cabinet, delay and reverb blocks, the NAM engine and the drives TS9, Klon, M77 and HM-2
+**Removed once, and back again:** the amp, cabinet, delay and reverb blocks, the NAM engine and the drives TS9, Klon, M77 and HM-2
 (removed in the v70 and v99 reworks, `548ab03`). [NAM.md](NAM.md) describes the NAM engine.
 
 ## What was added
@@ -62,7 +62,7 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 - **New chord synths:** Ensemble, Choir and Hammond replace the earlier organ, string, choir, brass and pipe types.
 - **Stage view and a better tuner** (v75 onward), USB **reamp** (v102).
 - **Load handling:** shedding a block instead of dropping to bypass. The end of a heavy chain, and NAM, are shared with the second core.
-- **396 MHz** on a BlackBox (0.20.0), with a return to 360 after a crash.
+- **396 MHz** on a BlackBox, with a return to 360 after a crash.
 
 Release notes for every version are in [CHANGELOG.md](CHANGELOG.md).
 
@@ -74,7 +74,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Original OpenPocket presets are not compatible with YAFX.** Back up your presets from the original editor and rebuild your sounds in YAFX. The reverse direction is also incompatible.
-- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.20.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
+- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.21.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
 - **Keep the official firmware file** for your pedal. The installer takes the pedal back to it. See
   [RESCUE.md](RESCUE.md) if a pedal will not boot.
 - **Going back to the original** is also an install from the original's installer page. Your presets from this

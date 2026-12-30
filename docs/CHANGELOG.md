@@ -4,6 +4,20 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.21.0
+
+- **Seven new factory presets:** 04 SURF TWIN, 05 SHIMMER SWELL, 10 TALK BOX, 12 80S CLEAN, 16 BASS GUITAR, 18 SMART THIRDS and 26 FEEDBACK LEAD. They take the places of EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM. A slot you have saved to keeps your preset.
+- **FUZZ FACE is a new, lighter model**, fitted to the solved circuit it replaces and chosen by ear. The controls are the same, and it still cleans up with the guitar's volume. **Your presets that use it will sound slightly different:** on guitar the loudness is within 0.9 dB of the old one and the tone usually within 1 dB (at worst 3.3 dB in one band, silicon at FUZZ 100). Alone it adds 6.5 % load on a BlackBox at 360 MHz. PARALLEL FUZZ was levelled again for it.
+- **Heavy amp chains use both cores.** Without an octave or a synth, a chain whose blocks are heavy enough together now runs its end, from the AMP on, on the second core. Measured on a BlackBox at 360 MHz: TS9 + 5150 + Cab + Delay + HALL 44 % load, where the blocks add up to 59. **This adds 1.5 ms of latency to those presets.** Lighter ones stay as they were.
+- **An effect switched off for overload leaves its level behind.** The preset keeps about the loudness it had, instead of dropping when a boost, a drive or an amp goes. Three overloaded chains on a BlackBox stayed within about 2 dB. The safety BYPASS plays at the preset's loudness too.
+- **Fixed:** a delay before a drive, with a reverb at the end of the chain, shared a buffer with it and could run on both cores at once in presets with an octave or a synth.
+- The audio engine is built with a newer compiler. In a comparison with the old one on a BlackBox, before the last of its tuning, the ten heaviest of 37 presets took 3.5 % less load (38.9 to 37.5 points) and all 37 took 1.7 % less on average. The effects' output is bit for bit the same with either compiler.
+- **The editor's load estimate is right for presets with an amp.** It follows how the pedal shares the work: on newly measured chains with an amp it is off by 1.1 points on average and 12 at most (it was 8 and 39). The "may not fit" warning starts at 74 %; of 232 chains measured on a BlackBox it warns on all 8 that lost a block, and on 11 of the 224 that did not.
+- The load shown beside each effect was measured again. It cannot be compared directly with 0.20.0's, as the empty preset it is counted from read differently.
+- 24 new demos on the Sounds page: amps, NAM, drives, delays, reverbs and the new presets.
+- The fonts are stored packed, which frees 85 KB of flash. The screens are the same, pixel for pixel.
+- Tested on one BlackBox. **Not tested on a Pocket X.** Controls, MIDI, stored presets and the editor protocol (27) are unchanged.
+
 ## YAFX 0.20.0
 
 - **Amps, cabs, delay and reverb are back**, from the original firmware: 8 amps and NAM with 12 models, 7 cabs, 8 delays, 8 reverbs, and the drives TS9, KLON, M77 OD and SWEDE HM-2. They are four new blocks, so there are 14; every existing effect sounds bit for bit the same.

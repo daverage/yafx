@@ -141,7 +141,7 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Amp captures | 30 NAM CLEAN (NAM TWIN, 1x12 US OPEN, HALL), 31 NAM LEAD (NAM MARK IV, 4x12 V30, DIGITAL) |
 | Initially blank | 32–52 (INIT 32 to INIT 52, gate only, LEVEL 0 dB) |
 
-Seven slots changed after 0.20.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
+Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
 measured; the voicing is not yet judged on a pedal).

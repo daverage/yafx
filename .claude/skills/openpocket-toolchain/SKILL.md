@@ -5,7 +5,7 @@ description: Set up and use the OpenPocket firmware toolchain (JieLi clang in a 
 
 # OpenPocket toolchain
 
-The compiler is JieLi's, x86-64 Linux only. Everything runs in one container (`openpocket-build`, base image pinned by
+Two compilers: pi32v2-llvm (LLVM 23) for the engine (`engine/px_dsp.c`), JieLi's, x86-64 Linux only, for the rest and the link. Everything runs in one container (`openpocket-build`, base image pinned by
 digest, toolchain pinned by SHA-256, see `Dockerfile` and `firmware/setup.sh`). The only entry point is
 `node tools/op.mjs <command>` (Node 18+); `make <command>` and the `.bat` files call it. Details: `docs/BUILDING.md`.
 Run commands from the repository root.

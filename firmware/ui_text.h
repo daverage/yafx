@@ -73,6 +73,7 @@ static uint16_t ft_mix(uint16_t fg, uint16_t bg, uint32_t a)   /* a = 0..15 */
     uint32_t b = ((fg & 31u) * a + (bg & 31u) * (15u - a)) / 15u;
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
+static uint32_t ft_code(const op_font *f, uint32_t i) { return (f->bits[i >> 1] >> ((i & 1u) ? 0 : 4)) & 15u; }
 static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const op_font *f,
                        uint16_t fg, uint16_t bg, int align)
 {
@@ -89,11 +90,28 @@ static uint32_t ft_box(uint32_t x, uint32_t y, uint32_t w, const char *s, const 
     uint32_t lpad = align == 1 ? (w - tw) / 2u : (align == 2 ? w - tw : 0u), rpad = w - tw - lpad;
     uint16_t pal[16];
     for (uint32_t a = 0; a < 16u; a++) pal[a] = ft_mix(fg, bg, a);
+    uint16_t at[40], left[40]; uint8_t val[40];   /* packed: the next code of each character, the pixels its last code still has */
+    if (f->packed) for (uint32_t k = 0; k < n; k++) { at[k] = (uint16_t)(2u * f->off[gi[k]]); left[k] = 0; }
     lcd_win(x, y, w, f->h);
     for (uint32_t r = 0; r < f->h; r++) {
         for (uint32_t i = 0; i < lpad; i++) lcd_px(bg);
         for (uint32_t k = 0; k < n; k++) {
             uint32_t a = f->adv[gi[k]];
+            if (f->packed) {                           /* the rows come in order, so each character is unpacked as it is drawn */
+                while (a) {
+                    if (!left[k]) {
+                        uint32_t v = ft_code(f, at[k]++), run = 1u, more;
+                        val[k] = (uint8_t)v;
+                        if (v == 0u || v == 15u) do { more = ft_code(f, at[k]++); run += more; } while (more == 15u);
+                        left[k] = (uint16_t)run;
+                    }
+                    const uint32_t m = left[k] < a ? left[k] : a;
+                    const uint16_t col = pal[val[k]];
+                    for (uint32_t c = 0; c < m; c++) lcd_px(col);
+                    left[k] = (uint16_t)(left[k] - m); a -= m;
+                }
+                continue;
+            }
             const uint8_t *b = f->bits + f->off[gi[k]];
             uint32_t p = r * a;
             for (uint32_t c = 0; c < a; c++, p++) lcd_px(pal[(b[p >> 1] >> ((p & 1u) ? 0 : 4)) & 15u]);
