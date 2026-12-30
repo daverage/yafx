@@ -242,6 +242,8 @@ $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/fsx_click.c engine/
 build/fsx_click
 $CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_pipe_test.c firmware/px_math.c -lm -o build/nam_pipe_test   # the NAM network split between the cores: the one-core output, a block later
 build/nam_pipe_test
+$CC -g -O1 -w -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/frz_test.c firmware/px_math.c -lm -o build/frz_test   # a frozen amp in a NAM slot: the fit itself, the guitar's volume, the second core
+build/frz_test
 $CC -g -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_rate_test.c -lm -o build/nam_rate_test   # (run by test_nam.mjs)
 node tests/test_nam.mjs                                           # the user's captures: a .nam file read, fitted to 44.1 kHz, and the pedal's network playing it
 $CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/tail_test.c firmware/px_math.c -lm -o build/tail_test   # the chain's end on the second core: the one-core output, a block later

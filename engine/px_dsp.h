@@ -131,7 +131,9 @@ enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, 
 int  px_nam_model(int v);                              /* the MODEL knob (0..100) <-> a model */
 int  px_nam_knob(int model);
 int  px_nam_name(int model, char *buf12);
-int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz */
+int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz, PX_FRZ = a frozen amp (px_rig.h), w then takes PX_FRZ_NW floats */
+#define PX_FRZ 2
+#define PX_FRZ_NW 36
 int  px_nam_check(uint32_t (*ticks)(void));            /* start-up, before px_engine_init: the hand routines checked, the ways of running timed */
 void px_nam_helper(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));   /* the second core, for the network's frames (before px_nam_check) */
 uint32_t px_nam_tuned(int mode);                       /* that timing: ticks for 256 frames */

@@ -197,6 +197,19 @@ export function packModel(name, weights, levelDb, timing = 0) {
   return { header, weights: wb };
 }
 
+// a frozen amp in place of a network (engine/px_rig.h frz_load): its stages, then the fitter's 35 numbers. Timing 2 in the pedal's list
+export const FROZEN = 2, FROZEN_NW = 36;
+export function packFrozen(name, stages, values) {
+  if (values.length !== FROZEN_NW - 1 || stages < 3 || stages > 4) throw new Error("not a frozen amp");
+  const w = new Float32Array(56);             // (two whole pieces of 112 bytes; the rest stays 0)
+  w[0] = stages; w.set(values, 1);
+  const header = packModel(name, new Float32Array(NW), 0, FROZEN).header, v = new DataView(header.buffer), weights = new Uint8Array(w.buffer);
+  v.setUint16(4, 2, true);
+  v.setUint16(6, FROZEN_NW, true);
+  v.setUint16(22, crc16(weights.subarray(0, FROZEN_NW * 4)), true);
+  return { header, weights };
+}
+
 // 8-bit bytes -> 7-bit groups (a byte of high bits, then 7 bytes): px_models.h nm_unpack7
 export function pack7(b) {
   const o = [];

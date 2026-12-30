@@ -457,6 +457,11 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
     case PX_B_DRIVE: drive_buffer(&e->drive, e->os_drv, xb, n, e->drv_os); break;
     case PX_B_AMP:
         if (!e->amp_nam) { if (e->amp_n > 0) { amp_run(e, xb, n, strim); return; } break; }
+        if (e->amp_n > 0) {                            /* a frozen amp (px_rig.h rc_frz) */
+            for (int k = 0; k < n; k++) xb[k] *= e->nam_in_g;
+            amp_run(e, xb, n, strim);
+            return;
+        }
         if (px_nam_m.ready) { nam_run(e, xb, n, strim); return; }
         break;                                         /* (NAM without its model: passes through) */
     case PX_B_CAB:

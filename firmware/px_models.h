@@ -8,6 +8,9 @@
  * tap positions (made at 44.1 kHz), 1 = made at 48 kHz, its positions scaled by 147/160 when it is loaded and its weights fitted to them
  * by the web app (docs/pxnam.js).
  *
+ * Version 2, `timing` 2: a frozen amp in place of a network (engine/px_rig.h frz_load): PX_FRZ_NW floats, and the CRC over those. It is sent in the same
+ * pieces, the second one filled up. Older firmware takes such a slot for an empty one.
+ *
  * The editor sends the weights in pieces straight into the slot (the first one erases it), then the header: it is written last, after the
  * weights have been read back and checked, so a cut upload leaves an empty slot. No copy in RAM. The audio is held for each write as for a
  * preset save. Names and levels are read once into RAM; the weights only when a preset picks the capture (px_engine_set, the audio held). */
@@ -37,7 +40,11 @@ typedef char nm_hdr_check[sizeof(nm_hdr_t) == NM_HDR ? 1 : -1];
 #endif
 static struct { char name[12]; int16_t level_cdb; uint8_t ok, timing; } nm_cache[PX_NAM_NUSER] NM_RAM;   /* (filled by nm_scan before use) */
 
-static int nm_hdr_ok(const nm_hdr_t *h) { return h->magic == NM_MAGIC && h->ver == 1u && h->nw == PXN_NW && h->timing <= 1u; }
+static int nm_hdr_ok(const nm_hdr_t *h)
+{
+    if (h->magic != NM_MAGIC) return 0;
+    return h->ver == 1u ? h->nw == PXN_NW && h->timing <= 1u : h->ver == 2u && h->nw == PX_FRZ_NW && h->timing == PX_FRZ;
+}
 static void nm_scan(void)                        /* boot, and after each write: the headers into nm_cache */
 {
     nm_hdr_t h;
@@ -63,8 +70,9 @@ int px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w)
     if (w) {
         nm_hdr_t h;
         const uint32_t off = NM_BASE + (uint32_t)slot * NM_SLOT;
-        if (ota_fread(off, &h, sizeof h) || !nm_hdr_ok(&h) || ota_fread(off + NM_HDR, w, NM_WBYTES)) return 0;
-        if ((uint16_t)ota_crc16((const uint8_t *)w, NM_WBYTES, 0) != h.crc) return 0;
+        if (ota_fread(off, &h, sizeof h) || !nm_hdr_ok(&h) || ota_fread(off + NM_HDR, w, h.nw * 4u)) return 0;
+        if ((uint16_t)ota_crc16((const uint8_t *)w, h.nw * 4u, 0) != h.crc) return 0;
+        *timing = h.timing;
     }
     return 1;
 }
@@ -109,11 +117,11 @@ static int nm_commit(uint32_t s, const uint8_t *packed, uint32_t n)
     if (s >= PX_NAM_NUSER || nm_cache[s].ok) return 1;
     memset(&h, 0, sizeof h);
     if (nm_unpack7(packed, n, (uint8_t *)&h, NM_HDR_SENT) != NM_HDR_SENT || !nm_hdr_ok(&h)) return 1;
-    const uint32_t base = NM_BASE + s * NM_SLOT;
+    const uint32_t base = NM_BASE + s * NM_SLOT, bytes = h.nw * 4u;
     int rc = 0;
     st_audio_hold(1);
-    for (uint32_t o = 0; !rc && o < NM_WBYTES; o += sizeof w) {
-        const uint32_t m = NM_WBYTES - o < sizeof w ? NM_WBYTES - o : (uint32_t)sizeof w;
+    for (uint32_t o = 0; !rc && o < bytes; o += sizeof w) {
+        const uint32_t m = bytes - o < sizeof w ? bytes - o : (uint32_t)sizeof w;
         if (ota_fread(base + NM_HDR + o, w, m)) { rc = 2; break; }
         for (uint32_t i = 0; i < m / 4u; i++) if ((w[i] & 0x7F800000u) == 0x7F800000u) rc = 1;   /* NaN / Inf */
         crc = ota_crc16((const uint8_t *)w, m, crc);

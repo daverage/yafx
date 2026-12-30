@@ -2,7 +2,7 @@
  * The end of the chain on the second core, one audio block late (part of px_dsp.c, included once, before px_engine_part).
  *
  * A chain with an octave or a synth whose bank the two cores share runs on CPU0. Its last blocks, as far back as they are AMP
- * (not NAM), CAB, DELAY, REVERB, MOD or EQ, are handed over: CPU0 runs what comes before them, swaps its samples with the
+ * (not a NAM network), CAB, DELAY, REVERB, MOD or EQ, are handed over: CPU0 runs what comes before them, swaps its samples with the
  * block before, finished meanwhile, and plays that (64 frames, 1.45 ms). The second core still takes the banks' shares,
  * between two blocks of the tail (pxn_lp_poll). A chain without such a bank does the same when it is too much for one core
  * (tail_heavy: mostly a high-gain amp with drives, delay and reverb). With NAM the network is what is shared (px_rig.h nam_pipe), not this.
@@ -121,7 +121,7 @@ static __attribute__((noinline)) void tail_run(px_engine *e, const tail_item *it
 }
 /* What each type costs at its default settings, in thousands of cycles a block of 64 (575 is all of a core at 396 MHz, 522 at 360): estimated from
  * the simulated chip with the build's compiler (docs/research/OPTIMISATION-PLAN.md); it agrees with the pedal's own figures to a point or two. 0: a
- * retired type, or one with a bank (tail_bank). Fixed figures, not the time measured while playing: a preset has the same latency every time */
+ * retired type, or one with a bank (tail_bank). AMP 8, NAM: a frozen amp. Fixed figures, not the time measured while playing: a preset has the same latency every time */
 #define TAIL_BASE 10                                   /* the chain with nothing on */
 #define TAIL_VALVE 30
 #define TAIL_HEAVY 280                                 /* over this (about half a core) the chain is shared... */
@@ -136,7 +136,7 @@ static const uint8_t TAIL_COST[PX_NBLK][23] = {
     [PX_B_DRIVE] = {[0] = 72, [2] = 31, [5] = 48, [6] = 50, [7] = 50, [8] = 60},
     [PX_B_FILTER] = {[0] = 4, [1] = 4, [2] = 5, [3] = 23},
     [PX_B_BST] = {[1] = 24, [2] = 26, [4] = 7, [6] = 18, [7] = 21, [8] = 57, [9] = 8},
-    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145},
+    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145, [8] = 145},
     [PX_B_CAB] = {[0] = 31, [1] = 31, [2] = 28, [3] = 28, [4] = 30, [5] = 28, [6] = 3},
     [PX_B_DELAY] = {[0] = 17, [1] = 21, [2] = 21, [3] = 22, [4] = 27, [5] = 19, [6] = 23, [7] = 23},
     [PX_B_REVERB] = {[0] = 51, [1] = 51, [2] = 51, [3] = 41, [4] = 55, [5] = 64, [6] = 57, [7] = 49},
@@ -169,7 +169,7 @@ static int tail_heavy(const px_engine *e)              /* too much for one core,
 int px_engine_tail_wants(const px_engine *e)
 {
     const px_preset_t *p = &e->run;
-    if (p->type[PX_B_AMP] == PX_AMP_NAM) return 0;     /* (its rings and its queue are in the way, also with the AMP off) */
+    if (p->type[PX_B_AMP] == PX_AMP_NAM && e->amp_n <= 0) return 0;     /* (its rings and its queue are in the way, also with the AMP off; a frozen amp has neither) */
     if (!(p->on[PX_B_AMP] | p->on[PX_B_CAB] | p->on[PX_B_DELAY] | p->on[PX_B_REVERB])) return 0;
     if (tp.stick) return 1;
     return tail_bank(p) || tail_heavy(e);

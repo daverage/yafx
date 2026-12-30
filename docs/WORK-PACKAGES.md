@@ -32,6 +32,9 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | E1 | Hold or sustain for the synth voices | Yes | D3 optional | Parked, outside the freeze. |
 | E2 | Freeze | Yes | C2 | Parked, outside the freeze. |
 | E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
+| E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Open (owner, 2026-12-30) |
+| E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Open (owner, 2026-12-30) |
+| E6 | Drive: a crunch pedal (Guv'nor) | Yes (cost, ear) | E4 | Open: a proposal, the owner to confirm the pedal |
 
 Original order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D5 → E.
 
@@ -243,6 +246,28 @@ None is designed. Choose one, write a short spec here (controls, cost target, me
 1. **E1 Hold or sustain for the synth voices.** Hold the voice's internal state while still accepting guitar. Waveform-following voices may need resynthesis.
 2. **E2 Freeze.** Capture and sustain a chord. Needs spectral work and a resource test next to the cabinet's FFT use; do C2 first.
 3. **E3 Feedback simulator.** Controlled harmonic feedback using the existing pitch detection.
+
+### E4 to E6 · Rat, Big Muff, crunch
+
+Three more drives, one at a time. Cost target: near TS9 and KLON (9 to 11 % at 360 MHz, `docs/pxcost.js`); the Muff may need more. Names on the pedal are descriptive, not trademarks. New types go last in the DRV list, so saved presets keep theirs.
+
+Method: write our own float C from the circuit; use the open-source models as references on the host (same DI, same settings), and for component values. Their C++ needs libraries and double precision the pedal cannot afford. Any code taken over keeps its author and licence in the file and in the notices.
+
+| Source | Licence | Holds | Missing |
+|---|---|---|---|
+| [BYOD](https://github.com/Chowdhury-DSP/BYOD) `drive/mouse_drive` | GPL-3.0 | Rat clipping stage as a wave digital filter, all its component values | FILTER knob, output stage, the LM308's slew rate |
+| BYOD `drive/big_muff`, `tone/BigMuffTone` | GPL-3.0 | Muff clipping stage (1 to 4 in a row, Newton, 4 or 8 rounds a sample) and the tone control; presets for Triangle, Ram's Head, Russian | |
+| [mod-distortion](https://github.com/mod-audio/mod-distortion) | GPL-3.0 | Big Muff and DS-1 as plain C++, clipping oversampled | |
+| [GxGuvnor](https://github.com/brummer10/GxGuvnor.lv2) | GPL-3.0 | Marshall Guv'nor: filters worked out by machine, one clipping table | readable circuit |
+| BYOD `flapjack`, `king_of_tone`, `mxr_distortion` | GPL-3.0 | Hot Cake, King of Tone, MXR Distortion+ | |
+| [chowdsp_wdf](https://github.com/Chowdhury-DSP/chowdsp_wdf) | BSD-3-Clause | the wave digital filter library | |
+| [Rotten](https://github.com/KamikazeVildsvin/Rotten) | GPL-3.0 | a Rat's circuit files (KiCad) | no DSP |
+
+- **E4 Rat.** DIST, FILTER, LEVEL. One gain stage whose bandwidth falls as the gain rises, hard diodes to ground, a one-pole FILTER. Add the LM308's slew limit and check by ear if it matters.
+- **E5 Big Muff.** SUSTAIN, TONE, LEVEL. Two clipping stages, each with a filter in its feedback; the tone control mixes a low and a high path, which makes the mid scoop. Try a table in place of Newton's method.
+- **E6 Crunch.** Guv'nor: DRIVE, BASS, MID, TREBLE, LEVEL: Marshall crunch in a box.
+
+Done when: matches its reference on the host, measured on a pedal, judged by the owner's ear, level-matched, manuals and editor texts written.
 
 Other ideas from the review (auto-double, reverse swell, envelope-controlled pitch, shimmer, resonator) are parked.
 

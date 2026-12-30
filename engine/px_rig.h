@@ -261,11 +261,32 @@ int px_nam_name(int m, char *buf)
 /* model m into the network: the factory weights unpacked into the ring memory, a user slot's read there (free until
  * pxn_load clears it). 0 = loaded. */
 static void px_nam_lp_clear(void);
+/* A frozen amp (docs/research/FREEZE-CHAIN-DESIGN.md): a user slot that holds, in place of a network, the numbers of one amp of the kind above,
+ * fitted by the editor to a whole chain. PX_FRZ_NW floats: its stages (3 or 4); gain, bias, low-pass and high-pass of each (4 x 4); then tight, bright,
+ * bright dB, bass, dB, mid, Q, dB, treble, dB, presence, dB, resonance, dB, voice, dB, sag, power amp, level dB. They stay in the network's own
+ * weights memory: a network is loaded, or one of these, never both. */
+static const float FRZ_LIM[23][2] = {{0.03f, 60.0f}, {-0.6f, 0.6f}, {1000.0f, 21000.0f}, {5.0f, 800.0f},
+    {10.0f, 600.0f}, {400.0f, 9000.0f}, {-12.0f, 24.0f}, {50.0f, 900.0f}, {-20.0f, 20.0f}, {150.0f, 2500.0f}, {0.2f, 5.0f}, {-20.0f, 15.0f},
+    {700.0f, 9000.0f}, {-18.0f, 18.0f}, {1500.0f, 12000.0f}, {-15.0f, 15.0f}, {40.0f, 300.0f}, {-20.0f, 20.0f}, {60.0f, 9000.0f}, {-18.0f, 18.0f},
+    {0.0f, 200.0f}, {0.3f, 8.0f}, {-60.0f, 60.0f}};      /* (the fitter's limits: whatever the slot holds, the filters stay sound) */
+static uint8_t px_frz_n;                               /* its stages; 0: none loaded */
+static inline float *frz_num(void) { return (float *)(void *)px_nam_m.wa; }
+static void frz_load(const float *w)
+{
+    float *v = frz_num();
+    for (int i = 0; i < PX_FRZ_NW - 1; i++) {
+        const float *l = FRZ_LIM[i < 16 ? i / 4 : i - 12], x = w[1 + i];
+        v[i] = x > l[0] ? (x < l[1] ? x : l[1]) : l[0];   /* (not a number: the lower limit) */
+    }
+    px_frz_n = w[0] > 3.5f ? 4 : 3;
+    px_nam_lp_clear();
+}
 static int nam_load(int m, float *level_db)
 {
     const float *w = 0;
     int r48 = 0;                                       /* made at 48 kHz (pxn_load_rate) */
     *level_db = 0.0f;
+    px_frz_n = 0;
     if (m >= 0 && m < PX_NAM_NFACT) {
         float *tmp = (float *)rig_r0();
         const uint8_t *b = PXN_FW3[m];
@@ -277,6 +298,7 @@ static int nam_load(int m, float *level_db)
         char nm[12];
         float *tmp = (float *)rig_r0();
         if (px_nam_user(m - PX_NAM_NFACT, nm, level_db, &r48, tmp)) w = tmp;
+        if (w && r48 == PX_FRZ) { px_nam_m.ready = 0; frz_load(w); return 0; }
     }
     if (!w) { px_nam_m.ready = 0; return -1; }
     const int r = pxn_load_rate(&px_nam_m, w, r48, rig_r0(), RIG_R0_BYTES, px_nam_r1, RIG_R1_BYTES);
@@ -304,6 +326,30 @@ uint32_t px_nam_tuned(int mode) { return mode >= 0 && mode < PXN_MODES ? px_nam_
 /* every model is trimmed to -20 LUFS on the DI clip (its level trim); this puts NAM + the 1x12 at GAIN noon at the fitted
  * amps' -23 LUFS (mean over the factory models, measured by tools/level_presets.py's DI) */
 #define PX_NAM_REF_DB (-6.0f)
+/* a frozen amp's setup, as rc_amp's: at 50 its settings leave it as it was fitted. GAIN is NAM's, the level going in: as the guitar's own volume, which
+ * is what the fit follows */
+static void rc_frz(px_engine *e, const uint8_t *q)
+{
+    const float sr = e->sr, osr = sr * PX_OVERSAMPLE, *v = frz_num(), *w = v + 16;
+    const int n = px_frz_n;
+    e->amp_n = n; e->amp_hard = 0;
+    for (int i = 0; i < n; i++) {
+        e->amp_g[i] = v[i]; e->amp_bias[i] = v[4 + i]; e->amp_boff[i] = amp_triode(v[4 + i]);
+        op_lp(&e->amp_lp[i], osr, v[8 + i] * 0.85f); op_hp(&e->amp_hp[i], osr, v[12 + i]);
+    }
+    e->nam_in_g = powf(10.0f, (f01(q[1]) - 0.5f) * 24.0f * 0.05f);
+    bq_highpass(&e->amp_tight, sr, w[0], 0.7f);
+    bq_highshelf(&e->amp_bright, sr, w[1], w[2]);
+    bq_lowshelf(&e->ts_low, sr, w[3], w[4] + (f01(q[2]) - 0.5f) * 20.0f);
+    bq_peak(&e->ts_mid, sr, w[5], w[6], w[7] + (f01(q[3]) - 0.5f) * 16.0f);
+    bq_highshelf(&e->ts_high, sr, w[8], w[9] + (f01(q[4]) - 0.5f) * 20.0f);
+    bq_highshelf(&e->amp_pres, sr, w[10], w[11]); bq_lowshelf(&e->amp_res, sr, w[12], w[13]); bq_peak(&e->amp_voice, sr, w[14], 0.8f, w[15]);
+    e->amp_sagk = w[16] * 0.012f;
+    e->amp_envk = 1.0f - expf(-1.0f / (0.1f * sr));
+    e->amp_bk = (n >= 4 ? 0.45f : 0.35f) * e->amp_envk;
+    e->amp_pw = w[17]; e->amp_pwn = 1.0f / px_tanh(w[17]);
+    e->amp_out = powf(10.0f, w[18] * 0.05f) * e->nam_out_g;
+}
 static void rc_nam(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
@@ -312,11 +358,12 @@ static void rc_nam(px_engine *e)
     int m = px_nam_model(q[0]);
     e->amp_n = 0;
     e->amp_nam = 1;
-    if ((m != e->nam_idx || !px_nam_m.ready) && px_may_load) {   /* (v38: never on the audio side) */
+    if ((m != e->nam_idx || !(px_nam_m.ready || px_frz_n)) && px_may_load) {   /* (v38: never on the audio side) */
         if (nam_load(m, &lv)) { e->nam_idx = -1; return; }
         e->nam_idx = m;
-        e->nam_out_g = powf(10.0f, (lv + PX_NAM_REF_DB) * 0.05f);
+        e->nam_out_g = powf(10.0f, (px_frz_n ? lv : lv + PX_NAM_REF_DB) * 0.05f);
     }
+    if (px_frz_n && m == e->nam_idx) { rc_frz(e, q); return; }
     /* the pedal's input (hard playing ~ -17 dBFS) -> the captures' DI level (x 1 / 0.15), then GAIN +-12 dB */
     e->nam_in_g = (1.0f / 0.15f) * powf(10.0f, (f01(q[1]) - 0.5f) * 24.0f * 0.05f);
     bq_lowshelf(&e->ts_low, sr, 120.0f, (f01(q[2]) - 0.5f) * 20.0f);
@@ -781,7 +828,7 @@ static void rig_layout(px_engine *e, const px_preset_t *p)              /* who h
     e->rv_m = (int16_t *)(void *)px_arena;
     if (e->arena == nam + 1) return;
     e->arena = (uint8_t)(nam + 1);
-    px_nam_m.ready = 0; e->nam_idx = -1;
+    px_nam_m.ready = 0; px_frz_n = 0; e->nam_idx = -1;
     px_nam_lp_clear();                                 /* (blocks the split left: their queue goes with the memory) */
     e->dly_buf = (int16_t *)(void *)(px_arena + (RIG_RV_BYTES + (nam ? RIG_NAM_BYTES : 0u)) / 4u);
     e->dly_n = (int)((PX_ARENA_BYTES - RIG_RV_BYTES - (nam ? RIG_NAM_BYTES : 0u)) / 2u) - 3;
