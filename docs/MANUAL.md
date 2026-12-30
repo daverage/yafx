@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.21.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.22.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -260,6 +260,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 |---|---|
 | Clicks or the page turns red | The overload guard acted. Switch off a heavy effect (check the DSP meter), or choose a lighter model |
 | Sound is quiet or loud after loading a preset | Patch volume (Patch page), or the Leveller in Global |
+| A preset with an amp or a cab is much quieter after updating to 0.22.0 or later | Amps and cabs now keep the guitar's loudness. The web installer and the editor's import raise the Patch volume of your older presets to match (with the Leveller on they do not: play each sound for a few seconds and it is levelled again); after another kind of update, import your backup file in the editor or raise Patch volume yourself |
 | Hiss between notes | Gate block: NOISE SUPPRESSOR or TIGHT GATE; Global → Hum filter |
 | The pedal does not appear in the editor or installer | Use Chrome or Edge, close other tabs using it, replug the USB-C cable |
 | The editor does not find the pedal over Bluetooth | BLUETOOTH must be ON on the MIDI page and the pedal power-cycled; use Chrome or Edge (not Safari or an iPhone); the pedal may need to be unpaired in the computer's Bluetooth settings first |

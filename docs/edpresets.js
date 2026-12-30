@@ -5,7 +5,7 @@
 import { app, $, h, icon, fxChip, pretty, on, emit, slotName, say, task, act, busy, confirmDialog, promptDialog, pickDialog, menu, download,
   fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
 import { applySlotChanges } from "./edslotwrite.js";
-import { presetToJSON, presetFromJSON, filePresets, parsePresetFile, planImport, clonePreset, cleanName } from "./pxedit.js";
+import { presetToJSON, presetFromJSON, levellerOn, filePresets, parsePresetFile, planImport, clonePreset, cleanName } from "./pxedit.js";
 
 // ---- reading the pedal ----
 // opt.reset: another sound took the place of this one (the undo steps of edhistory.js no longer fit it)
@@ -257,12 +257,12 @@ export async function importFile(f) {
     rows);
   if (!(await confirmDialog({ title: "Import these presets?", body, confirm: `Import ${plural(ok.length, "preset")}`, danger: lost.length > 0 }))) return;
   await task("Importing", async (progress) => {
-    const changes = [], warn = [];
+    const changes = [], warn = [], levelled = app.ed.hasGlobal && levellerOn(await app.ed.global());
     for (const [i, o] of ok.entries()) {
       progress(i / ok.length * 0.5);
       const s = o.slot - 1;
       if (o.factory) { changes.push({ slot: s, preset: null }); continue; }
-      const r = presetFromJSON(o, app.cat, (await entry(s)).preset);
+      const r = presetFromJSON(o, app.cat, (await entry(s)).preset, levelled);
       warn.push(...r.warn.map((w) => `${slotName(s)}: ${w}`));
       changes.push({ slot: s, preset: r.preset });
     }
@@ -276,7 +276,7 @@ async function importOne(o, fileName) {
   if (app.st.dirty && !(await confirmDialog({ title: "Replace the current sound?", body: `${pretty(app.st.preset.name)} has changes that are not saved. The preset from ${fileName} takes its place.`, confirm: "Replace the sound", danger: true }))) return;
   await act(async () => {
     await setCompare(false);
-    const r = presetFromJSON(o, app.cat, app.st.preset);
+    const r = presetFromJSON(o, app.cat, app.st.preset, app.ed.hasGlobal && levellerOn(await app.ed.global()));
     if (await app.ed.put(r.preset, true)) { say("The pedal refused this preset.", "err"); return; }
     await refreshState({ reset: true });
     say(`${pretty(r.preset.name)} is playing now. Save it to keep it.${r.warn.length ? ` Notes: ${r.warn.join("; ")}.` : ""}`, r.warn.length ? "info" : "ok");

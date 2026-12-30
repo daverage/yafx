@@ -889,7 +889,7 @@ P OCT_FUZZ set 32 sig 10 bs 64 e0890926b3a499a9
 Q POLYOCT_HQ chain 0 wet 0 bs 64 fb9f9b8cef0aa2c2
 Q POLYOCT_HQ chain 1 wet 0 bs 64 a1b4657d7ccc0bea
 Q POLYOCT_HQ chain 2 wet 1 bs 64 57ccb07fedc2e881
-Q POLYOCT_HQ chain 3 wet 1 bs 64 cd29b9dbb2fa211c
+Q POLYOCT_HQ chain 3 wet 1 bs 64 2dc66ec4434a3f1b
 Q POLYOCT_HQ chain 4 wet 0 bs 48 092dbb0f5b7e9213
 Q POLYOCT_HQ chain 5 wet 0 bs 48 6fbeabc091c0142b
 Q POLYOCT_HQ chain 6 wet 1 bs 48 bba5864f253eaf7f
@@ -913,7 +913,7 @@ Q POLYOCT_HQ chain 23 wet 1 bs 48 0e54de508b203489
 Q OCT_FUZZ chain 0 wet 0 bs 64 f9b57e969768be6c
 Q OCT_FUZZ chain 1 wet 0 bs 64 3421b0f6f7d13f07
 Q OCT_FUZZ chain 2 wet 1 bs 64 c405f0da5b4376a6
-Q OCT_FUZZ chain 3 wet 1 bs 64 eddfebdf7015461d
+Q OCT_FUZZ chain 3 wet 1 bs 64 437e2c989b98acfd
 Q OCT_FUZZ chain 4 wet 0 bs 48 1b63459d394ddc4d
 Q OCT_FUZZ chain 5 wet 0 bs 48 8d2f4cd68f747e13
 Q OCT_FUZZ chain 6 wet 1 bs 48 68d14e5b4cf9a1bb

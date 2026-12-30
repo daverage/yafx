@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { packModel, pack7, NW } from "../docs/pxnam.js";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
 import { storePlan, readStore, backupFile, backupText, restoreStore } from "../docs/pxstore.js";
-import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, FX } from "../docs/pxedit.js";
+import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, layoutOf, releaseOf, sceneSounds, LEVEL_CHANGE, FX } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SIM = process.env.EDSIM || join(ROOT, "build", "edsim");
@@ -638,7 +638,36 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   }
   const cur = presetFromJSON(mk(101), cat, q);
   ok(!cur.warn.length && cur.preset.p[drv][2] === 40 && cur.preset.p[syn][1] === 60, "file (A2): a current file keeps its TONE and RELEASE");
-  ok(presetToJSON(q, cat, 0).v === 101, "file (A2): exports are marked 101");
+  ok(presetToJSON(q, cat, 0).v === layoutOf(releaseOf(info)) && cat.version === releaseOf(info), "file (A2): exports are marked with the layout of the pedal's firmware");
+}
+{ // 0.22.0: amps and cabs are level-matched; a sound saved with one on gets the volume it lost, in the preset and in each scene, and only on a pedal that has the new levels
+  const b = (l) => cat.blocks.findIndex((x) => x.label === l), a = b("AMP"), c = b("CAB"), n = info.nblk * info.npar, rec = 6 + n;
+  const at = (version) => ({ ...cat, version }), old = at("0.21.0"), now = at("0.22.0"), twin = Math.round((14.53 + 2.75) / 0.3), v30 = cat.blocks[c].types.findIndex((t) => t.name === "4x12 V30");
+  ok(LEVEL_CHANGE.AMP.length === cat.blocks[a].types.length && v30 === 4 && layoutOf("0.18.1") === 100 && layoutOf("0.21.0") === 101 && layoutOf("0.22.0") === 102 && layoutOf(undefined) === 102,
+    "levels: every amp has its change, and each firmware its layout");
+  const p = clonePreset(q); delete p.sceneData; p.on = p.on.map(() => 0); p.type[a] = 0; p.type[c] = v30; p.patchVolume = 4;
+  const go = (x, from = old, to = now) => presetFromJSON(presetToJSON(x, from, 0), to, q);
+  ok(go(p).preset.patchVolume === 4 && !go(p).warn.length, "levels: amp and cab off, the volume stays");
+  p.on[a] = p.on[c] = 1;
+  const m = go(p);
+  ok(m.preset.patchVolume === 4 + twin && m.warn.length === 1 && /4 is now 62/.test(m.warn[0]), `levels: TWIN + V30 at VOLUME 4 becomes ${4 + twin} and says so (${m.warn})`);
+  ok(go(p, now, now).preset.patchVolume === 4 && go(p, old, old).preset.patchVolume === 4 && go(m.preset, now, old).preset.patchVolume === 4, "levels: the same firmware changes nothing, and a new file on an older pedal goes back");
+  const lev = presetFromJSON(presetToJSON(p, old, 0), now, q, true);
+  ok(lev.preset.patchVolume === 4 && !lev.warn.length, "levels: with the leveller on the volume stays: it sits on top of the leveller's target");
+  p.patchVolume = 60;
+  ok(go(p).preset.patchVolume === 100 && /check its loudness/.test(go(p).warn[0]), "levels: the volume stops at 100 and the note says so");
+  p.patchVolume = 10; p.on[a] = p.on[c] = 0;                      // A plays no amp; B has TWIN alone, C the NAM of its own types
+  const d = new Array(31 + 2 * rec + 2 * info.nblk).fill(0); d[0] = 1;
+  for (let s = 0; s < 2; s++) { d[31 + s * rec + 1] = 1 << a - 7; d[31 + (s + 1) * rec - 1] = 10; }
+  for (let k = 0; k < info.nblk; k++) d[31 + 2 * rec + k] = 0x7F;
+  d[31 + 2 * rec + info.nblk + a] = 8;
+  p.sceneData = d;
+  ok(sceneSounds(go(p).preset).map((x) => x.patchVolume).join() === `10,${10 + 48},${10 + 33}` && d[31 + rec - 1] === 10, "levels: each scene by its own blocks and types");
+  d[0] = 5;
+  ok(go(p).preset.sceneData[31 + 2 * rec - 1] === 10, "levels: with two scenes the third record is left alone");
+  const f = (version) => backupFile({ version, cat, slots: [{ slot: 0, saved: true, preset: p }] }).presets[0].v;
+  ok(f("0.18.1") === 100 && f("0.21.0") === 101 && f("0.22.0") === 102 && storePlan("0.21.0", "0.22.0") === "convert" && storePlan("0.18.1", "0.22.0") === "convert" && storePlan("0.22.0", "0.22.1") === "keep"
+    && storePlan("0.22.0", "0.21.0") === "none", "levels: a backup carries its firmware's layout, and an update from 0.21.0 converts");
 }
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);

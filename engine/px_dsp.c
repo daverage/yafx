@@ -748,7 +748,7 @@ static const fact_spec FACT[] = {
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
     {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
     {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 50, 0)}},
-    {"SURF TWIN",      4, {FB(PX_B_COMP, PX_CMP_STUDIO, 30, 40, 15, 60, 0), FB(PX_B_AMP, PX_AMP_TWIN, 30, 45, 45, 60, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 55, 50, 0, 0), FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 45, 50, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 50, 55, 30, 50, 0)}},
+    {"SURF TWIN",      59, {FB(PX_B_COMP, PX_CMP_STUDIO, 30, 40, 15, 60, 0), FB(PX_B_AMP, PX_AMP_TWIN, 30, 45, 45, 60, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 55, 50, 0, 0), FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 45, 50, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 50, 55, 30, 50, 0)}},
     {"SHIMMER SWELL", 31, {FB(PX_B_COMP, PX_CMP_SWELL, 45, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_TAPE, 35, 40, 30, 45, 20), FB(PX_B_REVERB, PX_REV_SHIMMER, 65, 50, 40, 45, 0)}},
     /* 06..08 drive and fuzz */
     {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}},
@@ -776,14 +776,14 @@ static const fact_spec FACT[] = {
     {"SYNTH BASS",    51, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
     /* 25..26 special effects */
     {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
-    {"FEEDBACK LEAD", 11, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 50, 20, 0, 0, 0), FB(PX_B_SFX, PX_SFX_FEEDBACK, 70, 45, 0, 40, 40), FB(PX_B_AMP, PX_AMP_SHIRLEY, 60, 50, 55, 50, 50), FB(PX_B_CAB, PX_CAB_412GB, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 15, 45, 0)}},
+    {"FEEDBACK LEAD", 53, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 50, 20, 0, 0, 0), FB(PX_B_SFX, PX_SFX_FEEDBACK, 70, 45, 0, 40, 40), FB(PX_B_AMP, PX_AMP_SHIRLEY, 60, 50, 55, 50, 50), FB(PX_B_CAB, PX_CAB_412GB, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 15, 45, 0)}},
     /* 27..29 parallel routing (D5): A = the guitar, B = a second sound under or beside it */
     {"PAD + CLEAN",   45, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}, 80, 55, 1u << PX_B_SYN},
     {"PARALLEL FUZZ", 64, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 100, 50, 0)}, 80, 50, 1u << PX_B_DRIVE},
     {"GUITAR + OCT",  37, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}, 80, 60, 1u << PX_B_PITCH},
     /* 30..31 a NAM amp with its cabinet (MODEL 2 = TWIN, 33 = MARK IV) */
-    {"NAM CLEAN",         7, {FB(PX_B_AMP, PX_AMP_NAM, 2, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 50, 50, 20, 40, 0)}},
-    {"NAM LEAD",      14, {FB(PX_B_AMP, PX_AMP_NAM, 33, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_412V30, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 21, 30, 20, 50, 30)}},
+    {"NAM CLEAN",         47, {FB(PX_B_AMP, PX_AMP_NAM, 2, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 50, 50, 20, 40, 0)}},
+    {"NAM LEAD",      56, {FB(PX_B_AMP, PX_AMP_NAM, 33, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_412V30, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 21, 30, 20, 50, 30)}},
 };
 typedef char fact_count_check[sizeof FACT / sizeof FACT[0] == NFACTORY ? 1 : -1];   /* the table holds exactly the factory slots */
 void px_preset_factory(px_preset_t *p, int idx)
@@ -1814,7 +1814,7 @@ static void px_recalc(px_engine *e)
     /* v36: each type's level at noon, measured (px_trim.h): switching a block on keeps the loudness */
     const px_preset_t *p = &e->cur;
     static const float *const DB[PX_NBLK] = {0, CMP_DB, PIT_DB, SYN_DB, SFX_DB, 0, MOD_DB, DRV_DB, FLT_DB, 0,
-                                              0, CAB_DB, DLY_DB, REV_DB};   /* (BST: the circuits set their own level) */
+                                              AMP_DB, CAB_DB, DLY_DB, REV_DB};   /* (BST: the circuits set their own level) */
     static const uint8_t NT[PX_NBLK] = {1, PX_CMP_COUNT, PX_PIT_COUNT, PX_SYN_COUNT, PX_SFX_COUNT, 1,
                                         PX_MOD_COUNT, PX_DRV_COUNT, PX_FLT_COUNT, 1,
                                         PX_AMP_COUNT, PX_CAB_COUNT, PX_DLY_COUNT, PX_REV_COUNT};

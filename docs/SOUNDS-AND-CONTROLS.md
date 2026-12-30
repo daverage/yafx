@@ -146,7 +146,10 @@ Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
 measured; the voicing is not yet judged on a pedal).
 
-**Levels (v36)**: every block type, with its knobs at noon, keeps the loudness when switched on (`engine/px_trim.h`); each preset has its own **Patch volume** to balance your sounds. The output ends in a soft
+**Levels (v36)**: every block type, with its knobs at noon, keeps the loudness when switched on (`engine/px_trim.h`); each preset has its own **Patch volume** to balance your sounds. The amps, NAM and the cabs behind them are matched too since 0.22.0 (the amps came in 11 to 16 dB louder than the guitar before,
+NAM 8 to 12). They are matched at GAIN 50 with the bundled loops: GAIN 20 to 80 stays within about 2 dB, and one NAM model differs from another by up to about 2 dB. A high-gain amp compresses, so with a quiet guitar or soft
+playing it still comes out louder than the guitar alone (about 7 to 8 dB with the guitar 8 dB down). Presets saved on an older version with an amp or a cab on get the difference added to their Patch volume, in every scene, by the web installer
+and by the editor's import, up to its +15 dB limit (not with the Leveller on: it sets the loudness, and learns sounds with an amp or a cab again); an update with the command-line flasher does not do this. With parallel paths the whole preset is raised, so check the balance of Path A and Path B. The output ends in a soft
 limiter (transparent up to -2 dBFS) instead of a hard clip.
 
 ## Controls

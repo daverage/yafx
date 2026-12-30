@@ -67,16 +67,18 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.21.0">
-    <h2>What’s new in 0.21.0</h2>
+  <section class="card" id="whatsnew" data-version="0.22.0">
+    <h2>What’s new in 0.22.0</h2>
     <ul>
-      <li><b>Seven new factory presets:</b> SURF TWIN, SHIMMER SWELL, TALK BOX, 80S CLEAN, BASS GUITAR, SMART THIRDS and FEEDBACK LEAD. A slot you have saved to keeps your preset.</li>
+      <li><b>Amps and cabs keep your guitar’s loudness.</b> Switching on an amp, NAM or a cab no longer makes a big jump in volume.</li>
+      <li><b>Your presets are matched.</b> The installer raises the patch volume of presets saved with an amp or a cab, in every scene, so they play about as loud as before. If you use the Leveller, it measures those sounds again as you play.</li>
+      <li>Not tested on a Pocket X.</li>
+      <li>0.21.0: <b>Seven new factory presets:</b> SURF TWIN, SHIMMER SWELL, TALK BOX, 80S CLEAN, BASS GUITAR, SMART THIRDS and FEEDBACK LEAD. A slot you have saved to keeps your preset.</li>
       <li><b>Changed: FUZZ FACE</b> is a new, lighter model with the same controls. Your presets that use it will sound slightly different.</li>
       <li><b>Heavy amp presets use both cores,</b> so more effects fit with them. This adds 1.5 ms of latency to those presets.</li>
       <li>If a preset is too heavy and the pedal switches an effect off, the loudness now stays about the same.</li>
       <li>The web editor’s load estimate is much closer for presets with an amp.</li>
       <li>Fixed: a delay before a drive, with a reverb at the end, could go wrong in presets with an octave or a synth.</li>
-      <li>Tested on a BlackBox, not on a Pocket X.</li>
       <li>0.20.0: <b>Amps, cabinets, delay and reverb are back:</b> 8 amps, 7 cabs, 8 delays, 8 reverbs and the drives TS9, KLON, M77 OD and SWEDE HM-2. The effects you had sound the same.</li>
       <li><b>Neural amp models (NAM):</b> 12 built in, and 11 slots for your own captures, added in the web editor.</li>
       <li><b>Your presets are kept.</b> The installer saves them to a backup file first, then puts them back in the new version’s format and checks them.</li>
@@ -237,7 +239,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.21.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.22.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;

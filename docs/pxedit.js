@@ -189,7 +189,8 @@ export class Editor {
   }
 
   // ---- the catalogue: blocks, types, parameter names and value texts (cached per firmware) ----
-  async catalog(progress = () => {}) {
+  async catalog(progress = () => {}) { const cat = await this._catalog(progress); cat.version = releaseOf(this.info); return cat; }   // (version: what its preset volumes mean, LAYOUTS)
+  async _catalog(progress) {
     const key = `openpocket-cat-${this.info.identity}-${this.info.version}-${this.info.proto}`;
     let cached;
     try { cached = JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { }
@@ -491,7 +492,7 @@ export class Editor {
 export function presetToJSON(q, cat, slot) {
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: 101,                                                      // 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
+    v: layoutOf(cat.version),                                    // 102: volumes saved with level-matched amps and cabs (LEVEL_CHANGE); 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
     name: q.name,
     patchVolume: q.patchVolume,
     ...(q.sceneData && { sceneData: [...q.sceneData] }),
@@ -531,10 +532,43 @@ export const PARAM_MIGRATIONS = [
   { block: "DRV", type: "FUZZ FACE", index: 2, since: 101, value: 50, was: "PICKUP", now: "TONE" },
   { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
 ];
+// the layout number (`v` in a file) of the presets each firmware stores, newest first
+export const LAYOUTS = [["0.22.0", 102], ["0.19.0", 101], ["0", 100]];
+const RELEASE = /^\d+\.\d+\.\d+$/;
+export const layoutOf = (version) => (RELEASE.test(String(version)) ? LAYOUTS.find(([from]) => cmpVer(version, from) >= 0) : LAYOUTS[0])[1];
+// the plain release of a pedal: it says "v0.18.1"; its identity ("BlackBox_0.18.1") is the fallback
+export function releaseOf(info) {
+  const version = String(info.version).replace(/^v/i, ""), fromId = /_(\d+\.\d+\.\d+)$/.exec(String(info.identity));
+  return RELEASE.test(version) || !fromId ? version : fromId[1];
+}
+// 102: how much quieter (dB) each AMP and CAB type plays since 0.22.0, by type number (engine/px_trim.h: AMP_DB, and CAB_DB less its older values). A sound saved
+// with one of them on gets that much patch volume (0.3 dB a step), so that it plays as loud as it did; a new file on an older pedal loses it
+export const LEVEL_CHANGE = {
+  AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81],
+  CAB: [2.10, 2.20, 1.25, 1.66, 2.75, 1.92, 2.60, 0],
+};
+function matchLevels(q, dir, has) {
+  const nb = q.p.length, rec = 6 + nb * q.p[0].length, d = q.sceneData, out = [], short = [];
+  const moved = (vol, on, type) => {
+    const db = Object.entries(LEVEL_CHANGE).reduce((s, [l, t]) => s + (has.has(l) && on(has.get(l)) ? t[type(has.get(l))] || 0 : 0), 0);
+    const want = vol + dir * Math.round(db / 0.3), now = valveValue(want);
+    if (now !== vol) out.push(`${vol} is now ${now}`);
+    if (now !== want) short.push(now);
+    return now;
+  };
+  q.patchVolume = moved(q.patchVolume, (i) => q.on[i], (i) => q.type[i]);
+  if (d && d[0]) for (let s = 0; s < (d[0] & 4 ? 1 : 2); s++) {   // (two scenes: the second record is not in use)
+    const m = 31 + s * rec, t = 31 + 2 * rec + s * nb;
+    d[m + rec - 1] = moved(d[m + rec - 1], (i) => (d[m] | d[m + 1] << 7) >> i & 1, (i) => (d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i]));
+  }
+  return out.length ? [`patch volume ${out.join(", ")} (amps and cabs changed level in 0.22.0)${short.length ? ", as far as it goes: check its loudness" : ""}`] : [];
+}
 // effects taken out of the firmware whose block has no equal: a file that has one is still good. The block comes in switched off, in the scenes too, and the preset says so
 export const RETIRED_TYPES = [{ block: "DRV", type: "CONTINUUM", id: 3, use: "choose an AMP" }];
 const retiredType = (label, type) => RETIRED_TYPES.find((r) => r.block === label && (r.type === type || r.id === type));
-export function presetFromJSON(o, cat, base) {
+// levelled: the pedal's LEVELLER is on (levellerOn). It sets each sound's loudness itself and keeps the patch volume on top, so the volume stays as it was
+export const levellerOn = (g) => g?.lvl >= 0;
+export function presetFromJSON(o, cat, base, levelled = false) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
   // a file of a pedal with ten blocks (before protocol 26): the blocks it does not name are off, and its scenes grow by them
@@ -590,6 +624,9 @@ export function presetFromJSON(o, cat, base) {
     if (q.sceneData) for (let s = 0; s < 2; s++) q.sceneData[31 + s * (6 + nb * np) + 2 + i * np + m.index] = m.value;
     warn.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value} (the control changed meaning)`);
   }
+  const dir = (layoutOf(cat.version) >= 102) - (fileV >= 102);
+  if (dir && !levelled) warn.push(...matchLevels(q, dir, new Map(Object.keys(LEVEL_CHANGE).map((l) => [l, byLabel.get(l)]).filter(([l, i]) => i !== undefined &&
+    blocksIn.some((ob) => ob.block === l && (ob.type === q.type[i] || ob.type === cat.blocks[i].types[q.type[i]]?.name))))));
   if (Array.isArray(o.order)) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
@@ -605,9 +642,9 @@ export function presetFromJSON(o, cat, base) {
   }
   return { preset: q, warn };
 }
-// F1: preset conversion is the web app's, not the pedal's. A store written by a firmware older than CONVERTED_IN holds the old meanings of the controls in
-// PARAM_MIGRATIONS (0.18.0 and 0.18.1 hold PICKUP and PERC where TONE and RELEASE are now). Only stores from CONVERT_FROM up are supported.
-export const CONVERT_FROM = "0.18.0", CONVERTED_IN = "0.19.0";
+// F1: preset conversion is the web app's, not the pedal's. A store written by a firmware older than CONVERTED_IN has an older layout: below 0.19.0 the old
+// meanings of the controls in PARAM_MIGRATIONS (PICKUP and PERC where TONE and RELEASE are now), below 0.22.0 the volumes from before LEVEL_CHANGE. Only stores from CONVERT_FROM up are supported.
+export const CONVERT_FROM = "0.18.0", CONVERTED_IN = LAYOUTS[0][0];
 export function cmpVer(a, b) {
   const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
@@ -646,7 +683,7 @@ export function parsePresetFile(text, cat) {
     if (!o || typeof o !== "object" || Array.isArray(o)) bad("invalid preset");
     if (o.factory !== undefined && typeof o.factory !== "boolean") bad("invalid factory flag");
     if (list.length > 1 && o.factory) continue; // a reset needs only a destination
-    if ((o.name !== undefined && typeof o.name !== "string") || (o.v !== undefined && !within(o.v, 101)) ||
+    if ((o.name !== undefined && typeof o.name !== "string") || (o.v !== undefined && !within(o.v, LAYOUTS[0][1])) ||
         (o.patchVolume !== undefined && !within(o.patchVolume))) bad("invalid preset settings or layout version");
     if (o.valve !== undefined && (typeof o.valve?.on !== "boolean" || !within(o.valve.drive) ||
         (o.valve.level !== undefined && !within(o.valve.level, VALVE_LEVEL_MAX)))) bad("invalid valve settings");

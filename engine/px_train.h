@@ -105,6 +105,7 @@ static uint32_t lm_key(const px_engine *e)             /* the sound: the blocks 
         const int b = e->ord[i];
         if (!p->on[b]) continue;
         LM_H(b); LM_H(p->type[b]);
+        if (b == PX_B_AMP || b == PX_B_CAB) LM_H(22);   /* 0.22.0: their trims changed (px_trim.h): what was learned before no longer fits, so these sounds are measured again */
         for (int k = 0; k < PX_NPAR; k++) LM_H(p->p[b][k]);
     }
     if (p->valve_on) { LM_H(255); LM_H(p->valve_drive); LM_H(p->valve_level); }

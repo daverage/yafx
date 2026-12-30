@@ -2,18 +2,17 @@
 // F1b: a firmware update keeps the player's pedal. Before it the web app reads every saved slot with its footswitches, and the pedal's own settings, into a
 // backup file; after it, that file is turned into what the new firmware reads (presetFromJSON: retired effects, controls with a new meaning, new blocks) and
 // whatever the pedal does not hold already is written back and read again. The pedal itself converts nothing.
-import { Editor, storeStatus, cmpVer, CONVERTED_IN, filePresets, presetToJSON, presetFromJSON, FX } from "./pxedit.js";
+import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, FX } from "./pxedit.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// what an update from a pedal at `from` to the firmware `target` does with the backup: "convert" (written back, old controls turned), "keep" (written back where the
-// new firmware does not hold it), "none" (a target older than the converted controls: its own store is left alone) or "unsupported" (only the file)
+// what an update from a pedal at `from` to the firmware `target` does with the backup: "convert" (written back as the new layout), "keep" (written back where the
+// new firmware does not hold it), "none" (a target with an older layout than the store, or below 0.19.0: its own store is left alone) or "unsupported" (only the file)
 export function storePlan(from, target) {
-  const s = storeStatus(from);
-  if (s === "unsupported") return "unsupported";
-  if (cmpVer(target, CONVERTED_IN) < 0) return "none";
-  return s === "supported" ? "convert" : "keep";
+  if (storeStatus(from) === "unsupported") return "unsupported";
+  const a = layoutOf(from), b = layoutOf(target);
+  return b < 101 || b < a ? "none" : a < b ? "convert" : "keep";
 }
 
 // connects the editor protocol, or null when the pedal does not speak it (the official firmware, the update loader)
@@ -69,16 +68,13 @@ export async function readStore(ed, progress = () => {}, { switches = true } = {
       await ed.select(settings.slot - 1);
     }
   }
-  // the pedal says "v0.18.1"; the conversion rules compare plain "X.Y.Z" (the identity, "BlackBox_0.18.1", is the fallback)
-  const version = String(ed.info.version).replace(/^v/i, ""), fromId = /_(\d+\.\d+\.\d+)$/.exec(String(ed.info.identity));
-  return { version: /^\d+\.\d+\.\d+$/.test(version) || !fromId ? version : fromId[1], identity: ed.info.identity, slots, cat, settings };
+  return { version: releaseOf(ed.info), identity: ed.info.identity, slots, cat, settings };
 }
 
-// the backup file: the player's presets as the pedal held them, importable by the editor, with their footswitches and the pedal's settings beside them. For a store
-// with old controls the file says so (v 100), so that they are converted whenever it is read
+// the backup file: the player's presets as the pedal held them, importable by the editor, with their footswitches and the pedal's settings beside them. Each
+// says the layout of the firmware it was read from (v), so that it is converted whenever it is read
 export function backupFile(store, date = new Date()) {
-  const old = storeStatus(store.version) === "supported";
-  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), ...(old ? { v: 100 } : {}),
+  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), v: layoutOf(store.version),
     ...(s.footswitches && { footswitches: s.footswitches }) }));
   return { ...filePresets(presets), firmware: store.version, saved: date.toISOString(), ...(Object.keys(store.settings || {}).length && { settings: store.settings }) };
 }
@@ -99,12 +95,13 @@ const bare = (o) => JSON.stringify([o.name, o.patchVolume, o.blocks, o.order, o.
 export async function restoreStore(ed, file, progress = () => {}, found = () => {}) {
   const cat = await ed.catalog(), here = await readStore(ed, () => {}, { switches: false }), mine = new Map(backupFile(here).presets.map((o) => [o.slot, o]));
   const list = (file.presets || []).filter((o) => Number.isInteger(o.slot) && o.slot >= 1 && o.slot <= ed.info.nslot);
+  const levelled = levellerOn(file.settings?.global || (ed.hasGlobal ? await ed.global() : null));   // (the backup's own setting comes back at the end)
   const out = { presets: list.length, written: 0, failed: [], changes: [], settings: [], lost: [] };
   if (list.some((o) => mine.has(o.slot) && bare(mine.get(o.slot)) !== bare(o))) {
     const todo = [];                                               // (another preset there, and not this one converted by an earlier try)
     for (const o of list) if (mine.has(o.slot)) {
       const q = here.slots[o.slot - 1].preset;
-      if (bare(mine.get(o.slot)) !== bare(o) && !same(presetFromJSON(o, cat, q).preset, q)) todo.push(o.slot);
+      if (bare(mine.get(o.slot)) !== bare(o) && !same(presetFromJSON(o, cat, q, levelled).preset, q)) todo.push(o.slot);
     }
     if (todo.length) await found(backupFile(here), todo);
   }
@@ -113,7 +110,7 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
   for (const o of list) {
     const k = o.slot - 1;
     try {
-      const now = await ed.slotGet(k), { preset, warn } = presetFromJSON(o, cat, now.preset);
+      const now = await ed.slotGet(k), { preset, warn } = presetFromJSON(o, cat, now.preset, levelled);
       if (!now.saved || !same(now.preset, preset)) {
         if (await ed.slotPut(k, preset, false)) throw new Error("refused");
         put.push({ k, preset });

@@ -16,12 +16,14 @@ import csv, io, os, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TRIM = os.path.join(ROOT, "engine", "px_trim.h")
 # block label (px_block_label) -> table in px_trim.h, as engine/px_dsp.c indexes them (the DB[] array in px_engine_set)
-ARR = {"DYN": "CMP_DB", "PIT": "PIT_DB", "SYN": "SYN_DB", "SFX": "SFX_DB", "MOD": "MOD_DB", "DRV": "DRV_DB", "FLT": "FLT_DB"}
+ARR = {"DYN": "CMP_DB", "PIT": "PIT_DB", "SYN": "SYN_DB", "SFX": "SFX_DB", "MOD": "MOD_DB", "DRV": "DRV_DB", "FLT": "FLT_DB", "AMP": "AMP_DB"}
+# (CAB_DB is not here: it is measured behind the amps, where a cabinet is used, and this audit plays each block alone)
 # blocks that px_dsp.c does not trim at all: the gate and the EQ do not change the level, the BST circuits set their own
 NOT_TRIMMED = {"GT", "EQ", "BST"}
 # types that set their own level (their table entry is part of the design): reported, never adjusted
 EXEMPT = {("DRV", "FUZZ FACE"): "its circuit sets its level (v99)",
-          ("FLT", "FIXED WAH"): "its own LEVEL knob (v99)"}
+          ("FLT", "FIXED WAH"): "its own LEVEL knob (v99)",
+          ("AMP", "NAM"): "the mean of the 12 models; the audit plays only the one at MODEL 50"}
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True, **kw).stdout

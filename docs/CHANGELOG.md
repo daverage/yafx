@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.22.0
+
+- **Amps and cabs keep the guitar's loudness.** Switching on an amp came in 11 to 16 dB louder than the guitar, and NAM 8 to 12 dB. Every amp at GAIN 50 now averages level with the dry guitar over the bundled loops, and an amp with a cab stays within about 0.8 dB. NAM models differ from each other by up to about 2 dB. A high-gain amp compresses, so with soft playing it still comes out louder than the guitar alone.
+- **Your saved presets are matched to it.** The web installer, and the editor's import of an older file, raise the patch volume of presets that have an amp or a cab on, in every scene, and list what changed. **With the Leveller on they leave the volume alone,** because the Leveller sets the loudness itself; it measures sounds with an amp or a cab again, once, as you play them. A preset that reaches the +15 dB limit is marked: check its loudness. With parallel paths the whole preset is raised: check the balance of Path A and Path B. **An update with the command-line flasher does not do this:** make a backup in the editor first and import it afterwards.
+- The factory presets SURF TWIN, FEEDBACK LEAD, NAM CLEAN and NAM LEAD were levelled again for it.
+- Every other effect sounds bit for bit the same. Controls, MIDI and the editor protocol (27) are unchanged. Preset files are now marked 102.
+- **Not tested on a Pocket X.**
+
 ## YAFX 0.21.0
 
 - **Seven new factory presets:** 04 SURF TWIN, 05 SHIMMER SWELL, 10 TALK BOX, 12 80S CLEAN, 16 BASS GUITAR, 18 SMART THIRDS and 26 FEEDBACK LEAD. They take the places of EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM. A slot you have saved to keeps your preset.
