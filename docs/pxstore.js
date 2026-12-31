@@ -3,8 +3,10 @@
 // backup file; after it, that file is turned into what the new firmware reads (presetFromJSON: retired effects, controls with a new meaning, new blocks) and
 // whatever the pedal does not hold already is written back and read again. The pedal itself converts nothing.
 import { sceneSizes, hasFourth, threeScenes } from "./pxscene.js";
-import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, FX } from "./pxedit.js";
+import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, sceneSounds, FX } from "./pxedit.js";
 import { withFrozen, placeFrozen } from "./pxfrozen.js";
+import { OLD_MODELS, namAt, placeOf, putOld } from "./pxnamold.js";
+import { cmpVersion } from "./pxota.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -79,6 +81,11 @@ export function backupFile(store, date = new Date()) {
   const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), v: layoutOf(store.version), ...(s.frozen && { frozen: s.frozen }),
     ...(s.footswitches && { footswitches: s.footswitches }) }));
   return { ...filePresets(presets), firmware: store.version, saved: date.toISOString(), ...(Object.keys(store.settings || {}).length && { settings: store.settings }) };
+}
+// a backup with the presets of an earlier one that never got back to the pedal: they fill the slots with nothing saved in them now
+export function withWaiting(file, earlier) {
+  const have = new Set(file.presets.map((o) => o.slot)), more = (earlier?.presets || []).filter((o) => !have.has(o.slot));
+  return more.length ? { ...file, presets: [...file.presets, ...more].sort((a, b) => a.slot - b.slot) } : file;
 }
 export const backupText = (store, date) => JSON.stringify(backupFile(store, date), null, 2);
 
@@ -174,4 +181,22 @@ async function restoreSettings(ed, s, list, saves, out) {
       if ((await ed.usbAudio(s.usb.on, s.usb)).rc) out.lost.push("USB AUDIO"); else out.settings.push("USB AUDIO");
     }
   } catch (_) { out.lost.push("USB AUDIO"); }
+}
+
+// Up to 0.27.0 twelve NAM models were built in; four are now. After an update from there: the others that the presets on the pedal play go into the slots that
+// have their places (docs/pxnamold.js), so that every preset sounds as it did. A slot that holds a capture is left alone.
+// -> { put: [names], lost: [names of those that could not be] }
+export async function restoreModels(ed, from, progress = () => {}, get) {
+  const out = { put: [], lost: [] };
+  if (!(ed.info?.proto >= 31) || cmpVersion(String(from), "0.27.0") > 0) return out;
+  const { slots, models } = await ed.namList(), at = namAt(await ed.catalog()), used = new Set();
+  for (const e of await ed.list()) if (e.saved) {
+    const { preset } = await ed.slotGet(e.slot);
+    for (const s of sceneSounds(preset) || [preset]) used.add(models[placeOf(s, at, models.length)]);
+  }
+  const todo = OLD_MODELS.filter((m) => used.has(m.slot) && !slots[m.slot]?.used);
+  for (const [i, m] of todo.entries()) {
+    try { await putOld(ed, m, (x) => progress((i + x) / todo.length), get); out.put.push(m.name); } catch (_) { out.lost.push(m.name); }
+  }
+  return out;
 }

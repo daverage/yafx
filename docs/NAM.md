@@ -1,7 +1,7 @@
 # Neural amp models (NAM A2) on the pedal (v37)
 
 > **YAFX 0.20.0 and this page.** This page describes the original OpenPocket (v42 and earlier), whose NAM engine YAFX uses again since
-> 0.20.0, with the 12 factory models and 11 user slots (`firmware/px_models.h`, `docs/pxnam.js`, `docs/ednam.js`;
+> 0.20.0. After 0.27.0 it has 4 factory models (TWIN, AC15, JCM900, MARK IV) and 19 user slots; the other eight below are files the editor can add (`docs/nam`, `docs/pxnamold.js`) (`firmware/px_models.h`, `docs/pxnam.js`, `docs/ednam.js`;
 > how to use them is in the [manual](MANUAL.md)), but not the model library, the TONE3000 browser or the vector-unit paths. A 48 kHz capture is
 > now fitted to 44.1 kHz: its taps go to the nearest frame and each kernel is solved to keep its frequency response (`retime48`). Its split between the cores
 > is a new one: see "The second core", pattern 5, in the [hardware handbook](HARDWARE-HANDBOOK.md).

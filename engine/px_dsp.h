@@ -124,17 +124,24 @@ enum { PX_AMP_TWIN, PX_AMP_AC15, PX_AMP_JCM900, PX_AMP_JCM2000, PX_AMP_MARK4, PX
        PX_AMP_FROZEN,
        PX_AMP_JCM900B, PX_AMP_COUNT };                  /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE; then a frozen chain: GAIN, BASS, MID, TREBLE; 0.27: JCM900's lead channel, from its circuit (px_jcm900.h) */
 enum { PX_CAB_112JN, PX_CAB_212BLUE, PX_CAB_412GB, PX_CAB_412T75, PX_CAB_412V30, PX_CAB_112CREAM, PX_CAB_DI,
-       PX_CAB_IR,                                      /* reserved: USER IR (its slots in the flash are not back) */
+       PX_CAB_IR,                                      /* USER IR (px_ir.h): SLOT, LOW CUT, HIGH CUT, LEVEL */
        PX_CAB_COUNT };
 enum { PX_DLY_DIGITAL, PX_DLY_ANALOG, PX_DLY_MEMORY, PX_DLY_TAPE, PX_DLY_SPACE, PX_DLY_REVERSE, PX_DLY_LOFI, PX_DLY_DUAL, PX_DLY_COUNT };
 enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, PX_REV_SHIMMER, PX_REV_GATED, PX_REV_AMBIENT, PX_REV_COUNT };
-#define PX_NAM_NFACT 12
-#define PX_NAM_NUSER 11                                /* the user's captures (firmware/px_models.h) */
+#define PX_NAM_NFACT 4
+#define PX_NAM_NUSER 19                                /* the user's captures (firmware/px_models.h) */
 #define PX_NAM_N (PX_NAM_NFACT + PX_NAM_NUSER)
 int  px_nam_model(int v);                              /* the MODEL knob (0..100) <-> a model */
 int  px_nam_knob(int model);
+int  px_nam_at(int model);                             /* a model: a built-in one (0 .. PX_NAM_NFACT - 1), or -1 - slot; another number for neither */
 int  px_nam_name(int model, char *buf12);
 int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz */
+/* USER IR: the user's cabinet impulse responses, PX_IR_LEN taps at 44.1 kHz (11.6 ms) in the firmware's slots (firmware/px_irs.h) */
+#define PX_IR_N 21
+#define PX_IR_LEN 512
+int  px_ir_slot(int v);                                /* the SLOT knob (0..100) -> a slot */
+int  px_ir_name(int slot, char *buf12);                /* 0: the slot is empty */
+int  px_ir_user(int slot, char *name12, float *h);     /* from the firmware: 0 = none; h: 0, or room for the PX_IR_LEN taps */
 /* FROZEN (px_rig.h rc_frz): its fifth setting is no control, it says which numbers the patch plays: an id, or PX_FRZ_NONE. The pedal's own list and MIDI leave the
  * type out (only the web editor makes one), and nothing but a whole preset or the editor changes the id */
 #define PX_FRZ_NW 36
@@ -608,6 +615,7 @@ typedef struct px_engine_s {
     px_bq rig_t[13]; int amp_left, cab_left; float amp_pos, amp_pos_t;             /* AMP's five settable filters, then CAB's: where they are gliding to, in how many steps (px_rig.h rig_edit); AMP's GAIN and where it is going, 0..1 */
     float cab_rb[64], cab_ms[PX_CABM][2];
     px_cabd cd; int cab_rw, cab_firon;
+    void *ir_w, *ir_h; int ir_slot, ir_pos; uint8_t ir_ok, ir_cut;   /* USER IR (px_ir.h): its work area and its spectra (0: not chosen), the slot loaded (-1: none); a cut is on */
     int16_t *dly_buf, *rv_m, *sh_buf; int dly_n;       /* the delay line (dly_n ticks + 3), the reverb's ring, SHIMMER's */
     int dly_w, dly_type, dly_heads, rev_start, rev_cnt, dly_tick;
     float dly_xa, dly_y0, dly_y1, dly_dp;              /* the input kept for the tick, the last two outputs, the last tap */

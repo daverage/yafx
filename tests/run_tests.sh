@@ -269,6 +269,10 @@ $CC -g -O1 -w -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengi
 build/frz_test
 $CC -g -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_rate_test.c -lm -o build/nam_rate_test   # (run by test_nam.mjs)
 node tests/test_nam.mjs                                           # the user's captures: a .nam file read, fitted to 44.1 kHz, and the pedal's network playing it
+$CC -g -O1 -w -fsanitize=address,undefined -Iengine tests/test_irs.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_irs   # the cabinet IRs in flash, three to a sector, a power cut at every step
+build/test_irs
+$CC -g -O2 -w -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/ir_test.c firmware/px_math.c -lm -o build/ir_test   # USER IR: against the direct convolution, and the memory it shares
+build/ir_test
 $CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/tail_test.c firmware/px_math.c -lm -o build/tail_test   # the chain's end on the second core: the one-core output, a block later
 build/tail_test
 $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/leveller_test.c engine/px_dsp.c firmware/px_math.c -lm -o build/leveller_test

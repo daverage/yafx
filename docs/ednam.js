@@ -6,21 +6,16 @@
 import { app, $, h, fill, icon, on, emit, slotName, say, task, sleep, confirmDialog, promptDialog, plural, dropTarget, blockIndex, choices } from "./edcore.js";
 import { parseNam, retime48, levelTrim, packModel, readDi } from "./pxnam.js";
 import { sendParam, setOn } from "./edsound.js";
+import { sceneSounds } from "./pxedit.js";
+import { OLD_MODELS, oldText, oldOfFile, putOld, captureStore as store, captureKey, namAt, placeOf } from "./pxnamold.js";
 
-let list = null, di = null;             // the pedal's slots ({ nfact, slots }), the clip the level is measured on
+let shown;                              // what the sound played when the panel was drawn
+let list = null, di = null;             // the pedal's slots and what each place of MODEL is ({ slots, models }), the clip the level is measured on
 const tag = (slot) => `U${slot + 1}`;
 const cleanName = (s) => String(s || "").toUpperCase().replace(/[^ -~]/g, "?").trim().slice(0, 11).trim();
 
-// ---- the files, kept in the browser: { key: pedal and slot, name, file, text } (none when it has no storage: the captures still load) ----
-const idb = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
-let db;
-async function store(mode, fn) {
-  try {
-    if (!db) { const req = indexedDB.open("yafx-captures", 1); req.onupgradeneeded = () => req.result.createObjectStore("files", { keyPath: "key" }); db = await idb(req); }
-    return await idb(fn(db.transaction("files", mode).objectStore("files")));
-  } catch (_) { return undefined; }
-}
-const key = (slot) => `${app.info.identity.replace(/_.*$/, "")}:${slot}`;
+// ---- the files, kept in the browser (docs/pxnamold.js captureStore): { key: pedal and slot, name, file, text } ----
+const key = (slot) => captureKey(app.info.identity, slot);
 let files = new Map();                  // slot -> its file, while the slot still has the file's name (another computer may have replaced it)
 async function readFiles() {
   files = new Map();
@@ -28,11 +23,11 @@ async function readFiles() {
 }
 
 // ---- which presets play a slot ----
-const ampAt = () => { const b = blockIndex("AMP"); return { b, t: b < 0 ? -1 : app.cat.blocks[b].types.findIndex((x) => x.name === "NAM") }; };
-const modelOf = (p) => { const { b, t } = ampAt(); return t >= 0 && p.type[b] === t ? Math.floor(p.p[b][0] * (list.nfact + list.slots.length) / 101) - list.nfact : -1; };
-export function knobOf(slot) { const n = list.nfact + list.slots.length, at = (m) => Math.ceil(m * 101 / n), m = list.nfact + slot; return (at(m) + at(m + 1) - 1) >> 1; }   // the middle of its span, as the pedal's knob
+const ampAt = () => namAt(app.cat);
+const modelOf = (p) => list.models[placeOf(p, ampAt(), list.models.length)];   // a slot's number, a built-in model's name, undefined
+export function knobOf(slot) { const n = list.models.length, at = (m) => Math.ceil(m * 101 / n), m = list.models.indexOf(slot); return (at(m) + at(m + 1) - 1) >> 1; }   // the middle of its span, as the pedal's knob
 function play(slot) { const { b } = ampAt(); sendParam(b, 0, knobOf(slot)); emit("state", {}); if (!app.st.preset.on[b]) setOn(b, true); }
-const usedBy = (slot) => app.bank.flatMap((e, i) => (e?.saved && e.preset && modelOf(e.preset) === slot ? [i] : []));
+const usedBy = (slot) => app.bank.flatMap((e, i) => (e?.saved && e.preset && (sceneSounds(e.preset) || [e.preset]).some((s) => modelOf(s) === slot) ? [i] : []));
 
 export async function reload() {
   list = await app.ed.namList();
@@ -41,18 +36,24 @@ export async function reload() {
   emit("state", {});                    // (MODEL's list shows the names)
 }
 
-// ---- for the freeze (docs/edfreeze.js): the list, a slot's file, the slot a sound plays ----
+// ---- for the freeze (docs/edfreeze.js): the list, a slot's file, the slot a sound plays (or, on a pedal up to 0.27.0, a model that was built in there and is not in the fitter's engine) ----
 export const captures = () => list;
 export const captureOf = (slot) => files.get(slot);
-export const playing = (p) => (list && list.slots[modelOf(p)]) || null;
+export const playing = (p) => { const m = list && modelOf(p), old = OLD_MODELS.find((o) => o.name === m); return (list && list.slots[m]) || (old ? { slot: -1, used: true, timing: 0, old } : null); };
+// what the pedal plays of a file: { weights, timing, level }
+export async function captureSound(file, text, timing) {
+  const m = parseNam(text, file), weights = timing ? retime48(m.weights) : m.weights, old = oldOfFile(file);
+  if (!old && !di) di = readDi(await (await fetch("nam_di.wav")).arrayBuffer());
+  await sleep(30);                      // (the next step keeps the processor busy for a moment: the progress shows first)
+  return { weights, timing, level: old ? old.level : levelTrim(weights, di, timing) };   // (one that was built in: the level it had)
+}
+export const oldSound = async (old) => captureSound(`nam/${old.file}`, await oldText(old), 0);
 
 // ---- writing ----
 async function send(slot, name, file, text, fitted, progress) {
   const m = parseNam(text, file), fit = fitted && m.sampleRate === 48000;
-  if (!di) di = readDi(await (await fetch("nam_di.wav")).arrayBuffer());
-  await sleep(30);                      // (the next step keeps the processor busy for a moment: the progress shows first)
-  const w = fit ? retime48(m.weights) : m.weights;
-  await app.ed.namPut(slot, packModel(name, w, levelTrim(w, di, fit ? 1 : 0), fit ? 1 : 0), progress);
+  const c = await captureSound(file, text, fit ? 1 : 0);
+  await app.ed.namPut(slot, packModel(name, c.weights, c.level, c.timing), progress);
   await store("readwrite", (o) => o.put({ key: key(slot), name, file, text }));
   return m;
 }
@@ -63,12 +64,14 @@ export function freeName(want, slot = -1) {
   const base = cleanName(want) || "CAPTURE";
   for (let i = 1, name = base; ; name = `${base.slice(0, 10 - String(++i).length).trim()} ${i}`) if (!names.has(name)) return name;
 }
+// an empty slot: the ones that have a former built-in model's place in MODEL go last
+const freeSlot = () => list.slots.find((s) => !s.used && !s.locked);
 export function addCaptures(chosen) {
   return task(chosen.length === 1 ? `Adding ${chosen[0].name}` : `Adding ${chosen.length} captures`, async (progress) => {
     const done = [], failed = [];
     for (const [i, f] of chosen.entries()) {
       try {
-        const text = await f.text(), m = parseNam(text, f.name), free = list.slots.find((s) => !s.used);
+        const text = await f.text(), m = parseNam(text, f.name), free = freeSlot();
         if (!free) throw new Error("all the slots are in use: remove a capture first");
         await send(free.slot, freeName(m.name), f.name, text, true, (x) => progress((i + x) / chosen.length));
         done.push(free.slot);
@@ -97,6 +100,25 @@ async function remove(s) {
   await task(`Removing ${s.name}`, async () => { await app.ed.namErase(s.slot); await store("readwrite", (o) => o.delete(key(s.slot))); await reload(); return `${s.name} is removed.`; });
 }
 
+// ---- the models that were built in up to 0.27.0 ----
+const gone = () => (app.info.proto >= 31 ? OLD_MODELS.filter((m) => !list.slots[m.slot].used && !list.slots[m.slot].locked) : []);
+function addOld(models, playIt) {
+  return task(models.length === 1 ? `Adding ${models[0].name}` : `Adding ${models.length} models`, async (progress) => {
+    try { for (const [i, m] of models.entries()) await putOld(app.ed, m, (x) => progress((i + x) / models.length)); }
+    finally { await reload(); }
+    if (playIt) play(models[0].slot);
+    return `${models.map((m) => m.name).join(", ")} ${models.length === 1 ? "is" : "are"} on the pedal.`;
+  });
+}
+function oldRows() {
+  const g = gone(), missed = g.filter((m) => usedBy(m.slot).length || modelOf(app.st.preset) === m.slot), n = new Set(missed.flatMap((m) => usedBy(m.slot))).size;
+  if (!g.length) return [];
+  return [missed.length > 0 && h("p", { class: "cap-note" }, `${n ? plural(n, "saved preset") : "This sound"} ${n > 1 ? "use" : "uses"} the place of ${missed.map((m) => m.name).join(", ")}, not built in any more. `,
+    h("button", { type: "button", class: "btn small", id: "namback", text: missed.length === 1 ? "Put it back" : "Put them back", onclick: () => addOld(missed) })),
+  h("details", { class: "cap-old" }, h("summary", { text: "Models that were built in before" }), h("p", { class: "dim", text: "Each takes one slot, its own, and sounds as it did." }),
+    h("div", { class: "cap-olds" }, g.map((m) => h("button", { type: "button", class: "btn small", "data-old": m.slot, onclick: () => addOld([m], true) }, icon("plus"), ` ${m.name}`))))];
+}
+
 // ---- the panel ----
 const meta = new Map();                 // a file's text -> what is said about it (parsing one takes a moment)
 const about = (f) => { if (!meta.has(f.text)) { try { const m = parseNam(f.text, f.file); meta.set(f.text, { title: m.title, cab: m.hasCab, rate: m.sampleRate }); } catch (_) { meta.set(f.text, {}); } } return meta.get(f.text); };
@@ -105,13 +127,13 @@ function render() {
   const show = !!(app.ed?.hasNam && list && app.st && app.focus === ampAt().b && app.st.preset.type[app.focus] === ampAt().t);
   el.hidden = !show;
   if (!show) return;
-  const used = list.slots.filter((s) => s.used), now = modelOf(app.st.preset), cab = blockIndex("CAB"), here = files.get(now);
-  const sig = JSON.stringify([list, now, [...files.keys()], !!app.st.preset.on[cab]]);
+  const used = list.slots.filter((s) => s.used), now = shown = modelOf(app.st.preset), cab = blockIndex("CAB"), here = files.get(now);
+  const room = list.slots.filter((s) => !s.locked).length, sig = JSON.stringify([list, now, [...files.keys()], !!app.st.preset.on[cab], OLD_MODELS.map((m) => usedBy(m.slot).length)]);
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   fill(el,
-    h("div", { class: "cap-head" }, h("h3", { text: "Your captures" }), h("span", { class: "dim", text: `${used.length} of ${list.slots.length} slots` }),
-      h("button", { type: "button", class: "btn small", id: "namadd", disabled: used.length === list.slots.length, onclick: () => { $("namfile").value = ""; $("namfile").click(); } }, icon("plus"), " Add .nam files")),
+    h("div", { class: "cap-head" }, h("h3", { text: "Your captures" }), h("span", { class: "dim", text: `${used.length} of ${room} slots` }),
+      h("button", { type: "button", class: "btn small", id: "namadd", disabled: used.length === room, onclick: () => { $("namfile").value = ""; $("namfile").click(); } }, icon("plus"), " Add .nam files")),
     !used.length && h("p", { class: "dim", text: "Add a NAM A2 capture from TONE3000 or your own, or drop the file here. It gets a place in Model. The sound is interrupted for a moment while it is written." }),
     here && about(here).cab && app.st.preset.on[cab] && h("p", { class: "cap-note" }, "This capture has a cabinet in it already. ",
       h("button", { type: "button", class: "btn small", id: "namcab", text: "Switch Cab off", onclick: () => setOn(cab, false) })),
@@ -125,7 +147,7 @@ function render() {
             h("button", { type: "button", "aria-pressed": s.timing === t ? "true" : "false", title, text, onclick: () => { if (s.timing !== t) setFitted(s, t === 1); } }))),
         h("button", { type: "button", class: "btn small", text: "Rename", disabled: !f, title: f ? null : "Its file is not in this browser", onclick: () => rename(s) }),
         h("button", { type: "button", class: "btn small", text: "Remove", onclick: () => remove(s) }));
-    }));
+    }), oldRows());
 }
 
 export function initNam() {
@@ -139,4 +161,5 @@ export function initNam() {
     try { await reload(); } catch (_) { list = null; render(); }
   });
   on("page", render);
+  on("state", (o) => { if (o?.own && list && app.st && modelOf(app.st.preset) !== shown) render(); });   // (MODEL turned here: the page is not drawn again)
 }

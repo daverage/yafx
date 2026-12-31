@@ -5,8 +5,9 @@
 
 export const KERNELS = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 15, 6, 6, 6, 6, 6, 6, 6];
 export const DILATIONS = [1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41, 101, 239];
-// the 12 built-in models, as MODEL lists them (engine/px_nam_factory.h PXN_FNAME)
-export const FACTORY_MODELS = ["TWIN", "AC15", "SUPER 59", "SHIRL CL", "JCM900", "SHIRLEY", "JCM2000", "MARK IV", "JVM OD2", "PRO MOD", "5150", "6505 RED"];
+// the built-in models (engine/px_nam_factory.h PXN_FNAME), and the twelve of a pedal up to 0.27.0, as MODEL listed them
+export const FACTORY_MODELS = ["TWIN", "AC15", "JCM900", "MARK IV"];
+export const FACTORY_12 = ["TWIN", "AC15", "SUPER 59", "SHIRL CL", "JCM900", "SHIRLEY", "JCM2000", "MARK IV", "JVM OD2", "PRO MOD", "5150", "6505 RED"];
 export const HEAD_K = 16;
 export const NW = 1871;                 // A2-Lite weights (head_scale included)
 export const REF_LUFS = -20;            // tools/nam_level.py REF: every model at this loudness after its trim

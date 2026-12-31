@@ -77,7 +77,8 @@ static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c)   /* as ota.
 }
 
 /* ---- flash (only the preset store may be written, as FL_RANGE_OK on the pedal) ---- */
-#define ED_FL_OK(off, n) (FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u))
+#define ED_FL_OK(off, n) (FL_IN(off, n, 0xAA000u, 0xBA000u) || FL_IN(off, n, 0xC0000u, 0xE0000u) || FL_IN(off, n, 0xF4000u, 0xFC000u) || \
+                          FL_IN(off, n, 0xE4000u, 0xE8000u) || FL_IN(off, n, 0xEC000u, 0xF0000u))
 static int writes_ok = 1;
 static int flash_dirty;
 static int ota_fread(uint32_t off, void *p, uint32_t n) { if (off + n > sizeof nor) return -1; memcpy(p, nor + off, n); return 0; }
@@ -185,11 +186,15 @@ static int ota_wire_send(const uint8_t *p, uint32_t n)
 }
 
 #include "../firmware/px_midi.h"
-#define ST_BOOT_ALSO() nm_scan()
+#define ST_BOOT_ALSO() do { nm_scan(); (void)ir_replay(); ir_scan(); } while (0)
 static void nm_scan(void);
+static int ir_replay(void);
+static void ir_scan(void);
 #include "../firmware/px_store.h"
 #include "../firmware/px_models.h"
 static void nm_changed(uint32_t slot) { (void)slot; }
+#include "../firmware/px_irs.h"
+static void ir_changed(uint32_t slot) { (void)slot; }
 static void fz_changed(uint32_t id) { (void)id; }
 #include "../firmware/px_frozen.h"
 #include "../firmware/px_level.h"

@@ -10,6 +10,7 @@ import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
 import { initNam } from "./ednam.js";
+import { initIr } from "./edir.js";
 import { initFreeze } from "./edfreeze.js";
 import { checkFirmware } from "./edfwcheck.js";
 import { initMidi } from "./edmidi.js";
@@ -274,7 +275,7 @@ function renderConnPop() {
   const pop = $("connpop"), i = app.info;
   pop.textContent = "";
   if (!i) return;
-  pop.append(popHead(i.identity.replace(/_[\d.]+$/, ""), "Connected over USB"),
+  pop.append(popHead(i.identity.replace(/_[\d.]+$/, ""), app.access?.bluetooth ? "Connected over Bluetooth" : "Connected over USB"),
     h("dl", { class: "facts" }, h("dt", { text: "Firmware" }), h("dd", { text: `${i.version} (${i.identity})` }), h("dt", { text: "Port" }), h("dd", { text: i.port }),
       h("dt", { text: "Presets" }), h("dd", { text: `${i.nslot}, ${app.slots.filter((s) => s.saved).length} of yours` })),
     h("a", { class: "btn small", href: "install.html", text: "Installer and updates" }));
@@ -361,7 +362,7 @@ $("scenecopy").onchange = (e) => {
 $("scenename").onchange = (e) => changeScene(5, +e.target.dataset.scene,
   ...[...e.target.value.replace(/[^ -~]/g, "?")].map((c) => c.charCodeAt(0)));
 
-initPresets(); initScenes(); initSound(); initNam(); initFreeze(); initRoute(); initHistory(); initMidi(); initGlobal(); initStage();
+initPresets(); initScenes(); initSound(); initNam(); initIr(); initFreeze(); initRoute(); initHistory(); initMidi(); initGlobal(); initStage();
 on("view-go", (v) => setView(v));
 // the preset list beside the sound: shown or hidden, as it was left
 function setSide(open) {

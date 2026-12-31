@@ -9,7 +9,8 @@ import { flushed, setFocus, valueText } from "./edsound.js";
 
 // ---- what changed (no page, no pedal: tests/test_editor_logic.mjs) ----
 const SINGLE = ["valveOn", "valveDrive", "valveLevel", "patchVolume", "name"];
-// -> Map of "type/b", "p/b/k", "on/b", "order" and the single settings to [before, after]. A type brings its own settings along: the block's whole row
+const routingOf = (q) => [q.rtSplit, q.rtMerge, q.rtGa, q.rtGb, q.rtB];
+// -> Map of "type/b", "p/b/k", "on/b", "order", "routing" (the parallel paths) and the single settings to [before, after]. A type brings its own settings along: the block's whole row
 export function soundDiff(a, b) {
   const d = new Map();
   a.type.forEach((t, i) => {
@@ -19,6 +20,7 @@ export function soundDiff(a, b) {
     if (!a.on[i] !== !b.on[i]) d.set(`on/${i}`, [a.on[i] ? 1 : 0, b.on[i] ? 1 : 0]);
   });
   if (a.order.join() !== b.order.join()) d.set("order", [[...a.order], [...b.order]]);
+  if (routingOf(a).join() !== routingOf(b).join()) d.set("routing", [routingOf(a), routingOf(b)]);
   for (const k of SINGLE) if (a[k] !== b[k]) d.set(k, [a[k], b[k]]);
   return d;
 }
@@ -62,6 +64,7 @@ export function describe(e, cat, param = (b, k, a, z) => `${cat.blocks[b].label}
     const [a, b] = e.d.get(types[0]);
     return `${T(B(types[0]))} ${T(B(types[0]).types[a] || { name: "type" })} → ${T(B(types[0]).types[b] || { name: "type" })}`;
   }
+  if (e.d.has("routing") && keys.every((k) => k === "routing" || k === "order")) return "parallel paths";
   if (keys.length > 1) return `${keys.length} settings`;
   const k = keys[0], [a, b] = e.d.get(k), at = k.split("/").slice(1).map(Number);
   if (k.startsWith("on/")) return `${T(B(k))} ${b ? "on" : "off"}`;
@@ -106,7 +109,10 @@ async function send(d, i) {
   for (const [[b, k], v] of has("p/")) await ed.setParam(b, k, v);
   for (const [[b], v] of has("on/")) await ed.setOn(b, v);
   const one = (k) => d.get(k)[i];
-  if (d.has("order")) await ed.order(one("order"));
+  if (d.has("routing")) {                                // with the order, at once: the paths are places in it
+    const q = (await ed.state()).preset, [rtSplit, rtMerge, rtGa, rtGb, rtB] = one("routing");
+    if (await ed.put({ ...q, order: d.has("order") ? one("order") : q.order, rtSplit, rtMerge, rtGa, rtGb, rtB })) throw new Error("the pedal did not accept the paths");
+  } else if (d.has("order")) await ed.order(one("order"));
   if (d.has("valveOn")) await ed.setOn(VALVE, one("valveOn"));
   if (d.has("valveDrive")) await ed.setParam(VALVE, 0, one("valveDrive"));
   if (d.has("valveLevel")) await ed.setParam(VALVE, 1, one("valveLevel"));

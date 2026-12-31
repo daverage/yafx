@@ -26,7 +26,7 @@ Parallel routing splits the chain into two paths, A and B, that run side by side
 | --- | --- |
 | Pitch & octaves | Poly Octave, POG Octave HQ, Lowest Octave HQ, polyphonic pitch shift, Bass Sim, momentary Whammy, Smart Harmony, 13-interval Harmonizer and dual-voice Detune using the Pitch Shift engine |
 | Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; Mono Synth for single notes |
-| Amps & cabinets | Eight modelled amps, seven cabinets, and NAM with 12 built-in models and 11 slots for your own captures |
+| Amps & cabinets | Eight modelled amps, seven cabinets, and NAM with 4 built-in models and 19 slots for your own captures |
 | Drives & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face, Poly Oct Fuzz, Acoustic Drive, TS9, Klon, M77 OD, Swede HM-2, Rodent, Muff, Brit Crunch and Monarch |
 | Freeze | The editor turns a drive and its amp into one lighter fitted amp, so more effects fit beside it |
 | Delay & reverb | Eight delays and eight reverbs |

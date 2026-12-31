@@ -531,6 +531,10 @@ input[type="range"]:focus-visible { outline: none; }
 .cap-pick .dim { grid-column: 2; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cap-pick .n { font-variant-numeric: tabular-nums; }
 .cap-row.now .cap-pick b::after { content: " · playing"; font-weight: 600; }
+.cap-old { padding-block-start: 10px; border-block-start: 1px solid var(--line-soft); }
+.cap-old summary { cursor: pointer; font-weight: 600; min-block-size: 32px; align-content: center; }
+.cap-old p { margin-block: 4px 10px; }
+.cap-olds { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---- cards (models, MIDI) ---- */
 .card { padding-block: 4px 20px; display: flex; flex-direction: column; gap: 12px; }

@@ -210,7 +210,7 @@ function renderConn() {
     h("div", { class: "card-head" }, h("h2", { id: "midiconn-h", text: "Connection" })),
     h("dl", { class: "facts" },
       h("dt", { text: "Pedal" }), h("dd", { text: `${info.identity.replace(/_\d.*$/, "")} · Firmware ${info.version}` }),
-      h("dt", { text: "USB MIDI port" }), h("dd", { text: info.port }),
+      h("dt", { text: app.access?.bluetooth ? "Bluetooth MIDI" : "USB MIDI port" }), h("dd", { text: info.port }),
       h("dt", { text: "Editor protocol" }), h("dd", { text: `version ${info.proto}` }),
       h("dt", { text: "Controllers" }), h("dd", { id: "midictl" }, others.length ? others.map((n) => h("span", { class: "chip ok", text: n })) : h("span", { class: "dim", text: "None. Plug a MIDI controller into this computer and it shows up here." }))),
     h("p", { class: "dim" }, "The pedal's own MIDI settings are on the pedal: ", h("b", { text: "press HOME and FX together" }),

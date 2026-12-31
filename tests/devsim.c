@@ -166,17 +166,18 @@ int main(int argc, char **argv)
     const char *stock = 0, *dump = 0, *app_port = "YAFX";
     FILE *f;
     int i, mode = 0;                                    /* 0 app, 1 loader */
-    if (argc < 2) { fprintf(stderr, "devsim FLASH.bin [--stock ID] [--legacy] [--dump OUT]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "devsim FLASH.bin [--stock ID] [--legacy] [--loader] [--dump OUT]\n"); return 2; }
     for (i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--stock") && i + 1 < argc) stock = argv[++i];
         else if (!strcmp(argv[i], "--dump") && i + 1 < argc) dump = argv[++i];
+        else if (!strcmp(argv[i], "--loader")) mode = 1;                    /* left in update mode by an earlier try */
         else if (!strcmp(argv[i], "--legacy")) app_port = "OpenPocket";     /* a pre-v113 fork firmware: its USB name */
     }
     f = fopen(argv[1], "rb");
     if (!f || fread(nor, 1, sizeof nor, f) != sizeof nor) { fprintf(stderr, "devsim: %s: need 1 MiB\n", argv[1]); return 2; }
     fclose(f);
-    cur_id = stock ? stock : flash_app_id();
-    printf("#port %s\n#log app %s\n", stock ? "USB-Midi" : app_port, cur_id);
+    cur_id = mode ? "ota-OpenPocket_900" : stock ? stock : flash_app_id();
+    printf("#port %s\n#log app %s\n", mode ? "YAFX Update" : stock ? "USB-Midi" : app_port, cur_id);
     fflush(stdout);
     while (!closed) {
         poll_in(20);

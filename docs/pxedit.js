@@ -3,14 +3,14 @@
 // Request / reply, one at a time; STATE frames the pedal pushes while watched go to onState.
 
 import { PORT_RE } from "./pxota.js";
-import { pack7, unpack7, FACTORY_MODELS } from "./pxnam.js";
+import { pack7, unpack7, FACTORY_MODELS, FACTORY_12 } from "./pxnam.js";
 import { ENTRY, frozenOk } from "./pxfrozen.js";
 import { sceneCount, sceneDefault, sceneSizes, otherSounds, hasFourth, threeScenes, START_OK } from "./pxscene.js";
 
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
   FOCUS: 11, LIST: 12, SLOT_GET: 13, SLOT_PUT: 14, COMMIT: 15, SAVE: 16, WATCH: 17, PING: 18,
-  NAM_LIST: 19, NAM_WRITE: 20, NAM_COMMIT: 21, NAM_ERASE: 22, DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36, FROZEN: 37 };   // (19..22: retired in v70, back in protocol 27; 24..27, the IRs, retired in v70)
+  NAM_LIST: 19, NAM_WRITE: 20, NAM_COMMIT: 21, NAM_ERASE: 22, DIAG: 23, IR_LIST: 24, IR_WRITE: 25, IR_COMMIT: 26, IR_ERASE: 27, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36, FROZEN: 37 };   // (19..22: retired in v70, back in protocol 27; 24..27, the IRs, back in protocol 31)
 // px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (14 blocks, 126 bytes; v75: 10, 94; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 // What a footswitch, a gesture and SET call a thing on the wire (firmware/px_dsp.h px_act_of): a block 0..9 its index, 10 Valve, 11 path A (in SET: the patch
@@ -101,8 +101,11 @@ export function sceneSounds(q) {
 export const soundOf = (q) => ({ type: [...q.type], on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
 export const clonePreset = (q) => ({ ...q, on: [...q.on], type: [...q.type], p: q.p.map((r) => [...r]), order: [...q.order] });
 
-// the commands whose reply starts with the slot they were asked about (LIST: the first one)
-const ECHOES = new Set([C.LIST, C.SLOT_GET, C.SLOT_PUT, C.SELECT, C.SAVE, C.NAM_WRITE, C.NAM_COMMIT, C.NAM_ERASE]);
+// how many of a request's arguments its reply starts with (the slot, the block and type ...): a late answer to an earlier request is told apart by them.
+// (FROZEN: its read; a write answers with the id it chose. SET: the value may come back clamped)
+const ECHOES = new Map([[C.LIST, 1], [C.SLOT_GET, 1], [C.SLOT_PUT, 1], [C.SELECT, 1], [C.SAVE, 1], [C.NAM_WRITE, 1], [C.NAM_COMMIT, 1], [C.NAM_ERASE, 1], [C.IR_WRITE, 1], [C.IR_COMMIT, 1], [C.IR_ERASE, 1],
+  [C.CAT_BLOCK, 1], [C.CAT_TYPE, 2], [C.TEXTS, 3], [C.SET, 3], [C.FOCUS, 1]]);
+const echoOf = (cmd, args) => (cmd === C.FROZEN ? args.slice(0, args[0] === 0 ? 2 : 1) : args.slice(0, ECHOES.get(cmd) || 0)).map((x) => x & 0x7F);
 export class Editor {
   constructor(access, opts = {}) {
     this.access = access;
@@ -145,7 +148,7 @@ export class Editor {
   }
   // one request at a time; one retry after a timeout
   request(cmd, args = [], timeout = this.timeout) {
-    const echo = ECHOES.has(cmd) ? args.slice(0, 1) : [];
+    const echo = echoOf(cmd, args);
     const run = async () => {
       try { return await this._once(cmd, args, timeout, echo); }
       catch (e) {
@@ -256,14 +259,17 @@ export class Editor {
   }
   // ---- the user's NAM captures (protocol 27; docs/pxnam.js makes them, firmware/px_models.h keeps them) ----
   get hasNam() { return this.info?.proto >= 27; }
-  // -> { nfact (the built-in models come first in MODEL), slots: [{ slot, used, name, timing }] }; timing 1: made at 48 kHz and fitted to 44.1
+  // -> { slots: [{ slot, used, locked, name, timing }], models: what each place of MODEL is, a built-in model's name or a slot's number }
+  // timing 1: made at 48 kHz and fitted to 44.1; locked: the pedal keeps something else there, the slot cannot be used
   async namList() {
     const r = new Reader(await this.request(C.NAM_LIST)), nfact = r.b(), n = r.b();
-    return { nfact, slots: Array.from({ length: n }, (_, slot) => ({ slot, used: !!r.b(), name: r.s(), timing: r.b() })) };
+    const slots = Array.from({ length: n }, (_, slot) => { const b = r.b(); return { slot, used: b === 1, locked: b === 2, name: r.s(), timing: r.b() }; });
+    const models = Array.from({ length: nfact + n }, (_, m) => { if (this.info.proto < 31) return m < nfact ? FACTORY_12[m] || `MODEL ${m + 1}` : m - nfact; const b = r.b(); return b >= 64 ? b - 64 : FACTORY_MODELS[b] || `MODEL ${m + 1}`; });
+    return { slots, models };
   }
   // a packed capture (packModel) into a slot, whatever it held; the header goes last, so an upload that is cut leaves the slot empty
   async namPut(slot, { header, weights }, progress = () => {}) {
-    const CHUNK = 112, n = Math.ceil(weights.length / CHUNK), why = (rc) => (rc === 2 ? "the pedal could not write its memory" : "the pedal refused the capture");
+    const CHUNK = 112, n = Math.ceil(weights.length / CHUNK), why = (rc) => (rc === 3 ? "that slot cannot be used on this pedal" : rc === 2 ? "the pedal could not write its memory" : "the pedal refused the capture");
     for (let i = 0; i < n; i++) {
       const [, rc] = await this.request(C.NAM_WRITE, [slot, i & 0x7F, i >> 7, ...pack7(weights.subarray(i * CHUNK, (i + 1) * CHUNK))], 4000);
       if (rc) throw fail("nam", why(rc));
@@ -274,6 +280,24 @@ export class Editor {
     progress(1);
   }
   async namErase(slot) { if ((await this.request(C.NAM_ERASE, [slot], 4000))[1]) throw fail("nam", "the pedal could not empty the slot"); }
+  // ---- the user's cabinet IRs (protocol 31; docs/pxir.js makes them, firmware/px_irs.h keeps them) ----
+  get hasIr() { return this.info?.proto >= 31; }
+  async irList() {                      // -> [{ slot, used, name }]
+    const r = new Reader(await this.request(C.IR_LIST)); r.b(); const n = r.b();
+    return Array.from({ length: n }, (_, slot) => ({ slot, used: !!r.b(), name: r.s() }));
+  }
+  // as namPut: a packed IR (packIr) into a slot, whatever it held; the header last
+  async irPut(slot, { header, data }, progress = () => {}) {
+    const CHUNK = 112, n = Math.ceil(data.length / CHUNK), check = ([, rc]) => { if (rc) throw fail("ir", rc === 2 ? "the pedal could not write its memory" : "the pedal refused the IR"); };
+    for (let i = 0; i < n; i++) { check(await this.request(C.IR_WRITE, [slot, i & 0x7F, i >> 7, ...pack7(data.subarray(i * CHUNK, (i + 1) * CHUNK))], 4000)); progress((i + 1) / (n + 1)); }
+    check(await this.request(C.IR_COMMIT, [slot, ...pack7(header)], 4000));
+    progress(1);
+  }
+  async irErase(slot) { if ((await this.request(C.IR_ERASE, [slot], 4000))[1]) throw fail("ir", "the pedal could not empty the slot"); }
+  irTexts(slots) {                      // SLOT's names in the catalogue, in full
+    const p = this.cat.blocks.find((x) => x.label === "CAB")?.types.find((x) => x.name === "USER IR")?.params[0];
+    if (p) p.texts = Array.from({ length: 101 }, (_, v) => { const s = slots[Math.floor(v * slots.length / 101)]; return s.used ? s.name : `U${s.slot + 1} EMPTY`; });
+  }
   // ---- the frozen amps' numbers (protocol 28; docs/pxfrozen.js, firmware/px_frozen.h) ----
   get hasFrozen() { return this.info?.proto >= 28; }
   // an entry's bytes, null when there is none. One never changes under its id but by frozenPut, so each is read once; frozenHere: one that has been
@@ -291,10 +315,10 @@ export class Editor {
     return id;
   }
   // MODEL's names in the catalogue, in full (the pedal's own texts are cut to 7 letters), from what namList() said
-  namTexts({ nfact, slots }) {
-    const p = this.cat.blocks.find((x) => x.label === "AMP")?.types.find((x) => x.name === "NAM")?.params[0], n = nfact + slots.length;
+  namTexts({ slots, models }) {
+    const p = this.cat.blocks.find((x) => x.label === "AMP")?.types.find((x) => x.name === "NAM")?.params[0], n = models.length;
     if (!p) return;
-    p.texts = Array.from({ length: 101 }, (_, v) => { const m = Math.floor(v * n / 101), s = slots[m - nfact]; return !s ? FACTORY_MODELS[m] || p.texts[v] : s.used ? s.name : `U${s.slot + 1} EMPTY`; });
+    p.texts = Array.from({ length: 101 }, (_, v) => { const m = models[Math.floor(v * n / 101)], s = slots[m]; return !s ? m : s.used ? s.name : `U${s.slot + 1} EMPTY`; });
   }
   // ---- the current sound ----
   get hasSceneCount() { return this.info?.proto >= 16; }

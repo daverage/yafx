@@ -12,6 +12,7 @@ static const float FIT[2][PX_FRZ_NW] = {      /* NAM 6505 in 3 stages, RANGE MAS
 static const float WIDE[PX_FRZ_NW] =       /* EP BOOST + KLON + EQ + NAM SHIRLEY in 4 stages: a voice peak far below 300 Hz */
     {4, 3.11278603f, 10.521789f, 19.8692715f, 6.67698688f, 0.102595352f, 0.439760274f, -0.5976f, 0.00347371899f, 7464.33445f, 20137.5171f, 20872.5186f, 7857.42965f, 361.690931f, 8.35730807f, 5.05101019f, 426.195159f, 10.0822231f, 729.276071f, 6.27906997f, 227.372179f, -6.35190613f, 564.910486f, 0.418674303f, -7.09199225f, 8954.14701f, -10.3765167f, 9319.22026f, -2.91277489f, 214.277623f, -1.99761628f, 112.661473f, 17.5817133f, 0.4f, 1.27355437f, -20.0284436f};
 static float slot[4][PX_FRZ_NW];                       /* ids 0, 1: the fits; 2: rubbish; 3: none */
+int px_ir_user(int s, char *n, float *h) { (void)s; (void)n; (void)h; return 0; }
 int px_nam_user(int s, char *name, float *lv, int *timing, float *w) { (void)s; (void)name; (void)lv; (void)timing; (void)w; return 0; }
 static int reads;
 int px_frz_user(int id, float *w)
@@ -60,7 +61,7 @@ int main(void)
     }
     {   /* one engine, the slots in turn */
         px_preset_t p; int same = 1;
-        static const int SEQ[] = {0, F(0), 2, F(1), F(0), 0};
+        static const int SEQ[] = {0, F(0), 4, F(1), F(0), 0};   /* (0 TWIN, 4 JCM900: built in) */
         px_engine_init(&fz, 44100.0f);
         for (unsigned k = 0; k < sizeof SEQ / sizeof SEQ[0]; k++) {
             nam(&p, SEQ[k], 50); px_engine_set(&fz, &p); fz_play(in, a, N);

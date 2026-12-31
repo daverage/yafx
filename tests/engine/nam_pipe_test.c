@@ -40,7 +40,8 @@ int main(void)
     for (int i = 0; i < FR * AB; i++) sig[i] = 0.3f * sinf((float)i * 0.0157f) * (float)(i % 9000 < 5000) + 0.01f * ((float)(rnd() & 0xFFFFu) / 32768.0f - 1.0f);
     pxn_set_helper(hrun, hwait);
     for (int c = 0; c < 4; c++)
-        for (int m = 0; m < (c ? 1 : PX_NAM_NFACT); m++) {
+        for (int m = 0; m < (c ? 1 : PX_NAM_N); m++) {
+            if (px_nam_at(m) < 0) continue;            /* (a slot for a capture) */
             px_preset_t p;
             px_preset_factory(&p, 0);
             for (int b = 0; b < PX_NBLK; b++) p.on[b] = 0;

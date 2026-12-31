@@ -399,13 +399,6 @@ static __attribute__((noinline)) void rv_block(px_engine *e, float *xb, int n, f
 }
 
 static float px_os_p[PX_MAX_BLOCK] PX_LO(px_os_p);
-/* The fitted amps' oversampling buffers: a piece of the network's rings, which nothing uses while the AMP type is not NAM
- * (rig_layout loads the model again when it is). Not the drives' (px_os_*): with the chain's end on the second core
- * (px_tail_*) an amp there and a drive here run at the same time. */
-#define AMP_OS_U ((float *)(void *)px_nam_r1)
-#define AMP_OS_M (AMP_OS_U + PX_OVERSAMPLE * PX_MAX_BLOCK)
-#define AMP_OS_D (AMP_OS_M + 2 * PX_MAX_BLOCK)
-typedef char px_amp_os_room[(PX_OVERSAMPLE + 6) * PX_MAX_BLOCK * 4u <= RIG_R1_BYTES ? 1 : -1];
 static __attribute__((noinline)) void amp_run(px_engine *e, float *xb, int n, float strim)   /* a fitted amp */
 {
     PX_NEAR(e, amp_n);
@@ -448,6 +441,7 @@ static __attribute__((noinline)) void amp_run(px_engine *e, float *xb, int n, fl
 static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, int n, float strim)
 {
     const px_preset_t *p = &e->run;
+    if (b == PX_B_CAB && e->ir_ok && n == IR_B) ir_run(e, xb);   /* USER IR (blocks of 64, as on the pedal; the steps below are shorter: its cuts alone) */
     int *const left = b == PX_B_AMP ? &e->amp_left : &e->cab_left;
     if (*left > 0 && (b == PX_B_AMP || b == PX_B_CAB)) {   /* the filters are on their way (rig_edit) */
         const int from = b == PX_B_AMP ? 0 : 5, to = b == PX_B_AMP ? 5 : 5 + e->cab_n;
@@ -479,6 +473,11 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
         break;                                         /* (NAM without its model, FROZEN without its numbers: passes through) */
     case PX_B_CAB:
         if (!e->cab_n) break;                          /* DI */
+        if (!e->cab_firon) {                           /* USER IR: its cuts, unless they are off (at rest: the last glide has ended) */
+            if (e->ir_cut || *left > 0 || e->cab[0].z1 != 0.0f || e->cab[0].z2 != 0.0f || e->cab[1].z1 != 0.0f || e->cab[1].z2 != 0.0f) bq_chain(e->cab, e->cab_n, xb, n);
+            strim *= e->cab_g;
+            break;
+        }
         bq_chain(e->cab, e->cab_n, xb, n);
         cab_detail_run(e, xb, n, strim);
         return;

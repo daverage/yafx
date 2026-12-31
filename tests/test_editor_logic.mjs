@@ -216,6 +216,9 @@ await check("undo: what differs between two sounds", () => {
   assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.p[4][1] = 99; }))], [["p/4/1", [21, 99]]]);
   assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.type[4] = 1; q.p[4][0] = 7; })).keys()], ["type/4", "p/4/0", "p/4/1", "p/4/2", "p/4/3", "p/4/4"], "a type takes its whole row along");
   assert.deepEqual([...soundDiff(a, changed(a, (q) => { q.on[4] = true; q.order.reverse(); q.patchVolume = 1; q.name = "B"; })).keys()], ["on/4", "order", "patchVolume", "name"]);
+  const r = { ...a, rtSplit: 1, rtMerge: 3, rtGa: 80, rtGb: 80, rtB: 0 }, moved = changed(r, (q) => { q.order.reverse(); q.rtB = 2; });
+  assert.deepEqual([...soundDiff(r, moved)].map(([k, v]) => [k, ...v]).slice(1), [["routing", [1, 3, 80, 80, 0], [1, 3, 80, 80, 2]]], "the parallel paths are part of the sound");
+  assert.equal(describe({ d: soundDiff(r, moved) }, cat), "parallel paths");
 });
 await check("undo: a knob being turned is one step; a pause, another knob or a scene starts the next", () => {
   const h = new History(), d = (k, a, b) => new Map([[k, [a, b]]]);

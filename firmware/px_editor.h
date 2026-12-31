@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 30u                             /* 30: SYNTH NOISE (TRAIN 2, GLOBAL's last byte); 29: four scenes; 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 31u                             /* 31: CAB type USER IR and its slots (IR_LIST .. IR_ERASE); 30: SYNTH NOISE (TRAIN 2, GLOBAL's last byte); 29: four scenes; 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -30,7 +30,7 @@ typedef char ed_size_check[sizeof(px_preset_t) == ED_P_SIZE + 10u ? 1 : -1];
 enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_ORDER, ED_NAME, ED_PUT, ED_SELECT,
        ED_FOCUS, ED_LIST, ED_SLOT_GET, ED_SLOT_PUT, ED_COMMIT, ED_SAVE, ED_WATCH, ED_PING,
        ED_NAM_LIST, ED_NAM_WRITE, ED_NAM_COMMIT, ED_NAM_ERASE, ED_DIAG,   /* 19..22: the user's NAM captures (px_models.h) */
-       ED_IR_LIST, ED_IR_WRITE, ED_IR_COMMIT, ED_IR_ERASE,     /* v38: 24..27, retired (v70) */
+       ED_IR_LIST, ED_IR_WRITE, ED_IR_COMMIT, ED_IR_ERASE,     /* 24..27: the user's cabinet IRs (px_irs.h; v38's, back in protocol 31) */
        ED_USB_AUDIO,                                           /* v42: 28 */
        ED_FOOTSWITCH,                                          /* v48: 29 */
        ED_SHED,                                                /* v75: 30 */
@@ -558,9 +558,10 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
     case ED_SCENE:
         ed_scene(a, n);
         break;
-    case ED_NAM_LIST:                                  /* the user's captures: per slot there (0/1), its name, its timing (1: made at 48 kHz) */
+    case ED_NAM_LIST:                                  /* the user's captures: per slot there (0/1; protocol 31: 2 = not available, nm_usable), its name, its timing (1: made at 48 kHz) */
         ed_b(PX_NAM_NFACT); ed_b(PX_NAM_NUSER);
-        for (i = 0; i < PX_NAM_NUSER; i++) { const int ok = nm_cache[i].ok; ed_b((uint32_t)ok); ed_str(ok ? nm_cache[i].name : "", 11); ed_b(ok ? nm_cache[i].timing : 0u); }
+        for (i = 0; i < PX_NAM_NUSER; i++) { const int ok = nm_cache[i].ok; ed_b(ok ? 1u : nm_usable(i) ? 0u : 2u); ed_str(ok ? nm_cache[i].name : "", 11); ed_b(ok ? nm_cache[i].timing : 0u); }
+        for (i = 0; i < PX_NAM_N; i++) { const int at = px_nam_at((int)i); ed_b(at < 0 ? 64u + (uint32_t)(-1 - at) : (uint32_t)at); }   /* protocol 31: what each place of MODEL is: a built-in model, or 64 + a slot */
         break;
     case ED_NAM_WRITE:                                 /* slot, piece (2 bytes, 7 bits each), then up to 128 packed bytes */
     case ED_NAM_COMMIT:                                /* slot, the header's first 28 bytes, packed */
@@ -568,6 +569,18 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         if (n < (cmd == ED_NAM_WRITE ? 4u : cmd == ED_NAM_COMMIT ? 2u : 1u)) return;
         rc = cmd == ED_NAM_WRITE ? nm_write_piece(a[0], (uint32_t)a[1] | (uint32_t)a[2] << 7, a + 3, n - 3u) : cmd == ED_NAM_COMMIT ? nm_commit(a[0], a + 1, n - 1u) : nm_erase(a[0]);
         if (cmd != ED_NAM_WRITE || (!a[1] && !a[2])) nm_changed(a[0]);   /* (piece 0 empties the slot) */
+        ed_b(a[0]); ed_b((uint32_t)rc);
+        break;
+    case ED_IR_LIST:                                   /* protocol 31: the user's cabinet IRs: the taps (/ 64), then per slot there (0/1) and its name */
+        ed_b(PX_IR_LEN / 64u); ed_b(PX_IR_N);
+        for (i = 0; i < PX_IR_N; i++) { const int ok = ir_cache[i].ok; ed_b((uint32_t)ok); ed_str(ok ? ir_cache[i].name : "", 11); }
+        break;
+    case ED_IR_WRITE:                                  /* as the captures': slot, piece (2 bytes), packed samples */
+    case ED_IR_COMMIT:                                 /* slot, the header's first 28 bytes, packed */
+    case ED_IR_ERASE:                                  /* slot */
+        if (n < (cmd == ED_IR_WRITE ? 4u : cmd == ED_IR_COMMIT ? 2u : 1u)) return;
+        rc = cmd == ED_IR_WRITE ? ir_write_piece(a[0], (uint32_t)a[1] | (uint32_t)a[2] << 7, a + 3, n - 3u) : cmd == ED_IR_COMMIT ? ir_commit(a[0], a + 1, n - 1u) : ir_erase(a[0]);
+        if (cmd != ED_IR_WRITE || (!a[1] && !a[2])) ir_changed(a[0]);   /* (piece 0 empties the slot) */
         ed_b(a[0]); ed_b((uint32_t)rc);
         break;
     case ED_FROZEN: {                                  /* protocol 28: 0 id: read an entry; 1, FZ_DATA bytes packed: write one -> its id */

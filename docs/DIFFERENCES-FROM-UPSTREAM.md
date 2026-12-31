@@ -14,7 +14,7 @@ says so.
 The original is a **guitar amp-and-effects multi-effects** (amps, cabinets, neural amp models, drives, delay, reverb).
 YAFX puts **pitch shifting, octaves, waveform-following synths, boosts, scenes and live footswitch control** first. For a long
 time it had no amps, cabinets, delay or reverb; now it has the original's back, in four blocks of their own. What it still
-does not have is your own cabinet impulse responses and the original's pitch-tracking synths. Neither is intended to replace the other.
+does not have is the original's pitch-tracking synths. Neither is intended to replace the other.
 
 ## At a glance
 
@@ -22,8 +22,8 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation; amps, cabinets, delay and reverb beside them |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 14 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, amp, cab, EQ, modulation, delay, reverb. A separate Valve input stage sits ahead of them |
-| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | The same 8 amps and 7 cabinets; no user cabinet IRs |
-| Neural amp models (NAM A2) | 12 factory models, 16 user slots, TONE3000 download in the editor | The same 12 models, and 11 user slots filled from .nam files in the editor; 48 kHz captures are fitted to 44.1 kHz |
+| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | The same 8 amps and JCM900 B, the same 7 cabinets, and 21 slots for your own cabinet IRs (after 0.27.0) |
+| Neural amp models (NAM A2) | 12 factory models, 16 user slots, TONE3000 download in the editor | 4 of those models built in and the other 8 as files in the editor (after 0.27.0), and 19 user slots filled from .nam files; 48 kHz captures are fitted to 44.1 kHz |
 | Delay and reverb | 8 delays, 8 reverbs | The same 8 delays and 8 reverbs; tails do not ring on after a preset change |
 | Drive pedals | TS9, Klon, M77, HM-2, Fuzz Face | TS9, Klon, M77, HM-2, Fuzz Face, Poly Oct Fuzz, Acoustic Drive, and four ported from open source: Rodent (RAT style), Muff (Big Muff), Brit Crunch and Monarch (King of Tone) |
 | Freeze | none | The editor turns a drive and its amp into one lighter fitted amp, kept with the preset |
@@ -34,14 +34,14 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 | Footswitches | Patch mode only | Patch, Stomp and Scene modes, saved per patch, with hold and double-tap actions editable on the pedal |
 | Scenes | none | Two, three or four per patch, each with a MIDI number of its own |
 | Global settings | none | Leveller, five-band EQ, input high-pass, hum filter, limiter |
-| Web editor | Presets, NAM and IR library, TONE3000 | Presets, scenes, footswitch actions, your NAM captures, global settings, Stage view with a large display and tuner, MIDI learn, JSON backup |
+| Web editor | Presets, NAM and IR library, TONE3000 | Presets, scenes, footswitch actions, your NAM captures and cabinet IRs, global settings, Stage view with a large display and tuner, MIDI learn, JSON backup |
 | USB | MIDI, USB audio | MIDI, USB audio, and a reamp mode for testing effects on the pedal itself |
 | Overload | Pedal drops to bypass | Pedal sheds blocks and recovers when the load drops. **FX + PUSH** retries paused blocks |
 | Simulator | Yes | Inherited from OpenPocket, updated for scenes, gestures and the new chain |
 
 ## What was removed
 
-- **User cabinet IRs**, and the editor's model and IR library with its TONE3000 link.
+- **The editor's model and IR library** with its TONE3000 link. Your own captures and cabinet IRs are loaded from files.
 - **Delay and reverb tails** that ring on after a preset change.
 - **The pitch-tracking synths.** They were replaced by the filter-bank and waveform-following synths (v96). Mono Synth, a new one, tracks single notes again.
 

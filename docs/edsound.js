@@ -384,6 +384,7 @@ function moveRouted(b, d, v) {
 }
 function moveBlock(b, d) {
   if (comparing()) return;
+  if (app.st.preset.rtSplit) { moveRouted(b, d, 0); return; }        // (inside its own path, as Alt + the arrows)
   const o = [...app.st.preset.order], i = o.indexOf(b), j = i + d;
   if (j < 0 || j >= o.length) return;
   [o[i], o[j]] = [o[j], o[i]];

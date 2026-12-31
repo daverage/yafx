@@ -83,7 +83,7 @@ export const ABOUT = {
   "AMP:SHIRLEY": "A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley.",
   "AMP:PRO MOD": "Thick modern rock gain, in the style of the Splawn Pro Mod.",
   "AMP:5150": "Tight, aggressive high gain, in the style of the Peavey 5150.",
-  "AMP:NAM": "Captures of real amps: twelve built in, 11 slots for yours. Heavy, and it shortens the delay. Put a Cab after it.",
+  "AMP:NAM": "Captures of real amps: four built in, 19 slots for yours. Heavy, and it shortens the delay. Put a Cab after it.",
   "AMP:FROZEN": "A chain frozen into one amp, for less load. It is saved with the patch. Put a Cab after it.",
 
   // ---- cabs ----
@@ -93,6 +93,7 @@ export const ABOUT = {
   "CAB:4x12 T75": "A closed 4x12 with a scooped middle and a crisp top.",
   "CAB:4x12 V30": "A closed 4x12 with a strong upper middle: the usual choice for high gain.",
   "CAB:1x12 CREAM": "A warm, even 1x12 for leads and smooth crunch.",
+  "CAB:USER IR": "Your own cabinet, from an impulse response (a WAV file). 21 slots.",
   "CAB:DI (NO CAB)": "No cabinet: the amp as it is, for a real cab or another simulator after the pedal.",
 
   // ---- delay ----

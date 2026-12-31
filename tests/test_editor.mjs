@@ -3,13 +3,14 @@
 // that runs the pedal's real editor code (firmware/px_editor.h), preset store (px_store.h) and engine catalogue.
 //   cc -O1 -o build/edsim tests/edsim.c engine/px_dsp.c -lm && node tests/test_editor.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { packModel, pack7, NW } from "../docs/pxnam.js";
+import { parseWav, prepareIr, packIr, resample, IR_LEN } from "../docs/pxir.js";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
-import { storePlan, readStore, backupFile, backupText, restoreStore } from "../docs/pxstore.js";
+import { storePlan, readStore, backupFile, backupText, withWaiting, restoreStore } from "../docs/pxstore.js";
 import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, layoutOf, releaseOf, sceneSounds, LEVEL_CHANGE, LEVEL_FIX, FX } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -59,7 +60,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 30 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 31 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 14 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 14 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -269,6 +270,8 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   ok(back.written >= 1 && back.failed.length === 0 && back.changes.length === 1 && now.p[fz][2] === 50 && now.p[fz][1] === 50 && now.name === "OLD FUZZ", "Store: the Fuzz Face slot is written back with TONE 50 and read again");
   const again = await restoreStore(ed, file), kept = await restoreStore(ed, backupFile(await readStore(ed)));
   ok(again.written === 0 && kept.written === 0 && !kept.changes.length && !kept.settings.length && !kept.lost.length && !kept.failed.length, "Store: what the pedal holds already is not written again");
+  const late = withWaiting({ presets: [{ slot: 2, name: "NEW" }] }, { presets: [{ slot: 2, name: "OLD" }, { slot: 1, name: "LOST" }] });
+  ok(late.presets.map((o) => o.name).join() === "LOST,NEW" && withWaiting(file, null) === file, "Store: presets an earlier update could not put back fill the empty slots of the new backup only");
   await ed.slotPut(slot, null, true);
   await ed.select(0);
 }
@@ -905,6 +908,40 @@ st = await ed.state();
 ok(st.slot === 4, "power cycle: the pedal starts on the last slot SAVEd (imports do not move it)");
 await s.end();
 
+{ // protocol 31: the user's cabinet IRs: a WAV file made ready, and the pedal's slots
+  const wav = (sr, ch, bits, f, n) => { const fl = bits === 32, b = new DataView(new ArrayBuffer(44 + n * ch * bits / 8)), t = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+    t(0, "RIFF"); b.setUint32(4, b.byteLength - 8, true); t(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, fl ? 3 : 1, true); b.setUint16(22, ch, true); b.setUint32(24, sr, true); b.setUint32(28, sr * ch * bits / 8, true);
+    b.setUint16(32, ch * bits / 8, true); b.setUint16(34, bits, true); t(36, "data"); b.setUint32(40, n * ch * bits / 8, true);
+    for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) { const o = 44 + (i * ch + c) * bits / 8, v = c ? 0 : f(i / sr); if (fl) b.setFloat32(o, v, true); else if (bits === 16) b.setInt16(o, Math.round(v * 32767), true); else { const q = Math.round(v * 8388607); b.setUint16(o, q & 0xFFFF, true); b.setInt8(o + 2, q >> 16); } }
+    return b.buffer; };
+  const tone = (t) => (t < 0.002 ? 0 : 0.8 * Math.exp(-(t - 0.002) * 400) * Math.cos(2 * Math.PI * 900 * (t - 0.002)));   // 2 ms of silence, then the sound
+  const made = [[44100, 1, 16], [48000, 2, 24], [96000, 1, 32]].map(([sr, ch, bits]) => prepareIr(parseWav(wav(sr, ch, bits, tone, sr / 10))));
+  const apart = (a, b) => { let e = 0, m = 0; for (let i = 0; i < 400; i++) { e += (a[i] - b[i]) ** 2; m += b[i] ** 2; } return 10 * Math.log10(e / m); };
+  const sine = (sr) => Float32Array.from({ length: sr / 10 }, (_, i) => Math.sin(2 * Math.PI * 1000 * i / sr)), mid = (h) => h.slice(100, 500), rs = apart(mid(resample(sine(96000), 96000)), mid(resample(sine(44100), 44100)));
+  ok(made.every((m) => m.h.length === IR_LEN && Math.abs(m.h[5]) > 0.5 && Math.abs(m.h[IR_LEN - 1]) < 1e-3) && apart(made[1].h, made[0].h) < -10 && rs < -60, `IR: WAV files of three kinds give the same cabinet, from the onset (48 kHz, its onset between two samples, ${apart(made[1].h, made[0].h).toFixed(0)} dB, resampler ${rs.toFixed(0)} dB)`);
+  ok(/first 11.6 ms of 98, from 48 kHz, left side/.test(made[1].note), `IR: it says what was done (${made[1].note})`);
+  const no = (buf) => { try { prepareIr(parseWav(buf)); return ""; } catch (e) { return e.message; } };
+  ok(/not a WAV/.test(no(new ArrayBuffer(60))) && /silent/.test(no(wav(44100, 1, 16, () => 0, 100))) && /no data|empty/.test(no(wav(44100, 1, 16, tone, 0))), "IR: what is no WAV file, silent or empty is refused with the reason");
+  const file = join(TMP, "ir.bin"); let p = sim(["--dump", file]); await p.ready;
+  let e = new Editor(p.access); await e.connect(); e.cat = JSON.parse(JSON.stringify(cat));
+  const refused = async (fn, re) => { try { await fn(); return false; } catch (x) { return re.test(x.message); } };
+  const b = e.cat.blocks.findIndex((x) => x.label === "CAB"), t = e.cat.blocks[b].types.findIndex((x) => x.name === "USER IR"), names = () => e.cat.blocks[b].types[t].params[0].texts, good = packIr("MY 4x12", made[0].h);
+  e.irTexts(await e.irList());
+  ok(e.hasIr && t === 7 && names()[0] === "U1 EMPTY" && names()[100] === "U21 EMPTY" && names().includes("U10 EMPTY") && e.cat.blocks[b].types[t].params.map((x) => x.name).join() === "SLOT,LOW CUT,HIGH CUT,LEVEL", "IR: 21 empty slots, four settings");
+  for (const s of [0, 2, 3, 6]) await e.irPut(s, packIr(`CAB ${s}`, made[0].h));
+  await e.irPut(2, good); const l1 = await e.irList(); e.irTexts(l1);
+  ok(l1.length === 21 && l1.slice(0, 7).map((x) => x.name).join() === "CAB 0,,MY 4X12,CAB 3,,,CAB 6" && names().includes("MY 4X12"), "IR: written to the slots, a second upload in the place of the first");
+  ok(await refused(() => e.irPut(1, { header: good.header, data: good.data.map((x, i) => (i === 700 ? x ^ 1 : x)) }), /refused/) && !(await e.irList())[1].used, "IR: samples that do not match their check are refused, the slot stays empty");
+  ok((await e.request(C.IR_WRITE, [2, 1, 0, ...pack7(good.data.subarray(112, 224))]))[1] === 1 && (await e.request(C.IR_ERASE, [21]))[1] === 1 && (await e.irList())[2].used, "IR: nothing is written over one that is there, or past the last slot");
+  await e.irErase(3); for (let i = 0; i < 4; i++) await e.request(C.IR_WRITE, [4, i, 0, ...pack7(good.data.subarray(i * 112, (i + 1) * 112))]);   // the cable pulled here
+  await p.end();
+  const nor = readFileSync(file), at = (c) => (c < 3 ? 0xE5000 + c * 0x1000 : 0xEC000 + (c - 3) * 0x1000);
+  ok([0, 1, 2, 3, 4, 5, 6].every((s) => nor.subarray(at(s) + 0xF00, at(s) + 0x1000).every((x) => x === 0xFF)), "IR: the end of each sector stays erased (an update looks there for its records)");
+  p = sim(["--flash", file]); await p.ready; e = new Editor(p.access); await e.connect();
+  ok((await e.irList()).slice(0, 7).map((x) => x.name).join() === "CAB 0,,MY 4X12,,,,CAB 6", "IR: there after a power cycle; the emptied slot and the cut upload are not");
+  await p.end();
+}
+
 { // protocol 27: the user's NAM captures, straight into the pedal's slots
   const file = join(TMP, "nam.bin"), nam = { b: cat.blocks.findIndex((b) => b.label === "AMP") };
   nam.t = cat.blocks[nam.b].types.findIndex((t) => t.name === "NAM");
@@ -913,7 +950,8 @@ await s.end();
   const refused = async (fn, re) => { try { await fn(); return false; } catch (x) { return re.test(x.message); } };
   const weights = Float32Array.from({ length: NW }, (_, i) => Math.sin(i) / 8), good = packModel("TEST AMP", weights, -3.5, 1), names = () => e.cat.blocks[nam.b].types[nam.t].params[0].texts;
   const l0 = await e.namList(); e.namTexts(l0);
-  ok(e.hasNam && l0.nfact === 12 && l0.slots.length === 11 && l0.slots.every((x) => !x.used) && names()[13] === "SUPER 59" && names().includes("U11 EMPTY"), "NAM: 12 models built in, 11 empty slots");
+  ok(e.hasNam && l0.models.length === 23 && l0.models.filter((x) => typeof x === "string").join() === "TWIN,AC15,JCM900,MARK IV" && l0.slots.length === 19 && l0.slots.every((x) => !x.used && !x.locked) && names()[2] === "TWIN" && names()[33] === "MARK IV" && names()[13] === "U12 EMPTY" && names()[100] === "U11 EMPTY" && names()[54] === "U1 EMPTY",
+    "NAM: 4 models built in, where they were in MODEL; 19 empty slots");
   let last = 0; await e.namPut(2, good, (f) => { last = f; });
   const l1 = await e.namList(); e.namTexts(l1);
   ok(last === 1 && l1.slots.filter((x) => x.used).length === 1 && l1.slots[2].used && l1.slots[2].name === "TEST AMP" && l1.slots[2].timing === 1, "NAM: a capture sent, listed with its name and timing");
@@ -922,7 +960,7 @@ await s.end();
   ok(await refused(() => e.namPut(3, badCrc), /refused/) && !(await e.namList()).slots[3].used, "NAM: weights that do not match their check are refused, the slot stays empty");
   const nan = weights.slice(); nan[7] = NaN;
   ok(await refused(() => e.namPut(3, packModel("NAN", nan, 0, 1)), /refused/) && !(await e.namList()).slots[3].used, "NAM: a weight that is not a number is refused");
-  ok(await refused(() => e.namPut(11, good), /refused/), "NAM: a slot that does not exist is refused");
+  ok(await refused(() => e.namPut(19, good), /refused/), "NAM: a slot that does not exist is refused");
   ok((await e.request(C.NAM_WRITE, [2, 1, 0, ...pack7(good.weights.subarray(112, 224))]))[1] === 1 && (await e.namList()).slots[2].used, "NAM: nothing is written over a capture that is there");
   await e.namPut(2, packModel("SECOND", weights, 0, 0));
   ok((await e.namList()).slots[2].name === "SECOND", "NAM: a new upload takes the place of the old one");
@@ -935,6 +973,31 @@ await s.end();
   e = new Editor(p.access); await e.connect();
   const l2 = await e.namList();
   ok(l2.slots[2].used && l2.slots[2].name === "SECOND" && l2.slots.filter((x) => x.used).length === 1, "NAM: power cycle: the capture is there, a cut upload left its slot empty");
+  await p.end();
+
+  // slots 12 to 19 lie where the official firmware keeps settings: one that holds something not ours is never touched
+  const nor = readFileSync(file), foreign = (o, v) => { nor[o] = v; }; foreign(0xAA000 + 5000, 0x12); foreign(0xAC000 + 0x1FFF, 0x7F); writeFileSync(file, nor);
+  p = sim(["--flash", file, "--dump", file]); await p.ready; e = new Editor(p.access); await e.connect(); e.cat = JSON.parse(JSON.stringify(cat));
+  const l3 = await e.namList();
+  ok(l3.slots.filter((x) => x.locked).map((x) => x.slot).join() === "11,12" && await refused(() => e.namPut(11, good), /cannot be used/) && await refused(() => e.namErase(12), /could not/), "NAM: a slot with something else in it is not available: not written, not erased");
+  ok((await e.request(C.NAM_WRITE, [14, 1, 0, ...pack7(good.weights.subarray(112, 224))]))[1] === 1, "NAM: nor is a piece written where the first one has not been");
+  await e.namPut(13, good); await e.namPut(14, good); await e.namErase(14); for (let i = 0; i < 20; i++) await e.request(C.NAM_WRITE, [15, i, 0, ...pack7(good.weights.subarray(i * 112, (i + 1) * 112))]);
+  // an update from 0.27.0: the presets that played models built in then get them back
+  const { OLD_MODELS } = await import("../docs/pxnamold.js"), { restoreModels } = await import("../docs/pxstore.js"), get = (f) => readFileSync(join(ROOT, "docs/nam", f), "utf8");
+  const knob = (m) => Math.ceil((m + 0.5) * 101 / 23) - 1, st0 = await e.state();
+  for (const [k, m] of [[20, 10], [21, 8], [22, 2], [23, 0]]) { const q = structuredClone(st0.preset); q.name = `NAM ${m}`; q.on[nam.b] = 1; q.type[nam.b] = nam.t; q.p[nam.b][0] = knob(m); ok(!(await e.slotPut(k, q, false)), `a preset on model ${m}`); }
+  await e.commit();
+  ok(JSON.stringify(await restoreModels(e, "0.28.0", undefined, get)) === '{"put":[],"lost":[]}', "NAM: an update from a version with four built in adds nothing");
+  const back = await restoreModels(e, "0.27.0", undefined, get), l4 = await e.namList();
+  ok(back.put.join() === "JVM OD2,5150" && back.lost.join() === "SUPER 59" && l4.slots[17].name === "5150" && l4.slots[15].name === "JVM OD2" && l4.slots[13].name === "TEST AMP" && l4.slots.filter((x) => x.used).length === 4, `NAM: an update from 0.27.0: the models the presets play go into the slots of their places (${JSON.stringify(back)})`);
+  ok((await restoreModels(e, "0.27.0", undefined, get)).put.length === 0 && OLD_MODELS.length === 8, "NAM: once");
+  ok((await p.dump()).split("|")[2] === "1", "NAM: only the pedal's own ranges were written");
+  await p.end();
+  const after = readFileSync(file);
+  ok(nor.subarray(0xAA000, 0xAE000).equals(after.subarray(0xAA000, 0xAE000)), "NAM: what was there is there still, to the byte");
+  p = sim(["--flash", file]); await p.ready; e = new Editor(p.access); await e.connect();
+  const l5 = await e.namList();
+  ok(l5.slots.filter((x) => x.locked).map((x) => x.slot).join() === "11,12" && l5.slots.filter((x) => x.used).map((x) => x.slot).join() === "2,13,15,17", "NAM: after a power cycle the emptied slot and the others are still ours");
   await p.end();
 }
 
@@ -979,6 +1042,31 @@ await s.end();
   const c = await connect([file]), k = (await c.e.slotGet(7)).preset;
   ok(eqb(await c.e.frozenGet(k.p[amp][4]), entry(1)), "FROZEN: power cycle: the patch has its numbers");
   await c.p.end();
+}
+
+// G13: an answer that comes after the request was sent again must not be taken for the next one's (every name after it was one off, and the editor remembered them)
+{
+  const str = (t) => [...t].map((c) => c.charCodeAt(0)).concat(0), run = async (slowCmd, slow) => {
+    let n = 0, value = 0;
+    const input = { name: "OpenPocket", state: "connected", open: async () => { }, onmidimessage: null }, output = { name: "OpenPocket", open: async () => { }, send(m) {
+      const c = m[4], a = m.slice(5, -1);
+      const r = c === C.INFO ? [31, ...str("0.27.0"), ...str("BlackBox_0.27.0"), 2, 5, 52, 13] : c === C.CAT_BLOCK ? [a[0], ...str("B" + a[0]), ...str("N" + a[0]), 4, 0, 0, 0] :
+        c === C.CAT_TYPE ? [a[0], a[1], ...str(`T${a[0]}${a[1]}`), 1, 1, ...str("K")] : c === C.TEXTS ? [...a, ...Array.from({ length: 101 }, () => str(`V${a[0]}${a[1]}`)).flat()] : c === C.SET ? [...a] : null;
+      if (r) setTimeout(() => input.onmidimessage?.({ data: Uint8Array.from([0xF0, 0x7D, 0x4F, 0x50, c, ...r, 0xF7]) }), c === slowCmd && ++n === 2 ? slow : 40);
+    } };
+    const e = new Editor({ inputs: new Map([[1, input]]), outputs: new Map([[1, output]]) }, { timeout: 200, infoTimeout: 200 });
+    await e.connect();
+    if (slowCmd === C.SET) { for (let k = 0; k < 4; k++) value += (await e.setParam(0, k, 10 + k)) === 10 + k; return value === 4; }
+    e.info.identity += `-${slowCmd}-${slow}`;             // (a catalogue of its own in the cache)
+    return (await e.catalog()).blocks.every((b, i) => b.types.every((t, j) => t.name === `T${i}${j}` && t.params[0].texts[0] === `V${i}${j}`)) && (await e.catalog()).blocks[1].types[3].name === "T13";
+  };
+  const all = await Promise.all([C.CAT_TYPE, C.TEXTS, C.SET].flatMap((c) => [265, 275, 285].map((d) => run(c, d))));
+  ok(all.every(Boolean), "a late answer is not taken for the next request's (names, texts, SET)");
+}
+// G16: after an update the installer links the editor and the notes, also for a version X.Y.Z
+{
+  const lines = readFileSync(new URL("../docs/install.html", import.meta.url), "utf8").match(/const build = !resultMessage[\s\S]*?const v = [^;]*;/)[0], v = new Function("res", "resultMessage", `${lines} return v;`);
+  ok(v("BlackBox_0.27.0") === "0.27.0" && v("PocketX_1015") === 115 && v("BlackBox_021") === null && v("PocketX_0.27.0", "x") === null, "installer: the version a finished update names");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall editor tests passed");

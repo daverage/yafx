@@ -698,8 +698,10 @@ static void load_preset(uint32_t i)
 #include "px_lights.h"      /* the button lights follow the blocks (issue #8; px_leds.h drives them) */
 #define PX_LIGHTS_OFF() lights_off()
 #include "px_usb.h"         /* USB-MIDI + update entry (web installer) */
-#define ST_BOOT_ALSO() nm_scan()
+#define ST_BOOT_ALSO() do { nm_scan(); if (px_flash_ok) (void)ir_replay(); ir_scan(); } while (0)
 static void nm_scan(void);
+static int ir_replay(void);
+static void ir_scan(void);
 #define CLK_MODEL_OFF (OP_PRODUCT[11] == 'P' ? ST_CLK_OFF : 0u)   /* "OP-PRODUCT:PocketX_...": 360 MHz as delivered (px_store.h) */
 #include "px_store.h"       /* the user's presets in flash */
 /* px_usb.h's flash write ranges (FL_RANGE_OK) hold the store's regions exactly */
@@ -710,15 +712,25 @@ typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u
                                 ST_SCENE_D_B + ST_D_SECS * 0x1000u == PX_FL_SCENE_D_HI) ? 1 : -1];
 #define NM_RAM __attribute__((section(".pool.tail.nm_cache")))
 #include "px_models.h"      /* the user's NAM captures in flash */
-typedef char px_fl_nam_check[(NM_BASE == PX_FL_NAM_LO && NM_END == PX_FL_NAM_HI) ? 1 : -1];
+typedef char px_fl_nam_check[(NM_AT(0u) == PX_FL_NAM_LO && NM_AT(NM_NEAR - 1u) + NM_SLOT == PX_FL_NAM_HI && NM_AT(NM_NEAR) == PX_FL_NAM2_LO && NM_AT(PX_NAM_NUSER - 1u) + NM_SLOT == PX_FL_NAM2_HI) ? 1 : -1];
+#include "px_irs.h"         /* the user's cabinet impulse responses in flash */
+typedef char px_fl_ir_check[(IR_SEC_AT(0u) == PX_FL_IR1_LO && IR_SEC_AT(2u) + 0x1000u == PX_FL_IR1_HI && IR_SEC_AT(3u) == PX_FL_IR2_LO &&
+                             IR_SEC_AT(IR_NSEC - 1u) + 0x1000u == PX_FL_IR2_HI && IR_SCRATCH >= FL_OTA_LO && IR_SCRATCH + 0x1000u <= FL_OTA_HI) ? 1 : -1];
 static void fz_changed(uint32_t id) { if (g_eng.nam_idx == (int)(PX_FRZ_AT + id)) g_eng.nam_idx = -1; }   /* that id has other numbers now: loaded again when a patch plays it (none that plays does: fz_used) */
 #include "px_frozen.h"      /* the frozen amps' numbers in flash */
 typedef char px_fl_frz_check[(FZ_BASE == PX_FL_FRZ_LO && FZ_END == PX_FL_FRZ_HI) ? 1 : -1];
 #include "px_level.h"
 #include "ui_global.h"
+static void ir_changed(uint32_t s)                     /* an IR was written or erased: the engine loads it again if it plays it */
+{
+    if (!g_eng.ir_w || g_eng.ir_slot != (int)s) return;
+    g_eng.ir_slot = -1;
+    a_full = 1;
+    audio_apply();
+}
 static void nm_changed(uint32_t s)                     /* a capture was written or erased: the engine loads it again if it plays it */
 {
-    if (g_eng.nam_idx != (int)(PX_NAM_NFACT + s)) return;
+    if (px_nam_at(g_eng.nam_idx) != -1 - (int)s) return;
     g_eng.nam_idx = -1;
     a_full = 1;                                        /* (the same knobs, another network: a full apply) */
     audio_apply();

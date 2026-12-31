@@ -247,7 +247,7 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 ![The editor on a phone](screenshots/editor-mobile.png)
 
 - **Type a value:** click the number beside a slider and type, for example `400 ms`, `1.5 kHz` or `-6`.
-- **Undo and redo:** the arrows beside Compare, or Ctrl / ⌘ + Z and Ctrl / ⌘ + Shift + Z (last 100 changes).
+- **Undo and redo:** the arrows beside Compare, or Ctrl / ⌘ + Z and Ctrl / ⌘ + Shift + Z (last 100 changes, parallel paths included).
 - **?** beside every setting explains it.
 - **DSP meter:** the processor load, with a warning when a chain may not fit.
 - **Scene dots:** mark settings that differ between scenes.
@@ -403,17 +403,21 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | SHIRLEY | A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley. |
 | PRO MOD | Thick modern rock gain, in the style of the Splawn Pro Mod. |
 | 5150 | Tight, aggressive high gain, in the style of the Peavey 5150. |
-| NAM | Captures of real amps: twelve built in, 11 slots for yours. Heavy, and it shortens the delay. Put a Cab after it. |
+| NAM | Captures of real amps: four built in, 19 slots for yours. Heavy, and it shortens the delay. Put a Cab after it. |
 
-An amp has no speaker in it: switch on a Cab after it, or use a real one. The NAM models are TWIN, AC15, SUPER 59, SHIRL CL, JCM900, SHIRLEY, JCM2000, MARK IV, JVM OD2, PRO MOD, 5150 and 6505 RED. NAM is the heaviest effect in the pedal and shares memory with the Delay: while NAM is chosen, the delay goes no higher than about 0.3 seconds, though TIME still shows the longer figure.
+An amp has no speaker in it: switch on a Cab after it, or use a real one. The built-in NAM models are TWIN, AC15, JCM900 and MARK IV. NAM is the heaviest effect in the pedal and shares memory with the Delay: while NAM is chosen, the delay goes no higher than about 0.3 seconds, though TIME still shows the longer figure.
 
-**Your own NAM captures.** The pedal has 11 slots for captures you made or downloaded, for example from TONE3000. They come after the built-in models in MODEL and stay through firmware updates.
+**Your own NAM captures.** The pedal has 19 slots for captures you made or downloaded, for example from TONE3000. In MODEL they are U1 to U19: U12 to U19 sit between the built-in models, U1 to U11 after them. They stay through firmware updates.
 
 1. Get the capture in NAM's **A2** format, made at 48 or 44.1 kHz. The older A1 files do not run on the pedal.
 2. In the web editor, choose the **NAM** type in the AMP block. Under **Your captures**, press **Add .nam files** or drop the files there. The sound is interrupted for a moment while a capture is written.
 3. One file plays at once. Later, press its name there, or pick it in MODEL.
 
 If the capture has the cabinet in it, the editor offers to switch Cab off. A capture made at 48 kHz is **Fitted** to the pedal's 44.1 kHz; **As made** plays it without that, with its tone about 8 % lower, so that you can compare. **Rename** and this choice need the file, which the editor keeps in your browser on that computer. The pedal cannot send a capture back, and a preset backup does not have the captures in it: keep your .nam files. A preset whose capture was removed plays without an amp.
+
+**Models that were built in before.** Up to 0.27.0 there were eight more: SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED. They are files now, so that you choose which ones take up room. The web installer puts the ones your presets use into their own slots when it updates the pedal, so those presets sound as they did. To add one yourself, open **Models that were built in before** under **Your captures**. If a saved preset uses one that is missing, the editor says so there and offers to put it back.
+
+If the pedal finds something of the official firmware in one of the slots U12 to U19, it leaves it alone and that slot cannot be used. The editor then counts fewer slots.
 
 **Freeze: a drive and its amp as one.** The web editor can turn the amp, with the Valve, boost, drive and EQ right in front of it, into one fitted amp. It takes less DSP, which leaves room for other effects, and it still cleans up when you turn the guitar's volume down.
 
@@ -439,6 +443,23 @@ The frozen amp belongs to the patch. It takes no capture slot, and it is saved, 
 | 4x12 V30 | A closed 4x12 with a strong upper middle: the usual choice for high gain. |
 | 1x12 CREAM | A warm, even 1x12 for leads and smooth crunch. |
 | DI (NO CAB) | No cabinet: the amp as it is, for a real cab or another simulator after the pedal. |
+| USER IR | Your own cabinet, from an impulse response (a WAV file). 21 slots. |
+
+**Your own cabinet IRs.** An impulse response (IR) is a short recording of how a speaker and its microphone sound. The pedal has 21 slots for them. They stay through firmware updates.
+
+1. In the web editor, choose the **USER IR** type in the CAB block. Under **Your cabinet IRs**, press **Add .wav files** or drop the files there. The sound is interrupted for a moment while an IR is written.
+2. One file plays at once. Later, press its name there, or pick it in SLOT, in the editor or on the pedal.
+
+| Setting | What it does |
+|---|---|
+| SLOT | Which IR plays. An empty slot changes nothing. The sound stops for a moment while another one loads. |
+| LOW CUT | Takes away rumble below 20 to 400 Hz. At 0 it is off. |
+| HIGH CUT | Takes away fizz above 20 kHz down to 2 kHz. At 0 it is off. |
+| LEVEL | 12 dB down to 12 dB up. In the middle it is as loud as the other cabs. |
+
+Any ordinary WAV works: 8 to 32 bits or float, at any usual sample rate. Of a stereo file the left side is used. The pedal plays the first 11.6 ms, which holds the speaker's tone; a longer room sound is cut, so add a Reverb if you miss it. All IRs are brought to about the same loudness.
+
+**Rename** needs the file, which the editor keeps in your browser on that computer. The pedal cannot send an IR back, and a preset backup does not have the IRs in it: keep your WAV files. A preset whose IR was removed plays without a cabinet. With NAM and USER IR together the delay goes no higher than about 0.2 seconds, and about 0.1 with SHIMMER as well. USER IR needs firmware newer than 0.27.0.
 
 ### Delay (DLY)
 

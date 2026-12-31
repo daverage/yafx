@@ -24,6 +24,9 @@ ok(shell.every((f) => existsSync(join(DOCS, f))), "service worker: every file it
 const imports = [...new Set([...["editor.js", ...shell.filter((f) => /^(ed|px).*\.js$/.test(f))].flatMap((f) => [...readFileSync(join(DOCS, f), "utf8").matchAll(/from "\.\/([a-z0-9]+\.js)"/g)].map((x) => x[1]))])];
 ok(imports.every((f) => shell.includes(f)), `service worker: every module the editor imports is cached (${imports.filter((f) => !shell.includes(f)).join(", ") || "none missing"})`);
 ok(shell.includes("editor.html") && shell.includes("editor.css") && shell.includes("editor.js") && shell.includes("editor.webmanifest"), "service worker: the page, its style and its script");
+const onUse = JSON.parse(sw.match(/const ON_USE = (\[[^\]]*\])/)[1]);
+const data = [...new Set(shell.filter((f) => /^(ed|px).*\.js$/.test(f)).flatMap((f) => [...readFileSync(join(DOCS, f), "utf8").matchAll(/"([\w-]+\.(?:wasm|wav))"/g)].map((x) => x[1])))];
+ok(data.length >= 3 && [...data, ...onUse].every((f) => existsSync(join(DOCS, f)) && (shell.includes(f) || onUse.includes(f))), `service worker: the data files the editor fetches are kept too (${data.join(", ")})`);
 ok(!/firmware\//.test(sw.replace(/\/\/.*$/gm, "")), "service worker leaves the firmware packages and manifest alone");
 const ver = readFileSync(join(DOCS, "..", "firmware", "openpocket.c"), "utf8").match(/OP_VERSION_NUM "([^"]+)"/)[1];
 ok(sw.includes(`yafx-editor-${ver}`), `service worker cache name carries the firmware version (${ver})`);

@@ -182,13 +182,16 @@ PCM ring at `0x1F29EE0`, inside the cache-way range above (**likely**: the stock
 | `0xBE000` | stock BTIF (Bluetooth pairing) |
 | `0xBF000..0xFF000` | stock file `EXT_RESERVED/pd40j` (256 KB): 20 amp models x 8 KB, 20 cabinets x 4 KB at `+0x28000`, the preset bank at `+0x3C000` (80 x 92 B + `PATCHEND`), the `GLB1` settings log at `+0x3E000` (`STOCK-FIRMWARE.md` 10.4). OpenPocket's own areas below reuse this range: installing OpenPocket overwrites the stock user data |
 | `0xC0000..0xE0000` | OpenPocket: NAM user models (16 x 8 KB) |
-| `0xCA000..0xE0000` | YAFX (editor protocol 27): the user's NAM captures (11 x 8 KB, `firmware/px_models.h`). The loader leaves the range alone |
+| `0xCA000..0xE0000` | YAFX (editor protocol 27): the user's NAM captures slots 1 to 11 (8 KB each, `firmware/px_models.h`). The loader leaves the range alone |
+| `0xAA000..0xBA000` | YAFX (editor protocol 31): NAM captures, slots 12 to 19 (8 KB each). Inside the range where the stock firmware may keep its settings, so a slot is written only when it is blank or marked as ours (`nm_usable`). The app area's free end cannot be used: the boot image's checksums cover it and an update rewrites it. **Not yet seen on a pedal** |
 | `0xE0000..` | update loader staging (5 x 4 KB) |
 | `0xC0000..0xCA000` | YAFX with 14 blocks (editor protocol 26): presets A at `0xC0000`, B at `0xC2000`, scenes A at `0xC4000`, B at `0xC7000`. It is inside the stock `pd40j` file, so the stock amp models there are overwritten by the first save |
 | `0xF0000..0xF4000` | OpenPocket presets, A/B copies, header written last (sequence + CRC16), read back after writing; bytes `0xF00..0xF7F` of each sector left erased (the loader reads that area) |
 | `0xF4000..0xFC000` | OpenPocket: cabinet IRs (8 x 4 KB) |
 | `0xF8000..0xFC000` | YAFX (editor protocol 29): the fourth scenes, copy A at `0xF8000`, B at `0xFA000`, over OpenPocket's last four cabinet IRs and the stock preset bank at `0xFB000`. Written only when a patch with a fourth scene is in the store (`firmware/px_store.h`). The loader leaves the range alone |
 | `0xF4000..0xF8000` | YAFX (editor protocol 28): the frozen amps' numbers (4 x 4 KB, 192 bytes each, `firmware/px_frozen.h`), over OpenPocket's first four cabinet IRs. The loader leaves the range alone |
+| `0xE5000..0xE8000`, `0xEC000..0xF0000` | YAFX (editor protocol 31): the user's cabinet IRs, 21 slots, three to a 4 KB sector (`firmware/px_irs.h`). The loader does not leave them out: it erases a sector whose last 256 bytes look like an update record, so nothing is written past byte 3648 of a sector. `0xE4000`, the staging area's last sector, is the scratch copy while a sector is rewritten |
+| `0xE8000..0xEC000`, `0xF0000..0xF4000` | YAFX's older ten-block store (scenes, presets). Nothing writes there now |
 | near `0xFF000` | key/MAC area |
 
 **Writing the flash while audio runs (measured, v25 on):** the SFC (XIP) is switched off during erase and program, so
@@ -338,7 +341,8 @@ Measured on the pedal or proven on the PC against a reference. The engine is `en
    stock reverbs also keep 16-bit lines.
 7. **Cabinet impulse responses by uniform partitioned FFT convolution:** 64-frame partitions, a real FFT of 128 built from
    a complex FFT of 64, 1024 taps. It is exact to -124 dB against direct FIR, costs ~420 instructions/sample, and uses
-   17 KB of RAM. The stock firmware does the same on the FFT block.
+   17 KB of RAM. The stock firmware does the same on the FFT block. YAFX's USER IR (`engine/px_ir.h`): 512 taps, a radix-4 FFT in plain
+   C, about 47,000 cycles a block of 64 in the chip simulator (8 % of a core at 396 MHz), in memory shared with NAM and the delay.
 8. **Changes without clicks:** prepare heavy recomputation outside the interrupt, hand a flag to the audio side, apply at
    the start of the next block. Glide gains and mixes (~23 ms), fade blocks on/off, and fade the output out and in
    (~6 ms) around a full rebuild. **Never mask the audio interrupt for a long recompute** (v37 did, for up to a whole

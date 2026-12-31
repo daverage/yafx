@@ -57,6 +57,8 @@
       <button class="go" id="install" disabled data-t="install"></button>
       <button class="alt" id="resume" hidden data-t="resume"></button>
     </div>
+    <p class="note" id="resumewhich" hidden><label><span data-t="resumewhich"></span>
+      <select id="resumemodel"><option value="" data-t="resumepick"></option><option value="BlackBox">M-VAVE BlackBox</option><option value="PocketX">Donner Pocket X</option></select></label></p>
     <div class="bar"><i id="bar"></i></div>
     <div class="steps" id="steps"></div>
     <p class="msg" id="msg"></p>
@@ -98,7 +100,7 @@
       <li>The web editor’s load estimate is much closer for presets with an amp.</li>
       <li>Fixed: a delay before a drive, with a reverb at the end, could go wrong in presets with an octave or a synth.</li>
       <li>0.20.0: <b>Amps, cabinets, delay and reverb are back:</b> 8 amps, 7 cabs, 8 delays, 8 reverbs and the drives TS9, KLON, M77 OD and SWEDE HM-2. The effects you had sound the same.</li>
-      <li><b>Neural amp models (NAM):</b> 12 built in, and 11 slots for your own captures, added in the web editor.</li>
+      <li><b>Neural amp models (NAM):</b> 4 built in, and 19 slots for your own captures, added in the web editor.</li>
       <li><b>Your presets are kept.</b> The installer saves them to a backup file first, then puts them back in the new version’s format and checks them.</li>
       <li><b>Changed: the buttons.</b> FX, MOD, AMP, CAB, DLY and REV: press to select a block, again for the button’s next one, hold to edit it. MIDI is now HOME + FX, the footswitch mode HOME + CAB, BYPASS HOME + PUSH.</li>
       <li>A footswitch can control any setting, and you can choose which blocks each button has (Global, in the web editor).</li>
@@ -129,7 +131,7 @@
 
   <section class="card" id="differences">
     <h2>How this differs from the original OpenPocket</h2>
-    <p class="note">YAFX is an independent fork and evolution of <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a>, with a focus on pitch, guitar synthesis and creative effects. It has the original’s amps, cabinets, neural amp models, delays and reverbs, but not your own cabinet impulse responses, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
+    <p class="note">YAFX is an independent fork and evolution of <a href="https://github.com/isod89/openpocket">isod89’s OpenPocket</a>, with a focus on pitch, guitar synthesis and creative effects. It has the original’s amps, cabinets, neural amp models, delays and reverbs, plays your own captures and cabinet impulse responses, and adds scenes, Stomp and Scene footswitch modes, a Leveller and a boost / preamp block.</p>
     <p class="note">See the comparison for the differences in sound, controls and preset architecture.</p>
     <div class="row links"><a href="compare.html">Full comparison</a></div>
   </section>
@@ -174,7 +176,7 @@
 import { Updater, IS_OTA, IS_OPENPOCKET, OUR_LOADER, MODELS, SEMVER_RE, releaseOf, cmpVersion, NEW_LAYOUT, layoutBlock } from "./pxota.js";
 import { productOf, logicalImage, checkOfficial } from "./pxpkg.js";
 import { BLACKBOX_V21, verifyFactorySounds } from "./pxfactory.js";
-import { storePlan, openEditor, readStore, backupFile, restoreStore } from "./pxstore.js";
+import { storePlan, openEditor, readStore, backupFile, withWaiting, restoreStore, restoreModels } from "./pxstore.js";
 
 const T = {
   en: {
@@ -188,6 +190,7 @@ const T = {
     s2how: "Click Install to transfer the package for the detected pedal over USB. Wait for the pedal to restart and for the installer to show the version it reports.",
     s2warn: "Keep the pedal powered and connected, and leave this tab open during the install. It usually takes 1 to 2 minutes. Your presets, footswitches and settings are saved to a file first, converted if the new version needs it, and put back afterwards. Keep your stock firmware backup for a first install.",
     install: "Install", resume: "Resume the update",
+    resumewhich: "A pedal in update mode does not say which model it is. This one is: ", resumepick: "choose…",
     st_start: "start", st_verify: "check", st_loader: "loader", st_write: "write", st_reboot: "restart", st_done: "done",
     done: "Done: the pedal now runs ", nexteditor: "Open YAFX Editor", nextnotes: "What is new in this version", sameok: "The installed firmware is up to date.",
     s3: "Restore stock firmware", s3note: "Choose the official .fwsc file for your pedal from Donner or M-VAVE. The browser checks it locally.",
@@ -217,6 +220,7 @@ toeditor: "Open YAFX Editor",
     bk_old: " Presets saved by a firmware older than 0.18.0 are not converted; the backup file holds them.",
     bk_lost: " The pedal could not be reached to put your presets and settings back: import the backup file in the editor, which converts the presets.",
     bk_done: " Your presets and settings are back on the pedal", bk_conv: ", converted: ", bk_fail: " Not written back (import the backup file in the editor): slots ", bk_set: " Set these again: ",
+    bk_nam: " NAM models your presets use, which are not built in any more, are in your capture slots: ", bk_namlost: " Your presets use NAM models that are not built in any more. Add them in the editor, under Amp, NAM: ",
     bk_midi: " If you had changed the MIDI channel, set it again on the pedal's MIDI page.",
     bk_found: " The pedal also held other presets from an earlier install; they are in a second backup file.",
     e_foreign: "The pedal is in the update mode of another firmware: ", e_pkg: "YAFX package missing on this site: ",
@@ -288,6 +292,12 @@ function showDev(d) {
   $("verify-factory").disabled = busy || !onV21;
   $("factory-uboot").disabled = busy || !onV21;
   $("resume").hidden = !d || !IS_OTA(d.id);
+  // our loader does not report its model, and the package gives the pedal its name: the player says which it is (the last one seen here is proposed)
+  const ours = !!d && OUR_LOADER(d.id), which = $("resumemodel");
+  $("resumewhich").hidden = !ours;
+  if (d && !IS_OTA(d.id)) which.value = "";
+  else if (ours && !which.value) { const m = official?.model || stored("op-model", ""); which.value = MODELS.includes(m) ? m : ""; }
+  $("resume").disabled = ours && !which.value;
   $("install").disabled = busy || !d || IS_OTA(d.id) || !manifest || NEW_LAYOUT(d.id);
   $("uboot").disabled = busy || !d || !IS_OPENPOCKET(d.id);
   const why = backoffBlocked(d);
@@ -357,8 +367,8 @@ async function run(job, resultMessage) {
     const res = await job();
     if (!resultMessage) { stepAt = STEPS.length; drawSteps(); }   // every stage done, none still lit
     const firmwareOnly = !resultMessage && res === BLACKBOX_V21;
-    const build = !resultMessage && /^(?:PocketX|BlackBox)_(\d{3,})$/.exec(res);
-    const v = build && Number(build[1]) >= 900 ? Number(build[1]) - 900 : null;
+    const build = !resultMessage && /^(?:PocketX|BlackBox)_(?:(\d+\.\d+\.\d+)|(\d{3,}))$/.exec(res);
+    const v = !build ? null : build[1] || (Number(build[2]) >= 900 ? Number(build[2]) - 900 : null);
     const message = resultMessage || (firmwareOnly
       ? "V21 firmware booted. Verify or restore the factory sounds in the Restore stock firmware section."
       : t("done") + (v !== null ? `${t("opfw")} v${v} (${res})` : res));
@@ -418,19 +428,25 @@ function download(name, text) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+// the backup an earlier update left behind, still to be put back on this model (a day at most), or null
+function waiting(model) {
+  let k = null;
+  try { k = JSON.parse(localStorage.getItem(KEPT) || "null"); } catch (_) { }
+  return k && k.model === model && Date.now() - k.at <= 864e5 ? k : null;
+}
 async function backUpStore() {
-  try { localStorage.removeItem(KEPT); } catch (_) { }
-  const ed = await openEditor(access);
+  const ed = await openEditor(access);                 // (what an earlier update could not put back stays in KEPT until a new backup has it)
   if (!ed) { log("presets: no editor connection, nothing backed up"); extraMsg += t("bk_none"); return; }
   try {
     const store = await readStore(ed);
-    const plan = storePlan(store.version, manifest.version), file = backupFile(store);
+    const plan = storePlan(store.version, manifest.version), late = waiting(lastDev.id.model), file = withWaiting(backupFile(store), late?.file);
+    if (late) log("presets: an earlier backup had not been put back; its presets fill the slots that are empty now");
     log(`presets: ${file.presets.length} saved on firmware ${store.version}, plan ${plan}`);
     download(`yafx-backup-${store.version}.json`, JSON.stringify(file, null, 2));
     unread = false;
     if (plan === "unsupported") extraMsg += t("bk_old");
     keep = plan === "convert" || plan === "keep" ? { model: lastDev.id.model, at: Date.now(), file } : null;
-    if (keep) try { localStorage.setItem(KEPT, JSON.stringify(keep)); } catch (_) { }
+    try { if (keep) localStorage.setItem(KEPT, JSON.stringify(keep)); else localStorage.removeItem(KEPT); } catch (_) { }
   } catch (e) {
     log("presets: " + errText(e));
     if (!unread) { unread = true; throw Object.assign(new Error("backup"), { code: "bk_read" }); }
@@ -440,9 +456,8 @@ async function backUpStore() {
 let keep = null;                                      // { model, at, file }: to put back on the pedal once it runs the new firmware
 // product: what was just installed (PocketX_X.Y.Z)
 async function putStoreBack(product) {
-  let k = keep;
-  if (!k) try { k = JSON.parse(localStorage.getItem(KEPT) || "null"); } catch (_) { }
-  if (!k || !String(product).startsWith(k.model + "_") || Date.now() - k.at > 864e5) return;
+  const model = String(product).split("_")[0], k = keep?.model === model ? keep : waiting(model);
+  if (!k) return;
   const ed = await openEditor(access, 20, 1000);
   if (!ed) { log("presets: the updated pedal did not answer"); extraMsg += t("bk_lost"); return; }
   try {
@@ -457,6 +472,9 @@ async function putStoreBack(product) {
     if (r.failed.length) extraMsg += t("bk_fail") + r.failed.join(", ") + ".";
     else extraMsg += t("bk_done") + (r.changes.length ? t("bk_conv") + r.changes.join(". ") : "") + ".";
     if (r.lost.length) extraMsg += t("bk_set") + r.lost.join(", ") + ".";
+    const old = await restoreModels(ed, k.file.firmware, (p) => { $("bar").style.width = (p * 100).toFixed(1) + "%"; });
+    if (old.put.length) { log("NAM models put into slots: " + old.put.join(", ")); extraMsg += t("bk_nam") + old.put.join(", ") + "."; }
+    if (old.lost.length) { log("NAM models not put back: " + old.lost.join(", ")); extraMsg += t("bk_namlost") + old.lost.join(", ") + "."; }
     extraMsg += t("bk_midi");
     if (!r.failed.length) { keep = null; try { localStorage.removeItem(KEPT); } catch (_) { } }
   } catch (e) { log("presets: " + errText(e)); extraMsg += t("bk_lost"); }
@@ -472,18 +490,18 @@ $("install").onclick = () => run(async () => {
   await putStoreBack(res);
   return res;
 });
+$("resumemodel").onchange = () => showDev(lastDev);
 $("resume").onclick = () => run(async () => {
   const d = lastDev;
-  // our loader: finish the OpenPocket package of the model picked by the official file or the last model seen
+  // our loader: finish the YAFX package of the model chosen beside the button
   if (OUR_LOADER(d.id)) {
-    const model = (official && official.model) || stored("op-model", "PocketX");
-    const { product, image } = await packageFor(model);
-    await up.resume(image, product, (s, n) => progress(s, n));
+    const { product, image } = await packageFor($("resumemodel").value);
+    if (!await up.resume(image, product, (s, n) => progress(s, n))) throw Object.assign(new Error("no loader"), { code: "notfound", detail: up.seen() });
     await putStoreBack(product);
     return product;
   }
   if (!official) throw Object.assign(new Error(d.id.text), { code: "foreign", detail: d.id.text });
-  await up.resume(official.image, official.product, (s, n) => progress(s, n), { official: true });
+  if (!await up.resume(official.image, official.product, (s, n) => progress(s, n), { official: true })) throw Object.assign(new Error("no loader"), { code: "notfound", detail: up.seen() });
   return official.product;
 });
 $("backoff").onclick = () => run(async () => {

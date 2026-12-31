@@ -9,7 +9,7 @@ const PICKUP = "Which pickup the pedal thinks is plugged in. A humbucker sounds 
 const AMP_KNOBS = { GAIN: "From the amp's cleanest to its most driven. The volume stays about the same.", BASS: "Amount of low end.", MID: "Amount of middle. The part that is heard in a band.",
   TREBLE: "Amount of treble.", PRESENCE: "The highest treble, from the power amp." };
 const CAB_KNOBS = { BODY: "The speaker's low resonance. Higher is bigger.", BRIGHT: "Amount of treble from the speaker.", MIC: "Where the microphone stands: 0 at the edge of the speaker, dark; 100 at its centre, bright." };
-const DLY_KNOBS = { TIME: "Time between repeats, 20 ms to 2 seconds. With the NAM amp chosen it goes no higher than about 0.3 seconds.", FDBK: "How many times it repeats.", MIX: "Level of the repeats. Your guitar stays." };
+const DLY_KNOBS = { TIME: "Time between repeats, 20 ms to 2 seconds. With the NAM amp chosen it goes no higher than about 0.3 seconds, or 0.2 with your own cabinet IR as well.", FDBK: "How many times it repeats.", MIX: "Level of the repeats. Your guitar stays." };
 const RUNAWAY = "How many times it repeats. Above about 90 it feeds itself and grows, as the real one does.";
 const TONE = "Brightness of the repeats.", WOW = "How much the tape wobbles.";
 const REV_KNOBS = { DECAY: "How long the tail lasts.", TONE: "Brightness of the tail.", MIX: "Level of the reverb. Your guitar stays." };
@@ -360,6 +360,11 @@ export const HELP = {
   "CAB:4x12 V30": CAB_KNOBS,
   "CAB:1x12 CREAM": CAB_KNOBS,
   "CAB:DI (NO CAB)": {},
+  "CAB:USER IR": {
+    SLOT: "Which of your cabinets plays (Your cabinet IRs, below the settings). An empty slot changes nothing. The sound stops for a moment while it loads.",
+    "LOW CUT": "Takes away rumble below this frequency, 20 to 400 Hz. At 0 it is off.",
+    "HIGH CUT": "Takes away fizz above this frequency, 20 kHz down to 2 kHz. At 0 it is off.",
+    LEVEL: "Volume of the cabinet, 12 dB up or down. In the middle it is as loud as the other cabinets." },
   "DLY:DIGITAL": { ...DLY_KNOBS, TONE },
   "DLY:ANALOG BBD": { ...DLY_KNOBS, FDBK: RUNAWAY, TONE },
   "DLY:MEMORY MAN": { ...DLY_KNOBS, FDBK: RUNAWAY, RATE: "Speed of the chorus on the repeats.", DEPTH: "Depth of the chorus on the repeats." },

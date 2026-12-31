@@ -30,16 +30,23 @@
 #define PX_FL_STORE_HI 0xC4000u
 #define PX_FL_SCENE_LO 0xC4000u                 /* the store's scene areas, px_store.h ST_SCENE_A / ST_SCENE_B (checked in openpocket.c) */
 #define PX_FL_SCENE_HI 0xCA000u
-#define PX_FL_NAM_LO 0xCA000u                   /* the user's NAM captures, px_models.h NM_BASE .. NM_END (checked in openpocket.c) */
+#define PX_FL_NAM_LO 0xCA000u                   /* the user's NAM captures, px_models.h: slots 0..10 (checked in openpocket.c) */
 #define PX_FL_NAM_HI 0xE0000u
+#define PX_FL_NAM2_LO 0xAA000u                  /* and 11..18, in the official firmware's settings area: px_models.h says when one is written */
+#define PX_FL_NAM2_HI 0xBA000u
 #define PX_FL_FRZ_LO 0xF4000u                   /* the frozen amps, px_frozen.h FZ_BASE .. FZ_END (checked in openpocket.c) */
 #define PX_FL_FRZ_HI 0xF8000u
 #define PX_FL_SCENE_D_LO 0xF8000u               /* the fourth scenes, px_store.h ST_SCENE_D_A / _B (checked in openpocket.c) */
 #define PX_FL_SCENE_D_HI 0xFC000u
+#define PX_FL_IR1_LO 0xE5000u                   /* the user's cabinet IRs, px_irs.h: three sectors, then four; its scratch sector is the staging area's last (checked in openpocket.c) */
+#define PX_FL_IR1_HI 0xE8000u
+#define PX_FL_IR2_LO 0xEC000u
+#define PX_FL_IR2_HI 0xF0000u
 /* (the ten-block store, 0xF0000 and 0xE8000, is not in the ranges: nothing here can write to it) */
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, PX_FL_STORE_LO, PX_FL_STORE_HI) || \
-                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_NAM_LO, PX_FL_NAM_HI) || \
-                             FL_IN(off, n, PX_FL_FRZ_LO, PX_FL_FRZ_HI) || FL_IN(off, n, PX_FL_SCENE_D_LO, PX_FL_SCENE_D_HI))
+                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_NAM_LO, PX_FL_NAM_HI) || FL_IN(off, n, PX_FL_NAM2_LO, PX_FL_NAM2_HI) || \
+                             FL_IN(off, n, PX_FL_FRZ_LO, PX_FL_FRZ_HI) || FL_IN(off, n, PX_FL_SCENE_D_LO, PX_FL_SCENE_D_HI) || \
+                             FL_IN(off, n, PX_FL_IR1_LO, PX_FL_IR1_HI) || FL_IN(off, n, PX_FL_IR2_LO, PX_FL_IR2_HI))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
 #ifndef OP_BUILD_NUM                   /* the identity's version: from 0.9.0 the release's major.minor.patch (it was 900 + the version: PocketX_1015) */

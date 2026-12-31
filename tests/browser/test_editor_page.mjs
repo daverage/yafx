@@ -303,6 +303,16 @@ await page.setViewportSize({ width: 1440, height: 900 });
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2 - 30, { steps: 4 });
   await page.mouse.move(globalThis.rt7x, cb.y + cb.height * 0.15, { steps: 6 }); await page.mouse.up();
   await page.waitForSelector('#tiles .tile[data-b="7"].rt-a');
+  // undo and redo take the paths along with the order
+  await sleep(300);
+  const now = JSON.stringify((await pedalState()).rt);
+  await page.click("#undo");
+  await page.waitForSelector('#tiles .tile[data-b="7"].rt-b', { timeout: 5000 }).catch(() => { });
+  const st = (await pedalState()).rt;
+  ok((st[4] | st[5] << 7) >> 7 & 1 && st[3] === 100, "Undo: a block moved to the other path goes back to the one it was in, on the pedal too");
+  await page.click("#redo");
+  await page.waitForSelector('#tiles .tile[data-b="7"].rt-a', { timeout: 5000 }).catch(() => { });
+  ok(JSON.stringify((await pedalState()).rt) === now, "Redo: and to the other path again");
 }
 await page.click("#rton");
 await page.waitForSelector('#rton[aria-checked="false"]');
@@ -888,7 +898,7 @@ await sleep(200);
   await page.locator(`#tiles .tile[data-b="10"] .tsel`).click();
   ok(await page.isHidden("#captures"), "captures: not shown for another amp");
   await pickOpt("#type", /^\s*(NAM|Nam)/);
-  ok(await until(() => !document.getElementById("captures").hidden && /0 of 11 slots/.test(document.getElementById("captures").textContent)), "captures: the NAM type shows the slots");
+  ok(await until(() => !document.getElementById("captures").hidden && /0 of 19 slots/.test(document.getElementById("captures").textContent)), "captures: the NAM type shows the slots");
   const kernels = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 15, 15, 6, 6, 6, 6, 6, 6, 6], dil = [1, 3, 7, 17, 41, 101, 239, 1, 3, 7, 17, 41, 101, 239, 1, 13, 1, 3, 7, 17, 41, 101, 239];
   const nam = (name, rate = 48000) => ({ name: `${name}.nam`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ architecture: "WaveNet", sample_rate: rate, metadata: { name, gear_type: "amp_cab" }, weights: Array.from({ length: 1871 }, (_, i) => Math.sin(i * 1.7) / 9),
     config: { head: null, layers: [{ input_size: 1, condition_size: 1, channels: 3, bottleneck: 3, kernel_sizes: kernels, dilations: dil, head: { out_channels: 1, kernel_size: 16, bias: true }, activation: kernels.map(() => ({ type: "LeakyReLU", negative_slope: 0.01 })), layer1x1: { active: true } }] } })) });
@@ -915,7 +925,38 @@ await sleep(200);
   ok(await toast(/It is JTM now/, 20000), "captures: renamed");
   await page.locator('#captures .cap-row[data-slot="1"] button', { hasText: "Remove" }).click(); await dialog(); await page.click("#dlg-ok");
   ok(await until(() => document.querySelectorAll("#captures .cap-row").length === 1), "captures: removed");
+  // a model that was built in up to 0.27.0
+  await pickOpt("#p0", /^\s*U18 empty/i);
+  ok(await until(() => /This sound uses the place of 5150/.test(document.querySelector("#captures .cap-note")?.textContent)), "captures: a sound on the place of a former built-in model says so");
+  await shot("editor_15_old_models.png"); await clearToasts(); await page.click("#namback");
+  ok(await toast(/5150 is on the pedal/, 20000) && await until(() => /5150/.test(document.querySelector('#captures .cap-row.now[data-slot="17"]')?.textContent) && !document.getElementById("namback")), "captures: put back, it plays in its old place");
+  await page.click("#captures .cap-old summary"); await clearToasts(); await page.click('#captures [data-old="11"]');
+  ok(await toast(/SUPER 59 is on the pedal/, 20000) && await until(() => /SUPER 59/.test(document.querySelector("#captures .cap-row.now")?.textContent) && document.querySelectorAll("#captures [data-old]").length === 6), "captures: another former model, from the list");
+  await clearToasts(); await page.locator('#captures .cap-row[data-slot="11"] button', { hasText: "Rename" }).click(); await dialog(); await page.fill("#dlg-input", "magna"); await page.click("#dlg-ok");
+  ok(await toast(/It is MAGNA now/, 20000), "captures: its file is in this browser too");
   ok((await pedalState()).writesOk, "captures: only the pedal's own range was written");
+}
+
+// ---- the user's cabinet IRs ----
+{
+  const until = (fn) => page.waitForFunction(fn, null, { timeout: 6000 }).then(() => true, () => false);
+  const wav = (name, silent) => { const n = 4410, b = Buffer.alloc(44 + 2 * n); b.write("RIFF", 0); b.writeUInt32LE(36 + 2 * n, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(44100, 24);
+    b.writeUInt32LE(88200, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(2 * n, 40); if (!silent) for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(30000 * Math.exp(-i / 80) * Math.cos(i / 7)), 44 + 2 * i); return { name, mimeType: "audio/wav", buffer: b }; };
+  await go("sound"); await page.locator('#tiles .tile[data-b="11"] .tsel').click();
+  ok(await page.isHidden("#irs"), "IRs: not shown for another cabinet");
+  await pickOpt("#type", /^\s*User IR/i);
+  ok(await until(() => !document.getElementById("irs").hidden && /0 of 21 slots/.test(document.getElementById("irs").textContent)), "IRs: USER IR shows the slots");
+  await clearToasts(); await page.setInputFiles("#irfile", wav("My_Green 4x12 SM57.wav"));
+  ok(await toast(/MY GREEN 4X is on the pedal/, 20000) && await until(() => /MY GREEN 4X/i.test(document.querySelector("#irs .cap-row.now")?.textContent)), "IRs: a .wav file is sent and plays");
+  let cabOn = 0; for (let i = 0; i < 30 && !cabOn; i++) { cabOn = (await pedalState()).on[11]; if (!cabOn) await sleep(100); }
+  ok(cabOn === 1, "IRs: Cab is on to play it");
+  await shot("editor_14_irs.png"); await clearToasts();
+  await page.setInputFiles("#irfile", [wav("My_Green 4x12 SM57.wav"), wav("empty.wav", true)]);
+  ok(await toast(/MY GREEN 2 is on the pedal/, 20000) && await toast(/empty.wav: the WAV file is silent/), "IRs: a second of the same name gets another; a silent file is refused with the reason");
+  await clearToasts(); await page.locator('#irs .cap-row[data-slot="0"] button', { hasText: "Rename" }).click(); await dialog(); await page.fill("#dlg-input", "greenback"); await page.click("#dlg-ok");
+  ok(await toast(/It is GREENBACK now/, 20000), "IRs: renamed");
+  await page.locator('#irs .cap-row[data-slot="1"] button', { hasText: "Remove" }).click(); await dialog(); await page.click("#dlg-ok");
+  ok(await until(() => document.querySelectorAll("#irs .cap-row").length === 1) && (await pedalState()).writesOk, "IRs: removed; only the pedal's own ranges were written");
 }
 
 // ---- phone width ----

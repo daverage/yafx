@@ -4,8 +4,8 @@
 // What was there goes to the pedal with the numbers (docs/pxfrozen.js), so Unfreeze can put it back, in any browser.
 import { app, $, h, fill, on, emit, say, task, blockIndex, typeOf, blk, openDialog, dlgHead, dlgFoot } from "./edcore.js";
 import { FROZEN, ID_AT, packEntry, madeFrom } from "./pxfrozen.js";
-import { parseNam, retime48, levelTrim, readDi } from "./pxnam.js";
-import { captures, captureOf, playing } from "./ednam.js";
+import { readDi } from "./pxnam.js";
+import { captures, captureOf, playing, captureSound, oldSound } from "./ednam.js";
 import { comparing } from "./edpresets.js";
 import { allScenes } from "./edscenes.js";
 import { sceneSounds, clonePreset } from "./pxedit.js";
@@ -72,9 +72,9 @@ async function chainFor(p, w) {
   const amp = w.blocks.at(-1), user = playing(p), chain = { rows: w.blocks.map((b) => [b, p.type[b], ...p.p[b]]), valve: w.valve ? p.valveDrive : -1, valveLevel: p.valveLevel ?? 24, stages: stagesOf(p, w) };
   if (typeOf(p, amp).name === "NAM" && user) {
     const f = user.used && captureOf(user.slot);
+    if (user.old) { chain.user = await oldSound(user.old); return chain; }
     if (!f?.text) throw new Error(user.used ? "the file of this capture is not in this browser: add it again" : "the capture slot is empty");
-    const m = parseNam(f.text, f.file), fit = user.timing === 1, weights = fit ? retime48(m.weights) : m.weights;
-    chain.user = { weights, timing: user.timing, level: levelTrim(weights, readDi(await (await fetch("nam_di.wav")).arrayBuffer()), user.timing) };
+    chain.user = await captureSound(f.file, f.text, user.timing);
   }
   return chain;
 }

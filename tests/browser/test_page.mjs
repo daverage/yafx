@@ -167,6 +167,21 @@ await page.click("#factory-uboot");
 await page.waitForFunction(() => /USB recovery requested/.test(document.getElementById("msg").textContent));
 ok(simLog.includes("uboot") && !simLog.some((l) => /step[12]/.test(l)), "BlackBox V21: recovery asks for UBOOT without running an OTA");
 
+// a pedal left in update mode, in a browser that has not seen it: its loader does not say which model it is, so the page asks
+sim.stdin.end(); sim = null; simLog.length = 0; buf = "";
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+startSim("--loader");
+await page.click("#connect");
+await page.waitForSelector("#resumewhich:not([hidden])", { timeout: 15000 });
+ok(await page.isDisabled("#resume") && await page.inputValue("#resumemodel") === "", "resume: waits for the player to say which pedal it is");
+await page.selectOption("#resumemodel", "BlackBox");
+await page.click("#resume");
+await page.waitForFunction(() => /BlackBox_924/.test(document.getElementById("msg").textContent) || document.getElementById("msg").classList.contains("err"), null, { timeout: 240000 });
+ok(/BlackBox_924/.test(await page.textContent("#msg")), `resume: the BlackBox package was written: ${await page.textContent("#msg")}`);
+await page.waitForFunction(() => /BlackBox/.test(document.getElementById("d-model").textContent), null, { timeout: 15000 });
+ok(await page.isHidden("#resumewhich") && await page.isHidden("#resume"), "resume: gone once the pedal is back");
+
 // Back to the official firmware: the button says what is still missing (no pedal, the confirmation, a wrong model).
 // The unknown official file is a fixture package with its identity markers (one per 0x30 bytes) rewritten.
 const officialFile = (model, as) => {

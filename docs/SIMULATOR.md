@@ -127,6 +127,9 @@ compiler. `node tools/op.mjs wasm` (`make wasm`) rebuilds it in the container wi
 if those change, change it with them. Left out: the 24-bit output rounding, and the overload guard that drops to bypass,
 because a computer's load says nothing about the pedal's.
 
+**Your own captures and cabinet IRs** can be loaded into the simulated pedal with the editor, and its screen shows them, but the simulator's sound
+does not have them: a USER IR passes the sound as an empty slot does.
+
 **Sample rates.** The audio context runs at the engine's 44.1 kHz, and the browser converts everything: files when it
 decodes them, devices at the source, and the output to the sound card. Firefox refuses to connect a device whose rate
 differs from the context's, and the page then says so; loops and files are not affected. This path was tested only in

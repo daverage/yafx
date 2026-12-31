@@ -181,7 +181,7 @@ static const cab_v CV[PX_CAB_COUNT] = {
     {"4x12 V30", 165.7f, 14.37f, 101.6f, 11.95f, 1558.0f, -5.565f, 5034.0f, 1.745f, 2868.0f, 9.288f, 5017.0f, 12.0f, 7097.0f, 0.5f},  /* fitted: 8 amp / amp+cab capture pairs (Phillipe P, GPL) */
     {"1x12 CREAM", 80, 8,  90, 4,  1500,-2,    0, 0,  2500, 4, 4500, 3,  6000},
     {"DI (NO CAB)", 0, 0,   0, 0,     0, 0,    0, 0,     0, 0,    0, 0,     0},
-    {"", 0, 0,   0, 0,     0, 0,    0, 0,     0, 0,    0, 0,     0},    /* v38: an impulse response (px_ir_*) */
+    {"USER IR", 0, 0,   0, 0,     0, 0,    0, 0,     0, 0,    0, 0,     0},    /* an impulse response (px_ir.h) */
 };
 
 
@@ -192,7 +192,7 @@ static const cab_v CV[PX_CAB_COUNT] = {
 #define RIG_R0_BYTES ((PXN_RING_BYTES - RIG_R1_BYTES + 512u + 7u) / 8u * 8u)
 static int32_t px_arena[PX_ARENA_BYTES / 4u] PX_POOL_TAIL(px_arena) __attribute__((aligned(8)));
 static int32_t px_nam_r1[RIG_R1_BYTES / 4u] PX_LO(px_nam_r1) __attribute__((aligned(8)));
-static int16_t px_sh_buf[PX_PS_N] PX_LO(px_sh_buf);    /* SHIMMER's octave shifter */
+static int16_t px_sh_buf[PX_PS_N] PX_LO(px_sh_buf) __attribute__((aligned(8)));   /* SHIMMER's octave shifter, or USER IR's spectra (rig_layout) */
 static inline int32_t *rig_r0(void) { return px_arena + RIG_RV_BYTES / 4u; }
 /* after the rings: the hand-over queue of the network split by layers, and its output, two audio blocks (nam_pipe) */
 #define RIG_LP_BYTES ((PXN_LP_BYTES + 7u) / 8u * 8u + 2u * PX_MAX_BLOCK * 4u)
@@ -232,18 +232,26 @@ int px_nam_knob(int m)
         if (px_nam_model(v) == m) { int w = v; while (w < 100 && px_nam_model(w + 1) == m) w++; return (v + w) / 2; }
     return 0;
 }
+/* what is at each place of MODEL. Up to 0.27.0 the first twelve were built in; eight of those places hold the user's slots 11..18 now, and slots 0..10 are where
+ * they were: a saved preset plays what it played, or the capture put in the dropped model's place (docs/pxnamold.js has the eight as files) */
+int px_nam_at(int m)
+{
+    static const int8_t AT[PX_NAM_N] = {0, 1, -12, -13, 2, -14, -15, 3, -16, -17, -18, -19, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11};
+    return m >= 0 && m < PX_NAM_N ? AT[m] : 127;
+}
 int px_nam_name(int m, char *buf)
 {
     int i = 0;
-    if (m >= 0 && m < PX_NAM_NFACT) {
-        const char *s = PXN_FNAME[m];
+    const int at = px_nam_at(m);
+    if (at >= 0 && at < PX_NAM_NFACT) {
+        const char *s = PXN_FNAME[at];
         while (s[i] && i < 11) { buf[i] = s[i]; i++; }
         buf[i] = 0;
         return 1;
     }
     float lv;
-    int tm, u = m - PX_NAM_NFACT;
-    if (u >= 0 && u < PX_NAM_NUSER && px_nam_user(u, buf, &lv, &tm, 0)) { buf[11] = 0; return 1; }
+    int tm, u = at < 0 ? -1 - at : 0;
+    if (at < 0 && px_nam_user(u, buf, &lv, &tm, 0)) { buf[11] = 0; return 1; }
     buf[i++] = 'U';
     if (u + 1 >= 10) buf[i++] = (char)('0' + (u + 1) / 10);
     buf[i++] = (char)('0' + (u + 1) % 10);
@@ -281,17 +289,18 @@ static int nam_load(int m, float *level_db)
     int r48 = 0;                                       /* made at 48 kHz (pxn_load_rate) */
     *level_db = 0.0f;
     px_frz_n = 0;                                      /* (a network takes a frozen amp's memory) */
-    if (m >= 0 && m < PX_NAM_NFACT) {
+    const int at = px_nam_at(m);
+    if (at >= 0 && at < PX_NAM_NFACT) {
         float *tmp = (float *)rig_r0();
-        const uint8_t *b = PXN_FW3[m];
-        const float k = 1.0f / (float)(1u << PXN_FQ[m]);
+        const uint8_t *b = PXN_FW3[at];
+        const float k = 1.0f / (float)(1u << PXN_FQ[at]);
         for (int i = 0; i < PXN_NW; i++, b += 3) tmp[i] = (float)((int32_t)((uint32_t)b[0] << 8 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 24) >> 8) * k;
-        w = tmp; *level_db = PXN_FLVL[m];
+        w = tmp; *level_db = PXN_FLVL[at];
     }
-    else if (m >= PX_NAM_NFACT && m < PX_NAM_N) {
+    else if (at < 0) {
         char nm[12];
         float *tmp = (float *)rig_r0();
-        if (px_nam_user(m - PX_NAM_NFACT, nm, level_db, &r48, tmp)) w = tmp;
+        if (px_nam_user(-1 - at, nm, level_db, &r48, tmp)) w = tmp;
     }
     if (!w) { px_nam_m.ready = 0; return -1; }
     const int r = pxn_load_rate(&px_nam_m, w, r48, rig_r0(), RIG_R0_BYTES, px_nam_r1, RIG_R1_BYTES);
@@ -500,6 +509,7 @@ PX_INL static inline float cab_detail(const px_cabd *c, float x, float *rb, int 
 /* a cabinet's whole set (v38: made away from the engine, so that the main loop can make it while the audio plays: its
  * normalisation runs the impulse through 4608 samples, too long for the audio interrupt) */
 typedef struct { px_bq f[8]; int n; px_cabd cd; float g; } cab_set;
+#include "px_ir.h"
 static void cab_make(float sr, const px_preset_t *p, cab_set *o)
 {
     int t = p->type[PX_B_CAB] % PX_CAB_COUNT;
@@ -593,6 +603,7 @@ static int cab_key_is(float sr, const px_preset_t *p)
 static void rc_cab(px_engine *e)
 {
     const px_preset_t *p = &e->cur;
+    if (p->type[PX_B_CAB] == PX_CAB_IR) { rc_cab_ir(e); return; }
     static cab_set o;                                  /* (off the stack: 400 bytes) */
     const cab_set *c = &o;
     if (cab_key_is(e->sr, p)) c = &px_cab_st; else cab_make(e->sr, p, &o);
@@ -827,20 +838,42 @@ static void rig_rv_clear(px_engine *e)                 /* (rc_reverb lays the ri
 {
     e->rv_lay = 0; e->rv_tick = 0; e->rv_xa = e->rv_y0 = e->rv_y1 = e->rv_env = e->sh_out = e->sh_lp = e->sh_hp = 0.0f;
     memset(&e->rv_hbd, 0, sizeof e->rv_hbd); memset(&e->rv_hbu, 0, sizeof e->rv_hbu); memset(e->sp_z, 0, sizeof e->sp_z);
-    memset(px_sh_buf, 0, sizeof px_sh_buf);
+    if (e->ir_h != (void *)px_sh_buf) memset(px_sh_buf, 0, sizeof px_sh_buf);
     bq_reset(&e->rv_hp); bq_reset(&e->rv_tone);
 }
+/* The fitted amps' oversampling buffers: a piece of the network's rings, which nothing else but USER IR (behind them) uses while the AMP type is not NAM
+ * (rig_layout loads the model again when it is). Not the drives' (px_os_*): with the chain's end on the second core
+ * (px_tail_*) an amp there and a drive here run at the same time. */
+#define AMP_OS_BYTES ((PX_OVERSAMPLE + 6) * PX_MAX_BLOCK * 4u)
+#define AMP_OS_U ((float *)(void *)px_nam_r1)
+#define AMP_OS_M (AMP_OS_U + PX_OVERSAMPLE * PX_MAX_BLOCK)
+#define AMP_OS_D (AMP_OS_M + 2 * PX_MAX_BLOCK)
+typedef char px_amp_os_room[AMP_OS_BYTES + IR_W_BYTES + IR_H_BYTES <= RIG_R1_BYTES ? 1 : -1];
+typedef char px_ir_h_room[IR_H_BYTES <= sizeof px_sh_buf ? 1 : -1];
 static void rig_layout(px_engine *e, const px_preset_t *p)              /* who has the arena: before px_recalc, never on the audio side */
 {
-    const int nam = p->type[PX_B_AMP] == PX_AMP_NAM;
+    const int nam = p->type[PX_B_AMP] == PX_AMP_NAM, ir = p->type[PX_B_CAB] == PX_CAB_IR, was = e->arena;
     e->sh_buf = px_sh_buf;
     e->rv_m = (int16_t *)(void *)px_arena;
-    if (e->arena == nam + 1) return;
     e->arena = (uint8_t)(nam + 1);
-    px_nam_m.ready = 0; px_frz_n = 0; e->nam_idx = -1;
-    px_nam_lp_clear();                                 /* (blocks the split left: their queue goes with the memory) */
-    e->dly_buf = (int16_t *)(void *)(px_arena + (RIG_RV_BYTES + (nam ? RIG_NAM_BYTES : 0u)) / 4u);
-    e->dly_n = (int)((PX_ARENA_BYTES - RIG_RV_BYTES - (nam ? RIG_NAM_BYTES : 0u)) / 2u) - 3;
+    if (e->arena != was) {
+        px_nam_m.ready = 0; px_frz_n = 0; e->nam_idx = -1;
+        px_nam_lp_clear();                             /* (blocks the split left: their queue goes with the memory) */
+    }
+    unsigned at = RIG_RV_BYTES + (nam ? RIG_NAM_BYTES : 0u);
+    void *w = 0, *h = 0;                               /* USER IR's memory (px_ir.h) */
+    if (ir && !nam) { w = px_nam_r1 + AMP_OS_BYTES / 4u; h = (char *)w + IR_W_BYTES; }
+    else if (ir) {
+        w = (char *)px_arena + at; at += IR_W_BYTES;
+        if (p->type[PX_B_REVERB] == PX_REV_SHIMMER) { h = (char *)px_arena + at; at += IR_H_BYTES; } else h = px_sh_buf;
+    }
+    if (h != e->ir_h && e->ir_h == (void *)px_sh_buf) memset(px_sh_buf, 0, sizeof px_sh_buf);   /* (SHIMMER's again) */
+    if (w != e->ir_w || h != e->ir_h || e->arena != was) { e->ir_slot = -1; e->ir_ok = 0; }
+    e->ir_w = w; e->ir_h = h;
+    int16_t *const d = (int16_t *)(void *)((char *)px_arena + at);
+    if (e->arena == was && e->dly_buf == d) return;
+    e->dly_buf = d;
+    e->dly_n = (int)((PX_ARENA_BYTES - at) / 2u) - 3;
     if (e->dly_n > PX_DLY_N) e->dly_n = PX_DLY_N;
     rig_dly_clear(e);
 }

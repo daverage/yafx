@@ -69,7 +69,7 @@ RAM_DSP="px_engine_process px_engine_part px_wet_run px_wet_swap
   fl_run pxp_up pxp_down
   td_run td_whammy_run td_bass_run bg_run td_sample td_start td_job_run td_ujob_run td_corr td_dot2 td_dot4 td_dot8 td_align
   ap_block signature_block ep_block rm_block bbe_block bst_run ad_run fx_run sfx_run flt_run tb_run mo_track octaver_run mod_run as_run as_block
-  triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run
+  triode_block hb1_up hb1_down pa_ir_run pa_ir_block pa_fft pa_rfft pa_irfft pa_rv_run ir_run ir_fft64 ir_rfft
   hb_br3 td_ncorr td_job_eval td_aa_track bs_kband_set amp_gain
   rig_run cab_detail_run cab_detail amp_stage nam_run pxn_process pxn_block pxn_direct pxn_post_part pxn_post45 pxn_range_cpu pxn_help_job pxn_hneed pxn_hstart pxn_hend pxn_lp_a pxn_lp_b nam_pipe px_nam_lp_serve"   # (the last row: the restored amps, cabinets, NAM.) v106 PITCH SHIFT / WHAMMY: the time-domain shifter's alignment search and voice start run from RAM too; the PA output's IR and room too
 RAM_FW="a_enc a_dec a_block a_send a_collect a_commit dsp_block dsp_out dsp_load dsp_job

@@ -161,7 +161,7 @@ int main(void)
         p.type[PX_B_AMP] = PX_AMP_NAM; px_engine_set(&e, &p); const int nam = px_engine_tail_wants(&e);
         int none = 0;
         for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) {
-            if (px_type_retired(b, t) || (b == PX_B_AMP && t == PX_AMP_NAM) || (b == PX_B_CAB && t == PX_CAB_IR)) continue;
+            if (px_type_retired(b, t) || (b == PX_B_AMP && t == PX_AMP_NAM)) continue;
             px_preset_t q = p; for (int i = 0; i < PX_NBLK; i++) q.on[i] = 0;
             q.on[b] = 1; q.type[b] = (uint8_t)t;
             if (!tail_cost(&q, b) && !tail_bank(&q)) { none++; printf("no cost for block %d type %d (engine/px_tail.h TAIL_COST)\n", b, t); }

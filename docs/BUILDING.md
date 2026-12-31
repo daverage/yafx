@@ -54,7 +54,7 @@ The `.bat` files `makeimage.bat` and `render.bat` only check that Node is instal
 3. Power on your pedal, connect it with a USB data cable, close other MIDI apps, and click **Connect**. Allow MIDI access. The page shows the detected model and the firmware it currently reports.
 4. Check the **Available firmware** version and click **Install**. The installer picks the package for the detected model. Keep the pedal powered and connected while it writes and restarts. Confirm the reported identity matches the package for your pedal. For 0.18.0, it ends in `_0.18.0`.
 
-If the installer reports **update mode** after a disconnect, use **Resume the update**. The same page can restore the manufacturer’s official `.fwsc`. [Recovery guide](RESCUE.md)
+If the installer reports **update mode** after a disconnect, choose which pedal it is (a pedal in update mode cannot say) and use **Resume the update**. The same page can restore the manufacturer’s official `.fwsc`. [Recovery guide](RESCUE.md)
 
 ## Flashing from the command line
 

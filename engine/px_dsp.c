@@ -85,6 +85,8 @@ static inline float sin_hq(float ph)                   /* refined parabola (0.1 
 }
 static inline float lfo_tri(float ph) { return 4.0f * px_abs(ph - 0.5f) - 1.0f; }
 static inline float f01(uint8_t v) { return (float)(v > 100 ? 100 : v) * 0.01f; }
+static float ir_lo_hz(float x) { return 20.0f * powf(20.0f, x); }          /* USER IR's LOW CUT: 20 .. 400 Hz */
+static float ir_hi_hz(float x) { return 20000.0f * powf(0.1f, x); }        /* its HIGH CUT: 20 .. 2 kHz */
 static inline float db2lin(float db) { return powf(10.0f, db / 20.0f); }
 static inline float wrap1(float ph) { if (ph >= 1.0f) ph -= 1.0f; else if (ph < 0.0f) ph += 1.0f; return ph; }
 static float onepole_k(float sr, float sec) { return 1.0f - expf(-1.0f / (sec * sr)); }
@@ -406,11 +408,11 @@ static const tdef T_BST[PX_BST_COUNT] = {
 static const char *const PN_RDT[] = {"DRIVE", "TONE", "LEVEL"}, *const PN_RDTR[] = {"DRIVE", "TREBLE", "LEVEL"}, *const PN_RHM[] = {"DIST", "LOW", "HIGH", "LEVEL"}, *const PN_ROD[] = {"DIST", "FILTER", "LEVEL", "DIODES"}, *const PN_MUFF[] = {"SUSTAIN", "TONE", "LEVEL", "MIDS", "MODEL"}, *const PN_CRUNCH[] = {"DRIVE", "TONE", "LEVEL", "AIR", "POWER"}, *const PN_MONARCH[] = {"DRIVE", "TONE", "LEVEL", "PRESENCE", "MODE"};   /* (px_rig.h: RIG_DRV's roles, in order) */
 static const char *const PN_AMP[] = {"GAIN", "BASS", "MID", "TREBLE", "PRESENCE"};
 static const char *const PN_NAM[] = {"MODEL", "GAIN", "BASS", "MID", "TREBLE"};
-static const char *const PN_CAB[] = {"BODY", "BRIGHT", "MIC"};
+static const char *const PN_CAB[] = {"BODY", "BRIGHT", "MIC"}, *const PN_IR[] = {"SLOT", "LOW CUT", "HIGH CUT", "LEVEL"};
 static const tdef T_AMP[PX_AMP_COUNT] = {{"TWIN", 5, PN_AMP}, {"AC15 TB", 5, PN_AMP}, {"JCM900 A", 5, PN_AMP}, {"JCM2000", 5, PN_AMP}, {"MARK IV", 5, PN_AMP},
     {"SHIRLEY", 5, PN_AMP}, {"PRO MOD", 5, PN_AMP}, {"5150", 5, PN_AMP}, {"NAM", 5, PN_NAM}, {"FROZEN", 4, PN_AMP}, {"JCM900 B", 5, PN_AMP}};   /* (FROZEN: GAIN .. TREBLE) */
 static const tdef T_CAB[PX_CAB_COUNT] = {{"1x12 US OPEN", 3, PN_CAB}, {"2x12 BLUE", 3, PN_CAB}, {"4x12 GREEN", 3, PN_CAB}, {"4x12 T75", 3, PN_CAB},
-    {"4x12 V30", 3, PN_CAB}, {"1x12 CREAM", 3, PN_CAB}, {"DI (NO CAB)", 0, PN_CAB}, {"", 0, 0}};
+    {"4x12 V30", 3, PN_CAB}, {"1x12 CREAM", 3, PN_CAB}, {"DI (NO CAB)", 0, PN_CAB}, {"USER IR", 4, PN_IR}};
 static const char *const PN_DT[] = {"TIME", "FDBK", "MIX", "TONE"};
 static const char *const PN_DMM[] = {"TIME", "FDBK", "MIX", "RATE", "DEPTH"};
 static const char *const PN_DTP[] = {"TIME", "FDBK", "MIX", "TONE", "WOW"};
@@ -700,6 +702,12 @@ int px_param_text(int b, int t, int k, int v, char *buf)
     case PX_B_AMP:
         if (t == PX_AMP_NAM && k == 0) { char nm[12]; px_nam_name(px_nam_model(v), nm); put_str(buf, nm); return 1; }   /* the model's name (7 letters: SHIRL CL and SUPER 59 are cut) */
         if (k == (t == PX_AMP_NAM ? 1 : t == PX_AMP_FROZEN ? 0 : -1)) { const float db = (x - 0.5f) * 24.0f; put_int(buf, (int)(db + (db >= 0 ? 0.5f : -0.5f)), 1); return 1; }
+        break;
+    case PX_B_CAB:
+        if (t != PX_CAB_IR) break;
+        if (k == 0) { char nm[12]; px_ir_name(px_ir_slot(v), nm); put_str(buf, nm); return 1; }
+        if (k == 1 || k == 2) { if (!v) put_str(buf, "OFF"); else put_int(buf, (int)((k == 1 ? ir_lo_hz(x) : ir_hi_hz(x)) + 0.5f), 0); return 1; }
+        if (k == 3) { const float db = (x - 0.5f) * 24.0f; put_int(buf, (int)(db + (db >= 0 ? 0.5f : -0.5f)), 1); return 1; }
         break;
     case PX_B_DELAY:
         if (k == 0) { put_int(buf, (int)(dly_ms(t, v) + 0.5f), 0); return 1; }
@@ -1164,6 +1172,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_SYN_HAMMOND2: d[0] = 30; d[1] = 5; d[2] = 35; d[3] = 30; break;   /* BLUES, the percussion on, a little drive, Leslie slow */
     case PX_SYN_BS_ARCADE: d[0] = 40; d[1] = 50; d[2] = 35; d[3] = 20; break;   /* pulse 25 %, a mid arpeggio, a little crush */
     }
+    if (blk == PX_B_CAB && type == PX_CAB_IR) d[0] = d[1] = d[2] = 0;         /* the first slot, no cuts, LEVEL 0 dB */
     if (px_type_made(blk, type)) d[PX_FRZ_K] = PX_FRZ_NONE;
     for (int k = 0; k < PX_NPAR; k++) p[k] = d[k];
 }
@@ -2132,6 +2141,7 @@ int px_engine_change(const px_engine *e, const px_preset_t *p)
     for (int b = 0; b < PX_NBLK; b++) {
         if (c->type[b] != p->type[b]) return PX_CH_FULL;
         if (b == PX_B_AMP && p->type[b] == PX_AMP_NAM && px_nam_model(c->p[b][0]) != px_nam_model(p->p[b][0])) return PX_CH_FULL;   /* another network */
+        if (b == PX_B_CAB && p->type[b] == PX_CAB_IR && px_ir_slot(c->p[b][0]) != px_ir_slot(p->p[b][0])) return PX_CH_FULL;   /* another IR */
         if (px_type_made(b, p->type[b]) && c->p[b][PX_FRZ_K] != p->p[b][PX_FRZ_K]) return PX_CH_FULL;                                        /* another frozen amp */
         if (c->on[b] != p->on[b] || memcmp(c->p[b], p->p[b], PX_NPAR)) k = 1;
     }
@@ -2188,6 +2198,7 @@ static void blk_rest(px_engine *e, int b)
     case PX_B_CAB:
         for (int i = 0; i < 8; i++) bq_reset(&e->cab[i]);
         memset(e->cab_rb, 0, sizeof e->cab_rb); memset(e->cab_ms, 0, sizeof e->cab_ms);
+        ir_rest(e);
         break;
     default: break;
     }

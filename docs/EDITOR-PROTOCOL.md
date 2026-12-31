@@ -4,7 +4,7 @@ The editor validates JSON files locally before sending preset changes. Bank dest
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block
-count from `INFO` before decoding presets. Protocol 30 adds the synth noise to `TRAIN` and `GLOBAL`. Protocol 29 adds a fourth scene (below). Protocol 22 adds six bytes of parallel routing to the preset (below). Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
+count from `INFO` before decoding presets. Protocol 31 adds the user's cabinet IRs (below). Protocol 30 adds the synth noise to `TRAIN` and `GLOBAL`. Protocol 29 adds a fourth scene (below). Protocol 22 adds six bytes of parallel routing to the preset (below). Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
 protocols 7–9 use the ten-block preset layout without Valve fields.
 
 ## Framing
@@ -33,12 +33,23 @@ them no reply. The other numbers are unchanged. **Protocol 27** brings 19 to 22 
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 19 NAM_LIST | — | built-in models (12), slots (11), then per slot: used (0/1), name string (11 characters at most), timing (1: made at 48 kHz and fitted to 44.1) |
+| 19 NAM_LIST | — | built-in models (4; 12 before protocol 31), slots (19; 11), then per slot: used (0/1; protocol 31: 2 = not available), name string (11 characters at most), timing (1: made at 48 kHz and fitted to 44.1); protocol 31: then a byte for each place of MODEL: a built-in model (0 TWIN, 1 AC15, 2 JCM900, 3 MARK IV), or 64 + a slot |
 | 20 NAM_WRITE | slot, piece (2 bytes: bits 0-6, 7-13), up to 112 bytes of the weights, packed | slot, result |
 | 21 NAM_COMMIT | slot, the header's first 28 bytes, packed | slot, result |
 | 22 NAM_ERASE | slot | slot, result |
 
-Result: 0 done, 1 refused, 2 the flash could not be written. The 7484 bytes of weights (1871 floats, little endian, in the .nam file's order) go in 67 pieces; piece 0 erases the slot, and the later ones are refused while the slot holds a capture. NAM_COMMIT checks the weights in the flash against the header's CRC16 and for values that are not numbers, then writes the header, so an upload that is cut leaves the slot empty. Packed: groups of a byte of high bits, then 7 bytes. The header is in `firmware/px_models.h`; `docs/pxnam.js` makes both. MODEL's choices are the built-in models, then the slots: model = `value * 23 / 101`. `TEXTS` gives the names cut to 7 letters.
+Result: 0 done, 1 refused, 2 the flash could not be written, 3 the slot is not available (slots 11 to 18 only: it holds something YAFX did not write, `firmware/px_models.h` nm_usable). The 7484 bytes of weights (1871 floats, little endian, in the .nam file's order) go in 67 pieces; piece 0 erases the slot, and the later ones are refused while the slot holds a capture. NAM_COMMIT checks the weights in the flash against the header's CRC16 and for values that are not numbers, then writes the header, so an upload that is cut leaves the slot empty. Packed: groups of a byte of high bits, then 7 bytes. The header is in `firmware/px_models.h`; `docs/pxnam.js` makes both. MODEL's place = `value * 23 / 101`. Before protocol 31 the places are the 12 built-in models, then the 11 slots. From protocol 31 NAM_LIST says what each place is: the places of the eight models that are not built in any more hold slots 11 to 18 (`px_nam_at` in `engine/px_rig.h`; `docs/pxnamold.js` has the models as files), and the rest are where they were. `TEXTS` gives the names cut to 7 letters.
+
+**Protocol 31** brings 24 to 27 back for the user's cabinet IRs (CAB type USER IR), also with another format:
+
+| cmd | Request args | Reply args |
+| --- | --- | --- |
+| 24 IR_LIST | — | samples per IR / 64 (8), slots (21), then per slot: used (0/1), name string (11 characters at most) |
+| 25 IR_WRITE | slot, piece (2 bytes: bits 0-6, 7-13), up to 112 bytes of the samples, packed | slot, result |
+| 26 IR_COMMIT | slot, the header's first 28 bytes, packed | slot, result |
+| 27 IR_ERASE | slot | slot, result |
+
+Results, packing and the order of the pieces are those of the captures: piece 0 makes the slot blank, IR_COMMIT checks the samples against the header's CRC16 and writes the header last. The 1024 bytes of samples (512 of 16 bits at 44.1 kHz, little endian) go in 10 pieces. The header is in `firmware/px_irs.h`; `docs/pxir.js` makes both from a WAV file. The pedal does not send an IR back. SLOT's choice is `value * 21 / 101`.
 
 **Frozen amps** (protocol 28). The AMP type FROZEN has four settings; the fifth value in the preset is the id of its numbers, 0..59, or 100 for none (the guitar passes through). SET, PUT and SLOT_PUT take it as any setting; MIDI and the footswitches cannot reach it. The pedal keeps the numbers by id (`firmware/px_frozen.h`), 184 bytes an entry: 36 little-endian floats (the stages, 3 or 4, then the 35 numbers of `engine/px_rig.h` frz_load) and 40 bytes the pedal does not read, what the amp was made from (`docs/pxfrozen.js`). An entry never changes under its id while a saved patch, a scene or the current sound names it. When no id is free, one that nothing names is given away, but not one of the last three handed out: so write a preset's numbers right before the preset. A preset file has them as `frozen`, up to 3 base64 texts, and the ids in the file count them (0, 1, 2).
 

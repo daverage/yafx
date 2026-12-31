@@ -4,7 +4,8 @@
 //   node tests/test_nam.mjs [FILE.nam]    a real capture as well (also in float only: nothing is written)
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { parseNam, retime48, a2Run, tapBack, levelTrim, lufs, readDi, packModel, pack7, crc16, KERNELS, DILATIONS, NW, FACTORY_MODELS } from "../docs/pxnam.js";
+import { parseNam, retime48, a2Run, tapBack, levelTrim, lufs, readDi, packModel, pack7, crc16, KERNELS, DILATIONS, NW, FACTORY_MODELS, FACTORY_12 } from "../docs/pxnam.js";
+import { OLD_MODELS, packOld } from "../docs/pxnamold.js";
 let bad = 0; const ok = (c, t) => { console.log(`${t.padEnd(110)} ${c ? "ok" : "FAIL"}`); if (!c) bad++; };
 const root = new URL("..", import.meta.url), src = readFileSync(new URL("engine/px_nam_factory.h", root), "utf8");
 const names = [...src.match(/PXN_FNAME.*?\{(.*?)\}/s)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]), fq = src.match(/PXN_FQ\[.*?\{(.*?)\}/s)[1].split(",").map(Number);
@@ -13,6 +14,10 @@ const file = (weights, rate, o = {}) => JSON.stringify({ architecture: "Slimmabl
   config: { head: null, layers: [{ input_size: 1, condition_size: 1, channels: 3, bottleneck: 3, kernel_sizes: KERNELS, dilations: DILATIONS, head: { out_channels: 1, kernel_size: 16, bias: true }, activation: KERNELS.map(() => ({ type: "LeakyReLU", negative_slope: 0.01 })), layer1x1: { active: true }, ...o.layer }] } } }] } });
 const fails = (t, re) => { try { parseNam(t); return false; } catch (e) { return re.test(e.message); } };
 ok(FACTORY_MODELS.join() === names.join(), "the built-in models' names are the engine's");
+// the eight that were built in up to 0.27.0: files now, for the slots that have their places in MODEL (px_rig.h px_nam_at)
+const AT = readFileSync(new URL("engine/px_rig.h", root), "utf8").match(/AT\[PX_NAM_N\] = \{(.*?)\}/)[1].split(",").map(Number), oldFile = (m) => readFileSync(new URL(`docs/nam/${m.file}`, root), "utf8"), old = (n) => parseNam(oldFile(OLD_MODELS.find((m) => m.name === n)));
+ok(AT.length === 23 && new Set(AT).size === 23 && FACTORY_12.every((n, m) => (AT[m] >= 0 ? names[AT[m]] === n : OLD_MODELS.some((o) => o.name === n && o.model === m && o.slot === -1 - AT[m]))) && AT.slice(12).every((a, i) => a === -1 - i), "each place of MODEL holds what it held, or the slot of the model that was there; slots 0 to 10 where they were");
+ok(OLD_MODELS.length === 8 && OLD_MODELS.every((m) => { const p = parseNam(oldFile(m), m.file), k = packOld(m, oldFile(m)); return p.name === m.name && p.sampleRate === 44100 && !p.hasCab && k.header[24] === 0 && new DataView(k.header.buffer).getInt16(20, true) === Math.round(m.level * 100); }), "the eight files: read, named, at the level they had, not fitted");
 const p = parseNam(file(nets[0], 48000, { gear: "amp_cab" }));
 ok(p.sampleRate === 48000 && p.hasCab && p.name === "MY TEST AMP" && p.title === "My Test Amp & Cab" && p.weights.length === NW, "a .nam file: the A2-Lite network, its rate, its name, and that it has a cabinet");
 ok(!parseNam(file(nets[0], 44100)).hasCab, "one of an amp alone has none");
@@ -27,7 +32,7 @@ const lp = (x) => { const y = new Float32Array(x.length); for (let n = 0; n < x.
 const esr = (a, b) => { let e = 0, s = 0, ma = 0, mb = 0, n = 0; for (let i = 7000; i < a.length - 100; i++) { ma += a[i]; mb += b[i]; n++; } ma /= n; mb /= n; for (let i = 7000; i < a.length - 100; i++) { e += (a[i] - ma - b[i] + mb) ** 2; s += (a[i] - ma) ** 2; } return e / s; };
 const x48 = tone(48000), x44 = tone(44100);
 const real = process.argv[2] ? [["(file)", parseNam(readFileSync(process.argv[2], "utf8"), process.argv[2]).weights]] : [];
-for (const [name, w] of [...["TWIN", "AC15", "MARK IV", "5150"].map((n) => [n, nets[names.indexOf(n)]]), ...real]) {
+for (const [name, w] of [...["TWIN", "AC15", "MARK IV", "5150"].map((n) => [n, nets[names.indexOf(n)] || old(n).weights]), ...real]) {
   const want = lp(at441(a2Run(w, x48))), f = retime48(w), plain = esr(want, lp(a2Run(w, x44))), fit = esr(want, lp(a2Run(f, x44, 1)));
   ok(fit < 0.01 && fit < plain / 8, `made at 48 kHz, fitted to 44.1: ${name}: error ${(100 * fit).toFixed(3)} % (as it is: ${(100 * plain).toFixed(1)} %)`);
   // the pedal's integers against the float, both timings

@@ -11,6 +11,7 @@ int strcmp(const char *a, const char *b) { while (*a && *a == *b) a++, b++; retu
 static float fu_w[PXN_NW], fu_level;
 static int fu_timing, fu_ok;
 float *fz_user(float level_db, int timing) { fu_level = level_db; fu_timing = timing; fu_ok = 1; return fu_w; }
+int px_ir_user(int slot, char *name12, float *h) { (void)slot; (void)name12; (void)h; return 0; }   /* (only amps are frozen) */
 int px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w)
 {
     (void)slot;

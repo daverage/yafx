@@ -25,8 +25,8 @@ try {
   const go = page.getByRole("button", { name: /connect/i }).first(); if (await go.isVisible().catch(() => false)) await go.click();
   for (let i = 0; i < 60 && (await core((m) => m.app.conn)) !== "ready"; i++) await page.waitForTimeout(500);
   ok((await core((m) => m.app.conn)) === "ready", "the editor is connected to the simulated pedal");
-  // a player's own capture: the built-in 6505's weights as a .nam file made at 48 kHz
-  const { KERNELS, DILATIONS, NW } = await import("../../docs/pxnam.js"), src = readFileSync(join(ROOT, "engine/px_nam_factory.h"), "utf8"), fq = src.match(/PXN_FQ\[.*?\{(.*?)\}/s)[1].split(",").map(Number), last = 11;
+  // a player's own capture: the built-in MARK IV's weights as a .nam file made at 48 kHz
+  const { KERNELS, DILATIONS, NW } = await import("../../docs/pxnam.js"), src = readFileSync(join(ROOT, "engine/px_nam_factory.h"), "utf8"), fq = src.match(/PXN_FQ\[.*?\{(.*?)\}/s)[1].split(",").map(Number), last = 3;
   const net = src.split("PXN_FW3")[1].split("=")[1].matchAll(/\{([\d,\s]+)\}/g).toArray()[last][1].split(",").filter((x) => x.trim()).map(Number), weights = Array.from({ length: NW }, (_, k) => ((net[3 * k] << 8 | net[3 * k + 1] << 16 | net[3 * k + 2] << 24) >> 8) / 2 ** fq[last]);
   writeFileSync(join(OUT, "own.nam"), JSON.stringify({ architecture: "SlimmableContainer", metadata: { name: "Own amp", gear_type: "amp" }, config: { submodels: [{ max_value: 1, model: { architecture: "WaveNet", sample_rate: 48000, weights,
     config: { head: null, layers: [{ input_size: 1, condition_size: 1, channels: 3, bottleneck: 3, kernel_sizes: KERNELS, dilations: DILATIONS, head: { out_channels: 1, kernel_size: 16, bias: true }, activation: KERNELS.map(() => ({ type: "LeakyReLU", negative_slope: 0.01 })), layer1x1: { active: true } }] } } }] } }));

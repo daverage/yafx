@@ -21,6 +21,8 @@ const ACT = { [VALVE_ACTION]: "Valve on / off", 12: "Bypass", 16: "Tuner", 17: "
 const actName = (a) => (a === 15 || a === undefined ? "" : actBlock(a) !== null ? `${blockName(actBlock(a)).title} on / off` : ACT[a] || "");
 const actBlock = (a) => blockOfAct(a, app.cat.blocks.length);
 
+const overloaded = () => !!app.ping?.bypass;
+let warned = false;                    // what the overload note shows now
 async function readFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; return; }
   const slot = app.st?.slot;
@@ -79,6 +81,7 @@ function render() {
     h("div", { class: "st-cents", id: "stcents", text: "" }), h("small", { class: "st-ref", id: "stref", text: "" })));
   root.textContent = "";
   root.append(...kids);
+  warned = overloaded();
 }
 function nextLook() { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; try { localStorage.setItem(KEY, look); } catch (_) { } render(); }
 let lockTimer = 0;
@@ -126,6 +129,6 @@ export function initStage() {
   btn.onclick = openStage;
   on("conn", () => { btn.hidden = app.conn !== "ready"; if (isOpen && app.conn !== "ready") { tuning = false; tuner.drop(); closeStage(); } });
   on("state", async () => { if (isOpen) { await readFs(); render(); } });
-  on("ping", () => { if (isOpen && app.ping) render(); });
+  on("ping", () => { if (isOpen && overloaded() !== warned) render(); });
   addEventListener("keydown", (e) => { if (isOpen && e.key === "Escape" && !locked) closeStage(); });
 }
