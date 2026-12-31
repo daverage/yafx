@@ -121,7 +121,8 @@ enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_S
 /* the original firmware's blocks (engine/px_rig.h) */
 enum { PX_AMP_TWIN, PX_AMP_AC15, PX_AMP_JCM900, PX_AMP_JCM2000, PX_AMP_MARK4, PX_AMP_SHIRLEY, PX_AMP_PROMOD, PX_AMP_5150,
        PX_AMP_NFIT, PX_AMP_NAM = PX_AMP_NFIT,
-       PX_AMP_FROZEN, PX_AMP_COUNT };                   /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE; then a frozen chain: GAIN, BASS, MID, TREBLE */
+       PX_AMP_FROZEN,
+       PX_AMP_JCM900B, PX_AMP_COUNT };                  /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE; then a frozen chain: GAIN, BASS, MID, TREBLE; 0.27: JCM900's lead channel, from its circuit (px_jcm900.h) */
 enum { PX_CAB_112JN, PX_CAB_212BLUE, PX_CAB_412GB, PX_CAB_412T75, PX_CAB_412V30, PX_CAB_112CREAM, PX_CAB_DI,
        PX_CAB_IR,                                      /* reserved: USER IR (its slots in the flash are not back) */
        PX_CAB_COUNT };
@@ -258,6 +259,7 @@ typedef struct {
     float ef[PX_AS_NB], lt[PX_AS_NB], tr[PX_AS_NB], dl[PX_AS_NB], dg[PX_AS_NB];
     float pk[PX_AS_NB], pd[PX_AS_NB], gb[PX_AS_NB];
     float kef, klt, ktu, ktd, kdg, pg;
+    float sa[PX_AS_NB], sb[PX_AS_NB], pf[PX_AS_NB], ksa, ksb, kpk;   /* 0.27: each band's level over 0.1 and 0.3 s, the fall between them that still is a ringing string's */
     int cr;
     float body, body_t, lvl, lvl_t, kl, bl, bl_t;
     float tb[PX_AS_TN][PX_AS_TL], tlp[PX_AS_TN], tk, thp, thk;
@@ -402,9 +404,9 @@ typedef struct {
  *   hpf     input high-pass: 0 off, else 20 .. 140 Hz (a steady low rumble out of everything after it; 25 Hz and below for bass)
  *   eq[5]   output EQ, the gain of each band in half-dB steps from -12 to +12 dB, 24 = flat (80 Hz shelf, 250 Hz, 1 kHz, 3.5 kHz, 9 kHz shelf)
  *   lim     output limiter: 0 off, else its ceiling is -lim / 2 dB (so 1 .. 24: -0.5 .. -12 dB)
- *   lvl     v107 LEVELLER: 0 off, else the output's loudness is (lvl - 1) dB over the guitar's (1 .. 13: 0 .. +12 dB). A few seconds after a preset,
+ *   lvl     v107 LEVELLER: 0 off (also without a baseline, 0.27), else the output's loudness is (lvl - 1) dB over the guitar's (1 .. 13: 0 .. +12 dB). A few seconds after a preset,
  *           a scene or a change, it measures what the chain does to the loudness and corrects it, then holds; the level controls (LEVEL, VOLUME,
- *           the boosts' GAIN, Valve Level: engine/px_level_law.h) and the patch volume stay the player's own
+ *           the boosts' GAIN, Valve Level: engine/px_level_law.h) from the last amp or drive on, and the patch volume, stay the player's own
  *   hum     HUM FILTER: 0 off, 1 50 Hz, 2 60 Hz, 3 AUTO (it listens for which): three narrow notches at the input (it was a control of the gates until 0.15.0)
  * All zero (eq 24) is the engine as it was: nothing runs. */
 /* the SPECIAL FX family's state (v99: one per block that plays those sounds: SPECIAL FX, FILTER's wahs, SYNTH's SQUARE SYNTH) */
@@ -420,9 +422,10 @@ typedef struct {
     uint8_t nf;                                        /* 0.25.0 SYNTH NOISE: the guitar's own noise with the strings muted, as MONO SYNTH's detector reads it, half-dB steps under full scale (1 .. 120), 0 not learned */
     uint8_t nl, np, lp;                                /* the baseline: normal playing's loudness and peak, loud playing's peak, half-dB steps under full scale (1 .. 120), 0 none */
 } px_global_t;
-#define PX_TRN_LVL 1u                                  /* the LEVELLER measures each sound once, at the normal level, and remembers it (0: AUTO, after every change) */
+#define PX_TRN_LVL 1u                                  /* the LEVELLER uses the baseline: set whenever it is on (0.27: AUTO is gone; before, 0 was AUTO) */
 #define PX_TRN_LIM 2u                                  /* the LIMITER's ceiling follows the normal level in the sound played (lim, the fixed ceiling, stays over it) */
 static inline int px_trained(const px_global_t *g) { return g->nl && g->np && g->lp; }
+static inline void px_lvl_fix(px_global_t *g) { if (!px_trained(g)) g->lvl = 0; else if (g->lvl) g->trn |= PX_TRN_LVL; }   /* 0.27: the leveller needs the baseline (AUTO is gone): with one it uses it, without one it is off */
 /* the training (engine/px_train.h): px_train_start(1) starts it, (2) the noise's, (0) stops it, the audio side takes it at its next block; px_train_get reads where it is */
 enum { PX_TRAIN_OFF, PX_TRAIN_LOUD, PX_TRAIN_NORMAL, PX_TRAIN_DONE, PX_TRAIN_ALIKE,   /* ALIKE: loud was not 3 dB over normal */
        PX_TRAIN_QUIET, PX_TRAIN_LEARNED, PX_TRAIN_NOISY };   /* 0.25.0, SYNTH NOISE: it listens to the muted strings; learned (nl: px_global_t.nf); NOISY: something sounded, or the noise is too loud */
@@ -569,6 +572,7 @@ typedef struct px_engine_s {
     uint32_t pf[PX_PF_N];                              /* v38: time spent per block (px_clock ticks); 0.11.0: then the output stage, the input stage, the firmware's I/O (PX_PF_*) */
     float pfs[PX_NBLK];                                /* v75: each block's time per call, smoothed (ticks): what px_engine_heaviest ranks */
     uint16_t shed;                                     /* v75: blocks switched off by the load safeguard (px_engine_shed): bit b = block b */
+    uint16_t fresh;                                    /* 0.27: blocks just switched on, from rest: their input fades in too (px_tick) */
     /* a shed block leaves its level behind: sge: each block's energy in and out, smoothed over the playing; sgn: the gain that stands in for it (1: not shed);
      * sgl: that gain at the end of the last block (a change is ramped); sgb: the same energies for the whole chain (px_engine_bypass) */
     float sge[PX_NBLK][2], sgn[PX_NBLK], sgl[PX_NBLK], sgb[2];
@@ -583,7 +587,7 @@ typedef struct px_engine_s {
     float lv_ei, lv_eo, lv_g, lv_gt, lv_tg, lv_dl, lv_k;   /* energies; the gain now and its target; the target loudness and the player's own gain (linear); glide */
     uint32_t lv_n, lv_next;                            /* samples played since the change; the next update */
     uint8_t lv_on, lv_held;
-    uint8_t lv_ms, lv_tr, lm_tr;                       /* the measurement runs (the leveller, or the trained limiter); it is the trained one; the limiter is trained */
+    uint8_t lv_ms, lm_tr;                       /* the measurement runs (the leveller, or the trained limiter); the limiter is trained */
     uint32_t lv_key;                                   /* the sound's hash */
     float lv_meas, lv_env, lv_lo, lv_hi;               /* the correction measured (0: not yet); the guitar's level, and the range near normal it is measured in */
     float lv_crest, lv_pi, lv_po, lv_wi, lv_wo; uint32_t lv_wn;   /* how much more the sound raises the peaks than the loudness (bass does: 1 .. 2.4), its quarter-second peaks in and out */
@@ -593,11 +597,11 @@ typedef struct px_engine_s {
 #endif
     /* the restored blocks (engine/px_rig.h) */
     uint8_t arena;                                     /* who has the arena: 0 nobody yet, 1 the delay, 2 NAM and a shorter delay */
-    px_drive_state drive; int drv_os, drv_new; px_hb os_drv[4], os_amp[4];
+    px_drive_state drive; int drv_os, drv_new; px_hb os_drv[4], os_amp[4], os_pa[2];
     int   amp_n, amp_hard, amp_nam, nam_idx;
     float amp_g[4], amp_bias[4], amp_boff[4], amp_env[4], amp_envk, amp_bk;
     px_bq amp_tight, amp_bright;
-    px_op amp_hp[4], amp_lp[4];
+    px_op amp_hp[4], amp_lp[4], amp_cc;                /* amp_cc: the coupling cap in front of the power amp */
     px_bq ts_low, ts_mid, ts_high, amp_pres, amp_res, amp_voice;
     float amp_sag, amp_sagk, amp_pw, amp_pwn, amp_out, nam_in_g, nam_out_g;
     px_bq cab[8]; float cab_g; int cab_n;

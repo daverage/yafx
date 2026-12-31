@@ -209,7 +209,7 @@ Open it by holding HOME for the tuner, releasing, and holding again. These setti
 | Input high-pass | off, or 20 to 140 Hz, cuts steady low rumble before every effect |
 | Hum filter | off, 50 Hz, 60 Hz or AUTO: notches on the mains frequency and two harmonics |
 | Limiter | off, TRAINED, or a fixed ceiling from -0.5 to -12 dB |
-| Leveller | evens out presets and scenes: trained or AUTO, to a target of 0 to +12 dB over your dry guitar |
+| Leveller | evens out presets and scenes, once the pedal has learned how you play, to a target of 0 to +12 dB over your dry guitar |
 | Level training | START or RETRAIN: play loud for 4 seconds, then normally |
 | Synth noise | LEARN: mute the strings for about 3 seconds, and MONO SYNTH ignores your guitar's hum and hiss. Push again to switch it off |
 | Tuner reference A | 415 to 466 Hz |
@@ -396,7 +396,8 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 |---|---|
 | TWIN | A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it. |
 | AC15 TB | British chime that breaks up early, in the style of the Vox AC15 Top Boost. |
-| JCM900 | A bright British crunch, in the style of the Marshall JCM900. |
+| JCM900 A | A bright British crunch, in the style of the Marshall JCM900's first channel. It was called JCM900 before 0.27.0. |
+| JCM900 B | The lead channel of the Marshall JCM900, modelled from its circuit: more gain, and it stays loud as notes fade. Your picking and the guitar's volume change how hard it drives much more than how loud it is. |
 | JCM2000 | A fuller British lead sound, in the style of the Marshall JCM2000. |
 | MARK IV | A smooth, focused American lead sound, in the style of the Mesa Boogie Mark IV. |
 | SHIRLEY | A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley. |

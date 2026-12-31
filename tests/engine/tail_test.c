@@ -85,10 +85,10 @@ int main(void)
         run(&p, got, 1, act);
         int d = 0; double sum = 0;
         if (act == 3) {                                /* the sound a block late, then not, then again: no step larger than the sound's own
-                                                        * (not bit for bit after a crossfade: the output's high-pass has heard it) */
+                                                        * (not bit for bit after a crossfade: the output's high-pass has heard it, an offset that dies away: by 1/e in 16 blocks) */
             const float a = step(ref, FR * 100, FR * AB), b = step(got, FR * 100, FR * AB);
             int at0 = 0, at1 = 0;
-            for (int i = FR * 350; i < FR * 440; i++) at0 += px_abs(got[i] - ref[i]) > 2e-4f;
+            for (int i = FR * 370; i < FR * 440; i++) at0 += px_abs(got[i] - ref[i]) > 2e-4f;
             for (int i = FR * 500; i < FR * (AB - 1); i++) at1 += px_abs(got[i + FR] - ref[i]) > 2e-4f;
             for (int i = 0; i < FR * AB; i++) sum += (double)ref[i] * ref[i];
             d = b > 1.15f * a || at0 || at1 || handed < 400 || handed > 620;

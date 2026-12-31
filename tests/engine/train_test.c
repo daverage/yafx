@@ -67,11 +67,11 @@ int main(void)
 
     /* ---- without a baseline, and off: the engine as it was ---- */
     for (int c = 0; c < 2; c++) {
-        eqd(&p, 85); px_global_default(&g); if (c) { g.lvl = 4; g.lim = 6; }
+        eqd(&p, 85); px_global_default(&g); if (c) g.lim = 6;
         px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p); phase = 0; play(&e, LOUD, SECS, ref);
-        if (c) g.trn = PX_TRN_LVL | PX_TRN_LIM; else { g.nl = base.nl; g.np = base.np; g.lp = base.lp; }
+        if (c) { g.lvl = 4; g.trn = PX_TRN_LVL | PX_TRN_LIM; } else { g.nl = base.nl; g.np = base.np; g.lp = base.lp; }
         px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p); phase = 0; play(&e, LOUD, SECS, out);
-        CHECK(!memcmp(ref, out, sizeof out), c ? "TRAINED without a baseline: AUTO and the fixed ceiling, bit for bit" : "off, with a baseline: bit for bit the engine as it was");
+        CHECK(!memcmp(ref, out, sizeof out), c ? "TRAINED without a baseline: no leveller and the fixed ceiling, bit for bit" : "off, with a baseline: bit for bit the engine as it was");
     }
 
     /* ---- the trained leveller ---- */
@@ -146,6 +146,29 @@ int main(void)
       }
       CHECK(held[0] > 50 && held[1] < 1, "synth noise: a note held in hum %.0f %% of the time, learned %.0f %%", held[0], held[1]);
       CHECK(play_on[1] > 0.8 * play_on[0], "synth noise: playing over it sounds %.0f %% of the time (%.0f before)", play_on[1], play_on[0]);
+      /* 0.27: whatever plays in front of it, turned up: the noise is judged at the input. Behind a DELAY the repeats still play the synth */
+      { static const uint8_t F[] = {PX_B_COMP, PX_B_BST, PX_B_PITCH, PX_B_DRIVE}; const px_preset_t p0 = p; int types = 0, hums = 0, plays = 0;
+        g.nf = nf;
+        for (unsigned f = 0; f < sizeof F; f++) for (int ty = 0; ty < px_ntypes(F[f]); ty++) {
+            if (px_type_retired(F[f], ty) || !px_type_name(F[f], ty)[0]) continue;
+            p = p0; p.on[F[f]] = 1; p.type[F[f]] = (uint8_t)ty; for (int k = 0; k < PX_NPAR; k++) p.p[F[f]][k] = 100;
+            { int n = 0; uint8_t o[PX_NBLK]; o[n++] = F[f]; for (int i = 0; i < PX_NBLK; i++) if (p.order[i] != F[f]) o[n++] = p.order[i]; memcpy(p.order, o, sizeof o); }
+            px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p); int h = 0, on = 0;
+            for (int i = 0; i < SR * 2 / 64; i++) { px_engine_process(&e, nz + 64 * i, y + 64 * i, 64); h += e.mono.ok; }
+            phase = 0; for (int i = 0; i < SR / 64; i++) { float a[64]; guitar(a, 64, NORMAL); px_engine_process(&e, a, a, 64); on += e.mono.ok; }
+            types++; hums += h > 0; plays += on > 0; if (h) printf("  behind %s: %d blocks of hum\n", px_type_name(F[f], ty), h);
+        }
+        CHECK(types > 20 && !hums, "synth noise: behind %d types with everything at 100, the hum plays a note in %d", types, hums);
+        CHECK(plays > types * 3 / 4, "synth noise: and playing sounds behind %d of them", plays);
+        double rep[2];
+        for (int c = 0; c < 2; c++) {
+            p = p0; g.nf = c ? nf : 0; p.on[PX_B_DELAY] = 1; p.type[PX_B_DELAY] = 0; p.p[PX_B_DELAY][0] = 60; p.p[PX_B_DELAY][1] = 60; p.p[PX_B_DELAY][2] = 100;
+            { int n = 0; uint8_t o[PX_NBLK]; o[n++] = PX_B_DELAY; for (int i = 0; i < PX_NBLK; i++) if (p.order[i] != PX_B_DELAY) o[n++] = p.order[i]; memcpy(p.order, o, sizeof o); }
+            px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p); rep[c] = 0; phase = 0;
+            for (int i = 0; i < SR * 2 / 64; i++) { float a[64]; guitar(a, 64, NORMAL); if (i > SR / 4 / 64) memset(a, 0, sizeof a); px_engine_process(&e, a, a, 64); if (i > SR / 3 / 64) rep[c] += e.mono.ok; }
+        }
+        CHECK(rep[0] > 0 && rep[1] > 0.7 * rep[0], "synth noise: a delay's repeats still play it (%.0f blocks, %.0f before)", rep[1], rep[0]);
+        p = p0; }
       g.nf = 0; px_engine_globals(&e, &g); }
 
     /* ---- gate, then cab, then room: the room rings on when the gate has closed ---- */

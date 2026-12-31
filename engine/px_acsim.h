@@ -66,6 +66,11 @@ static const float AS_ATK_W[PX_AS_NB] = {0.0f, 0.35f, 1.0f, 0.8f};  /* the attac
 #ifndef AS_REWIND
 #define AS_REWIND 1.0f                                  /* how hard a new note's rise winds the decay back */
 #endif
+/* 0.27: the peak comes down to a level that has stopped falling (as_run) */
+#define AS_TA 0.1f                                      /* the two means whose distance is the fall (s) */
+#define AS_TB 0.3f
+#define AS_TP 0.05f                                     /* how fast the peak follows (s) */
+#define AS_ROOM 0.8f                                    /* how far over the level it stays (log2: 5 dB) */
 #ifndef AS_PKF
 #define AS_PKF 0.35f                                    /* the peak falls at this fraction of an electric note's rate */
 #endif
@@ -144,7 +149,10 @@ static void as_set(px_as *a, float sr, const uint8_t *q)
             a->pd[b] = AS_PKF / (AS_TAU_E[b] * cr * 0.69314718f);
             a->dg[b] = a->gb[b] = 1.0f;
             a->pk[b] = -30.0f;
+            a->sa[b] = a->sb[b] = -23.0f;
+            a->pf[b] = 0.5f * (AS_TB - AS_TA) / (AS_TAU_E[b] * 0.69314718f);
         }
+        a->ksa = onepole_k(cr, AS_TA); a->ksb = onepole_k(cr, AS_TB); a->kpk = onepole_k(cr, AS_TP);
         a->kef = onepole_k(sr, 0.008f); a->klt = onepole_k(cr, 0.006f);
         a->ktu = onepole_k(cr, 0.001f); a->ktd = onepole_k(cr, 0.03f);
         a->kdg = onepole_k(cr, 0.005f); a->kl = onepole_k(sr, 0.01f);
@@ -229,6 +237,11 @@ static void as_run(px_as *a, float *restrict x, int n, float *restrict w, float 
                 float w = a->ef[b] > 0.0008f ? (lf - a->lt[b] - 0.4f) : 0.0f;   /* the rise: 0.4 (2.4 dB over the last few ms) starts it, 1.4 is all of it; under -62 dB nothing */
                 w = w < 0.0f ? 0.0f : w > 1.0f ? 1.0f : w;
                 a->tr[b] += (w - a->tr[b]) * (w > a->tr[b] ? a->ktu : a->ktd);
+                /* 0.27: a ringing string keeps falling. Where the level has stopped (under half an electric note's rate, AS_TA against AS_TB) it is new,
+                 * quieter playing, not the loud note's tail: the peak comes down to it. It fell only at its own slow rate, and
+                 * quiet notes after loud ones were damped as their tail, up to 18 dB for 10 s and more */
+                a->sa[b] += (lf - a->sa[b]) * a->ksa; a->sb[b] += (lf - a->sb[b]) * a->ksb;
+                if (a->pk[b] > a->sa[b] + AS_ROOM && px_abs(a->sb[b] - a->sa[b]) < a->pf[b]) a->pk[b] += (a->sa[b] + AS_ROOM - a->pk[b]) * a->kpk;
                 float dl = a->dl[b] + v->dc[b];               /* the decay goes on ... */
                 a->pk[b] -= a->pd[b];                         /* the band's peak, falling at a third of an electric note's rate */
                 if (a->ef[b] > 0.0008f && lf > a->pk[b]) {    /* ... and a new note winds it back by how far it tops that peak: a note out of

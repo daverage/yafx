@@ -424,8 +424,19 @@ static __attribute__((noinline)) void amp_run(px_engine *e, float *xb, int n, fl
     bq_block2(&e->ts_low, &e->ts_mid, xb, n);
     bq_block2(&e->ts_high, &e->amp_voice, xb, n);
     bq_block2(&e->amp_res, &e->amp_pres, xb, n);
+    for (int k = 0; k < n; k++) xb[k] = op_run(&e->amp_cc, xb[k]);   /* 0.27: the last stage's shifted bias is an offset several times the power amp's range: without the cap it held the power amp shut, and the notes dropped out at high GAIN */
     float sag = e->amp_sag;
     const float pw = e->amp_pw, g = e->amp_pwn * sag_pa, out = e->amp_out;
+    if (pw > 4.0f && !e->amp_nam) {                    /* 0.27 JCM900: its power amp clips so hard that at the base rate its harmonics folded back (GAIN over 70): at x2 */
+        float *const u = AMP_OS_U;
+        for (int k = 0; k < n; k++) { sag += (px_abs(xb[k]) - sag) * 0.002f; xb[k] *= pw; }
+        hb1_up(&e->os_pa[0], xb, u, n, AMP_OS_D);
+        for (int k = 0; k < 2 * n; k++) u[k] = px_tanh(u[k]);
+        hb1_down(&e->os_pa[1], u, xb, n, AMP_OS_D);
+        for (int k = 0; k < n; k++) xb[k] = (xb[k] * g * out + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
+        e->amp_sag = sag;
+        return;
+    }
     for (int k = 0; k < n; k++) {
         const float x = xb[k], dn = (k & 1) ? 1e-15f : -1e-15f;
         sag += (px_abs(x) - sag) * 0.002f;             /* power amp + supply sag */
@@ -433,6 +444,7 @@ static __attribute__((noinline)) void amp_run(px_engine *e, float *xb, int n, fl
     }
     e->amp_sag = sag;
 }
+#include "px_jcm900_run.h"
 static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, int n, float strim)
 {
     const px_preset_t *p = &e->run;
@@ -446,7 +458,7 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
                 const float was = e->amp_g[0];
                 amp_gain(e, p->type[PX_B_AMP], l == 1 ? e->amp_pos_t : e->amp_pos + (e->amp_pos_t - e->amp_pos) / (float)l);
                 const float r = e->amp_g[0] / was;
-                if (r < 1.0f) for (float c = r, *v = e->amp_env; v < e->amp_env + e->amp_n; v++, c *= r) *v *= c;   /* turned down: the caps' charge with what reaches each stage, else the bias is wrong for 0.1 s and the level lifts it */
+                if (r < 1.0f && e->amp_hard != JB_HARD) for (float c = r, *v = e->amp_env; v < e->amp_env + e->amp_n; v++, c *= r) *v *= c;   /* turned down: the caps' charge with what reaches each stage, else the bias is wrong for 0.1 s and the level lifts it */
             }
             *left = 0; rig_run(e, b, xb, m, strim); *left = l - 1;
             xb += m; n -= m;
@@ -456,6 +468,7 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
     switch (b) {
     case PX_B_DRIVE: drive_buffer(&e->drive, e->os_drv, xb, n, e->drv_os); break;
     case PX_B_AMP:
+        if (e->amp_hard == JB_HARD && !e->amp_nam) { jb_run(e, xb, n, strim); return; }
         if (!e->amp_nam) { if (e->amp_n > 0) { amp_run(e, xb, n, strim); return; } break; }
         if (e->amp_n > 0) {                            /* a frozen amp (px_rig.h rc_frz) */
             for (int k = 0; k < n; k++) xb[k] *= e->nam_in_g;

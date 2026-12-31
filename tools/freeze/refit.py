@@ -55,7 +55,7 @@ def main():
     if a.vf: r["values"][30:32] = [a.vf, 2.0]
     ff.render = render
     with get_context("spawn").Pool(a.jobs, init, (r["chain"], a.tone, a.low)) as pool:
-        q = ff.Fit(pool, f.AMPS.index("JCM900" if r["stages"] == 3 else "5150"))
+        q = ff.Fit(pool, f.AMPS.index("JCM900 A" if r["stages"] == 3 else "5150"))
         assert q.n == r["stages"]
         q.v = np.array(r["values"], float)
         enc = lambda k, z: np.log(z) if k in f.LOG else z

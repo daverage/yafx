@@ -33,7 +33,7 @@ def main():
     ff.render = refit.render
     if r.get("limits", "").startswith("wide"): f.LIM.update(freeze.WIDE)
     with get_context("spawn").Pool(a.jobs, init, (r["chain"], a.low, a.wav, a.both)) as pool:
-        q = ff.Fit(pool, f.AMPS.index("JCM900" if r["stages"] == 3 else "5150")); q.v = np.array(r["values"], float)
+        q = ff.Fit(pool, f.AMPS.index("JCM900 A" if r["stages"] == 3 else "5150")); q.v = np.array(r["values"], float)
         enc = lambda k, z: np.log(z) if k in f.LOG else z
         q.u = np.array([(enc(k, np.clip(q.v[i], *f.LIM[k])) - lo) / un for i, k, lo, un in zip(q.free, q.F, q.lo, q.unit)]).clip(ff.STEP, 1 - ff.STEP)
         q.run(0, a.steps, tol=2e-3); v = q.dec(q.u)

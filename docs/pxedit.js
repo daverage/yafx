@@ -191,7 +191,7 @@ export class Editor {
   }
 
   // ---- the catalogue: blocks, types, parameter names and value texts (cached per firmware) ----
-  async catalog(progress = () => {}) { const cat = await this._catalog(progress); cat.version = releaseOf(this.info); return cat; }   // (version: what its preset volumes mean, LAYOUTS)
+  async catalog(progress = () => {}) { const cat = await this._catalog(progress); cat.version = releaseOf(this.info); newNames(cat); return cat; }   // (version: what its preset volumes mean, LAYOUTS)
   async _catalog(progress) {
     const key = `openpocket-cat-${this.info.identity}-${this.info.version}-${this.info.proto}`;
     let cached;
@@ -572,7 +572,7 @@ export function releaseOf(info) {
 // 102: how much quieter (dB) each AMP and CAB type plays since 0.22.0, by type number (engine/px_trim.h: AMP_DB, and CAB_DB less its older values). A sound saved
 // with one of them on gets that much patch volume (0.3 dB a step), so that it plays as loud as it did; a new file on an older pedal loses it
 export const LEVEL_CHANGE = {
-  AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81, 0],                       // (FROZEN: there was none)
+  AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81, 0, 0],                    // (FROZEN and JCM900 B: there was none)
   CAB: [2.10, 2.20, 1.25, 1.66, 2.75, 1.92, 2.60, 0],
 };
 // 103: how much louder (dB) these effects play since 0.26.0 with the same settings, by type number (engine/px_trim.h, px_rig.h, px_banksyn.h). The block's own LEVEL (setting k)
@@ -623,8 +623,13 @@ function matchLevels(q, dir, has) {
 // effects taken out of the firmware whose block has no equal: a file that has one is still good. The block comes in switched off, in the scenes too, and the preset says so
 export const RETIRED_TYPES = [{ block: "DRV", type: "CONTINUUM", id: 3, use: "choose an AMP" }];
 const retiredType = (label, type) => RETIRED_TYPES.find((r) => r.block === label && (r.type === type || r.id === type));
-// levelled: the pedal's LEVELLER is on (levellerOn). It sets each sound's loudness itself and keeps the patch volume on top, so the volume stays as it was
-export const levellerOn = (g) => g?.lvl >= 0;
+// types whose name changed: a file, or a pedal's older firmware, still has the old one. The catalogue gets the new one as it is read, so the rest of the editor knows only that
+export const RENAMED_TYPES = [{ block: "AMP", was: "JCM900", now: "JCM900 A" }];   // (0.27.0: it got a second channel)
+const nowNamed = (label, type) => RENAMED_TYPES.find((r) => r.block === label && r.was === type)?.now ?? type;
+function newNames(cat) { for (const b of cat.blocks) for (const t of b.types) if (t) t.name = nowNamed(b.label, t.name); }
+// levelled: the pedal's LEVELLER is on (levellerOn). It sets each sound's loudness itself and keeps the patch volume on top, so the volume stays as it was.
+// The effects' own LEVELs (LEVEL_FIX) are matched all the same: they also set how hard the block drives what follows it, and the leveller then hears the sound it knew
+export const levellerOn = (g) => g?.lvl >= 0 && g.trained !== false;   // (0.27: without the training it is off; AUTO is gone)
 export function presetFromJSON(o, cat, base, levelled = false) {
   const q = clonePreset(base), warn = [];
   delete q.sceneData;
@@ -653,7 +658,7 @@ export function presetFromJSON(o, cat, base, levelled = false) {
       if (ob.on) warn.push(`${gone.type} is gone: ${ob.block} is off, ${gone.use}`);
       continue;
     }
-    let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === ob.type);
+    let t = typeof ob.type === "number" ? ob.type : cat.blocks[i].types.findIndex((x) => x.name === nowNamed(ob.block, ob.type));
     // an unknown type: the whole block is left as it is. Its settings mean something else on another type, so they are never applied (WP A1)
     if (t < 0 || t >= cat.blocks[i].types.length) { warn.push(`${ob.block}: unknown type ${ob.type}, block left unchanged`); continue; }
     q.on[i] = ob.on ? 1 : 0;
@@ -682,10 +687,10 @@ export function presetFromJSON(o, cat, base, levelled = false) {
     warn.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value} (the control changed meaning)`);
   }
   const known = (table) => new Map(Object.keys(table).map((l) => [l, byLabel.get(l)]).filter(([l, i]) => i !== undefined &&
-    blocksIn.some((ob) => ob.block === l && (ob.type === q.type[i] || ob.type === cat.blocks[i].types[q.type[i]]?.name))));
+    blocksIn.some((ob) => ob.block === l && (ob.type === q.type[i] || nowNamed(l, ob.type) === cat.blocks[i].types[q.type[i]]?.name || retiredType(l, ob.type)))));   // (a retired type is off here, but a scene may have another)
   const since = (v) => (layoutOf(cat.version) >= v) - (fileV >= v);   // 1: an older file on a newer pedal, -1: the other way
   if (since(102) && !levelled) warn.push(...matchLevels(q, since(102), known(LEVEL_CHANGE)));
-  if (since(103) && !levelled) warn.push(...matchOwnLevels(q, since(103), known(LEVEL_FIX)));
+  if (since(103)) warn.push(...matchOwnLevels(q, since(103), known(LEVEL_FIX)));
   if (Array.isArray(o.order)) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
@@ -753,7 +758,7 @@ export function parsePresetFile(text, cat) {
       labels.add(b.block);
       const choices = types.get(b.block);
       if (cat && !choices) bad("unknown block");
-      if (!retiredType(b.block, b.type) && (typeof b.type === "string" ? !b.type || (choices && !choices.some((t) => t.name === b.type))
+      if (!retiredType(b.block, b.type) && (typeof b.type === "string" ? !b.type || (choices && !choices.some((t) => t.name === nowNamed(b.block, b.type)))
           : !Number.isInteger(b.type) || b.type < 0 || (choices && !choices[b.type]))) bad("unknown effect type");
       if (typeof b.on !== "boolean" || !Array.isArray(b.params) || b.params.length !== 5 ||
           !b.params.every((v) => within(v))) bad("invalid block settings");

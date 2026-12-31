@@ -13,7 +13,7 @@ import { frozenLoad, reading, pct } from "./edcost.js";
 import { flushed } from "./edsound.js";
 
 const GOES_IN = ["BST", "DRV", "EQ"];
-const THREE = ["JCM900", "JCM2000"];                    // (the rest of the table amps and the captures want four stages)
+const THREE = ["JCM900 A", "JCM2000"];                    // (the rest of the table amps and the captures want four stages)
 const newer = () => !!app.ed?.hasFrozen;
 // the frozen amp a sound plays: { id, was (what it was made from: null when it has none, undefined while the pedal is still being asked) }, or null
 function frozenIn(p) {

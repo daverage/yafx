@@ -81,8 +81,10 @@ static void td_defaults(td_opt_t *o)
 }
 static void td_lowpass(td_t *t, float fc_over_fs)             /* RBJ 2nd-order Butterworth low-pass */
 {
+    const int off = t->aab[0] == 0.0f && t->aaz[0] == 0.0f;
     const float w0 = 6.2831853f * fc_over_fs, c = cosf(w0), al = sinf(w0) / 1.41421356f, a0 = 1.0f + al;
     t->aab[0] = (1.0f - c) * 0.5f / a0; t->aab[1] = (1.0f - c) / a0; t->aab[2] = t->aab[0]; t->aab[3] = -2.0f * c / a0; t->aab[4] = (1.0f - al) / a0;
+    if (off) { const float x = t->buf[(t->w - 1) & (TD_N - 1)]; t->aaz[0] = (1.0f - t->aab[0]) * x; t->aaz[1] = (t->aab[2] - t->aab[4]) * x; }   /* 0.27: it takes over from the last sample (from zero it wrote a step into the history) */
 }
 static void td_set_ratio(td_t *t, float r) { t->ratio = r; t->inc = 1.0f - r; }     /* a turned control: the voices follow at once (the callers glide r) */
 static void td_init(td_t *t, double st, const td_opt_t *o)
@@ -92,6 +94,11 @@ static void td_init(td_t *t, double st, const td_opt_t *o)
     if (o->aa && t->ratio > 1.0f) td_lowpass(t, 0.45f / t->ratio);
 }
 /* normalised correlation (in [-1, 1]) of the history before ref0 with the history before c0, cl samples at stride js; refen is the reference window's energy */
+static inline void td_rest(td_t *t)            /* 0.27: from silence, the settings kept */
+{
+    const td_opt_t o = t->o; const float r = t->ratio; float c[5]; memcpy(c, t->aab, sizeof c);
+    td_init(t, 0.0, &o); td_set_ratio(t, r); memcpy(t->aab, c, sizeof c); t->aaz[0] = t->aaz[1] = 0.0f;
+}
 static float td_ncorr(const float *b, int ref0, int c0, int cl, int js, float refen)
 {
     float acc = 0.0f, en = 1e-9f; const int m = TD_N - 1;

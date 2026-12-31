@@ -51,9 +51,8 @@ static void global_text(char *s, unsigned row, unsigned value)
     case GL_HPF: if (value) { b_num(s, value); b_str(s, " HZ"); } else b_str(s, "OFF"); break;
     case GL_HUM: b_str(s, value == 1u ? "50 HZ" : value == 2u ? "60 HZ" : value ? "AUTO" : "OFF"); break;
     case GL_LIMITER: if (value & GL_TRN) b_str(s, "TRAINED"); else if (value) global_db(s, -(int)value); else b_str(s, "OFF"); break;
-    case GL_LEVELLER:                                  /* v107: the target over the guitar; AUTO: measured again after every change */
+    case GL_LEVELLER:                                  /* v107: the target over the guitar */
         if (!value) { b_str(s, "OFF"); break; }
-        if (!(value & GL_TRN)) b_str(s, "AUTO ");
         { char t[12] = ""; global_db(t, 2 * ((int)(value & 31u) - 1)); b_str(s, t); }
         break;
     case GL_TRAIN: b_str(s, value ? "RETRAIN" : "START"); break;
@@ -178,7 +177,7 @@ static void global_turn(int dd, int fast)
     }
     static const uint8_t HPF[] = {0, 20, 25, 30, 40, 55, 70, 80, 100, 120, 140};
     static const uint8_t LIMITER[] = {0, GL_TRN, 1, 2, 4, 6, 8, 12, 18, 24};   /* OFF, TRAINED, -0.5 .. -12 dB */
-    static const uint8_t LEVELLER[] = {0, GL_TRN | 1, GL_TRN | 4, GL_TRN | 7, GL_TRN | 10, GL_TRN | 13, 1, 4, 7, 10, 13};   /* OFF; trained 0, +3 .. +12 dB; the same, AUTO */
+    static const uint8_t LEVELLER[] = {0, GL_TRN | 1, GL_TRN | 4, GL_TRN | 7, GL_TRN | 10, GL_TRN | 13};   /* OFF, 0, +3 .. +12 dB */
     const unsigned before = global_value(gl_row);
     if (gl_eq_page) st_cfg.g.eq[gl_row] = (uint8_t)global_clamp((int)before + dd, 48);
     else if (gl_pa_page) {

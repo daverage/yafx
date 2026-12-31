@@ -88,7 +88,7 @@ int main(void)
         px_engine_set(&fz, &q); good &= reads == was + 1 && fz.amp_n == (int)FIT[1][0];
         ok(good, "a knob keeps the numbers, another id is a full change and loads its own");
         uint8_t d[PX_NPAR]; px_type_defaults(PX_B_AMP, PX_AMP_FROZEN, d);
-        ok(d[PX_FRZ_K] == PX_FRZ_NONE && px_nparams(PX_B_AMP, PX_AMP_FROZEN) == PX_FRZ_K && px_nlive(PX_B_AMP) == PX_AMP_FROZEN, "FROZEN shows four settings and is not among the types to choose");
+        ok(d[PX_FRZ_K] == PX_FRZ_NONE && px_nparams(PX_B_AMP, PX_AMP_FROZEN) == PX_FRZ_K && px_nlive(PX_B_AMP) == PX_AMP_COUNT - 1, "FROZEN shows four settings and is not among the types to choose");
     }
     {   /* a heavy chain: its end on the second core, one block late */
         px_preset_t p; int late = 1, wants = 0;

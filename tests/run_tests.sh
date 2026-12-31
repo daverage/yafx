@@ -202,6 +202,15 @@ $CC -O2 -w -Iengine tests/engine/factory_test.c engine/px_dsp.c firmware/px_math
 run_summary 1 build/factory_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/shed_test.c firmware/px_math.c -lm -o build/shed_test
 run_summary 1 build/shed_test
+# 0.27: blocks switched on and off while playing: no old audio, no step; ACOUSTIC SIM after loud playing
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/switch_test.c firmware/px_math.c -lm -o build/switch_test
+run_summary 1 build/switch_test
+# 0.27: JCM900 B against its offline reference, and its curves are the ones the reference makes
+$CC -O2 -w tools/jcm900_ref.c -lm -o build/jcm900_ref
+build/jcm900_ref -t | cmp - engine/px_jcm900_tab.h
+grep -v 'pragma once\|px_jcm900_tab' engine/px_jcm900_run.h > build/jcm900_bare.h
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -Ibuild tests/engine/jcm900_test.c firmware/px_math.c -lm -o build/jcm900_test
+run_summary 1 build/jcm900_test build/jcm900_ref build
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -Ifirmware tests/shedsim.c firmware/px_math.c -lm -o build/shedsim
 run_summary 1 build/shedsim
 # Synth2 fix pass 1: LOWEST OCTAVE HQ's own gain (x1.4 (+2.9 dB) against the v73 level), the other pitch types untouched

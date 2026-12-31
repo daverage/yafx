@@ -93,7 +93,7 @@ static void ed_scene_record(const px_scene_record *scene)
 {
     ed_b(scene->start);                                /* (wire bytes are 7 bit: the type bits ride in bit 7 of the stored form, so they are taken out: ed_scene_sound) */
     if (!scene->start) return;
-    for (unsigned i = 0; i < sizeof scene->name; i++) ed_b((uint8_t)scene->name[0][i]);
+    for (unsigned r = 0; r < sizeof scene->name / sizeof scene->name[0]; r++) for (unsigned i = 0; i < sizeof scene->name[0]; i++) ed_b((uint8_t)scene->name[r][i]);
     for (unsigned i = 0; i < 2u; i++) ed_scene_sound(&scene->other[i]);
     for (unsigned i = 0; i < 2u; i++) ed_scene_types(&scene->other[i]);
     if (!px_scene_has_fourth(&scene->d)) return;

@@ -388,7 +388,7 @@ static int overhaul(const char *d)
             for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = (amp) * expf(-3.0f * s) * sinf(1231.5f * s); } \
             px_engine_process(&te, x, y, 64); } } while (0)
         gl_row = 0; for (int i = 0; i < GL_LEVELLER; i++) ui_turn(1, 0);
-        tap(UB_PUSH); ui_turn(1, 0); CHECK(global_value(GL_LEVELLER) == (GL_TRN | 1u), "LEVELLER: the first setting is TRAINED at 0 dB");
+        tap(UB_PUSH); ui_turn(1, 0); CHECK(global_value(GL_LEVELLER) == (GL_TRN | 1u), "LEVELLER: the first setting is 0 dB");
         ui_render(); shot(d, "global_leveller_trained");
         tap(UB_PUSH); CHECK(gl_tr_page, "TRAINED with no baseline: confirming it opens the training");
         TR_PLAY(0.6f, 2); poison(); ui_render(); shot(d, "train_loud");
@@ -402,7 +402,7 @@ static int overhaul(const char *d)
         tap(UB_PUSH); CHECK(!gl_tr_page && st_cfg.g.lvl == 4, "PUSH: back to the list");
         ui_turn(-1, 0); tap(UB_PUSH); ui_turn(1, 0); tap(UB_PUSH); CHECK(!gl_tr_page && st_cfg.g.lim == 1 && (st_cfg.g.trn & PX_TRN_LIM), "LIMITER TRAINED with a baseline: on at once");
         tap(UB_PUSH); ui_turn(1, 0); CHECK(st_cfg.g.lim == 1 && !(st_cfg.g.trn & PX_TRN_LIM), "one further: the fixed -0.5 dB"); ui_turn(1, 0); CHECK(st_cfg.g.lim == 2, "then -1 dB"); ui_turn(-1, 0); ui_turn(-1, 0); CHECK(global_value(GL_LIMITER) == GL_TRN, "and back"); tap(UB_PUSH);
-        ui_turn(1, 0); tap(UB_PUSH); for (int i = 0; i < 20; i++) ui_turn(1, 0); CHECK(st_cfg.g.lvl == 13 && !(st_cfg.g.trn & PX_TRN_LVL), "LEVELLER: the last is AUTO at +12 dB"); ui_render(); shot(d, "global_leveller_auto"); tap(UB_PUSH);
+        ui_turn(1, 0); tap(UB_PUSH); for (int i = 0; i < 20; i++) ui_turn(1, 0); CHECK(st_cfg.g.lvl == 13 && (st_cfg.g.trn & PX_TRN_LVL), "LEVELLER: the last is +12 dB"); ui_render(); shot(d, "global_leveller_12"); tap(UB_PUSH);
         ui_turn(1, 0); tap(UB_PUSH); CHECK(gl_tr_page, "LEVEL TRAINING: RETRAIN");
         const uint8_t np = st_cfg.g.np; TR_PLAY(0.3f, 5); TR_PLAY(0.3f, 12); ui_render(); shot(d, "train_alike"); px_train_get(&t);
         CHECK(t.state == PX_TRAIN_ALIKE && st_cfg.g.np == np, "loud no louder than normal: it says so, the old baseline stays");
@@ -924,13 +924,13 @@ int main(int argc, char **argv)
         const px_preset_t was = PRESET;
         load_preset(9); ui_home(); ui_blk = PX_B_AMP; ui_mode = M_EDIT; ui_item = 0;
         PRESET.type[PX_B_AMP] = PX_AMP_NAM; ui_turn(1, 0);
-        CHECK(PRESET.type[PX_B_AMP] == 0, "FROZEN: a sound without it: not in the list");
+        CHECK(PRESET.type[PX_B_AMP] == PX_AMP_JCM900B, "FROZEN: a sound without it: not in the list");
         PRESET.type[PX_B_AMP] = PX_AMP_FROZEN; PRESET.p[PX_B_AMP][PX_FRZ_K] = 7; PRESET.on[PX_B_AMP] = 1;
         poison(); uc.screen = -1; ui_invalidate(); ui_render(); shot(d, "edit_frozen_amp");
         CHECK(ui_np() == 4, "FROZEN: four settings");
-        ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == 0 && PRESET.p[PX_B_AMP][PX_FRZ_K] == 50, "FROZEN: turned to TWIN, with TWIN's settings");
+        ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == PX_AMP_JCM900B && PRESET.p[PX_B_AMP][PX_FRZ_K] == 50, "FROZEN: turned to JCM900 B, with its settings");
         ui_turn(-1, 0); CHECK(PRESET.type[PX_B_AMP] == PX_AMP_FROZEN && PRESET.p[PX_B_AMP][PX_FRZ_K] == 7, "FROZEN: turned back, with its numbers");
-        ui_turn(-1, 0); ui_fs_mode_load(0xFFu); ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == 0, "FROZEN: another preset loaded: gone from the list");
+        ui_turn(-1, 0); ui_fs_mode_load(0xFFu); ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == PX_AMP_JCM900B, "FROZEN: another preset loaded: gone from the list");
         PRESET = was; ui_home();
     }
     return quick_wins(d) || overhaul(d) || more_pages(d) || gestures() || any_setting(d);

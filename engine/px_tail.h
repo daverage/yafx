@@ -18,7 +18,7 @@
 static inline int tail_kind(int b) { return b >= PX_B_AMP || b == PX_B_MOD || b == PX_B_EQ; }
 #define TAIL_N 7                                       /* the kinds there are, and the merge */
 #define TAIL_MERGE 0xF2                                /* (its mark in px_engine_part's list) */
-typedef struct { uint8_t b, type, fading, a; float trim, fa, fz, sg, pa, pz; } tail_item;   /* sg: the gain of the signal without it; pa, pz: the gain after it (shed blocks: px_dsp.c sg_gain) */
+typedef struct { uint8_t b, type, fading, a; float trim, fa, fz, sg, pa, pz; } tail_item;   /* fading: 2 = in, from rest (px_dsp.c FRESH_K); sg: the gain of the signal without it; pa, pz: the gain after it (shed blocks: px_dsp.c sg_gain) */
 /* a: on path A (xs). The merge: sg, trim the levels of A and B it glides to, from fa, fz */
 static __attribute__((noinline)) void rt_mix(const px_engine *e, const tail_item *t, float *xb, const float *xs, int n)
 {
@@ -34,6 +34,7 @@ static __attribute__((noinline)) void tail_one(px_engine *e, const tail_item *t,
     const uint32_t t0 = px_clock ? px_clock() : 0u;
     float dryb[PX_MAX_BLOCK];
     if (t->fading) for (int k = 0; k < n; k++) dryb[k] = xb[k] * t->sg;
+    if (t->fading == 2) sg_ramp(xb, n, FRESH_K * t->fa, FRESH_K * t->fz);
     const float se = sg_en(xb, n);
     if (t->b == PX_B_MOD) mod_run(e, t->type, xb, n, t->trim);
     else if (t->b == PX_B_EQ) {                        /* its filters one after the other over the block, as the cabinet's */
@@ -156,7 +157,7 @@ static const uint8_t TAIL_COST[PX_NBLK][23] = {
     [PX_B_DRIVE] = {[0] = 72, [2] = 31, [5] = 48, [6] = 50, [7] = 50, [8] = 60, [9] = 56, [10] = 66, [11] = 81, [12] = 92},
     [PX_B_FILTER] = {[0] = 4, [1] = 4, [2] = 5, [3] = 23, [4] = 5},
     [PX_B_BST] = {[1] = 24, [2] = 26, [4] = 7, [6] = 18, [7] = 21, [8] = 57, [9] = 8},
-    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145, [8] = 145, [9] = 145},
+    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145, [8] = 145, [9] = 145, [10] = 130},
     [PX_B_CAB] = {[0] = 31, [1] = 31, [2] = 28, [3] = 28, [4] = 30, [5] = 28, [6] = 3},
     [PX_B_DELAY] = {[0] = 17, [1] = 21, [2] = 21, [3] = 22, [4] = 27, [5] = 19, [6] = 23, [7] = 23},
     [PX_B_REVERB] = {[0] = 51, [1] = 51, [2] = 51, [3] = 41, [4] = 55, [5] = 64, [6] = 57, [7] = 49},

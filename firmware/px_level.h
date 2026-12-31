@@ -15,6 +15,7 @@ static void lt_fix(void)
     px_global_t *g = &st_cfg.g;
     g->trn &= PX_TRN_LVL | PX_TRN_LIM;
     if (!px_trained(g)) g->trn = g->nl = g->np = g->lp = 0;
+    px_lvl_fix(g);
     if (!g->lvl) g->trn &= (uint8_t)~PX_TRN_LVL;
     if (g->lim != 1u) g->trn &= (uint8_t)~PX_TRN_LIM;
 }

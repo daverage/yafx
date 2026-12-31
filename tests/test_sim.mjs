@@ -158,12 +158,12 @@ const setGlobal = async (detents) => {
 await setGlobal(2);  // HPF: 25 Hz
 await setGlobal(2);  // Hum filter: 60 Hz
 await setGlobal(4);  // Limiter: -2 dB (TRAINED comes first)
-await setGlobal(7);  // v107 Leveller: AUTO +3 dB (after the five trained ones)
-await act("/api/knob/1"); await act("/api/press/push");   // LEVEL TRAINING: the simulated guitarist plays loud, then normally
+await act("/api/knob/2"); await act("/api/press/push");   // LEVEL TRAINING: the simulated guitarist plays loud, then normally
 { let g = (await state()).global; ok(g.np === 0, "LEVEL TRAINING: not trained while it runs");
   for (let t = 0; t < 20000 && !g.np; t += 50) { await sleep(50); g = (await state()).global; }
-  ok(g.np - g.lp >= 6 && g.nl > 0 && g.trn === 0 && g.lim === 4 && g.lvl === 4, `LEVEL TRAINING: the baseline set, the other settings as they were (${g.lp} ${g.np} ${g.nl})`); }
+  ok(g.np - g.lp >= 6 && g.nl > 0 && g.trn === 0 && g.lim === 4 && g.lvl === 0, `LEVEL TRAINING: the baseline set, the other settings as they were (${g.lp} ${g.np} ${g.nl})`); }
 await act("/api/press/push");   // OK: back to the list
+await act("/api/knob/-2"); await setGlobal(2); await act("/api/knob/1");   // Leveller: +3 dB, now that it is trained
 await act("/api/knob/1");  // past Synth noise
 await setGlobal(1);  // Tuner lights: strobe
 await setGlobal(-1); // Button lights: off

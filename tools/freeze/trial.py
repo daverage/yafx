@@ -44,7 +44,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("chains", nargs="*"); ap.add_argument("--par", type=int, default=3); ap.add_argument("--tag", default="_trial")
     ap.add_argument("--report", action="store_true", help="judge the fits there are, fit nothing")
-    ap.add_argument("--fit", default="--jobs 5 --starts JCM900,SHIRLEY,PRO@MOD --steps 4 8 4", help="fit_fast.py's options (@ for a space in a name)")
+    ap.add_argument("--fit", default="--jobs 5 --starts JCM900@A,SHIRLEY,PRO@MOD --steps 4 8 4", help="fit_fast.py's options (@ for a space in a name)")
     a = ap.parse_args()
     cs = a.chains or [c for c in f.CHAINS if c not in OLD]
     if not a.report:

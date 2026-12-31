@@ -18,7 +18,7 @@ D = None                                               # a type's default settin
 CHAINS = {   # name: (valve drive or None, [(block, type, settings or NAM model)])
     "nam_6505": (None, [("AMP", "NAM", 11)]),
     "rm_valve_nam59": (50, [("BST", "RANGE MASTER", D), ("AMP", "NAM", 2)]),
-    "klon_jcm900": (None, [("DRV", "KLON", D), ("AMP", "JCM900", [50] * 5)]),
+    "klon_jcm900": (None, [("DRV", "KLON", D), ("AMP", "JCM900 A", [50] * 5)]),
     # the trial of varied chains (trial.py), in the order played; a NAM is its model, or [model, gain, bass, mid, treble]
     "ep_twin": (None, [("BST", "EP BOOST", [40, 0, 50, 50, 50]), ("AMP", "TWIN", [60, 50, 50, 55, 50])]),
     "valve_twin": (60, [("AMP", "TWIN", [40, 50, 50, 50, 50])]),
@@ -31,7 +31,7 @@ CHAINS = {   # name: (valve drive or None, [(block, type, settings or NAM model)
     "hm2_5150": (None, [("DRV", "SWEDE HM-2", [80, 80, 80, 50, 50]), ("AMP", "5150", [35, 50, 50, 50, 50])]),
     "fuzz_twin": (None, [("DRV", "FUZZ FACE", D), ("AMP", "TWIN", [35, 50, 50, 50, 50])]),
     "sifuzz_shirley": (None, [("DRV", "FUZZ FACE", [75, 45, 80, 50, 100]), ("AMP", "SHIRLEY", [45, 50, 50, 50, 50])]),
-    "ts9_eq_bst_jcm900": (None, [("DRV", "TS9", [40, 50, 55, 50, 50]), ("EQ", "PARAMETRIC", [40, 50, 65, 50, 50]), ("BST", "EP BOOST", [30, 0, 50, 50, 50]), ("AMP", "JCM900", [50] * 5)]),
+    "ts9_eq_bst_jcm900": (None, [("DRV", "TS9", [40, 50, 55, 50, 50]), ("EQ", "PARAMETRIC", [40, 50, 65, 50, 50]), ("BST", "EP BOOST", [30, 0, 50, 50, 50]), ("AMP", "JCM900 A", [50] * 5)]),
     "bst_m77_eq_promod": (None, [("BST", "BMBOOST", D), ("DRV", "M77 OD", [45, 50, 50, 50, 50]), ("EQ", "GRAPHIC 5", [45, 40, 55, 60, 50]), ("AMP", "PRO MOD", [50] * 5)]),
     "nam_twin": (None, [("AMP", "NAM", 0)]),
     "nam_ac15": (None, [("AMP", "NAM", 1)]),
@@ -42,7 +42,7 @@ CHAINS = {   # name: (valve drive or None, [(block, type, settings or NAM model)
     "valve_max_klon_nam_jvm": (50, [("BST", "MAXIMIZER", D), ("DRV", "KLON", [30, 50, 55, 50, 50]), ("AMP", "NAM", 8)]),
     "nam_5150_eq": (None, [("AMP", "NAM", 10), ("EQ", "PARAMETRIC", [60, 45, 30, 50, 60])]),
 }
-AMPS = ["TWIN", "AC15 TB", "JCM900", "JCM2000", "MARK IV", "SHIRLEY", "PRO MOD", "5150"]
+AMPS = ["TWIN", "AC15 TB", "JCM900 A", "JCM2000", "MARK IV", "SHIRLEY", "PRO MOD", "5150"]
 COST = {2: "about 20", 3: 24.0, 4: 27.8}               # % of a block at 360 MHz, docs/pxcost.js (2 stages: between TWIN's 1 and 3)
 NAMES = ([f"{a}{i}" for a in ("g", "bias", "lp", "hp") for i in range(4)] + ["tight", "bright", "bright_db", "bass", "bass_db", "mid", "midq",
          "scoop", "treb", "treb_db", "pres", "pres_db", "res", "res_db", "vf", "vdb", "sag", "pw", "out_db"])
@@ -244,7 +244,7 @@ def main():
         for t, nm in enumerate(AMPS):
             CHAINS["_"] = (None, [("AMP", nm, [50] * 5)])
             v, n = row(t)
-            y, r = amp(v, n, x), chain("_", x)
+            y, r = amp(v, -n, x), chain("_", x)
             print(f"{nm:8} {n} stages, difference {10 * np.log10(((y - r) ** 2).mean() / (r * r).mean() + 1e-20):.0f} dB, peak {np.abs(r).max():.2f}")
         return
     t0 = time.time()

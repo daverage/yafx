@@ -14,7 +14,7 @@ D = {
     "ts9": ("lead", 0.8, "DRV|TS9|60|55|50|0|0 + " + TWIN), "klon": ("riff", 0.8, "DRV|KLON|50|50|50|0|0 + " + TWIN),
     "m77-od": ("chords", 0.8, "DRV|M77 OD|60|50|50|0|0 + " + TWIN), "swede-hm-2": ("chug", 0.8, "DRV|SWEDE HM-2|80|80|80|50|0 + " + TWIN),
     "amp-twin": ("arpeggio", 0.8, TWIN), "amp-ac15": ("chords", 0.8, "AMP|AC15 TB|50|50|50|60|50 + CAB|2x12 BLUE|50|50|50|0|0"),
-    "amp-jcm900": ("riff", 0.8, "AMP|JCM900|60|50|55|55|50 + CAB|4x12 GREEN|50|50|50|0|0"), "amp-5150": ("chug", 0.8, "GT|TIGHT GATE|40|80|30|0|0 + AMP|5150|60|55|45|55|50 + " + CAB412),
+    "amp-jcm900": ("riff", 0.8, "AMP|JCM900 A|60|50|55|55|50 + CAB|4x12 GREEN|50|50|50|0|0"), "amp-5150": ("chug", 0.8, "GT|TIGHT GATE|40|80|30|0|0 + AMP|5150|60|55|45|55|50 + " + CAB412),
     "nam-clean": ("arpeggio", 2.5, "preset|30"), "nam-lead": ("lead", 2.0, "preset|31"),
     "tape-echo": ("lead", 3.0, "DLY|TAPE EP-3|30|50|40|45|40"), "space-echo": ("riff", 3.0, "DLY|SPACE ECHO|20|50|40|100|30"),
     "memory-man": ("arpeggio", 3.0, "DLY|MEMORY MAN|30|45|45|40|50"), "reverse-delay": ("lead", 2.5, "DLY|REVERSE|40|30|65|0|0"),

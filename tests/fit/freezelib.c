@@ -66,15 +66,19 @@ void fz_slot(const float *v, int nst, float *w)
     memcpy(w + 1, v, (PX_FRZ_NW - 1) * sizeof *w);
     w[PX_FRZ_NW - 1] += AMP_DB[nst >= 4 ? PX_AMP_5150 : PX_AMP_JCM900] - AMP_DB[PX_AMP_FROZEN];
 }
-/* the AMP block alone with these numbers: what rc_amp works out, from v. The same code and the same cost as a table amp of that many stages */
+/* the AMP block alone with these numbers: what rc_amp works out, from v. The same code and the same cost as a table amp of that many stages.
+ * nst < 0: played as a table amp of -nst stages (JCM900's power amp at x2), for the tests that hold the two together */
 void fz_amp(const float *v, int nst, const float *in, float *out, int n)
 {
+    const int table = nst < 0;
+    if (table) nst = -nst;
     px_preset_t p; fz_blank(&p);
     p.on[PX_B_AMP] = 1; p.type[PX_B_AMP] = nst >= 4 ? PX_AMP_5150 : nst == 3 ? PX_AMP_JCM900 : PX_AMP_TWIN;
     for (int k = 0; k < PX_NPAR; k++) p.p[PX_B_AMP][k] = 50;
     px_engine_init(&fz, 44100.0f); px_engine_set(&fz, &p);
     px_engine *e = &fz; const float sr = e->sr, osr = sr * PX_OVERSAMPLE, *w = v + 16;
     e->amp_n = nst;
+    if (!table) { e->amp_nam = 1; e->nam_in_g = 1.0f; } /* played as the pedal plays a frozen amp (rc_frz): its power amp never at x2, as JCM900's is */
     for (int i = 0; i < nst; i++) {
         e->amp_g[i] = v[i]; e->amp_bias[i] = v[4 + i]; e->amp_boff[i] = amp_triode(v[4 + i]);
         op_lp(&e->amp_lp[i], osr, v[8 + i] * 0.85f); op_hp(&e->amp_hp[i], osr, v[12 + i]);

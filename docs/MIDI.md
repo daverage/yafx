@@ -51,7 +51,7 @@ last model.
 | AMP | 30 | 62 | 106 | 107 | 108 | 109 | 110 |
 | CAB | 31 | 63 | 111 | 112 | 113 | 114 | 115 |
 
-**FROZEN** (an amp the web editor's Freeze makes) is not among the models MIDI chooses, so the model numbers of the other amps are as they were. Its GAIN, BASS, MID and TREBLE are the first four settings; the fifth number does nothing on it, and the pedal sends nothing for either.
+**FROZEN** (an amp the web editor's Freeze makes) is not among the models MIDI chooses, so it moves no other amp's number. JCM900 B (0.27.0) is one more: AMP has 10 models now, NAM is the ninth and JCM900 B the last, so a controller that sends fixed values to pick an amp needs new ones. Its GAIN, BASS, MID and TREBLE are the first four settings; the fifth number does nothing on it, and the pedal sends nothing for either.
 
 DELAY and REVERB have no numbers of their own: the free ones have run out. The web editor's MIDI page can still teach a controller to them.
 

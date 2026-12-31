@@ -1,3 +1,4 @@
+/* 0.27: the leveller needs a trained baseline (px_global_t.nl, np, lp); the leveller figures here are from before that and need one set to be made again */
 #define main unused_main
 #include "../level_audit.c"
 #undef main

@@ -76,7 +76,8 @@ export const ABOUT = {
   // ---- amps ----
   "AMP:TWIN": "A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it.",
   "AMP:AC15 TB": "British chime that breaks up early, in the style of the Vox AC15 Top Boost.",
-  "AMP:JCM900": "A bright British crunch, in the style of the Marshall JCM900.",
+  "AMP:JCM900 A": "A bright British crunch, in the style of the Marshall JCM900's first channel.",
+  "AMP:JCM900 B": "The lead channel of the Marshall JCM900, modelled from its circuit: more gain, and it stays loud as notes fade.",
   "AMP:JCM2000": "A fuller British lead sound, in the style of the Marshall JCM2000.",
   "AMP:MARK IV": "A smooth, focused American lead sound, in the style of the Mesa Boogie Mark IV.",
   "AMP:SHIRLEY": "A touch-sensitive vintage crunch, in the style of the Friedman Dirty Shirley.",

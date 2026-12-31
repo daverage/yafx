@@ -168,14 +168,14 @@ static const amp_v AV[PX_AMP_NFIT] = {
   {"5150", 4,0, {7.122f,7.229f,11.68f,10.45f}, {0.001611f,-0.02376f,0.1732f,-0.0003214f}, {8118.0f,8207.0f,8905.0f,1.582e+04f}, {35.27f,46.39f,56.44f,38.31f}, 95.85f,1282.0f,5.8f, 494.3f,603.4f,3.356f,4957.0f, 12.0f,11.0f,11.0f,-8.117f, 7287.0f,136.9f,6.174f, 7286.0f,-1.026f, 16.01f,9.421f},  /* Helga B 5150 BlockLetter - NoBoost */
 };
 static const float AMP_LVL[PX_AMP_NFIT][11] = {
-    {33.46f, 33.33f, 31.97f, 30.00f, 27.92f, 26.05f, 24.35f, 22.90f, 21.59f, 20.46f, 19.48f},
-    {1.77f, 0.87f, -2.79f, -6.71f, -9.39f, -10.38f, -10.51f, -10.45f, -10.24f, -9.92f, -9.52f},
-    {24.16f, 22.28f, 16.42f, 8.88f, 1.38f, -5.30f, -10.32f, -13.23f, -14.45f, -14.83f, -14.73f},
-    {-6.01f, -8.02f, -13.41f, -16.74f, -17.64f, -17.60f, -17.23f, -16.75f, -16.16f, -15.28f, -14.58f},
-    {-9.89f, -11.42f, -14.87f, -16.51f, -16.89f, -16.81f, -16.48f, -16.00f, -15.14f, -14.69f, -14.40f},
-    {2.19f, 1.35f, -2.24f, -5.81f, -7.34f, -6.99f, -5.67f, -4.08f, -2.82f, -1.93f, -1.24f},
-    {-5.03f, -6.41f, -11.05f, -14.68f, -15.95f, -15.93f, -15.34f, -14.52f, -13.48f, -12.10f, -11.04f},
-    {-13.95f, -14.69f, -16.58f, -17.36f, -17.30f, -16.95f, -16.45f, -15.83f, -14.94f, -14.50f, -14.15f}};
+    {33.55f, 33.41f, 32.06f, 30.09f, 28.01f, 26.14f, 24.44f, 23.00f, 21.68f, 20.56f, 19.57f},
+    {1.78f, 0.88f, -2.82f, -6.80f, -9.60f, -10.71f, -10.91f, -10.88f, -10.63f, -10.30f, -9.89f},
+    {24.20f, 22.33f, 16.47f, 8.93f, 1.43f, -5.29f, -10.41f, -13.48f, -14.81f, -15.23f, -15.15f},
+    {-6.20f, -8.24f, -13.86f, -17.62f, -18.85f, -18.96f, -18.66f, -18.22f, -17.67f, -16.81f, -16.12f},
+    {-9.84f, -11.38f, -14.87f, -16.57f, -16.98f, -16.93f, -16.61f, -16.15f, -15.30f, -14.85f, -14.56f},
+    {-0.72f, -1.56f, -5.24f, -9.43f, -12.51f, -14.47f, -15.64f, -15.83f, -15.69f, -15.54f, -15.48f},
+    {-5.17f, -6.58f, -11.44f, -15.49f, -17.27f, -17.83f, -17.79f, -17.48f, -16.85f, -15.80f, -14.96f},
+    {-14.15f, -15.02f, -17.14f, -18.16f, -18.29f, -18.05f, -17.61f, -17.04f, -16.19f, -15.78f, -15.44f}};
 
 /* ---- cabinets ---- */
 typedef struct {
@@ -364,6 +364,7 @@ static void rc_frz(px_engine *e)
     e->amp_envk = 1.0f - expf(-1.0f / (0.1f * sr));
     e->amp_bk = (n >= 4 ? 0.45f : 0.35f) * e->amp_envk;
     e->amp_pw = w[17]; e->amp_pwn = 1.0f / px_tanh(w[17]);
+    op_hp(&e->amp_cc, sr, 30.0f);
     e->amp_out = powf(10.0f, w[18] * 0.05f);
 }
 static void rc_nam(px_engine *e)
@@ -438,9 +439,11 @@ PX_HOT static __attribute__((noinline)) void nam_run(px_engine *e, float *b, int
     bq_block(&e->ts_high, b, n);
 }
 
+#include "px_jcm900.h"                                 /* JCM900 B, not a fitted amp */
 /* a fitted amp's GAIN at 0..1: its stages' gains and the level that goes with them */
 static void amp_gain(px_engine *e, int t, float gain)
 {
+    if (t == PX_AMP_JCM900B) { jb_gain(e, gain); return; }
     const float userg = 0.3f + gain * gain * 3.2f;
     e->amp_pos = gain;
     for (int i = 0; i < AV[t].n; i++) e->amp_g[i] = AV[t].g[i] * userg;
@@ -459,6 +462,7 @@ static void rc_amp(px_engine *e)
     e->amp_nam = 0; e->amp_left = 0;
     if (t == PX_AMP_NAM) { rc_nam(e); return; }
     if (t == PX_AMP_FROZEN) { rc_frz(e); return; }
+    if (t == PX_AMP_JCM900B) { rc_jb(e, p->p[PX_B_AMP]); return; }
     const amp_v *v = &AV[t];
     const uint8_t *q = p->p[PX_B_AMP];
     float gain = f01(q[0]);
@@ -482,6 +486,7 @@ static void rc_amp(px_engine *e)
     e->amp_envk = 1.0f - expf(-1.0f / (0.1f * sr));     /* blocking: ~100 ms (coupling cap x grid leak), once per sample */
     e->amp_bk = (v->n >= 4 ? 0.45f : 0.35f) * e->amp_envk;   /* env is kept pre-scaled by the depth (0.45 / 0.35) */
     e->amp_pw = (float)v->pw10 * 0.1f;
+    op_hp(&e->amp_cc, sr, 30.0f);                      /* 0.27: in front of the power amp (amp_run) */
     e->amp_pwn = 1.0f / px_tanh(e->amp_pw);
     amp_gain(e, t, gain);
 }

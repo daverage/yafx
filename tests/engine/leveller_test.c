@@ -22,9 +22,10 @@ static void guitar(void)                               /* a plucked note every h
 }
 static double rms_db(const float *x, int a, int b) { double s = 0; for (int i = a; i < b; i++) s += (double)x[i] * x[i]; return 10 * log10(s / (b - a) + 1e-30); }
 static px_engine e;
+static uint8_t nl;                                    /* the training's baseline: this playing's own loudness */
 static double run(const px_preset_t *p, int lvl)       /* the output against the input over the last two seconds, dB */
 {
-    px_global_t g; px_global_default(&g); g.lvl = (uint8_t)lvl;
+    px_global_t g; px_global_default(&g); g.lvl = (uint8_t)lvl; g.trn = PX_TRN_LVL; g.nl = nl; g.np = nl > 20 ? nl - 20 : 1; g.lp = nl > 32 ? nl - 32 : 1; px_learn_clear();
     px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, p);
     for (int at = 0; at < SR * SECS; at += 64) px_engine_process(&e, in + at, out + at, 64);
     return rms_db(out, SR * (SECS - 2), SR * SECS) - rms_db(in, SR * (SECS - 2), SR * SECS);
@@ -34,7 +35,7 @@ static void with(px_preset_t *p, int b, int t) { plain(p); p->on[b] = 1; p->type
 
 int main(void)
 {
-    guitar();
+    guitar(); nl = (uint8_t)(-2.0 * rms_db(in, 0, SR * SECS));
     px_preset_t p; double a, b;
 
     plain(&p); a = run(&p, 0);
@@ -52,6 +53,18 @@ int main(void)
     with(&p, PX_B_BST, PX_BST_SIGNATURE); b = run(&p, 1);
     CHECK(fabs(a - b - 6.0) < 1.0, "SIGNATURE LEVEL +6 dB stays +6 dB with the leveller (%+.1f dB over its default)", a - b);
 
+    /* 0.27: a level control in front of an amp or a drive is drive, one after it is loudness */
+    with(&p, PX_B_DRIVE, PX_DRV_TS9); b = run(&p, 1); p.p[PX_B_DRIVE][2] = 100; a = run(&p, 1);
+    CHECK(fabs(a - b - 6.0) < 1.0, "TS9 LEVEL +6 dB, no amp: stays (%+.1f dB)", a - b);
+    for (int k = 0; k < 2; k++) {
+        with(&p, PX_B_BST, PX_BST_SIGNATURE); p.on[PX_B_AMP] = 1; p.type[PX_B_AMP] = PX_AMP_JCM900B; px_type_defaults(PX_B_AMP, PX_AMP_JCM900B, p.p[PX_B_AMP]); p.p[PX_B_AMP][0] = 70;
+        if (k) { int i = 0, j = 0; while (p.order[i] != PX_B_BST) i++; while (p.order[j] != PX_B_AMP) j++; p.order[i] = PX_B_AMP; p.order[j] = PX_B_BST; }
+        b = run(&p, 1); p.p[PX_B_BST][4] = 75; a = run(&p, 1);
+        CHECK(fabs(b) < 1.5 && fabs(a - b - (k ? 6.0 : 0.0)) < 1.0, "SIGNATURE LEVEL +6 dB %s a high-gain amp: %+.1f dB", k ? "after" : "into", a - b);
+    }
+    with(&p, PX_B_DRIVE, PX_DRV_FUZZFACE); p.on[PX_B_AMP] = 1; p.type[PX_B_AMP] = PX_AMP_JCM900B; px_type_defaults(PX_B_AMP, PX_AMP_JCM900B, p.p[PX_B_AMP]); p.p[PX_B_DRIVE][1] = 25;
+    a = run(&p, 1); CHECK(fabs(a) < 1.5, "FUZZ FACE VOLUME 25 into it: as loud as the guitar (%+.1f dB; was -20)", a);
+
     plain(&p); a = run(&p, 7);
     CHECK(fabs(a - 6.0) < 1.0, "target +6 dB: the guitar alone comes out 6 dB louder (%+.1f dB)", a);
 
@@ -63,6 +76,7 @@ int main(void)
     a = run(&p, 1);
     CHECK(fabs(a) < 2.0, "STRINGS at its defaults, levelled to the guitar (%+.1f dB)", a);
 
+    { const uint8_t was = nl; nl = 0; plain(&p); a = run(&p, 7); nl = was; CHECK(fabs(a) < 0.5, "without the training the leveller is off (%+.1f dB)", a); }
     memset(in, 0, sizeof in); plain(&p); run(&p, 7);
     int bad = 0; for (int i = 0; i < SR * SECS; i++) bad |= !isfinite(out[i]) || fabsf(out[i]) > 1e-3f;
     CHECK(!bad && fabs(px_engine_leveller_db(&e) - 6.0) < 0.01, "silence: nothing measured, the correction stays at its start (%.2f dB)", px_engine_leveller_db(&e));

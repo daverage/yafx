@@ -14,8 +14,8 @@ ok(hash.digest("hex") === read("tools/freeze/pxfreeze.wasm.sources").toString().
 const b = read("docs/freeze_di.wav"), di = readDi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), e = await freezeEngine(read("docs/pxfreeze.wasm"));
 ok(Object.values(PARTS).reduce((a, p) => a + p[1], 0) === di.length, "the parts of its audio fill the file");
 // the table's own amp through the chain and by its numbers: the same sound
-const x = di.slice(0, 1.5 * 44100), rms = (y) => Math.sqrt(y.reduce((a, v) => a + v * v, 0) / y.length), amp = e.find("AMP", "JCM900"), row = e.row(amp[1]);
-const c = e.chain([[...amp, 50, 50, 50, 50, 50]], -1, x), a = e.amp(row.values, row.stages, x);
+const x = di.slice(0, 1.5 * 44100), rms = (y) => Math.sqrt(y.reduce((a, v) => a + v * v, 0) / y.length), amp = e.find("AMP", "JCM900 A"), row = e.row(amp[1]);
+const c = e.chain([[...amp, 50, 50, 50, 50, 50]], -1, x), a = e.amp(row.values, -row.stages, x);
 ok(20 * Math.log10(rms(a.map((v, i) => v - c[i])) / rms(c)) < -60, "an amp given by its numbers is the engine's amp");
 // KLON into that amp, from the amp alone: the error falls well below where it began
 const klon = e.find("DRV", "KLON"), rows = [[...klon, ...e.defaults(...klon)], [...amp, 50, 50, 50, 50, 50]];

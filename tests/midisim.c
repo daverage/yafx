@@ -119,7 +119,9 @@ int main(void)
             px_cc_t m = {PXM_TYPE, PX_B_AMP, 0}, k5 = {PXM_PARAM, PX_B_AMP, PX_FRZ_K}, k1 = {PXM_PARAM, PX_B_AMP, 0};
             const px_preset_t keep = p;
             px_midi_cc_apply(&p, px_cc_of(&m), 127, &master, &mset);
-            ok(p.type[PX_B_AMP] == PX_AMP_NAM, "the amp model at 127 is NAM, as before");
+            ok(p.type[PX_B_AMP] == PX_AMP_JCM900B, "the amp model at 127 is the last one, JCM900 B");
+            px_midi_cc_apply(&p, px_cc_of(&m), 108, &master, &mset);
+            ok(p.type[PX_B_AMP] == PX_AMP_NAM, "and at 108 NAM, the ninth of ten: FROZEN has no slice");
             p.type[PX_B_AMP] = PX_AMP_FROZEN; p.p[PX_B_AMP][PX_FRZ_K] = 7;
             ch = px_midi_cc_apply(&p, px_cc_of(&k5), 127, &master, &mset);
             ok(!ch && p.p[PX_B_AMP][PX_FRZ_K] == 7, "a frozen amp keeps its numbers whatever the fifth control says");

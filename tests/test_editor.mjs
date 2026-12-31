@@ -674,6 +674,13 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   ok(!cur.warn.length && cur.preset.p[drv][2] === 40 && cur.preset.p[syn][1] === 60, "file (A2): a current file keeps its TONE and RELEASE");
   ok(presetToJSON(q, cat, 0).v === layoutOf(releaseOf(info)) && cat.version === releaseOf(info), "file (A2): exports are marked with the layout of the pedal's firmware");
 }
+{ // 0.27.0: JCM900 is called JCM900 A now that it has a second channel; a file with the old name is the same amp, in the check before an import too
+  const a = cat.blocks.findIndex((b) => b.label === "AMP"), o = presetToJSON({ ...clonePreset(q), type: q.type.map((t, i) => (i === a ? 2 : t)), on: q.on.map((v, i) => (i === a ? 1 : v)) }, cat, 0), blk = o.blocks[a];
+  ok(blk.type === "JCM900 A" && cat.blocks[a].types[10].name === "JCM900 B", "file: JCM900 A and JCM900 B by name");
+  blk.type = "JCM900";
+  const m = presetFromJSON(o, cat, q);
+  ok(m.preset.type[a] === 2 && m.preset.on[a] === 1 && !m.warn.length && parsePresetFile(JSON.stringify(o), cat).length === 1, `file: an old file's JCM900 is JCM900 A, without a word (${m.warn})`);
+}
 { // 0.22.0: amps and cabs are level-matched; a sound saved with one on gets the volume it lost, in the preset and in each scene, and only on a pedal that has the new levels
   const b = (l) => cat.blocks.findIndex((x) => x.label === l), a = b("AMP"), c = b("CAB"), n = info.nblk * info.npar, rec = 6 + n;
   const at = (version) => ({ ...cat, version }), old = at("0.21.0"), now = at("0.22.0"), twin = Math.round((14.53 + 2.75) / 0.3), v30 = cat.blocks[c].types.findIndex((t) => t.name === "4x12 V30");
@@ -712,8 +719,8 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   for (const [l, type, set, k, want] of [["DRV", 6, [50, 50, 50, 0, 0], 2, 62], ["DRV", 7, [50, 50, 50, 0, 0], 2, 41], ["DRV", 8, [50, 50, 50, 50, 0], 3, 32], ["DRV", 10, [50, 50, 50, 50, 50], 2, 63],
     ["SFX", 21, [100, 0, 50, 50, 50], 4, 59], ["SYN", 53, [90, 35, 35, 50, 30], 4, 43], ["SYN", 53, [10, 35, 35, 50, 50], 4, 50], ["SYN", 54, [0, 25, 40, 50, 50], 4, 39], ["SYN", 54, [50, 25, 40, 50, 50], 4, 50], ["DRV", 5, [50, 50, 50, 0, 0], 2, 50]]) {
     const p = mk(l, type, set), m = go(p), back = go(m.preset, now, old).preset.p[b(l)][k];
-    ok(m.preset.p[b(l)][k] === want && m.preset.patchVolume === p.patchVolume && m.warn.length === (want === set[k] ? 0 : 1) && Math.abs(back - set[k]) <= 1 && go(p, now, now).preset.p[b(l)][k] === set[k] && go(p, old, now, true).preset.p[b(l)][k] === set[k],
-      `own levels: ${l} ${cat.blocks[b(l)].types[type].name} LEVEL ${set[k]} becomes ${m.preset.p[b(l)][k]}, back ${back}, kept with the leveller on`);
+    ok(m.preset.p[b(l)][k] === want && m.preset.patchVolume === p.patchVolume && m.warn.length === (want === set[k] ? 0 : 1) && Math.abs(back - set[k]) <= 1 && go(p, now, now).preset.p[b(l)][k] === set[k] && go(p, old, now, true).preset.p[b(l)][k] === want,
+      `own levels: ${l} ${cat.blocks[b(l)].types[type].name} LEVEL ${set[k]} becomes ${m.preset.p[b(l)][k]}, back ${back}, the same with the leveller on`);
   }
   ok(go(mk("SYN", 53, [90, 35, 35, 50, 80])).preset.p[b("SYN")][4] === 100 && /check its loudness/.test(go(mk("SYN", 53, [90, 35, 35, 50, 80])).warn[0]), "own levels: LEVEL stops at 100 and the note says so");
   ok(go(mk("DRV", 6, [50, 50, 0, 0, 0])).preset.p[b("DRV")][2] === 0, "own levels: LEVEL 0 stays silent");
@@ -724,6 +731,9 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   p.sceneData = d;
   const s = go(p).preset.sceneData;
   ok(s[31 + pv + 2] === 62 && s[31 + rec + pv + 3] === 32 && s[31 + rec + pv + 2] === 50, "own levels: each scene by its own type");
+  // the preset's own drive is retired (CONTINUUM): the scenes' own types are matched all the same
+  const f = presetToJSON(p, old, 0); f.blocks[b("DRV")].type = "CONTINUUM"; const g = presetFromJSON(f, now, q), gs = g.preset.sceneData;
+  ok(gs[31 + rec + pv + 3] === 32 && gs[31 + pv + 2] === 50 && g.warn.some((w) => /SWEDE HM-2 LEVEL 50 is now 32/.test(w)), "own levels: and behind a retired drive");
 }
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);
@@ -765,7 +775,7 @@ await ed.setParam(PATCH, 0, volumeBefore.patchVolume);
   // the level training (protocol 19)
   ok(ed.hasTraining && g4.trained === false && !g4.lvlTrained, "TRAIN: no baseline at first");
   const g5 = await ed.global({ ...g4, hum: 3, lvl: 3, lim: -0.5, lvlTrained: true, limTrained: true });
-  ok(g5.lvl === 3 && !g5.lvlTrained && !g5.limTrained, "GLOBAL: TRAINED without a baseline is refused (AUTO, a fixed ceiling)");
+  ok(g5.lvl === -1 && !g5.lvlTrained && !g5.limTrained && g5.lim === -0.5, "GLOBAL: without a baseline the leveller stays off, the limiter gets a fixed ceiling");
   await ed.global({ ...g5, lvl: -1, lim: 0 });
   const runTraining = async (want) => { let t = await ed.train(want); const seen = new Set(); for (let i = 0; i < 400 && (t.state === "loud" || t.state === "normal"); i++) { seen.add(t.state); await sleep(25); t = await ed.train(); } return { ...t, seen: [...seen].join() }; };
   const stopped = (await ed.train({ lvl: true }), await ed.train(false), await ed.train());
@@ -936,7 +946,7 @@ await s.end();
   const entry = (n) => packEntry([3 + n % 2, ...Array.from({ length: 35 }, (_, i) => n + i / 8)], made), eqb = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
   const connect = async (args = []) => { const p = sim(args); await p.ready; const e = new Editor(p.access); await e.connect(); e.cat = await e.catalog(); return { p, e }; };
   const file = join(TMP, "frozen.bin"), A = await connect(["--dump", file]), e = A.e;
-  ok(e.hasFrozen && FZ === 9 && cat.blocks[amp].types[FZ].params.length === 4 && JSON.stringify(madeFrom(entry(1))) === JSON.stringify(made), "FROZEN: the last amp, four settings; an entry says what it was made from");
+  ok(e.hasFrozen && FZ === 9 && cat.blocks[amp].types[FZ].params.length === 4 && JSON.stringify(madeFrom(entry(1))) === JSON.stringify(made), "FROZEN: the tenth amp, four settings; an entry says what it was made from");
   const x = await e.frozenPut(entry(1)), y = await e.frozenPut(entry(2)), again = await e.frozenPut(entry(1));
   e._frozen.clear();                                    // (read from the pedal again)
   ok(x !== y && again === x && eqb(await e.frozenGet(x), entry(1)) && eqb(await e.frozenGet(y), entry(2)) && await e.frozenGet(59) === null, "FROZEN: numbers written, read back, the same ones kept once");

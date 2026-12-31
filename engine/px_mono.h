@@ -171,13 +171,16 @@ static float mo_overlap(const px_mono *m)
 
 enum { MO_SYNTH_TRACK = 2 }; /* Hybrid tracking with synth octave recovery. */
 /* 0.25.0 SYNTH NOISE (px_global_t.nf): the guitar's own noise as m->fast reads it, 0 = not learned: everything as it was. MONO SYNTH's note starts MO_START
- * times over it and ends at MO_END times it, so steady noise neither plays a note nor holds one. The guitar's sound itself is not touched */
+ * times over it and ends at MO_END times it, so steady noise neither plays a note nor holds one. The guitar's sound itself is not touched.
+ * 0.27: compared at the input, where it was learned (mo_in, px_dsp.c), so a compressor or a boost in front does not lift the noise over it. Behind an effect
+ * that plays on by itself (mo_late: DELAY, REVERB, FEEDBACK) it is compared with the synth's own input, as before */
 #define MO_START 1.5f
 #define MO_END 1.15f
-static float mo_floor;
+static float mo_floor, mo_in;
+static uint8_t mo_late;
 static void mo_judge(px_mono *m, int hybrid)
 {
-    if (hybrid == MO_SYNTH_TRACK && !m->ok && m->fast < MO_START * mo_floor) { m->cnt = 0; return; }
+    if (hybrid == MO_SYNTH_TRACK && !m->ok && (mo_late ? m->fast : mo_in) < MO_START * mo_floor) { m->cnt = 0; return; }
     /* One update per completed sweep. Keep a ~300 ms peak of the
      * filtered signal so gradual damping is visible across sweeps. */
     if (hybrid == MO_SYNTH_TRACK) {
@@ -437,7 +440,7 @@ static inline float mo_soft(float x)
 static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim MO_PLAN_ARG)
 {
     const mo_voice *const v = &MO_V[m->voice];
-    const float isr = 1.0f / sr, shut = MO_END * mo_floor > 1.5e-3f ? MO_END * mo_floor : 1.5e-3f;
+    const float isr = 1.0f / sr, least = mo_late ? MO_END * mo_floor : mo_floor > 0.0f && mo_in <= MO_END * mo_floor ? 1e9f : 0.0f, shut = least > 1.5e-3f ? least : 1.5e-3f;
 #if PX_MO_PHASOR
 #define MO_TURN(i) { const float s_ = c->ph[i][0], c_ = c->ph[i][1]; c->ph[i][0] = s_*c->rot[i][1] + c_*c->rot[i][0]; c->ph[i][1] = c_*c->rot[i][1] - s_*c->rot[i][0]; }
 #endif

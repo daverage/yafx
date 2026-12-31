@@ -157,6 +157,8 @@ async function restoreSettings(ed, s, list, saves, out) {
     const train = trained && baseline && ed.info.proto >= 26 && now.buttons && !eq(now.baseline, baseline) ? baseline : undefined;
     // (a firmware that cannot take the training's measurement: what uses it stays off until the pedal is trained again)
     if ((want.lvlTrained || want.limTrained) && !now.trained && !train) { want.lvlTrained = want.limTrained = false; out.lost.push("the level training (run it again)"); }
+    if (want.lvl >= 0 && !now.trained && !train && now.trained !== undefined) { want.lvl = -1; out.lost.push("the Leveller (it needs the level training now: run it, then switch it on)"); }   // (0.27: AUTO is gone)
+    if (want.lvl >= 0 && now.trained !== undefined) want.lvlTrained = true;
     const send = { ...now, ...want }, keys = Object.keys(want).filter((k) => k in now);
     if (send.buttons && now.buttons) send.buttons = now.buttons.map((v, i) => want.buttons?.[i] ?? v);
     if (train || keys.some((k) => !eq(now[k], send[k]))) {

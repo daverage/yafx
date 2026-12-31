@@ -332,6 +332,7 @@ static void st_load(void)
     memset(cfgraw, 0xFF, sizeof cfgraw);          /* the PA output's (in the same copy) */
     if (best) ota_fread(best + ST_PA_OFF, cfgraw, sizeof cfgraw);
     st_pa_unpack(cfgraw);
+    px_lvl_fix(&st_cfg.g);
     memset(cfgraw, 0xFF, sizeof cfgraw);          /* the face buttons' */
     if (best) ota_fread(best + ST_BTN_OFF, cfgraw, sizeof cfgraw);
     st_btn_unpack(cfgraw);

@@ -11,6 +11,6 @@ static const float SYN_DB[PX_SYN_COUNT] = {0.00f, 0.00f, 0.00f, 0.00f, 0.00f, 0.
 /* the restored blocks (v36, v98): TS9, KLON, M77 OD and SWEDE HM-2 carry their own (px_rig.h) */
 static const float CAB_DB[PX_CAB_COUNT] = {-2.10f, -2.23f, -3.74f, -1.58f, -2.75f, -2.77f, 0.00f, 0.00f};   /* (USER IR: v38, not measured). 0.22.0: measured behind the amps, where a cabinet is used (the mean over the 8 amps and 4 NAM models) */
 /* 0.22.0: the amps had no entry here and came in 8 to 16 dB over the guitar (their own tables, px_rig.h AMP_LVL and PX_NAM_REF_DB, only match them to each other). NAM: the mean of the 12 models */
-static const float AMP_DB[PX_AMP_COUNT] = {-14.53f, -13.39f, -16.23f, -13.29f, -12.24f, -11.14f, -12.79f, -12.25f, -9.81f, -9.81f};   /* FROZEN: NAM's; its numbers carry the level (tests/fit/freezelib.c fz_slot) */
+static const float AMP_DB[PX_AMP_COUNT] = {-14.53f, -13.39f, -16.23f, -13.29f, -12.24f, -11.14f, -12.79f, -12.25f, -9.81f, -9.81f, 0.0f};   /* FROZEN: NAM's; its numbers carry the level (tests/fit/freezelib.c fz_slot) */
 static const float DLY_DB[PX_DLY_COUNT] = {-0.82f, -0.86f, -0.93f, -0.96f, -1.18f, -0.67f, -0.83f, -0.46f};
 static const float REV_DB[PX_REV_COUNT] = {1.36f, 1.64f, 1.81f, 1.66f, 1.76f, 1.92f, 2.01f, 1.56f};

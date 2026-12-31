@@ -23,8 +23,9 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 const server = createServer((req, res) => {
   try {
     const p = join(SITE, decodeURIComponent(req.url.split("?")[0]).replace(/\/$/, "/index.html"));
+    const body = readFileSync(p);                                  // (first: a missing file, as docs/firmware before a build, is a 404)
     res.writeHead(200, { "content-type": TYPES[extname(p)] || "application/octet-stream" });
-    res.end(readFileSync(p));
+    res.end(body);
   } catch (_) { res.writeHead(404); res.end(); }
 }).listen(0);
 const url = `http://127.0.0.1:${server.address().port}/editor.html`;

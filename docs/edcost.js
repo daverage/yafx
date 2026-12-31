@@ -58,7 +58,7 @@ export const HEAVY = {
   DRV: { "FUZZ FACE": 72, "ACOUSTIC DRIVE": 31, "TS9": 48, "KLON": 50, "M77 OD": 50, "SWEDE HM-2": 60, "RODENT": 56, "MUFF": 66, "BRIT CRUNCH": 81, "MONARCH": 92 },
   FLT: { "FIXED WAH": 4, "ENVELOPE WAH": 4, "AUTO WAH": 5, "TALK BOX": 23, "FOOT WAH": 5 },
   BST: { "EP BOOST": 24, "MAXIMIZER": 26, "ENHANCE": 7, "ACOUSTIC PRE": 18, "SIGNATURE": 21, "RANGE MASTER": 57, "BMBOOST": 8 },
-  AMP: { "TWIN": 82, "AC15 TB": 127, "JCM900": 130, "JCM2000": 147, "MARK IV": 146, "SHIRLEY": 126, "PRO MOD": 150, "5150": 145, "NAM": 145, "FROZEN": 145 },
+  AMP: { "TWIN": 82, "AC15 TB": 127, "JCM900 A": 130, "JCM900 B": 130, "JCM2000": 147, "MARK IV": 146, "SHIRLEY": 126, "PRO MOD": 150, "5150": 145, "NAM": 145, "FROZEN": 145 },
   CAB: { "1x12 US OPEN": 31, "2x12 BLUE": 31, "4x12 GREEN": 28, "4x12 T75": 28, "4x12 V30": 30, "1x12 CREAM": 28, "DI (NO CAB)": 3 },
   DLY: { "DIGITAL": 17, "ANALOG BBD": 21, "MEMORY MAN": 21, "TAPE EP-3": 22, "SPACE ECHO": 27, "REVERSE": 19, "LO-FI": 23, "DUAL TAP": 23 },
   REV: { "ROOM": 51, "HALL": 51, "CATHEDRAL": 51, "PLATE": 41, "SPRING": 55, "SHIMMER": 64, "GATED": 57, "AMBIENT": 49 },
@@ -120,7 +120,7 @@ export function loadWith(r, blocks, preset, b, type, cost) {
 // Leveller on; what the pedal's output stage really takes is in the reading (0.7 % with it off). On the pedal (2026-12-30, 21 chains with a cab, Leveller off): 0.3 points high
 const FROZEN_COST = { 3: 24, 4: 27.8 }, LIVE_VALVE = 5, OUT_IN_IDLE = 2.6;
 export function frozenLoad(r, blocks, preset, gone, valveGoes, stages) {
-  const k = clockScale(r), amp = blocks.findIndex((B) => B.label === "AMP"), like = blocks[amp].types.findIndex((t) => t.name === (stages === 3 ? "JCM900" : "5150"));
+  const k = clockScale(r), amp = blocks.findIndex((B) => B.label === "AMP"), like = blocks[amp].types.findIndex((t) => t.name === (stages === 3 ? "JCM900 A" : "5150"));
   const then = { ...preset, valveOn: preset.valveOn && !valveGoes, on: preset.on.map((v, b) => (b === amp ? 1 : gone.includes(b) ? 0 : v)), type: preset.type.map((t, b) => (b === amp ? like : t)) };
   const rest = then.on.reduce((a, v, b) => a + (v && b !== amp && blocks[b] ? ownCost(r, blocks, preset, b) : 0), 0);
   return rest + (r.out == null ? 0 : r.out - k * OUT_IN_IDLE) + k * (COST_MEASURED.idle + FROZEN_COST[stages] + (then.valveOn ? LIVE_VALVE : 0) - (r.c1 ? relief(blocks, then) : 0));
