@@ -35,7 +35,7 @@ static void plain_gate(void)
     for (int i = 0; i < 10000; ++i) { in = -in; px_engine_process(&e, &in, &out, 1); }
     CHECK(e.gate_open && e.gate_g == 1.0f, "gate sustains between opening and closing thresholds");
     in = 0;
-    for (int i = 0; i < 800 && e.gate_open; ++i) px_engine_process(&e, &in, &out, 1);
+    for (int i = 0; i < 3000 && e.gate_open; ++i) px_engine_process(&e, &in, &out, 1);   /* (3 dB down, then the 50 ms hold) */
     CHECK(!e.gate_open && fabsf(e.gate_g - e.gate_rel) < 1e-6f, "gate closes with the selected release");
     for (int i = 0; i < 4000; ++i) px_engine_process(&e, &in, &out, 1);
     CHECK(e.gate_g == 0.0f, "gate reaches exact silence on a stop");

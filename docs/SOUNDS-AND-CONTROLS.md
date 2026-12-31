@@ -48,7 +48,7 @@ BMBOOST is a buffered treble boost with independent VOLUME and GAIN controls. Bo
 
 ### Effects
 
-NOISE GATE retains the original, inexpensive algorithm with THRESH and RELEASE.
+NOISE GATE is the simple, inexpensive gate with THRESH and RELEASE. It opens over THRESH, stays open down to 3 dB under it and for 50 ms after, so a note that dies away does not make it crackle, and then fades over RELEASE.
 NOISE SUPPRESSOR uses a clean-input sidechain before Valve and PRE / BOOST, regardless of its position in the chain.
 Its controls are THRESH, RELEASE and HUSH. THRESH 0 disables broadband reduction while HUSH remains available.
 Mains hum has its own filter in the [global settings](#global-settings). HUSH gently expands the high band using a fixed complementary crossover.

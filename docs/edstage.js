@@ -4,7 +4,7 @@
 // previous preset, a tuner (the pedal's own: it hears the guitar, the editor draws the note), a screen lock and three looks. Everything here is the pedal's
 // own state, read through the editor protocol; nothing is kept in the page except the look.
 import { app, $, h, icon, pretty, on } from "./edcore.js";
-import { feedbackSelected, setOn, setValveOn, switchText } from "./edsound.js";
+import { feedbackSelected, heard, setOn, setValveOn, switchText } from "./edsound.js";
 import { VALVE_ACTION, WHAMMY_ACTION, FX, blockOfAct } from "./pxedit.js";
 import { stepPreset } from "./edpresets.js";
 import { createTunerPoll } from "./edtunerpoll.js";
@@ -23,7 +23,8 @@ const actBlock = (a) => blockOfAct(a, app.cat.blocks.length);
 
 async function readFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; return; }
-  try { fs = await app.ed.footswitch(); } catch (_) { }
+  const slot = app.st?.slot;
+  try { fs = await app.ed.footswitch(); fs.slot = slot; } catch (_) { }
 }
 // the note and the cents off for a frequency against the reference A (the pedal's own sums: firmware/px_tuner.h tn_note)
 function noteOf(hz, ref) {
@@ -36,7 +37,7 @@ function render() {
   if (!isOpen || !app.st || !app.cat) return;
   root.dataset.look = look;
   root.classList.toggle("locked", locked);
-  const p = app.st.preset, num = String(app.st.slot + 1).padStart(2, "0");
+  const p = heard(fs || undefined), num = String(app.st.slot + 1).padStart(2, "0");
   const tools = h("div", { class: "st-tools" },
     h("span", { class: "st-brand", text: "YAFX Stage" }),
     h("button", { type: "button", class: "st-btn", "aria-label": "Previous preset", disabled: locked, onclick: () => stepPreset(-1) }, icon("left")),

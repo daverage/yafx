@@ -730,7 +730,8 @@ static int any_setting(const char *d)
     hold(0, 500); FCHECK(heard(G) == 80, "LATCH: it stays after the release");
     tap(UB_FSDN); FCHECK(heard(G) == 30, "LATCH: a second press: the preset's value");
     hold(0, 500); tap(UB_FSDN); hold(0, 400); ui_blk = PX_B_DRIVE; ui_mode = M_EDIT; ui_item = 2; ui_turn(1, 0); hold(0, 20);
-    FCHECK(heard(G) == 31 && PRESET.p[PX_B_DRIVE][0] == 31, "LATCH: turning the setting itself takes over");
+    FCHECK(heard(G) == 81 && PRESET.p[PX_B_DRIVE][0] == 81 && !fxs[0].on, "LATCH: turning the setting itself takes over, on from the value shown");
+    PRESET.p[PX_B_DRIVE][0] = 30;
     ui_home(); hold(0, 500); tap(UB_FSDN); FCHECK(heard(G) == 80, "and the next press switches again");
     px_type_defaults(PX_B_DRIVE, 1, PRESET.p[PX_B_DRIVE]); PRESET.type[PX_B_DRIVE] ^= 1u; hold(0, 20); FCHECK(!fxs[0].on, "another type: off again");
 
@@ -786,7 +787,9 @@ static int any_setting(const char *d)
       hold(1u << UB_FSUP, 60); FCHECK(heard(R) == 1, "REVERB on while the footswitch is held"); hold(0, 300); FCHECK(heard(R) == 0, "and off");
       FCHECK(D == 82 && R == 93 && fx_blk(D) == PX_B_DELAY && fx_par(D) == 2 && fx_blk(R) == PX_B_REVERB && fx_par(R) < 0, "their numbers, as stored and on the wire");
       ui_act_put(0, px_act_of(PX_B_AMP)); FCHECK(ui_fs_act(0) == 32 && fx_ctl(0) == 90 && !fx_mom(0), "the quick assignment of AMP is its on / off");
-      const int amp = PRESET.on[PX_B_AMP]; ui_gesture(32); FCHECK(PRESET.on[PX_B_AMP] == !amp, "a gesture switches AMP"); ui_gesture(32); }
+      const int amp = PRESET.on[PX_B_AMP]; ui_gesture(32); FCHECK(PRESET.on[PX_B_AMP] == !amp, "a gesture switches AMP"); ui_gesture(32);
+      hold(0, 500); tap(UB_FSDN); FCHECK(heard(fx_on_of(PX_B_AMP)) == !amp && PRESET.on[PX_B_AMP] == amp, "AMP latched on a footswitch");
+      ui_blk = PX_B_AMP; ui_mode = M_BLOCK; ui_item = 1; ui_push(); hold(0, 20); FCHECK(heard(fx_on_of(PX_B_AMP)) == amp && !fxs[0].on, "PUSH on its page: away from what is shown"); ui_home(); }
     /* the line on PLAY: every setting's name, on both sides, fits its buffer, and the usual case its box */
     unsigned worst = 0; char wt[UI_INFO] = "";
     for (int b = 0; b < PX_NBLK; b++) for (int t = 0; t < px_ntypes(b); t++) for (int k = 0; k < px_nparams(b, t); k++) {

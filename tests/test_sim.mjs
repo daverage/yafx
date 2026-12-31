@@ -14,7 +14,7 @@ const VER = /#define OP_VERSION "v(\d+)"/.exec(readFileSync(new URL("edsim.c", i
 import { createContext, runInContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { startSim } from "../tools/sim.mjs";
-import { Editor, VALVE_ACTION, WHAMMY_ACTION, FX } from "../docs/pxedit.js";
+import { Editor, VALVE_ACTION, WHAMMY_ACTION, FX, PATCH } from "../docs/pxedit.js";
 import { Updater } from "../docs/pxota.js";
 import { PxEngine, presetBytes } from "../tools/sim/px-engine.js";
 import { engineModule, run } from "../tools/sim/render.mjs";
@@ -427,6 +427,11 @@ ok(st.slot === s.slot + 1, "editor: STATE follows a footswitch pressed over HTTP
     await sleep(400);
     await act("/api/down/fs_up"); await act("/api/up/fs_up");
     ok(Math.abs(db(await heard(), rest)) < 0.1 && !(await state()).switched.length, "pressed again: back");
+    await sleep(400);
+    await act("/api/down/fs_up"); await act("/api/up/fs_up");
+    const on = (await state()).switched.length;
+    await ed.set(PATCH, 0, 0, before.patchVolume);
+    ok(on === 1 && Math.abs(db(await heard(), rest)) < 0.1 && !(await state()).switched.length, "set in the editor, also to the preset's own value: the switch lets go");
     await ed.footswitch({ switches: [{ ctl: FX.NONE }, { ctl: FX.NONE }] });
   }
   {   // 0.19.3: SFX FEEDBACK takes the same footswitch: its LEVEL is silent until the switch is held

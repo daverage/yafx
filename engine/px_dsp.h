@@ -463,7 +463,7 @@ typedef struct px_engine_s {
 
     /* gate */
     float gate_env, gate_g, gate_thr, gate_rel, gate_close, gate_open_step;
-    int gate_open;
+    int gate_open; unsigned gate_hold, gate_rem;       /* NOISE GATE stays open for gate_hold samples after the level is last over gate_close */
     struct {
         float peak, mean, sustain, floor, gain, hf_split, hf_env, hf_floor, hf_gain, output_lp;
         float peak_rel, sustain_rel, learn, fall, attack, release, sensitivity, split_k, hush;

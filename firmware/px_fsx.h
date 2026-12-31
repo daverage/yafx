@@ -73,6 +73,13 @@ static const px_preset_t *ui_fx_view(void)                      /* the preset as
     return &heard;
 }
 
+static int fx_take(unsigned c)         /* control c is being set by hand while a footswitch changes it: the switch lets go. The value it had given it; -1: no switch had it */
+{
+    int v = -1;
+    for (int i = 0; i < 2; i++) if (fx_held(i) && fxs[i].ctl == c) v = *fx_ref((px_preset_t *)ui_fx_view(), c);
+    for (int i = 0; i < 2; i++) if (fxs[i].on && fxs[i].ctl == c) fxs[i].on = 0;
+    return v;
+}
 static void fx_grab(int i, unsigned c)
 {
     const uint8_t *v = fx_ref(&PRESET, c);

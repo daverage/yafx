@@ -32,8 +32,11 @@ const fsValid = (v) => (blockOfAct(v, app.cat.blocks.length) !== null || v === F
   || (app.ed?.hasMomentaryWhammy && v === WHAMMY_ACTION) || (app.ed?.hasPathActions && (v === 11 || v === 14)) ? v : FS_NONE);
 async function refreshFs() {
   if (!app.ed || !app.ed.hasFootswitch) { fs = null; renderFs(); return; }
+  const slot = app.st?.slot;
   try { fs = await app.ed.footswitch(); } catch (_) { return; }
+  fs.slot = slot;
   renderFs(); renderTiles();
+  if (app.st && !comparing()) { renderPage(true); renderValve(); }   // (a value a footswitch has changed)
 }
 function fsOptions(sel, v) {
   sel.textContent = "";
@@ -49,6 +52,31 @@ const fxGroup = (c) => (fxBlock(c) !== null ? `b${fxBlock(c)}` : c >= FX.VDRIVE 
 const fxNow = (c, p = app.st.preset) => (fxParam(c) !== null ? p.p[fxBlock(c)][fxParam(c)] : c === FX.VDRIVE ? p.valveDrive : c === FX.VLEVEL ? p.valveLevel : p.patchVolume);
 const fxTexts = (c) => (fxParam(c) !== null ? typeOf(app.st.preset, fxBlock(c)).params[fxParam(c)]?.texts : c === FX.VDRIVE ? texts(driveText) : c === FX.VLEVEL ? texts(levelText, VALVE_LEVEL_MAX) : texts(patchText));
 const fxValue = (c, v) => pretty(String(fxTexts(c)?.[v] || v));
+// The preset as it sounds: with the values the footswitches have changed. The preset itself keeps its own (that is what is saved), and STATE sends those
+export function heard(f = fs) {
+  const p = app.st?.preset;
+  if (!p || comparing() || !f?.stomp || !f.switches || f.slot !== app.st.slot || !f.engaged?.some(Boolean)) return p;
+  const q = { ...p, on: [...p.on], p: p.p.map((x) => [...x]) };
+  f.switches.forEach((s, i) => {
+    if (!f.engaged[i]) return;
+    const c = s.ctl, b = fxBlock(c), k = fxParam(c);
+    if (k !== null) q.p[b][k] = s.value;
+    else if (b !== null) q.on[b] = p.on[b] ? 0 : 1;
+    else if (c === FX.VDRIVE) q.valveDrive = s.value;
+    else if (c === FX.VLEVEL) q.valveLevel = s.value;
+    else if (c === FX.VON) q.valveOn = !p.valveOn;
+    else if (c === FX.VOL) q.patchVolume = s.value;
+  });
+  return q;
+}
+// a setting changed here: the footswitch that had it lets go, as on the pedal
+function letGo(ctl) {
+  if (!fs?.switches || !fs.switches.some((s, i) => fs.engaged[i] && s.ctl === ctl)) return;
+  fs.engaged = fs.engaged.map((is, i) => is && fs.switches[i].ctl !== ctl);
+  renderFs();
+}
+// a slider in use: not moved under the hand
+const inUse = (el) => document.activeElement === el && (pendingParams.size > 0 || el.matches(":active"));
 /** a footswitch's assignment in words: { what, block (its tile, or null) } */
 export function switchText(s) {
   const c = s.ctl, b = fxBlock(c), k = fxParam(c);
@@ -85,6 +113,7 @@ function renderSwitch(i) {
     if (document.activeElement !== range) range.value = s.value;
     if (!$(`${id}out`).querySelector("input")) $(`${id}out`).textContent = fxValue(c, +range.value);
     range.setAttribute("aria-valuetext", fxValue(c, +range.value));
+    paintRange(range);
   }
 }
 function setSwitch(i, to) {
@@ -129,7 +158,7 @@ function renderFs() {
 }
 function setFs(set) {
   if (comparing()) return;
-  act(async () => { fs = await app.ed.footswitch(set); await sync(); renderFs(); renderTiles(); });
+  act(async () => { fs = await app.ed.footswitch(set); fs.slot = app.st.slot; await sync(); renderFs(); renderTiles(); renderPage(true); renderValve(); });
 }
 
 const formatDb = (db) => `${db > 0 ? "+" : ""}${db} dB`;
@@ -182,11 +211,11 @@ function paintRange(input) {
   input.style.setProperty("--p", `${(Number(input.value) - min) * 100 / (max - min)}%`);
 }
 function renderPatch() {
-  const p = app.st?.preset;
+  const p = heard();
   $("patchrow").hidden = p?.patchVolume === undefined;
   if (p?.patchVolume === undefined) return;
   const el = $("patchvolume");
-  if (document.activeElement !== el) el.value = p.patchVolume;
+  if (!inUse(el)) el.value = p.patchVolume;
   paintRange(el);
   const text = patchText(p.patchVolume);
   setText($("patchdb"), text);
@@ -195,13 +224,13 @@ function renderPatch() {
 }
 function renderValve() {
   renderPatch();
-  const row = $("valverow"), p = app.st?.preset;
+  const row = $("valverow"), p = heard();
   row.hidden = !app.ed?.hasValve || !p;
   if (row.hidden) return;
   const sw = $("valveon"), input = $("valvedrive"), on = p.valveOn ? "On" : "Off";
   sw.setAttribute("aria-checked", String(!!p.valveOn));
   sw.querySelector("span").textContent = on;
-  if (document.activeElement !== input) input.value = p.valveDrive;
+  if (!inUse(input)) input.value = p.valveDrive;
   paintRange(input);
   const db = driveText(+input.value);
   setText($("valvedb"), db);
@@ -209,7 +238,7 @@ function renderValve() {
   const level = $("valvelevel"), hasLevel = app.ed.hasValveLevel;
   $("valvedriverow").hidden = !p.valveOn;                 // (its settings show once it is on)
   $("valvelevelrow").hidden = !hasLevel || !p.valveOn;
-  if (hasLevel && document.activeElement !== level) level.value = (p.valveLevel - VALVE_LEVEL_UNITY) / 2;
+  if (hasLevel && !inUse(level)) level.value = (p.valveLevel - VALVE_LEVEL_UNITY) / 2;
   if (hasLevel) paintRange(level);
   const levelDb = formatDb(+level.value);
   setText($("valveleveldb"), levelDb);
@@ -220,6 +249,7 @@ export function setValveOn(on) {
   if (!app.ed?.hasValve || comparing()) return;
   return act(async () => {
     await app.ed.setOn(VALVE, on);
+    letGo(FX.VON);
     await sync();
   });
 }
@@ -233,6 +263,7 @@ export function sendParam(b, k, v) {
   else if (b === VALVE) app.st.preset[k === 0 ? "valveDrive" : "valveLevel"] = v;
   else app.st.preset.p[b][k] = v;
   pendingParams.set(`${b}/${k}`, { b, k, v });
+  letGo(b === PATCH ? FX.VOL : b === VALVE ? (k === 0 ? FX.VDRIVE : FX.VLEVEL) : fxSetOf(b, k));
   if (!sendingParam) flushParam();
 }
 // the edits of a slider have all reached the pedal, and its state is back
@@ -305,9 +336,9 @@ function fitCheck(b, before, after) {
 export function setOn(b, v) {
   if (comparing()) return undefined;
   const type = app.st.preset.type[b], was = !!app.st.preset.on[b];
-  return act(async () => { app.st.preset.on[b] = await app.ed.setOn(b, v); fitCheck(b, { on: was, type }, { on: app.st.preset.on[b], type }); await sync(); renderTiles(); renderPage(); });
+  return act(async () => { app.st.preset.on[b] = await app.ed.setOn(b, v); letGo(fxOnOf(b)); fitCheck(b, { on: was, type }, { on: app.st.preset.on[b], type }); await sync(); renderTiles(); renderPage(); });
 }
-export const toggle = (b) => setOn(b, !app.st.preset.on[b]);
+export const toggle = (b) => setOn(b, !heard().on[b]);
 export function setType(b, t) {
   if (comparing()) return undefined;
   const types = blk(b).types, n = types.length;
@@ -390,7 +421,7 @@ function renderHeader() {
 
 // ---- the chain ----
 function renderTiles() {
-  const box = $("tiles"), p = app.st.preset, had = box.contains(document.activeElement);
+  const box = $("tiles"), p = heard(), had = box.contains(document.activeElement);
   box.textContent = "";
   box.style.setProperty("--n", p.order.length); box.style.setProperty("--half", Math.ceil(p.order.length / 2));
   // routing on: the chain is two paths. A grid of columns (before the split, the longer branch, after the merge) and two rows; the tiles are put in it by lane
@@ -555,7 +586,7 @@ const paramChoices = (b, t, k, param) => choices(param);
 const optionOf = (opts, v) => opts.find((o) => v >= o.lo && v <= o.hi) || opts[0];
 
 function renderPage(fromPush) {
-  const b = app.focus, B = blk(b), p = app.st.preset, T = typeOf(p, b), is = !!p.on[b];
+  const b = app.focus, B = blk(b), p = heard(), T = typeOf(p, b), is = !!p.on[b];
   $("block").style.setProperty("--c", B.color);
   $("block").classList.toggle("off", !is);
   $("bname").textContent = B.title;
@@ -608,7 +639,7 @@ function renderPage(fromPush) {
       const step = (d) => h("button", { type: "button", class: "nudge", tabIndex: -1, "aria-label": `${param.title} ${d < 0 ? "down" : "up"} one step`,
         onclick: () => { const v = Math.max(0, Math.min(100, +ctl.value + d)); ctl.value = v; showVal(k); sendParam(b, k, v); } }, icon(d < 0 ? "minus" : "plus"));
       const range = ctl.type === "range", out = range && h("output", { class: "val", for: id });
-      if (range) typable(out, ctl, () => ({ name: param.title, texts: param.texts, value: () => app.st.preset.p[b][k], show: () => showVal(k),
+      if (range) typable(out, ctl, () => ({ name: param.title, texts: param.texts, value: () => +ctl.value, show: () => showVal(k),
         set: (v) => { ctl.value = v; sendParam(b, k, v); } }));
       const help = helpFor(B.label, T.name, param.name);
       box.append(h("div", { class: `prm${range ? "" : " one"}` },
@@ -630,7 +661,7 @@ function renderPage(fromPush) {
   emit("page");
 }
 function showVal(k) {
-  const c = $(`p${k}`), b = app.focus, p = app.st.preset, param = typeOf(p, b).params[k];
+  const c = $(`p${k}`), b = app.focus, p = heard(), param = typeOf(p, b).params[k];
   if (!c || !param) return;
   if (c.type === "range") {
     const v = +c.value, t = param.texts && param.texts[v];
@@ -656,11 +687,11 @@ export function initSound() {
   for (const [id, title, text] of [["patchname", "Patch volume", HELP.PATCH.VOLUME], ["drivename", "Valve Drive", HELP.VALVE.DRIVE], ["levelname", "Valve Level", HELP.VALVE.LEVEL]]) $(id).after(helpButton(title, text));
   $("patchvolume").oninput = (e) => { sendParam(PATCH, 0, +e.target.value); renderPatch(); };
   $("patchvolume").onblur = renderPatch;
-  typable($("patchdb"), $("patchvolume"), () => ({ name: "Patch volume", texts: texts(patchText), value: () => app.st.preset.patchVolume, show: renderPatch,
+  typable($("patchdb"), $("patchvolume"), () => ({ name: "Patch volume", texts: texts(patchText), value: () => heard().patchVolume, show: renderPatch,
     set: (v) => { $("patchvolume").value = v; sendParam(PATCH, 0, v); } }));
-  typable($("valvedb"), $("valvedrive"), () => ({ name: "Valve Drive", texts: texts(driveText), value: () => app.st.preset.valveDrive, show: renderValve,
+  typable($("valvedb"), $("valvedrive"), () => ({ name: "Valve Drive", texts: texts(driveText), value: () => heard().valveDrive, show: renderValve,
     set: (v) => { $("valvedrive").value = v; sendParam(VALVE, 0, v); } }));
-  typable($("valveleveldb"), $("valvelevel"), () => ({ name: "Valve Level", texts: texts(levelText, VALVE_LEVEL_MAX), value: () => app.st.preset.valveLevel, show: renderValve,
+  typable($("valveleveldb"), $("valvelevel"), () => ({ name: "Valve Level", texts: texts(levelText, VALVE_LEVEL_MAX), value: () => heard().valveLevel, show: renderValve,
     set: (v) => { $("valvelevel").value = (v - VALVE_LEVEL_UNITY) / 2; sendParam(VALVE, 1, v); } }));
   on("conn", () => { judged = null; soundSig = ""; runMeter(); });
   on("view", runMeter);
@@ -670,7 +701,7 @@ export function initSound() {
   $("type").addEventListener("blur", renderCosts);
   on("state", (o) => { if (!app.st) return; noteSound(); renderHeader(); renderValve(); if (!o.own) { renderTiles(); renderPage(o.push); } renderFs(); if (!o.own) refreshFs(); });
   on("compare", () => { renderHeader(); renderTiles(); renderPage(); renderFs(); renderValve(); });
-  $("valveon").onclick = () => setValveOn(!app.st.preset.valveOn);
+  $("valveon").onclick = () => setValveOn(!heard().valveOn);
   $("valvedrive").oninput = (e) => { sendParam(VALVE, 0, +e.target.value); renderValve(); };
   $("valvedrive").onblur = renderValve;
   $("valvelevel").oninput = (e) => { sendParam(VALVE, 1, +e.target.value * 2 + VALVE_LEVEL_UNITY); renderValve(); };
@@ -694,7 +725,7 @@ export function initSound() {
     $(`${id}set`).onchange = () => setSwitch(i, { ctl: +$(`${id}set`).value });
     $(`${id}act`).onchange = () => setSwitch(i, { momentary: $(`${id}act`).value === "1" });
     const range = $(`${id}val`), out = $(`${id}out`);
-    range.oninput = () => { out.textContent = fxValue(fs.switches[i].ctl, +range.value); range.setAttribute("aria-valuetext", out.textContent); };
+    range.oninput = () => { paintRange(range); out.textContent = fxValue(fs.switches[i].ctl, +range.value); range.setAttribute("aria-valuetext", out.textContent); };
     range.onchange = () => setSwitch(i, { value: +range.value });
     range.onblur = renderFs;
     typable(out, range, () => ({ name: "Change to", texts: fxTexts(fs.switches[i].ctl), value: () => +range.value, show: renderFs, set: (v) => { range.value = v; setSwitch(i, { value: v }); } }));

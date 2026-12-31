@@ -786,10 +786,11 @@ static void draw_types(void)           /* the type is being changed: the effect'
 }
 static void draw_edit(void)
 {
-    const int b = (int)ui_blk, t = PRESET.type[b], on = PRESET.on[b] != 0, np = ui_np(), item = (int)ui_item, pos = ui_pos_of(ui_blk);
+    const px_preset_t *h = ui_fx_view();               /* (with what a footswitch changes) */
+    const int b = (int)ui_blk, t = PRESET.type[b], on = h->on[b] != 0, np = ui_np(), item = (int)ui_item, pos = ui_pos_of(ui_blk);
     const int hp = ui_has_path(), pb = hp ? px_rt_branch_b(&PRESET, b) : 0;
     const int k[9] = {b, t, on, item, (int)ui_mode, pos, uc.status_kind, hp, pb};
-    if (!ui_page_due(SCR_EDIT, ui_sum(ui_sum(2166136261u, k, sizeof k), PRESET.p[b], PX_NPAR))) return;
+    if (!ui_page_due(SCR_EDIT, ui_sum(ui_sum(2166136261u, k, sizeof k), h->p[b], PX_NPAR))) return;
     ui_colors(ui_page_bg(), ui_page_fg());
     if (ui_mode == M_EDIT && !item) { draw_types(); return; }
     char s[40] = "";
@@ -799,7 +800,7 @@ static void draw_edit(void)
     const uint32_t top = ui_rows((uint32_t)(np + hp), item >= 2 ? (uint32_t)item - 2u : 0u);   /* (6 rows with PATH: the page scrolls) */
     for (int i = 0; i < np; i++) {
         if ((uint32_t)i < top || (uint32_t)i >= top + PG_ROWS) continue;
-        const int v = PRESET.p[b][i] > 100u ? 100 : PRESET.p[b][i];
+        const int v = h->p[b][i] > 100u ? 100 : h->p[b][i];
         char x[16];
         if (!px_param_text(b, t, i, v, x)) num3(x, (uint32_t)v);   /* "+5TH", "440 MS"... */
         ui_row((uint32_t)i - top, px_param_name(b, t, i), x, v, item != i + 2 ? RW_PLAIN : ui_mode == M_EDIT ? RW_EDIT : RW_SEL, 0);
@@ -831,7 +832,8 @@ static int ui_ve_st(uint32_t row) { return row != ui_item ? RW_PLAIN : ui_ve_on(
 static void ui_ve_turn(int dd, int fast)
 {
     if (!ui_ve_on()) { ui_item = ui_row_step(ui_item, ui_mode == M_PATCH ? 4u : 3u, dd); return; }
-    const int max = ui_mode == M_VALVE && ui_item == 2u ? (int)PX_VALVE_LEVEL_MAX : 100, v = (int)*ui_ve_val() + dd * (fast ? 5 : 1);
+    const int sw = fx_take(ui_mode == M_PATCH ? FX_VOL : ui_item == 1u ? FX_VDRIVE : FX_VLEVEL);
+    const int max = ui_mode == M_VALVE && ui_item == 2u ? (int)PX_VALVE_LEVEL_MAX : 100, v = (sw < 0 ? (int)*ui_ve_val() : sw) + dd * (fast ? 5 : 1);
     *ui_ve_val() = (uint8_t)(v < 0 ? 0 : v > max ? max : v);
 }
 static int ui_ve_cancel(void)          /* HOME: 1: an edit was ended (put back, unless another preset or scene came meanwhile) */
@@ -843,32 +845,34 @@ static int ui_ve_cancel(void)          /* HOME: 1: an edit was ended (put back, 
 }
 static void ui_valve_draw(void)
 {
-    const uint32_t k[5] = {PRESET.valve_on, PRESET.valve_drive, PRESET.valve_level, ui_item, (uint32_t)ui_ve_on()};
+    const px_preset_t *h = ui_fx_view();
+    const uint32_t k[5] = {h->valve_on, h->valve_drive, h->valve_level, ui_item, (uint32_t)ui_ve_on()};
     if (!ui_page_due(SCR_VALVE, ui_sum(2166136261u, k, sizeof k))) return;
     char drive[16] = "", level[16] = "";
-    b_num(drive, (unsigned)px_valve_drive_db(PRESET.valve_drive));
+    b_num(drive, (unsigned)px_valve_drive_db(h->valve_drive));
     b_str(drive, " DB");
-    global_db(level, (int)PRESET.valve_level - (int)PX_VALVE_LEVEL_UNITY);
+    global_db(level, (int)h->valve_level - (int)PX_VALVE_LEVEL_UNITY);
     ui_colors(UI_PAPER, C_INK);
-    ui_head("VALVE", ui_ve_on() ? UI_EDIT_HINT : ui_item ? "Push: edit" UI_DOT "FX: next" : "Push: on / off" UI_DOT "FX: next", 0, PRESET.valve_on ? HD_DOT : HD_NONE);
+    ui_head("VALVE", ui_ve_on() ? UI_EDIT_HINT : ui_item ? "Push: edit" UI_DOT "FX: next" : "Push: on / off" UI_DOT "FX: next", 0, h->valve_on ? HD_DOT : HD_NONE);
     ui_rows(3, 0);
-    ui_row(0, "VALVE", PRESET.valve_on ? "ON" : "OFF", -1, ui_ve_st(0), 0);
-    ui_row(1, "DRIVE", drive, PRESET.valve_drive, ui_ve_st(1), 0);
-    ui_row(2, "LEVEL", level, (int)PRESET.valve_level * 100 / (int)PX_VALVE_LEVEL_MAX, ui_ve_st(2), 0);
+    ui_row(0, "VALVE", h->valve_on ? "ON" : "OFF", -1, ui_ve_st(0), 0);
+    ui_row(1, "DRIVE", drive, h->valve_drive, ui_ve_st(1), 0);
+    ui_row(2, "LEVEL", level, (int)h->valve_level * 100 / (int)PX_VALVE_LEVEL_MAX, ui_ve_st(2), 0);
     ui_rows_end(3);
 }
 static void ui_patch_draw(void)
 {
-    const uint32_t k[4] = {PRESET.patch_volume, cur_preset, ui_item, (uint32_t)ui_ve_on()};
+    const px_preset_t *h = ui_fx_view();
+    const uint32_t k[4] = {h->patch_volume, cur_preset, ui_item, (uint32_t)ui_ve_on()};
     if (!ui_page_due(SCR_PATCH, ui_sum_str(ui_sum(2166136261u, k, sizeof k), PRESET.name))) return;
     char value[16] = "", s[32], q[41];
-    ui_db_tenths(value, ((int)PRESET.patch_volume - 50) * 3);
+    ui_db_tenths(value, ((int)h->patch_volume - 50) * 3);
     b_str(value, " DB");
     num2(s, cur_preset + 1u); b_str(s, "  "); b_str(s, ft_pretty(PRESET.name, q));
     ui_colors(UI_PAPER, C_INK);
     ui_head("PATCH", ui_ve_on() ? UI_EDIT_HINT : s, 0, HD_NONE);
     ui_rows(4, ui_item);
-    ui_row(0, "VOLUME", value, PRESET.patch_volume, ui_ve_st(0), 0);
+    ui_row(0, "VOLUME", value, h->patch_volume, ui_ve_st(0), 0);
     ui_row(1, "SCENES", ">", -1, ui_ve_st(1), 0);
     ui_row(2, "FOOTSWITCHES", ">", -1, ui_ve_st(2), 0);
     ui_row(3, "PATHS", PRESET.rt_split ? "ON >" : "OFF >", -1, ui_ve_st(3), 0);
@@ -1289,7 +1293,8 @@ static void ui_knob(int dd, int fast)
             if (px_type_made((int)ui_blk, type)) PRESET.p[ui_blk][PX_FRZ_K] = ui_frozen;
         } else if (ui_item >= 2u) {
             int k = (int)ui_item - 2;
-            int v = PRESET.p[ui_blk][k] + dd * (fast ? 5 : 1);
+            const int sw = fx_take(fx_set_of(ui_blk, (unsigned)k));   /* (on from the value shown) */
+            int v = (sw < 0 ? PRESET.p[ui_blk][k] : sw) + dd * (fast ? 5 : 1);
             if (v < 0) v = 0;
             if (v > 100) v = 100;
             PRESET.p[ui_blk][k] = (uint8_t)v;
@@ -1301,7 +1306,7 @@ static void ui_push(void)
     if (ui_mode == M_PATCH || ui_mode == M_VALVE) {
         if (ui_ve_on()) ve.on = 0;
         else if (ui_ve_val()) { ve.on = 1; ve.was = *ui_ve_val(); ve.slot = cur_preset; ve.scene = (uint8_t)ui_scene; }
-        else if (ui_mode == M_VALVE) PRESET.valve_on ^= 1u;
+        else if (ui_mode == M_VALVE) { const int sw = fx_take(FX_VON); PRESET.valve_on = !(sw < 0 ? PRESET.valve_on : sw); }   /* (away from what is shown) */
         else if (ui_item == 1u) ui_scenes_open();
         else if (ui_item == 3u) ui_paths_open();
         else ui_foot_open();
@@ -1311,7 +1316,7 @@ static void ui_push(void)
     if (ui_mode == M_CHAIN && ui_vsel_on()) { ui_ve_open(M_VALVE, 0); return; }
     if (ui_mode == M_CHAIN) { ui_mode = M_BLOCK; ui_item = 0; }
     else if (ui_mode == M_BLOCK) {
-        if (ui_item == 1u) PRESET.on[ui_blk] ^= 1u;
+        if (ui_item == 1u) { const int sw = fx_take(fx_on_of(ui_blk)); PRESET.on[ui_blk] = !(sw < 0 ? PRESET.on[ui_blk] : sw); }
         else if (ui_has_path() && ui_item == (uint32_t)(2 + ui_np())) {      /* PATH: A <-> B */
             if (ui_blk < 7u) PRESET.rt_b0 ^= (uint8_t)(1u << ui_blk); else PRESET.rt_b1 ^= (uint8_t)(1u << (ui_blk - 7u));
         } else ui_mode = M_EDIT;

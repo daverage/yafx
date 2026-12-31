@@ -139,7 +139,7 @@ Press **HOME + CAB** together to cycle the footswitch mode: **PATCH â†’ STOMP â†
   - **SETTING** (a block or Valve): ON / OFF or any of its settings.
   - **CHANGE TO**: the value the switch moves the setting to.
   - **ACTION**: **LATCH** changes it at a press and back at the next. **MOMENTARY** changes it only while you hold the switch.
-  - The switch plays on top of the preset. The saved value stays as it is, and the preset does not become edited by playing it. If you turn that setting yourself, or change scene, a latched switch is off again. A momentary switch uses press and release, so it has no double tap or hold. Each switch controls one setting; to change several at once, put a scene on it.
+  - The switch plays on top of the preset. The saved value stays as it is, and the preset does not become edited by playing it. The effect's page and the web editor show the value the switch has set. If you turn that setting yourself it goes on from there, and a latched switch is off again, as it is when you change scene. A momentary switch uses press and release, so it has no double tap or hold. Each switch controls one setting; to change several at once, put a scene on it.
   - Example: Drive, GAIN, CHANGE TO 85, MOMENTARY gives a push for a solo line that ends when you lift your foot.
 - **Quick assignment:** in STOMP mode hold a footswitch and tap a block button. MOD, AMP, CAB, DLY and REV step through their own blocks. Tapping FX cycles through Valve, all fourteen blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep the assignments.
 - **BYPASS** (also HOME + PUSH, in any mode): the dry guitar with every block off. The footer turns red (BYPASSED). Press again to return.

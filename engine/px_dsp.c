@@ -835,7 +835,8 @@ static void rc_dyn(px_engine *e)
     float sr = e->sr;
     const uint8_t *q = p->p[PX_B_GATE];
     e->gate_thr = db2lin(-80.0f + f01(q[0]) * 60.0f);
-    e->gate_close = e->gate_thr * 0.89125094f;  /* 1 dB of hysteresis */
+    e->gate_close = e->gate_thr * 0.70794578f;  /* 3 dB of hysteresis and a hold: with 1 dB and none a dying low note opened and closed the gate over and over, a crackle */
+    e->gate_hold = (unsigned)(0.050f * sr);
     e->gate_open_step = 1.0f / (0.0005f * sr);
     e->gate_rel = expf(-1.0f / (0.001f * (5.0f + f01(q[1]) * 495.0f) * sr));
 
@@ -2446,12 +2447,14 @@ static void hum_input(px_engine *e, float *x, int n)
  * locals; a block with several voices runs them one after the other over the run (a pass each), which leaves few
  * enough values alive for the registers. The operations on each sample, and their order, are the per-sample code's:
  * the output is the same, bit for bit (the engine's golden output). */
-static inline float noise_gate_gain(float x, float *env, float gain, int *open,
+static inline float noise_gate_gain(float x, float *env, float gain, int *open, unsigned *rem, unsigned hold,
                                     float threshold, float close, float step, float release)
 {
     const float a = px_abs(x);
     *env = a > *env ? a : a + (*env - a) * 0.9995f;
-    *open = *env > (*open ? close : threshold);
+    if (*env > (*open ? close : threshold)) { *open = 1; *rem = hold; }
+    else if (*rem) --*rem;
+    else *open = 0;
     if (*open) {
         const float next = gain + step;
         return next < 1.0f ? next : 1.0f;
@@ -2661,7 +2664,7 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
     float env = e->gate_env, g = e->gate_g;
     const float thr = e->gate_thr, rel = e->gate_rel;
     const float close = e->gate_close, step = e->gate_open_step;
-    int open = e->gate_open;
+    int open = e->gate_open; unsigned rem = e->gate_rem; const unsigned hold = e->gate_hold;
     if (on && e->suppressor.active)                   /* v98: the mode chosen once for the block */
         for (int k = 0; k < n; k++) xb[k] = (suppressor_sample(e, xb[k], sg[k], hf[k]) + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
     else if (on && e->tg.active)
@@ -2669,13 +2672,13 @@ static __attribute__((noinline)) void gate_run(px_engine *e, int on, float *xb, 
     else if (on && !px_type_retired(PX_B_GATE, e->cur.type[PX_B_GATE]))   /* (a reserved type: bypassed) */
         for (int k = 0; k < n; k++) {
             float x = xb[k];
-            g = noise_gate_gain(x, &env, g, &open, thr, close, step, rel);
+            g = noise_gate_gain(x, &env, g, &open, &rem, hold, thr, close, step, rel);
             x *= g;
             x += (k & 1) ? 1e-15f : -1e-15f;
             xb[k] = x * strim;
         }
     else for (int k = 0; k < n; k++) xb[k] = (xb[k] + ((k & 1) ? 1e-15f : -1e-15f)) * strim;
-    e->gate_env = env; e->gate_g = g; e->gate_open = open;
+    e->gate_env = env; e->gate_g = g; e->gate_open = open; e->gate_rem = rem;
     if (n > 0) e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;
 }
 static __attribute__((noinline)) void comp_run(px_engine *e, int swell, float *xb, int n, float strim)
@@ -2979,7 +2982,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
             if (p->on[PX_B_GATE] && e->suppressor.active) x = suppressor_sample(e, x, sg[k], hf[k]);
             else if (p->on[PX_B_GATE] && e->tg.active) x *= sg[k];
             else if (p->on[PX_B_GATE]) {
-                e->gate_g = noise_gate_gain(x, &e->gate_env, e->gate_g, &e->gate_open,
+                e->gate_g = noise_gate_gain(x, &e->gate_env, e->gate_g, &e->gate_open, &e->gate_rem, e->gate_hold,
                     e->gate_thr, e->gate_close, e->gate_open_step, e->gate_rel);
                 x *= e->gate_g;
             }

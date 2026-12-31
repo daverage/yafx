@@ -202,16 +202,20 @@ static int ed_set(const uint8_t *a, uint32_t n)
     uint32_t v = a[3];
     if (act == PX_PATCH_ACTION) {
         if (a[1] || a[2]) return 0;
+        fx_take(FX_VOL);                               /* (set by hand: a footswitch that had changed it lets go, also at the value the preset had) */
         v = PRESET.patch_volume = ed_pct(v);
     } else if (act == PX_VALVE_ACTION) {
+        if (a[1] < 2u) fx_take(a[1] ? FX_VON : a[2] ? FX_VLEVEL : FX_VDRIVE);
         if (a[1] == 0u && a[2] == 0u) v = PRESET.valve_drive = ed_pct(v);
         else if (a[1] == 0u && a[2] == 1u) v = PRESET.valve_level = (uint8_t)(v > PX_VALVE_LEVEL_MAX ? PX_VALVE_LEVEL_MAX : v);
         else if (a[1] == 1u) v = PRESET.valve_on = v != 0u;
         else return 0;
     } else if (a[1] == 0u) {
         if (a[2] >= PX_NPAR) return 0;
+        fx_take(fx_set_of(b, a[2]));
         v = PRESET.p[b][a[2]] = ed_pct(v);
     } else if (a[1] == 1u) {
+        fx_take(fx_on_of(b));
         v = PRESET.on[b] = (uint8_t)(v ? 1u : 0u);
     } else if (a[1] == 2u) {
         const uint32_t nt = (uint32_t)px_ntypes((int)b);
