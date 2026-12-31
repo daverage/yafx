@@ -332,7 +332,7 @@ static void fm1_fault(const fm1_crash_t *c)
 #define PH_DIR  (*(volatile uint32_t *)0x501C8u)
 #define ENC_MASK 0x3u      /* PC0=A, PC1=B */
 #ifndef OP_VERSION_NUM                  /* a test channel build (firmware/build.sh, OP_CHANNEL) sets its own number and tag */
-#define OP_VERSION_NUM "0.23.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
+#define OP_VERSION_NUM "0.24.0"  /* major.minor.patch from 0.9.0 (was v115 / build 1015): shown as v0.9.0, reported as PocketX_0.9.0 (tests/test_version_sync.mjs) */
 #endif
 #ifndef OP_TAG
 #define OP_TAG ""
@@ -681,6 +681,7 @@ static void fl_c1_leave(void)
 #endif
 static void ui_restore_shed(void) { a_unshed = 1; }
 
+#define ST_HI __attribute__((section(".bss.hi.st")))   /* the store's fourth scenes: the free end of the RAM code window (app.ld); the 96 KB RAM is full */
 #include "ui.h"
 static void load_preset(uint32_t i)
 {
@@ -704,7 +705,9 @@ static void nm_scan(void);
 /* px_usb.h's flash write ranges (FL_RANGE_OK) hold the store's regions exactly */
 typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u && ST_B + 0x2000u == PX_FL_STORE_HI &&
                                 ST_SCENE_A == PX_FL_SCENE_LO && ST_SCENE_B - ST_SCENE_A == ST_SCENE_SECS * 0x1000u &&
-                                ST_SCENE_B + ST_SCENE_SECS * 0x1000u == PX_FL_SCENE_HI) ? 1 : -1];
+                                ST_SCENE_B + ST_SCENE_SECS * 0x1000u == PX_FL_SCENE_HI &&
+                                ST_SCENE_D_A == PX_FL_SCENE_D_LO && ST_SCENE_D_B - ST_SCENE_D_A == ST_D_SECS * 0x1000u &&
+                                ST_SCENE_D_B + ST_D_SECS * 0x1000u == PX_FL_SCENE_D_HI) ? 1 : -1];
 #define NM_RAM __attribute__((section(".pool.tail.nm_cache")))
 #include "px_models.h"      /* the user's NAM captures in flash */
 typedef char px_fl_nam_check[(NM_BASE == PX_FL_NAM_LO && NM_END == PX_FL_NAM_HI) ? 1 : -1];

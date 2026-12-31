@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { ccParam, ccOn, ccToggle, ccType, ccTarget, toCc, fromCc, typeToCc, typeFromCc, decode, learn, resolve, action, cleanMappings, NBLK_CC, NPAR, PATCH } from "../docs/pxmidi.js";
 import { parseValue } from "../docs/edcore.js";
 import { Editor, sceneSounds, soundOf, clonePreset, planImport, parsePresetFile } from "../docs/pxedit.js";
+import { sceneSizes, sceneCount, sceneDefault, hasFourth, threeScenes, otherSounds, START_OK } from "../docs/pxscene.js";
 import { reading, othersLoad, loadWith, relief, pct, WARN_AT } from "../docs/edcost.js";
 import { COST_MEASURED, costFit } from "../docs/pxcost.js";
 import { soundDiff, History, describe } from "../docs/edhistory.js";
@@ -39,6 +40,7 @@ await check("every number of the map is unique, and ccTarget is its inverse", ()
   }
   assert.deepEqual(ccTarget(7), { kind: "master" });
   assert.deepEqual(ccTarget(3), { kind: "param", b: PATCH, k: 0 });
+  for (let k = 0; k < 4; k++) assert.deepEqual(ccTarget(116 + k), { kind: "scene", k });
   for (const free of [0, 6, 32, 38, 64, 98, 101, 120, 127]) assert.equal(ccTarget(free), null);
 });
 await check("values scale as the pedal's: 0..100 to 0..127 and back exactly", () => {
@@ -136,6 +138,21 @@ await check("the scenes' sounds from a patch: the default scene is the preset, t
   assert.deepEqual(s[2].on, [0, 1, 0, 0, 0, 0, 0, 0, 0, 0]); assert.equal(s[2].patchVolume, 63);
   assert.equal(sceneSounds({ ...q, sceneData: data(2 | 4) }).length, 2, "two scenes: C is left out");
   assert.equal(sceneSounds(sound()), null); assert.equal(sceneSounds({ ...q, sceneData: data(0) }), null);
+});
+await check("four scenes: the record's start byte, its lengths, and three of the four for an older pedal", () => {
+  const nb = 14, { sound: n, three, four } = sceneSizes(nb);
+  assert.deepEqual([three, four], [211, 311]);
+  assert.deepEqual([1, 3, 5, 6, 9, 12].map((s) => [sceneCount(s), sceneDefault(s)]), [[3, 1], [3, 3], [2, 1], [2, 2], [4, 1], [4, 4]]);
+  for (const s of [9, 12]) assert.ok(START_OK(s, true) && !START_OK(s, false));
+  for (const s of [0, 4, 7, 8, 13]) assert.ok(!START_OK(s, true));
+  const d = Array.from({ length: four }, (_, i) => i % 100), at = otherSounds(d, nb);
+  d[0] = 9;
+  assert.ok(hasFourth(d, nb)); assert.equal(at.length, 3); assert.equal(at[2].at, three + 10); assert.equal(at[2].types, three + 10 + n);
+  assert.deepEqual(threeScenes(d, nb), [1, ...d.slice(1, three)]); d[0] = 12; assert.equal(threeScenes(d, nb)[0], 3);
+});
+await check("a MIDI button per scene: a press selects it, letting go does nothing", () => {
+  const press = (value) => action({ tgt: { kind: "scene", k: 3 } }, value, { on: () => false, ntypes: () => 1 });
+  assert.deepEqual([press(127), press(64), press(63), press(0)], [{ do: "scene", s: 3 }, { do: "scene", s: 3 }, null, null]);
 });
 const cat = { blocks: Array.from({ length: 10 }, (_, b) => ({ label: `B${b}`, name: `BLOCK ${b}`, types: [{ name: "ONE" }, { name: "TWO" }] })) };
 cat.blocks[2] = { label: "PIT", name: "PITCH", types: [{ name: "DETUNE" }, { name: "POLY OCTAVE" }] };

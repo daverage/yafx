@@ -15,23 +15,25 @@
 enum {
     FX_ON = PX_NB0 * PX_NPAR,          /* 0 .. 49: setting k of block b (0..9), b * 5 + k; 50 .. 59: block b on / off */
     FX_VDRIVE = FX_ON + PX_NB0, FX_VLEVEL, FX_VON, FX_VOL, FX_PA, FX_PB, FX_BYP, FX_SCENE,
-    FX_SET2 = FX_SCENE + PX_SCENES,    /* 70 .. 89: the settings of the blocks after those, (b - 10) * 5 + k; 90 .. 93: them on / off */
-    FX_ON2 = FX_SET2 + (PX_NBLK - PX_NB0) * PX_NPAR, FX_N = FX_ON2 + PX_NBLK - PX_NB0
+    FX_SET2 = FX_SCENE + 3,            /* 70 .. 89: the settings of the blocks after those, (b - 10) * 5 + k; 90 .. 93: them on / off */
+    FX_ON2 = FX_SET2 + (PX_NBLK - PX_NB0) * PX_NPAR, FX_SCENE_D = FX_ON2 + PX_NBLK - PX_NB0,   /* 94: scene D (A, B, C: 67 .. 69) */
+    FX_N
 };
 static int fx_blk(unsigned c)          /* the block a control belongs to; -1: none */
 {
-    return c < FX_ON ? (int)(c / PX_NPAR) : c < FX_VDRIVE ? (int)(c - FX_ON) : c < FX_SET2 || c >= FX_N ? -1
+    return c < FX_ON ? (int)(c / PX_NPAR) : c < FX_VDRIVE ? (int)(c - FX_ON) : c < FX_SET2 || c >= FX_SCENE_D ? -1
          : (int)(c < FX_ON2 ? PX_NB0 + (c - FX_SET2) / PX_NPAR : PX_NB0 + c - FX_ON2);
 }
 static int fx_par(unsigned c) { return c < FX_ON ? (int)(c % PX_NPAR) : c >= FX_SET2 && c < FX_ON2 ? (int)((c - FX_SET2) % PX_NPAR) : -1; }   /* which of its settings; -1: not a setting */
 static unsigned fx_set_of(unsigned b, unsigned k) { return b < PX_NB0 ? b * PX_NPAR + k : FX_SET2 + (b - PX_NB0) * PX_NPAR + k; }
 static unsigned fx_on_of(unsigned b) { return b < PX_NB0 ? FX_ON + b : FX_ON2 + b - PX_NB0; }
-static int fx_is_scene(unsigned c) { return c >= FX_SCENE && c < FX_SCENE + PX_SCENES; }
+static int fx_scene(unsigned c) { return c >= FX_SCENE && c < FX_SET2 ? (int)(c - FX_SCENE) : c == FX_SCENE_D ? 3 : -1; }   /* which scene; -1: not one */
+static unsigned fx_scene_code(unsigned s) { return s < 3u ? FX_SCENE + s : FX_SCENE_D; }
 #define FX_WHAMMY 126u                 /* (ui_sw_view only: the older momentary Whammy / Feedback) */
 #define FX_NONE 127u
 #define FX_MOM  0x80u
 #define UI_FS_SET 16u                  /* ui_fs_get: the footswitch has an assignment of this kind */
-typedef char fx_codes_check[(FX_ON == 50 && FX_SET2 == 70 && FX_ON2 == 90 && FX_N == 94) ? 1 : -1];   /* (stored and on the wire: never renumber) */
+typedef char fx_codes_check[(FX_ON == 50 && FX_SET2 == 70 && FX_ON2 == 90 && FX_SCENE_D == 94 && PX_SCENES == 4u) ? 1 : -1];   /* (stored and on the wire: never renumber) */
 
 static struct { uint8_t on, ctl, base, type, scene; } fxs[2];   /* engaged: by which assignment, the value and type PRESET had, the scene it was in */
 static uint8_t fx_loads;                                        /* counts the presets loaded: a page still editing the one before */
@@ -94,7 +96,7 @@ static void ui_fx_release(int i)       /* back to the preset's own; a momentary 
     fxs[i].on = 0;
     if (c == FX_BYP) ui_byp = ui_stomp ? fxs[i].base : 0u;
     else if ((c == FX_PA || c == FX_PB) && PRESET.rt_split) ui_pmute = (uint8_t)((ui_pmute & ~(1u << (c - FX_PA))) | fxs[i].base << (c - FX_PA));
-    else if (fx_is_scene(c) && ui_scene == c - FX_SCENE) ui_scene_select(fx_back[i]);   /* (another scene chosen meanwhile stays) */
+    else if (fx_scene(c) >= 0 && ui_scene == fx_scene(c)) ui_scene_select(fx_back[i]);   /* (another scene chosen meanwhile stays) */
 }
 static void ui_fx_reset(void)          /* another preset is loaded: nothing engaged; what a held switch did outside the preset is undone */
 {
@@ -112,8 +114,8 @@ static void ui_fx_press(int i)         /* a latching one: pressed again, it goes
     const unsigned c = fx_ctl(i);
     const int mom = fx_mom(i);
     if (!fx_has(i) || (mom && fxs[i].on)) return;
-    if (fx_is_scene(c)) {
-        const uint8_t to = (uint8_t)(c - FX_SCENE), was = ui_scene;
+    if (fx_scene(c) >= 0) {
+        const uint8_t to = (uint8_t)fx_scene(c), was = ui_scene;
         if (!ui_scene_start || to >= ui_scene_count) return;
         if (was != to) { fx_back[i] = was; ui_scene_select(to); if (mom) { fxs[i].on = 1; fxs[i].ctl = (uint8_t)c; } }
         else if (!mom) ui_scene_select(fx_back[i] < ui_scene_count ? fx_back[i] : ui_scene_start - 1u);
@@ -149,7 +151,7 @@ static uint32_t ui_fs_get(int i);
 static uint32_t ui_fs_act(int i)       /* the block, or other thing, the footswitch turns on and off: ui_fs_get's codes, and PX_ACT_NEW's for a block that has none there */
 {
     const unsigned c = fx_ctl(i);
-    return fx_has(i) && !fx_mom(i) && c >= FX_ON2 && c < FX_N ? px_act_of((unsigned)fx_blk(c)) : ui_fs_get(i);
+    return fx_has(i) && !fx_mom(i) && c >= FX_ON2 && c < FX_SCENE_D ? px_act_of((unsigned)fx_blk(c)) : ui_fs_get(i);
 }
 static void ui_fs_put(int i, uint32_t t);
 static unsigned ui_sw_view(int i, int *mom, unsigned *val)

@@ -79,7 +79,7 @@ const shown = () => ({ blocks: app.cat.blocks.map((B) => ({ name: B.title, types
 const words = (e) => `${describe(e, shown(), (b, k, a, z) => {
   const t = app.st.preset.type[b], q = blk(b).types[t]?.params[k];
   return `${blk(b).title} ${q ? q.title.toLowerCase() : "setting"} ${valueText(b, t, k, a)} → ${valueText(b, t, k, z)}`;
-})}${app.st.scenes?.start ? ` (scene ${"ABC"[e.scene]})` : ""}`;
+})}${app.st.scenes?.start ? ` (scene ${"ABCD"[e.scene]})` : ""}`;
 
 function render() {
   for (const [id, list, what, keys] of [["undo", hist.undo, "Undo", "Ctrl or ⌘ + Z"], ["redo", hist.redo, "Redo", "Ctrl or ⌘ + Shift + Z"]]) {

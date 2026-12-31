@@ -308,6 +308,7 @@ function renderScenes() {
   $("sceneactive").hidden = $("scenetune").hidden = !enabled;
   $("scenecontrols").hidden = !enabled || $("scenetune").getAttribute("aria-expanded") !== "true";
   $("scenecountrow").hidden = !app.ed?.hasSceneCount;
+  for (const o of $("scenecount").options) o.hidden = o.disabled = o.value === "4" && !app.ed?.hasFourScenes;
   $("scenecount").value = s.count;
   if (document.activeElement !== $("scenename") || Number($("scenename").dataset.scene) !== s.active) {
     $("scenename").value = s.names[s.active] || "";
@@ -316,7 +317,7 @@ function renderScenes() {
   for (const button of $("sceneactive").children) {
     const index = Number(button.value), name = s.names[index];
     button.hidden = index >= s.count;
-    button.textContent = name ? `${"ABC"[index]} · ${name}` : "ABC"[index];
+    button.textContent = name ? `${"ABCD"[index]} · ${name}` : "ABCD"[index];
     button.setAttribute("aria-pressed", String(index === s.active));
     button.title = index + 1 === s.start ? "Default scene" : "";
   }
@@ -324,7 +325,7 @@ function renderScenes() {
     for (const option of $(id).options) {
       if (!option.value) continue;
       const index = Number(option.value), name = s.names[index];
-      option.textContent = name ? `${"ABC"[index]} · ${name}` : "ABC"[index];
+      option.textContent = name ? `${"ABCD"[index]} · ${name}` : "ABCD"[index];
       option.hidden = index >= s.count;
       option.disabled = option.hidden || (id === "scenecopy" && index === s.active);
     }

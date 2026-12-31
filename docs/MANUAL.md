@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.23.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.24.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -131,11 +131,11 @@ Press **HOME + CAB** together to cycle the footswitch mode: **PATCH → STOMP �
 |---|---|---|
 | PATCH | previous preset | next preset |
 | STOMP | what you assign to it: any setting, effect, Valve, path, bypass or scene | the same, with its own assignment |
-| SCENE | previous scene | next scene (A to C, wrapping) |
+| SCENE | previous scene | next scene (through the scenes in use, wrapping) |
 
 - **Both footswitches** open the tuner (the first changes the preset at once, as always; the second, within about 0.15 s, changes it back and opens the tuner). Press any switch to leave. In SCENE mode use **hold HOME** instead.
 - **Any setting on a footswitch:** open Patch settings → Footswitches → **LEFT** or **RIGHT**.
-  - **CONTROL**: a block, VALVE, VOLUME (the patch volume), BYPASS, PATH A, PATH B or, on a patch with scenes, SCENE A, B or C.
+  - **CONTROL**: a block, VALVE, VOLUME (the patch volume), BYPASS, PATH A, PATH B or, on a patch with scenes, SCENE A, B, C or D.
   - **SETTING** (a block or Valve): ON / OFF or any of its settings.
   - **CHANGE TO**: the value the switch moves the setting to.
   - **ACTION**: **LATCH** changes it at a press and back at the next. **MOMENTARY** changes it only while you hold the switch.
@@ -155,7 +155,8 @@ From PLAY press **HOME**, then **FX**: the Patch page.
 ![The Patch settings page](manual/08-patch.png)
 
 - **Volume:** balances this preset against the others, -15 to +15 dB in 0.3 dB steps (50 = 0 dB). It is independent of any effect.
-- **Scenes:** turn them on in the web editor's Sound page (it copies the current sound to A, B and C). A scene has its own on/off states, settings, Valve level and patch volume; models and routing are shared (a scene may change the effect type within a block since 0.19.0). Set **Scene Count** to 2 to use only A and B. A, B and C can always be recalled from the editor; on the pedal use SCENE mode.
+- **Scenes:** turn them on in the web editor's Sound page (it copies the current sound to A, B and C). A scene has its own on/off states, settings, Valve level and patch volume; models and routing are shared (a scene may change the effect type within a block since 0.19.0). **Scene Count** says how many you use: 2 (A and B), 3 or 4 (A to D). A new D starts as the sound that is playing. A scene you hide keeps its sound and comes back when you raise the count. Recall any scene from the editor; on the pedal use SCENE mode, a footswitch set to a scene, or MIDI.
+- **A MIDI button for each scene:** Control Change **116, 117, 118 and 119** select scene A, B, C and D, so a foot controller with four buttons can have one each. Set each button to send its number with the value 127, as a momentary switch or as one that always sends 127. A value under 64 does nothing, so a latching button that sends 127 and 0 in turn works only at every second press. [More about MIDI](MIDI.md#scenes)
 - **Footswitches:** the double-tap and hold actions described above.
 - **Paths (0.19.0):** parallel routing, described in the next section.
 

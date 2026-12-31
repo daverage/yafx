@@ -64,6 +64,7 @@ enum { PXM_NONE, PXM_ON, PXM_TOGGLE, PXM_TYPE, PXM_PARAM, PXM_MASTER };
 typedef struct { uint8_t kind, blk, k; } px_cc_t;
 #define PXM_CC_PATCH_VOL 3u                            /* the preset's patch volume */
 #define PXM_CC_MASTER 7u
+#define PXM_CC_SCENE0 116u                             /* 116..119: scene A, B, C, D (px_midi_scene) */
 #define PXM_NB 12u                                     /* the blocks the map has numbers for: 0..11 (DELAY and REVERB have none) */
 #define PXM_CC_TOGGLE0 8u                              /* 8..19: block b flips on value 0, in the block order of 20..31 */
 #define PXM_CC_ON0    20u                              /* 20..31: block b on/off */
@@ -129,6 +130,10 @@ static px_midi_msg_t px_midi_decode(const px_midi_cfg_t *cfg, uint32_t pkt)
     m.d2 = (uint8_t)(cin == 0xBu ? d2 : 0);
     return m;
 }
+
+/* The scene a Control Change asks for (0..3), or -1. Each scene has a number of its own, so each button of a foot controller can be one; 64 and above selects it,
+ * and the 0 that a button sends when it is let go does nothing */
+static int px_midi_scene(uint32_t cc, uint32_t val) { return cc >= PXM_CC_SCENE0 && cc < PXM_CC_SCENE0 + 4u && val >= 64u ? (int)(cc - PXM_CC_SCENE0) : -1; }
 
 /* A Control Change on the preset. Returns 1 when the sound changed. `master` (0..100) is set for CC 7 (a change
  * is reported through *master_set). Numbers outside the map change nothing (modulation wheel, sustain, "all notes

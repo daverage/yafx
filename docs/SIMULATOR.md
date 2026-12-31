@@ -211,7 +211,7 @@ curl -s -X POST localhost:8766/api/sysex -d 'f0 7d 4f 50 01 f7'  # the editor pr
 
 The flash is a file (`build/sim/flash.bin`, or `--flash`). The pedal writes it after every change, whole or not at all,
 so a session survives a restart, a crash and Ctrl-C. Save a preset (hold PUSH, turn the knob, PUSH), stop the simulator,
-start it again: the preset is there. `POST reset` or `--reset` starts again from the factory presets. The file is a 1 MiB image; only its preset area (0xF0000 to 0xF4000) is ever written.
+start it again: the preset is there. `POST reset` or `--reset` starts again from the factory presets. The file is a 1 MiB image; only its preset area (0xC0000 to 0xE0000, and 0xF4000 to 0xFC000 for frozen amps and fourth scenes) is ever written.
 
 ## The installer
 

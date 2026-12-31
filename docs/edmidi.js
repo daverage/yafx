@@ -3,10 +3,10 @@
 // current preset; controls learned from another MIDI device (a foot controller on this computer), which this page
 // passes on to the pedal as editor commands while it is open; and a monitor of what arrives. docs/MIDI.md, docs/pxmidi.js.
 
-import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog, toggle, madeType } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, act, confirmDialog, toggle, madeType } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
-import { selectPreset, stepPreset } from "./edpresets.js";
-import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR, NBLK_CC, PATCH } from "./pxmidi.js";
+import { selectPreset, stepPreset, refreshState } from "./edpresets.js";
+import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR, NBLK_CC, PATCH, CC_SCENE0 } from "./pxmidi.js";
 
 const KEY = "openpocket-midi-v1";
 let cfg = { mappings: [], pc: true };
@@ -24,6 +24,7 @@ function saveCfg() { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...c
 // ---- names ----
 function tgtName(t) {
   if (t.b === PATCH) return "Patch volume";
+  if (t.kind === "scene") return `Scene ${"ABCD"[t.k]}`;
   if (t.kind === "preset") return t.step > 0 ? "Next preset" : "Previous preset";
   const B = blk(t.b);
   if (t.kind === "on") return `${B.title} on / off`;
@@ -39,6 +40,7 @@ function pedalMeaning(m) {
   const t = ccTarget(m.cc, app.cat?.blocks?.length || undefined);
   if (!t) return "not in the pedal's map";
   if (t.kind === "master") return "Master volume";
+  if (t.kind === "scene") return !app.ed?.hasFourScenes ? "not in this firmware's map" : m.value < 64 ? `${tgtName(t)}: the switch released, nothing to do` : tgtName(t);
   if (t.kind === "toggle") return `${blk(t.b).title} flips (on value 0)`;
   return tgtName(t);
 }
@@ -82,8 +84,14 @@ function fromController(input, data) {
     if (a.do === "param") { sendParam(a.b, a.k, a.v); redrawSoon(); }
     else if (a.do === "on") setOn(a.b, a.v);
     else if (a.do === "type") { if (a.t !== app.st.preset.type[a.b]) setType(a.b, a.t); }
+    else if (a.do === "scene") selectScene(a.s);
     else if (a.do === "preset") stepPreset(a.step, { ask: false });
   }
+}
+function selectScene(s) {
+  const sc = app.st?.scenes;
+  if (!sc?.start || s >= sc.count || s === sc.active) return;   // (no such scene in this patch: nothing, as on the pedal)
+  act(async () => { if (await app.ed.scene(2, s)) throw new Error("scene change refused"); await refreshState(); });
 }
 // a knob turned on the controller sends a stream: the sections redraw once per frame
 let redraw = 0;
@@ -273,6 +281,8 @@ function renderMap() {
         : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}${has ? `: the pedal stores CC ${ccParam(b, k)} and ignores it` : ""}.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: has ? `CC ${ccParam(b, k)}` : "" })))));
   });
   rows.unshift(h("tr", {}, h("th", { scope: "row" }, h("div", { class: "cc-t" }, h("b", { text: "Patch" }))), h("td"), h("td"), h("td", {}, cell({ kind: "param", b: PATCH, k: 0 }, "Patch volume", 3))));
+  if (app.ed?.hasScenes) rows.unshift(h("tr", {}, h("th", { scope: "row" }, h("div", { class: "cc-t" }, h("b", { text: "Scenes" }))), h("td"), h("td"),
+    [..."ABCD"].slice(0, app.ed.hasFourScenes ? 4 : 3).map((l, k) => h("td", {}, cell({ kind: "scene", k }, `Scene ${l}`, app.ed.hasFourScenes ? CC_SCENE0 + k : null)))));
   const learned = cfg.mappings;
   el.append(
     h("div", { class: "card-head" }, h("h2", { id: "midimap-h", text: "Controls" })),
@@ -289,7 +299,7 @@ function renderMap() {
     h("div", { class: "cc-wrap" }, h("table", { class: "cc" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col", text: "Block" }), h("th", { scope: "col", text: "Switch" }), h("th", { scope: "col", text: "Type" }), h("th", { scope: "col", colSpan: NPAR, text: `Settings in ${cur}` }))),
       h("tbody", {}, rows))),
-    h("p", { class: "dim small", text: "CC 7 is the master volume. Values: a setting is 0 to 127 for 0 to 100; a switch is on from 64; a flip number acts on value 0, so a footswitch that sends 127 then 0 flips once." }),
+    h("p", { class: "dim small", text: "CC 7 is the master volume. Values: a setting is 0 to 127 for 0 to 100; a switch is on from 64; a flip number acts on value 0, so a footswitch that sends 127 then 0 flips once. A scene is selected from 64 up: give each button of a foot controller its own number." }),
     h("h3", { text: "Learned controls" }),
     learned.length ? h("div", { class: "learned", id: "learned" }, learned.map((m) => {
       const where = h("select", { "aria-label": `Where ${srcName(m.src)} works`, onchange: () => { m.slot = where.value === "all" ? null : +where.value; saveCfg(); renderMap(); } },

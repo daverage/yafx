@@ -6,7 +6,7 @@ import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slo
 import { costPct, costMax, costFit } from "./pxcost.js";
 import { LOAD_LIMIT, WARN_AT, clockScale, reading, loadWith, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
-import { PATCH, VALVE, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION, FX, actOf, blockOfAct, fxBlock, fxParam, fxSetOf, fxOnOf, fxScene } from "./pxedit.js";
+import { PATCH, VALVE, VALVE_ACTION, VALVE_LEVEL_MAX, VALVE_LEVEL_UNITY, WHAMMY_ACTION, FX, actOf, blockOfAct, fxBlock, fxParam, fxSetOf, fxOnOf, fxScene, fxSceneCode } from "./pxedit.js";
 import { aboutFor } from "./edabout.js";
 import { badgeTiles, renderRoute } from "./edroute.js";
 import { lanes, fromLanes, dropInto, moveSplit, moveMerge } from "./pxroute.js";
@@ -82,7 +82,7 @@ export function switchText(s) {
   const c = s.ctl, b = fxBlock(c), k = fxParam(c);
   const what = k !== null ? `${blk(b).title}: ${typeOf(app.st.preset, b).params[k]?.title || `setting ${k + 1}`}` : b !== null ? blk(b).title
     : { [FX.VDRIVE]: "Valve: Drive", [FX.VLEVEL]: "Valve: Level", [FX.VON]: "Valve", [FX.VOL]: "Patch volume", [FX.PA]: "Path A", [FX.PB]: "Path B", [FX.BYP]: "Bypass" }[c]
-    || (c < FX.NONE ? `Scene ${"ABC"[fxScene(c)]}` : "Nothing");
+    || (c < FX.NONE ? `Scene ${"ABCD"[fxScene(c)]}` : "Nothing");
   return { what, block: b, value: c < FX.NONE && fxHasValue(c) ? fxValue(c, s.value) : "" };
 }
 const fxStart = (c) => (fxHasValue(c) && fxNow(c) * 2 <= fxMax(c) ? fxMax(c) : 0);   // (as the pedal: away from the value the patch has)
@@ -96,7 +96,7 @@ function renderSwitch(i) {
   const [id, side] = SIDES[i], s = fs.switches[i], c = s.ctl, whammy = fs[side] === WHAMMY_ACTION, scenes = app.st?.scenes?.start ? app.st.scenes.count || 3 : 0;
   const g = whammy ? "w" : fxGroup(c), shown = Math.max(scenes, fxScene(c) !== null ? fxScene(c) + 1 : 0);
   options($(id), [[String(FX.NONE), "Nothing"], ...app.cat.blocks.map((B, b) => [`b${b}`, B.title]), ["v", "Valve"], [String(FX.VOL), "Patch volume"], [String(FX.BYP), "Bypass (dry guitar)"],
-    [String(FX.PA), "Path A"], [String(FX.PB), "Path B"], ...["A", "B", "C"].slice(0, shown).map((n, k) => [String(FX.SCENE + k), `Scene ${n}`]), ...(whammy ? [["w", whammyOption()[0][1]]] : [])], g);
+    [String(FX.PA), "Path A"], [String(FX.PB), "Path B"], ...[..."ABCD"].slice(0, shown).map((n, k) => [String(fxSceneCode(k)), `Scene ${n}`]), ...(whammy ? [["w", whammyOption()[0][1]]] : [])], g);
   const set = fxBlock(c) !== null || g === "v";
   $(`${id}setrow`).hidden = whammy || !set;
   if (set && !whammy) {

@@ -576,6 +576,41 @@ static int overhaul(const char *d)
     tap(UB_FSUP);
     CHECK(ui_scene == 0, "right switch toggles B to A in two-scene mode");
     full(); shot(d, "play_two_scenes");
+    /* four scenes: a new D has the sound that plays, the switches go round all four, hiding it keeps it */
+    hold(0, 500);                     /* (past the double tap of the switches above) */
+    PRESET.patch_volume = 33;
+    ui_scene_set_count(4);
+    CHECK(ui_scene_count == 4 && ui_sounds[3].volume == 33 && !strcmp(ui_scene_names[3], ""), "Scene Count 4: D starts as the sound that plays");
+    tap(UB_FSDN); CHECK(ui_scene == 3, "left switch goes from A to D");
+    PRESET.patch_volume = 44; full(); shot(d, "play_scene_d");
+    tap(UB_FSUP); CHECK(ui_scene == 0 && PRESET.patch_volume == 33, "right switch goes from D to A");
+    ui_scenes_open(); sc.row = SC_COUNT; ui_scenes_push();
+    CHECK(sc.editing && sc.value == 4, "Scene Count shows 4");
+    ui_turn(1, 0); CHECK(sc.value == 4 || sc.value == 2, "Scene Count stays within 2 to 4");
+    sc.value = 4; ui_turn(-1, 0); CHECK(sc.value == 3, "Scene Count: 4 to 3"); ui_turn(-1, 0); CHECK(sc.value == 2, "3 to 2"); ui_turn(1, 0); CHECK(sc.value == 3, "2 to 3"); ui_turn(1, 0); CHECK(sc.value == 4, "3 to 4");
+    tap(UB_PUSH); full(); CHECK(as_drawn_whole(), "Scene Count 4, drawn"); shot(d, "scene_count_four");
+    ui_home(); ui_scene_set_count(3); ui_scene_set_count(4);
+    CHECK(ui_sounds[3].volume == 44, "D hidden and shown again keeps its sound");
+    {   /* packed and loaded again with each scene as the default */
+        px_preset_t base; px_scene_record rec;
+        for (unsigned def = 1; def <= 4; def++) {
+            ui_scene_start = (uint8_t)def; ui_scene_select(0); ui_scene_pack(&base, &rec);
+            CHECK(rec.start == (8u | def), "four scenes: the start byte");
+            PRESET = base; ui_scene_load(&rec);
+            CHECK(ui_scene == def - 1u && ui_scene_count == 4 && ui_sounds[3].volume == 44 && ui_sounds[0].volume == 33 && ui_sounds[2].volume == 72, "four scenes: packed and loaded, each scene has its own sound");
+        }
+        ui_scene_select(3); ui_scene_set_count(3);
+        CHECK(ui_scene == 0 && ui_scene_start == 1, "D hidden while it plays and is the default: A");
+        ui_scene_set_count(4);
+    }
+    {   /* a footswitch that controls scene D */
+        ui_scene_select(1); ui_scene_mode = 0; ui_stomp = 1; hold(0, 500);
+        ui_fx[0] = (uint8_t)(fx_scene_code(3)); ui_fx[1] = 0;
+        CHECK(fx_scene(fx_scene_code(3)) == 3 && fx_scene(FX_NONE) < 0, "scene D's control number");
+        char t[40] = ""; ui_sw_text(t, 0); CHECK(!strcmp(t, "SCENE D"), "a footswitch's text: SCENE D");
+        tap(UB_FSDN); CHECK(ui_scene == 3, "a footswitch that controls SCENE D selects it");
+        ui_fx[0] = ui_fx[1] = 0xFF; ui_stomp = 0; ui_home();
+    }
     ui_scene_mode = 0;
     st_reset(scene_slot); st_gen++; load_preset(scene_slot);
     /* F17: SYN's page is SYNTH. v50 gave NOISE GATE a second model (SMART GATE), so no block has a single
@@ -666,7 +701,7 @@ static int gestures(void)
     hold(0, 300); hold(1u << UB_FSDN, 60); hold(0, 400);
     GCHECK(ui_mode != M_TUNER, "SCENE mode: a switch leaves the tuner");
     ui_gs[1] = 0xFF; { const unsigned sc = ui_scene; hold(1u << UB_FSDN, 900); hold(0, 400);
-    GCHECK(ui_scene == (sc + PX_SCENES - 1u) % PX_SCENES, "SCENE mode: no hold gesture set: the press's step stands"); }
+    GCHECK(ui_scene == (sc + ui_scene_count - 1u) % ui_scene_count, "SCENE mode: no hold gesture set: the press's step stands"); }
     ui_scene_switches(0);
     /* The default follows both footswitches; an explicit Off is distinct. */
     load_preset(9); cur_preset = 9; ui_stomp = 1; hold(0, 500);

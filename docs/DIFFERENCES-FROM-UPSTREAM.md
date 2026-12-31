@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at 0.23.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
+repository at 0.24.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -18,7 +18,7 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 
 ## At a glance
 
-| | Original (v42) | YAFX (0.23.0) |
+| | Original (v42) | YAFX (0.24.0) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation; amps, cabinets, delay and reverb beside them |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 14 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, amp, cab, EQ, modulation, delay, reverb. A separate Valve input stage sits ahead of them |
@@ -32,7 +32,7 @@ does not have is your own cabinet impulse responses and the original's pitch-tra
 | Boosts | none as a block | Boost / Preamp block: Range Master, EP Boost, Maximizer, Enhance, Acoustic Pre, Signature, BMBoost |
 | Presets | 24 factory, 28 user | 31 factory, 21 initially blank (52 slots in both) |
 | Footswitches | Patch mode only | Patch, Stomp and Scene modes, saved per patch, with hold and double-tap actions editable on the pedal |
-| Scenes | none | Two or three per patch |
+| Scenes | none | Two, three or four per patch, each with a MIDI number of its own |
 | Global settings | none | Leveller, five-band EQ, input high-pass, hum filter, limiter |
 | Web editor | Presets, NAM and IR library, TONE3000 | Presets, scenes, footswitch actions, your NAM captures, global settings, Stage view with a large display and tuner, MIDI learn, JSON backup |
 | USB | MIDI, USB audio | MIDI, USB audio, and a reamp mode for testing effects on the pedal itself |
@@ -77,7 +77,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Original OpenPocket presets are not compatible with YAFX.** Back up your presets from the original editor and rebuild your sounds in YAFX. The reverse direction is also incompatible.
-- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.23.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
+- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.24.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
 - **Keep the official firmware file** for your pedal. The installer takes the pedal back to it. See
   [RESCUE.md](RESCUE.md) if a pedal will not boot.
 - **Going back to the original** is also an install from the original's installer page. Your presets from this

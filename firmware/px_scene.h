@@ -2,9 +2,10 @@
 #pragma once
 #include <stddef.h>
 
-#define PX_SCENES 3u
+#define PX_SCENES 4u
 #define PX_SCENE_NAME 10u
 #define PX_SCENE_TWO 4u
+#define PX_SCENE_FOUR 8u
 
 typedef struct {
     uint8_t on[2];
@@ -12,19 +13,29 @@ typedef struct {
     uint8_t valve_on, valve_drive, valve_level, volume;
 } px_scene_sound;
 
-typedef struct {
-    /* Zero means scenes are disabled, otherwise the default scene plus one.
-     * PX_SCENE_TWO marks an enabled patch with C hidden. Its sound stays in other[].
-     * The default sound lives in the ordinary preset record. */
-    uint8_t start;
-    char name[PX_SCENES][PX_SCENE_NAME];
-    px_scene_sound other[PX_SCENES - 1u];
-} px_scene_record;
+/* What a patch has beside its preset, as it was with three scenes: in flash and in the preset files it is still this, so older stores and files read as they are. */
+#define PX_SCENE_BASE \
+    /* Zero means scenes are disabled, otherwise the default scene plus one. \
+     * PX_SCENE_TWO marks an enabled patch with C and D hidden, PX_SCENE_FOUR one with D in use (its default is 1..4); neither: three scenes. \
+     * A hidden scene's sound stays. The default sound lives in the ordinary preset record. */ \
+    uint8_t start; \
+    char name[3][PX_SCENE_NAME]; \
+    px_scene_sound other[2];
+typedef struct { PX_SCENE_BASE } px_scene_base;
+/* the fourth scene: D's name, and the third of the sounds that are not the default's (D's, or C's when D is the default). Without types of its own (all zero): there is none */
+typedef struct { char name[PX_SCENE_NAME]; px_scene_sound sound; } px_scene_fourth;
+typedef struct { PX_SCENE_BASE px_scene_fourth d; } px_scene_record;
+typedef char px_scene_layout[(offsetof(px_scene_record, d) == sizeof(px_scene_base) && sizeof(px_scene_record) == sizeof(px_scene_base) + sizeof(px_scene_fourth)) ? 1 : -1];
+#define PX_SCENE_NAME_AT(r, i) ((i) < 3u ? (r)->name[i] : (r)->d.name)          /* scene i's name */
+#define PX_SCENE_OTHER_AT(r, i) ((i) < 2u ? &(r)->other[i] : &(r)->d.sound)     /* the i-th sound (0..2) that is not the default's */
 
 static inline int px_scene_start_valid(unsigned start)
 {
-    return start <= PX_SCENES || start == (PX_SCENE_TWO | 1u) || start == (PX_SCENE_TWO | 2u);
+    return start <= 3u || start == (PX_SCENE_TWO | 1u) || start == (PX_SCENE_TWO | 2u) || (start > PX_SCENE_FOUR && start <= PX_SCENE_FOUR + 4u);
 }
+static inline unsigned px_scene_count(unsigned start) { return start & PX_SCENE_FOUR ? 4u : start & PX_SCENE_TWO ? 2u : 3u; }
+static inline unsigned px_scene_default(unsigned start) { return start & PX_SCENE_FOUR ? start & 7u : start & 3u; }   /* plus one; 0: disabled */
+static inline uint8_t px_scene_start(unsigned def, unsigned count) { return (uint8_t)(!def ? 0u : def | (count == 2u ? PX_SCENE_TWO : count == 4u ? PX_SCENE_FOUR : 0u)); }
 
 /* G1: a scene holds its own effect types. They ride in spare bits of the bytes the scene already has (the flash plan has no room for 20 more bytes per patch):
  * bit 7 of each block's first five settings (settings are 0..100) carry the type's low five bits, bit 7 of on[0] carries SYN's sixth (its ids reach 56), and bit 7 of
@@ -38,6 +49,7 @@ static inline unsigned px_scene_type(const px_scene_sound *s, unsigned b)
     if (b == PX_B_SYN) t |= (unsigned)(s->on[0] >> 7) << 5;
     return t;
 }
+static inline int px_scene_has_fourth(const px_scene_fourth *d) { return px_scene_has_types(&d->sound); }
 static inline void px_scene_set_types(px_scene_sound *s, const uint8_t *type)
 {
     for (unsigned b = 0; b < PX_NBLK; b++) {

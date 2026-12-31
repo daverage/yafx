@@ -188,6 +188,20 @@ await page.waitForSelector('#sceneactive button[value="2"]', { state: "hidden" }
 sim.stdin.write("#press fs_up\n");
 await page.waitForSelector('#sceneactive button[value="0"][aria-pressed="true"]');
 ok(!(await page.isVisible('#sceneactive button[value="2"]')), "Two scenes: C is hidden and pedal recall wraps from B to A");
+ok(!(await page.isVisible('#sceneactive button[value="3"]')), "Two scenes: D is hidden");
+await page.selectOption("#scenecount", "4");
+await page.waitForSelector('#sceneactive button[value="3"]:not([hidden])');
+sim.stdin.write("#press fs_dn\n");
+await page.waitForSelector('#sceneactive button[value="3"][aria-pressed="true"]');
+ok(await page.isVisible('#sceneactive button[value="2"]'), "Four scenes: D has its button, and the pedal's left switch wraps from A to D");
+await shot("editor_four_scenes.png");
+await page.setViewportSize({ width: 390, height: 844 });
+ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Phone width: four scenes fit without sideways scroll");
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.click('#sceneactive button[value="0"]');
+await page.waitForSelector('#sceneactive button[value="0"][aria-pressed="true"]');
+await page.selectOption("#scenecount", "2");
+await page.waitForSelector('#sceneactive button[value="3"]', { state: "hidden" });
 { // protocol 25: a footswitch controls any setting
   await page.click("#stomp");
   await page.waitForSelector('#stomp[aria-pressed="true"]');

@@ -5,6 +5,7 @@
 import { PORT_RE } from "./pxota.js";
 import { pack7, unpack7, FACTORY_MODELS } from "./pxnam.js";
 import { ENTRY, frozenOk } from "./pxfrozen.js";
+import { sceneCount, sceneDefault, sceneSizes, otherSounds, hasFourth, threeScenes, START_OK } from "./pxscene.js";
 
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
@@ -21,15 +22,16 @@ export const VALVE_ACTION = 10;
 export const WHAMMY_ACTION = 13;
 // beside the blocks, for set(): they share no number with a block
 export const VALVE = 110, PATCH = 111;
-// what a footswitch can control (firmware/px_fsx.h): setting k of block b is b * 5 + k; ON + b its on / off; SCENE + 0..2 a scene;
+// what a footswitch can control (firmware/px_fsx.h): setting k of block b is b * 5 + k; ON + b its on / off; SCENE + 0..2 a scene, SCENE_D the fourth (protocol 29);
 // SET2: the settings of the blocks after the first ten, ON2: their on / off (protocol 26)
-export const FX = { ON: 50, VDRIVE: 60, VLEVEL: 61, VON: 62, VOL: 63, PA: 64, PB: 65, BYP: 66, SCENE: 67, SET2: 70, ON2: 90, END: 94, NONE: 127 };
+export const FX = { ON: 50, VDRIVE: 60, VLEVEL: 61, VON: 62, VOL: 63, PA: 64, PB: 65, BYP: 66, SCENE: 67, SET2: 70, ON2: 90, SCENE_D: 94, END: 95, NONE: 127 };
 export const fxSetOf = (b, k) => (b < NB0 ? b * 5 + k : FX.SET2 + (b - NB0) * 5 + k);
 export const fxOnOf = (b) => (b < NB0 ? FX.ON + b : FX.ON2 + b - NB0);
 // the block a control belongs to and which of its settings it is (null: none)
-export const fxBlock = (c) => (c < FX.ON ? Math.floor(c / 5) : c < FX.VDRIVE ? c - FX.ON : c < FX.SET2 || c >= FX.END ? null : c < FX.ON2 ? NB0 + Math.floor((c - FX.SET2) / 5) : NB0 + c - FX.ON2);
+export const fxBlock = (c) => (c < FX.ON ? Math.floor(c / 5) : c < FX.VDRIVE ? c - FX.ON : c < FX.SET2 || c >= FX.SCENE_D ? null : c < FX.ON2 ? NB0 + Math.floor((c - FX.SET2) / 5) : NB0 + c - FX.ON2);
 export const fxParam = (c) => (c < FX.ON ? c % 5 : c >= FX.SET2 && c < FX.ON2 ? (c - FX.SET2) % 5 : null);
-export const fxScene = (c) => (c >= FX.SCENE && c < FX.SET2 ? c - FX.SCENE : null);
+export const fxScene = (c) => (c >= FX.SCENE && c < FX.SET2 ? c - FX.SCENE : c === FX.SCENE_D ? 3 : null);
+export const fxSceneCode = (s) => (s < 3 ? FX.SCENE + s : FX.SCENE_D);
 export const VALVE_DEFAULT = 71;
 export const VALVE_LEVEL_UNITY = 24;
 export const VALVE_LEVEL_MAX = 48;
@@ -42,6 +44,7 @@ class Reader {
   constructor(a) { this.a = a; this.i = 0; }
   b() { if (this.i >= this.a.length) throw fail("short", "reply too short"); return this.a[this.i++]; }
   s() { let t = ""; for (;;) { const c = this.b(); if (!c) return t; t += String.fromCharCode(c); } }
+  get left() { return this.a.length - this.i; }
   bytes(n) { const r = this.a.slice(this.i, this.i + n); if (r.length < n) throw fail("short", "reply too short"); this.i += n; return r; }
 }
 
@@ -79,22 +82,20 @@ export function encodePreset(q, nblk = 10, npar = 5, valveBytes = 0) {
 export function cleanName(s, max = 13) {
   return String(s || "").replace(/[^\x20-\x7E]/g, "?").slice(0, max);
 }
-// the sound of each scene in use (A, B, C) from a patch with its scene record (patchWithScenes: the preset itself holds the default scene's sound, the
-// record the two others, in A to C order) -> [{ on, p, valveOn, valveDrive, valveLevel, patchVolume }], or null without scenes
+// the sound of each scene in use (A, B, C, D) from a patch with its scene record (patchWithScenes: the preset itself holds the default scene's sound, the
+// record the others, in A to D order) -> [{ on, p, valveOn, valveDrive, valveLevel, patchVolume }], or null without scenes
 export function sceneSounds(q) {
   const d = q.sceneData;
   if (!d || !d[0]) return null;
-  const def = (d[0] & 3) - 1, count = d[0] & 4 ? 2 : 3, nblk = q.on.length, npar = q.p[0].length;
-  const out = [], typeAt = 31 + 2 * (6 + nblk * npar);                 // protocol 23: the types of each of the two other scenes, after the record
-  for (let i = 0, at = 31, o = 0; i < 3; i++) {
-    if (i === def) { out.push(soundOf(q)); continue; }
-    const mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar, tAt = typeAt + o++ * nblk;
-    const type = d.length > typeAt && d[tAt] !== 0x7F ? q.type.map((_, b) => d[tAt + b]) : [...q.type];
+  const def = sceneDefault(d[0]) - 1, nblk = q.on.length, npar = q.p[0].length, others = otherSounds(d, nblk, npar), out = [];
+  while (others.length || out.length === def) {
+    if (out.length === def) { out.push(soundOf(q)); continue; }
+    const { at, types: tAt } = others.shift(), mask = d[at] | d[at + 1] << 7, end = at + 2 + nblk * npar;
+    const type = d.length > tAt && d[tAt] !== 0x7F ? q.type.map((_, b) => d[tAt + b]) : [...q.type];
     out.push({ type, on: q.on.map((_, b) => mask >> b & 1), p: q.p.map((_, b) => d.slice(at + 2 + b * npar, at + 2 + (b + 1) * npar)),
       valveOn: !!d[end], valveDrive: d[end + 1], valveLevel: d[end + 2], patchVolume: d[end + 3] });
-    at = end + 4;
   }
-  return out.slice(0, count);
+  return out.slice(0, sceneCount(d[0]));
 }
 // the part of a preset that each scene has for itself (the types and the order are the patch's)
 export const soundOf = (q) => ({ type: [...q.type], on: q.on.map((x) => (x ? 1 : 0)), p: q.p.map((r) => [...r]), valveOn: !!q.valveOn, valveDrive: q.valveDrive, valveLevel: q.valveLevel, patchVolume: q.patchVolume });
@@ -297,6 +298,7 @@ export class Editor {
   }
   // ---- the current sound ----
   get hasSceneCount() { return this.info?.proto >= 16; }
+  get hasFourScenes() { return this.info?.proto >= 29; }
   get hasScenes() { return this.info?.proto >= 13; }
   get hasValve() { return this.info?.proto >= 10; }
   get hasValveLevel() { return this.info?.proto >= 11; }
@@ -313,6 +315,7 @@ export class Editor {
       const start = r.b(), active = r.b(), mode = !!r.b();
       const names = start ? [r.s(), r.s(), r.s()] : [];
       state.scenes = { start, active, mode, names, count: this.hasSceneCount ? r.b() : start ? 3 : 0 };
+      if (start && this.hasFourScenes) names.push(r.s());
     }
     return state;
   }
@@ -330,8 +333,10 @@ export class Editor {
     return (await this.request(C.PUT, args))[0];
   }
   _sceneBytes(q) {
+    const { nblk, npar } = this.info, { bare: base } = sceneSizes(nblk, npar);
     let bytes = [...(q.sceneData || [0])];
-    const base = 31 + 2 * (6 + this.info.nblk * this.info.npar);        // protocol 23 adds the types of each other scene (0x7F: the patch's)
+    if (!this.hasFourScenes && hasFourth(bytes, nblk, npar)) bytes = threeScenes(bytes, nblk, npar);
+    // protocol 23 adds the types of each other scene (0x7F: the patch's)
     if (this.info.proto >= 23 && bytes.length === base) bytes = [...bytes, ...new Array(2 * this.info.nblk).fill(0x7F)];
     if (this.info.proto < 23 && bytes.length > base) bytes = bytes.slice(0, base);
     if (!this.hasSceneCount) bytes[0] &= 3;
@@ -347,7 +352,8 @@ export class Editor {
     const preset = this._readPreset(r);
     if (this.hasScenes) {
       const start = r.b();
-      if (start) preset.sceneData = [start, ...r.bytes(3 * 10 + 2 * (6 + this.info.nblk * this.info.npar) + (this.info.proto >= 23 ? 2 * this.info.nblk : 0))];
+      const { nblk, npar, proto } = this.info, { bare, three, four } = sceneSizes(nblk, npar);
+      if (start) preset.sceneData = [start, ...r.bytes((proto < 23 ? bare : r.left >= four - 1 ? four : three) - 1)];   // (the record ends the reply; protocol 29: longer with a fourth scene)
     }
     return preset;
   }
@@ -565,7 +571,7 @@ export const LEVEL_CHANGE = {
   CAB: [2.10, 2.20, 1.25, 1.66, 2.75, 1.92, 2.60, 0],
 };
 function matchLevels(q, dir, has) {
-  const nb = q.p.length, rec = 6 + nb * q.p[0].length, d = q.sceneData, out = [], short = [];
+  const nb = q.p.length, np = q.p[0].length, d = q.sceneData, out = [], short = [];
   const moved = (vol, on, type) => {
     const db = Object.entries(LEVEL_CHANGE).reduce((s, [l, t]) => s + (has.has(l) && on(has.get(l)) ? t[type(has.get(l))] || 0 : 0), 0);
     const want = vol + dir * Math.round(db / 0.3), now = valveValue(want);
@@ -574,9 +580,9 @@ function matchLevels(q, dir, has) {
     return now;
   };
   q.patchVolume = moved(q.patchVolume, (i) => q.on[i], (i) => q.type[i]);
-  if (d && d[0]) for (let s = 0; s < (d[0] & 4 ? 1 : 2); s++) {   // (two scenes: the second record is not in use)
-    const m = 31 + s * rec, t = 31 + 2 * rec + s * nb;
-    d[m + rec - 1] = moved(d[m + rec - 1], (i) => (d[m] | d[m + 1] << 7) >> i & 1, (i) => (d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i]));
+  if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np).slice(0, sceneCount(d[0]) - 1)) {   // (a hidden scene's is not in use)
+    const vol = m + 5 + nb * np;
+    d[vol] = moved(d[vol], (i) => (d[m] | d[m + 1] << 7) >> i & 1, (i) => (d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i]));
   }
   return out.length ? [`patch volume ${out.join(", ")} (amps and cabs changed level in 0.22.0)${short.length ? ", as far as it goes: check its loudness" : ""}`] : [];
 }
@@ -591,8 +597,8 @@ export function presetFromJSON(o, cat, base, levelled = false) {
   // a file of a pedal with ten blocks (before protocol 26): the blocks it does not name are off, and its scenes grow by them
   const ten = Array.isArray(o.blocks) && o.blocks.length === NB0 && q.p.length > NB0 && cat.blocks.slice(0, NB0).every((b) => o.blocks.some((x) => x?.block === b.label));
   if (ten) for (let b = NB0; b < q.on.length; b++) q.on[b] = 0;
-  const nIn = ten ? NB0 : q.p.length, sceneBase = 31 + 2 * (6 + nIn * q.p[0].length);
-  if (Array.isArray(o.sceneData) && (o.sceneData.length === sceneBase || o.sceneData.length === sceneBase + 2 * nIn) &&
+  const nIn = ten ? NB0 : q.p.length, sizes = sceneSizes(nIn, q.p[0].length);
+  if (Array.isArray(o.sceneData) && [sizes.bare, sizes.three, ...(ten ? [] : [sizes.four])].includes(o.sceneData.length) &&
       o.sceneData.every((v) => Number.isInteger(v) && v >= 0 && v <= 127)) q.sceneData = ten ? growScenes(o.sceneData, NB0, base) : [...o.sceneData];
   else if (o.sceneData !== undefined) warn.push("scene data could not be read");
   q.name = cleanName(o.name || q.name);
@@ -624,10 +630,10 @@ export function presetFromJSON(o, cat, base, levelled = false) {
     }
   }
   if (q.sceneData) for (const g of RETIRED_TYPES) {
-    const i = byLabel.get(g.block), nb = q.p.length, rec = 6 + nb * q.p[0].length, d = q.sceneData, own = blocksIn.some((ob) => ob.block === g.block && retiredType(ob.block, ob.type));
+    const i = byLabel.get(g.block), nb = q.p.length, d = q.sceneData, own = blocksIn.some((ob) => ob.block === g.block && retiredType(ob.block, ob.type));
     if (i === undefined || cat.blocks[i].types[g.id]?.name) continue;
-    for (let s = 0; s < 2; s++) {                                 // (a scene without types of its own, 127, has the preset's)
-      const m = 31 + s * rec, t = 31 + 2 * rec + s * nb + i;
+    for (const { at: m, types } of otherSounds(d, nb, q.p[0].length)) {   // (a scene without types of its own, 127, has the preset's)
+      const t = types + i;
       if (d[t] === g.id || (own && (d[t] === undefined || d[t] === 0x7F))) { d[m + (i >= 7 ? 1 : 0)] &= ~(1 << (i >= 7 ? i - 7 : i)); if (d[t] === g.id) d[t] = 0; }
     }
   }
@@ -638,7 +644,7 @@ export function presetFromJSON(o, cat, base, levelled = false) {
     if (i === undefined || fileV >= m.since || !blocksIn.some((ob) => ob.block === m.block && ob.type === m.type) || cat.blocks[i].types[q.type[i]]?.name !== m.type) continue;
     const was = q.p[i][m.index];
     q.p[i][m.index] = m.value;
-    if (q.sceneData) for (let s = 0; s < 2; s++) q.sceneData[31 + s * (6 + nb * np) + 2 + i * np + m.index] = m.value;
+    if (q.sceneData) for (const { at } of otherSounds(q.sceneData, nb, np)) q.sceneData[at + 2 + i * np + m.index] = m.value;
     warn.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value} (the control changed meaning)`);
   }
   const dir = (layoutOf(cat.version) >= 102) - (fileV >= 102);
@@ -725,19 +731,17 @@ export function parsePresetFile(text, cat) {
       if (!routingFromJSON(o.routing, { order }, byLabel)) bad("invalid parallel routing");
     }
     if (!frozenOk(o.frozen)) bad("invalid frozen amp");
-    const d = o.sceneData, base = 31 + 2 * (6 + labels.size * 5);
+    const d = o.sceneData, n = labels.size, { bare, three, four } = sceneSizes(n);
     if (d !== undefined) {
-      if (!Array.isArray(d) || ![base, base + 2 * labels.size].includes(d.length) ||
-          !d.every((v) => within(v, 127)) || ![1, 2, 3, 5, 6].includes(d[0])) bad("invalid scene data");
+      if (!Array.isArray(d) || ![bare, three, ...(n > NB0 ? [four] : [])].includes(d.length) ||
+          !d.every((v) => within(v, 127)) || !START_OK(d[0], d.length === four)) bad("invalid scene data");
       // Same scene bounds as ed_take_scene in firmware/px_editor.h.
-      if (d.slice(1, 31).some((v, j) => j % 10 !== 9 && v > 0 && v < 32)) bad("invalid scene name");
-      for (let at = 31; at < base; at += 6 + labels.size * 5) {
+      if ([...d.slice(1, 31), ...(d.length === four ? d.slice(three, three + 10) : [])].some((v, j) => j % 10 !== 9 && v > 0 && v < 32)) bad("invalid scene name");
+      for (const { at, types } of otherSounds(d, n)) {
         const end = at + 2 + labels.size * 5;
         if (d[at + 1] >= 1 << labels.size - 7 || d.slice(at + 2, end).some((v) => v > 100) ||
             d[end] > 1 || d[end + 1] > 100 || d[end + 2] > VALVE_LEVEL_MAX || d[end + 3] > 100) bad("invalid scene settings");
-      }
-      for (let at = base; cat && at < d.length; at += labels.size) {
-        if (!cat.blocks.slice(0, labels.size).every((b, j) => d[at] === 127 ? d[at + j] === 127 : b.types[d[at + j]])) bad("invalid scene types");
+        if (cat && d.length > types && !cat.blocks.slice(0, n).every((b, j) => d[types] === 127 ? types < three && d[types + j] === 127 : b.types[d[types + j]])) bad("invalid scene types");
       }
     }
   }

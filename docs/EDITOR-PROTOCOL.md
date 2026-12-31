@@ -4,7 +4,7 @@ The editor validates JSON files locally before sending preset changes. Bank dest
 
 The web editor (`docs/editor.html`, `docs/pxedit.js`) talks to the pedal with this protocol. The firmware side is
 `firmware/px_editor.h`; `tests/edsim.c` runs the same code on a PC for the tests. Read the protocol version and block
-count from `INFO` before decoding presets. Protocol 22 adds six bytes of parallel routing to the preset (below). Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
+count from `INFO` before decoding presets. Protocol 29 adds a fourth scene (below). Protocol 22 adds six bytes of parallel routing to the preset (below). Protocol 21 adds the hum filter to `GLOBAL`. Protocol 20 adds `LEVEL`. Protocol 19 adds `TRAIN` and the training's values in `GLOBAL`. Protocol 18 adds the reamp levels to `USB_AUDIO`. Protocol 11 adds Valve Level, protocol 10 adds per-preset Valve, and
 protocols 7–9 use the ten-block preset layout without Valve fields.
 
 ## Framing
@@ -144,6 +144,7 @@ FOOTSWITCH takes six more bytes after the four gestures, and its answer has seve
 | 67..69 | scene A, B, C | not used |
 | 70..89 | protocol 26: setting k of block b, 10..13: `70 + (b - 10) * 5 + k` | 0..100 |
 | 90..93 | protocol 26: block b on / off, 10..13: `90 + (b - 10)` | not used |
+| 94 | protocol 29: scene D | not used |
 | 126 (to set) | nothing | |
 | 127 | to set: leave this footswitch as it is; in the answer: nothing, or the momentary Whammy (13 in the first two bytes) | |
 
@@ -186,3 +187,18 @@ Protocol 14 retires Drop Tune from the catalogue while reserving its original ty
 Protocol 16 appends scene count (0, 2 or 3) after the names in `STATE`. `SCENE` operation 7 takes 2 or 3.
 In saved and exported scene records, bit 2 of the default-scene byte marks a two-scene patch.
 The low two bits still encode the default plus one. Both alternate sounds and all three names stay in the record.
+
+### The fourth scene (protocol 29)
+
+`SCENE` operation 7 takes 2, 3 or 4, and scene indexes go to 3. The first time a patch goes to 4, D is a copy of the sound that plays.
+In `STATE`, D's name follows the scene count (always there on a patch with scenes, empty without a D).
+The first byte of a record is the default scene plus one, 1 to 3, with bit 2 set for two scenes in use, or 1 to 4 with bit 3 set (9 to 12) for four.
+A patch that has a D, in use or hidden, has a longer record: after the record of protocol 23 (211 bytes with 14 blocks) come D's name (10 bytes),
+the third sound that is not the default's, and its 14 types, 311 bytes in all. D's types are always its own, never 0x7F. A record without the last
+100 bytes has no D, and the first byte may then not have bit 3.
+The editor sends a pedal with protocol 28 or lower the record without D. If D was the default, the preset's own sound is D's; it becomes C, the default.
+
+In flash D stands apart from the other scenes, in 0xF8000 (copy A) and 0xFA000 (copy B): two sectors a copy, 26 records of 90 bytes each, and at 0xE00
+`D`, 1, the sequence number of the store's copy (4 bytes, little-endian) and a CRC16 of all that. They are written before the header, and only when a
+patch has a D. The header's CRC does not cover them, so 0.23.0 reads the store as its own. What it saves has another sequence number, and D is then gone:
+such a patch goes on with three scenes. `firmware/px_store.h` `st_d_read`.

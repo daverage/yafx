@@ -56,7 +56,7 @@ const alike = (sounds, p, active) => sounds.flatMap((s, i) => (i !== active && c
 function sceneNote(p) {
   const all = app.st.scenes?.start && allScenes(), at = app.st.scenes?.active;
   if (!all) return "";
-  const same = alike(all, p, at), name = (l) => l.map((i) => "ABC"[i]).join(" and "), mine = [at, ...same].sort(), rest = all.map((_, i) => i).filter((i) => !mine.includes(i));
+  const same = alike(all, p, at), name = (l) => l.map((i) => "ABCD"[i]).join(" and "), mine = [at, ...same].sort(), rest = all.map((_, i) => i).filter((i) => !mine.includes(i));
   return rest.length ? `Changes in scene ${name(mine)}. Scene ${name(rest)} ${rest.length > 1 ? "keep their" : "keeps its"} own sound.` : "Changes in every scene: they all play this chain.";
 }
 // change(sound) in the scene that plays and in the others named; the scene that played plays again at the end

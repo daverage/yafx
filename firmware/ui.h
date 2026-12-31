@@ -367,38 +367,39 @@ static px_preset_t ui_ref;             /* what the current slot holds */
 static px_scene_sound ui_sounds[PX_SCENES];
 static char ui_scene_names[PX_SCENES][PX_SCENE_NAME];
 static uint8_t ui_scene_start, ui_scene, ui_scene_mode, ui_scene_recall;
-static uint8_t ui_scene_count = PX_SCENES;
+static uint8_t ui_scene_count = 3, ui_scene_d;   /* ui_scene_d: there is a fourth scene, in use or hidden */
 static uint32_t ui_scene_revision;
 
 static void ui_scene_pack(px_preset_t *base, px_scene_record *record)
 {
     *base = PRESET;
     memset(record, 0, sizeof *record);
-    record->start = (uint8_t)(ui_scene_start | (ui_scene_start && ui_scene_count == 2u ? PX_SCENE_TWO : 0u));
+    record->start = px_scene_start(ui_scene_start, ui_scene_count);
     if (!ui_scene_start) return;
     px_scene_sound active;
     px_scene_capture(&active, &PRESET);
-    memcpy(record->name, ui_scene_names, sizeof record->name);
+    for (unsigned i = 0; i < 3u + ui_scene_d; i++) memcpy(PX_SCENE_NAME_AT(record, i), ui_scene_names[i], PX_SCENE_NAME);
     unsigned other = 0;
-    for (unsigned i = 0; i < PX_SCENES; i++) {
+    for (unsigned i = 0; i < 3u + ui_scene_d; i++) {
         const px_scene_sound *sound = i == ui_scene ? &active : &ui_sounds[i];
         if (i + 1u == ui_scene_start) px_scene_apply(base, sound);
-        else record->other[other++] = *sound;
+        else { *PX_SCENE_OTHER_AT(record, other) = *sound; other++; }
     }
 }
 
 static void ui_scene_load(const px_scene_record *record)
 {
     ui_scene_revision++;
-    ui_scene_start = record->start & (PX_SCENE_TWO - 1u);
-    ui_scene_count = record->start & PX_SCENE_TWO ? 2u : PX_SCENES;
+    ui_scene_start = (uint8_t)px_scene_default(record->start);
+    ui_scene_count = (uint8_t)px_scene_count(record->start);
+    ui_scene_d = ui_scene_start && px_scene_has_fourth(&record->d);
     ui_scene = ui_scene_start ? ui_scene_start - 1u : 0u;
     if (!ui_scene_start) ui_scene_mode = 0;
-    memcpy(ui_scene_names, record->name, sizeof ui_scene_names);
+    for (unsigned i = 0; i < PX_SCENES; i++) memcpy(ui_scene_names[i], PX_SCENE_NAME_AT(record, i), PX_SCENE_NAME);
     unsigned other = 0;
     for (unsigned i = 0; i < PX_SCENES; i++) {
-        if (!ui_scene_start || i == ui_scene) px_scene_capture(&ui_sounds[i], &PRESET);
-        else ui_sounds[i] = record->other[other++];
+        if (!ui_scene_start || i == ui_scene || (i == 3u && !ui_scene_d)) px_scene_capture(&ui_sounds[i], &PRESET);
+        else { ui_sounds[i] = *PX_SCENE_OTHER_AT(record, other); other++; }
     }
 }
 
@@ -421,7 +422,8 @@ static void ui_scene_enable(int enabled)
 
 static void ui_scene_set_count(unsigned count)
 {
-    if (!ui_scene_start || count == ui_scene_count || (count != 2u && count != PX_SCENES)) return;
+    if (!ui_scene_start || count == ui_scene_count || count < 2u || count > PX_SCENES) return;
+    if (count == 4u && !ui_scene_d) { px_scene_capture(&ui_sounds[3], &PRESET); ui_scene_d = 1; }   /* a new D: the sound that plays */
     if (ui_scene >= count) ui_scene_select(0);
     if (ui_scene_start > count) ui_scene_start = 1;
     ui_scene_count = (uint8_t)count;
@@ -599,10 +601,10 @@ static void ui_sw_text(char *s, int i)  /* what footswitch i controls, added to 
 {
     if (!fx_has(i)) { b_str(s, ui_sw_name(ui_fs_get(i))); return; }
     const unsigned c = fx_ctl(i);
-    char l[2] = {(char)('A' + c - FX_SCENE), 0};
+    char l[2] = {(char)('A' + fx_scene(c)), 0};
     if (fx_par(c) >= 0) { b_str(s, px_block_label(fx_blk(c))); b_str(s, " "); b_str(s, fx_setting_name(c)); }
     else if (fx_blk(c) >= 0) b_str(s, UI_BN[fx_blk(c)]);
-    else if (fx_is_scene(c)) { b_str(s, "SCENE "); b_str(s, l); }
+    else if (fx_scene(c) >= 0) { b_str(s, "SCENE "); b_str(s, l); }
     else b_str(s, c == FX_VDRIVE ? "VALVE DRIVE" : c == FX_VLEVEL ? "VALVE LEVEL" : c == FX_VON ? "VALVE" : c == FX_VOL ? "VOLUME" : c == FX_PA ? "PATH A" : c == FX_PB ? "PATH B" : "BYPASS");
 }
 static void ui_sw_line(char *t) { b_str(t, "L "); ui_sw_text(t, 0); b_str(t, "  R "); ui_sw_text(t, 1); }
@@ -907,7 +909,7 @@ static void ui_scenes_draw(void)
         uint32_t salt = 0;
         switch (row) {
         case SC_ENABLE: value = (editing ? sc.value : ui_scene_start) ? "ON" : "OFF"; break;
-        case SC_COUNT: value = (editing ? sc.value : ui_scene_count) == 2u ? "2 (A/B)" : "3 (A/B/C)"; break;
+        case SC_COUNT: { const unsigned value_n = (editing ? sc.value : ui_scene_count) ; value = value_n == 2u ? "2 (A/B)" : value_n == 3u ? "3 (A/B/C)" : "4 (A/B/C/D)"; break; }
         case SC_ACTIVE: letter[0] = (char)('A' + (editing ? sc.value : ui_scene)); value = letter; break;
         case SC_NAME: if (!editing) value = ui_scene_names[ui_scene]; else salt = ui_sum(2166136261u + sc.cursor, sc.name, sizeof sc.name) | 1u; break;
         case SC_COPY: if (editing) letter[0] = (char)('A' + sc.value); value = letter; break;
@@ -933,7 +935,7 @@ static void ui_scenes_turn(int delta, int fast)
         const int step = fast ? 5 : 1;
         const int ch = sc.name[sc.cursor] - ' ';
         sc.name[sc.cursor] = (char)(' ' + (ch + 95 + delta * step) % 95);
-    } else if (sc.row == SC_COUNT) sc.value = (uint8_t)(5u - sc.value);
+    } else if (sc.row == SC_COUNT) sc.value = (uint8_t)(2u + ui_row_step(sc.value - 2u, PX_SCENES - 1u, delta));   /* 2, 3, 4 */
     else if (sc.row == SC_ENABLE || sc.row == SC_SWITCHES) sc.value ^= 1u;
     else {
         const unsigned step = delta > 0 ? 1u : ui_scene_count - 1u;
@@ -1096,6 +1098,7 @@ static unsigned uf_group(unsigned c)   /* CONTROL: a block, Valve, the volume ..
 {
     if (fx_blk(c) >= 0) return (unsigned)fx_blk(c);
     if (c <= FX_VON) return UFG_VALVE;
+    if (fx_scene(c) >= 0) return UFG_SCENE + (unsigned)fx_scene(c);
     return c < FX_N ? UFG_VOL + c - FX_VOL : UFG_NONE;
 }
 static unsigned uf_nset(unsigned g) { return g < PX_NBLK ? 1u + (unsigned)px_nparams((int)g, PRESET.type[g]) : g == UFG_VALVE ? 3u : 1u; }
@@ -1103,7 +1106,7 @@ static unsigned uf_code(unsigned g, unsigned n)   /* setting n of a group: ON / 
 {
     if (g < PX_NBLK) return n ? fx_set_of(g, n - 1u) : fx_on_of(g);
     if (g == UFG_VALVE) return n ? FX_VDRIVE + n - 1u : FX_VON;
-    return g < UFG_NONE ? FX_VOL + g - UFG_VOL : FX_NONE;
+    return g < UFG_SCENE ? FX_VOL + g - UFG_VOL : g < UFG_NONE ? fx_scene_code(g - UFG_SCENE) : FX_NONE;
 }
 static unsigned uf_rows(uint8_t *row)  /* the page's rows as it stands */
 {
@@ -1130,7 +1133,7 @@ static void uf_turn(int dd, int fast)
     if (!uf.editing) { uf.srow = (uint8_t)ui_row_step(uf.srow, n, dd); return; }
     if (row[uf.srow] == UF_CONTROL) {
         static const uint8_t STEP[] = {UFG_NONE, PX_B_GATE, PX_B_BST, PX_B_COMP, PX_B_PITCH, PX_B_SYN, PX_B_FILTER, PX_B_DRIVE, PX_B_SFX, PX_B_EQ, PX_B_MOD, PX_B_AMP, PX_B_CAB, PX_B_DELAY, PX_B_REVERB,
-                                       UFG_VALVE, UFG_VOL, UFG_BYP, UFG_PA, UFG_PB, UFG_SCENE, UFG_SCENE + 1, UFG_SCENE + 2};
+                                       UFG_VALVE, UFG_VOL, UFG_BYP, UFG_PA, UFG_PB, UFG_SCENE, UFG_SCENE + 1, UFG_SCENE + 2, UFG_SCENE + 3};
         const unsigned m = sizeof STEP - PX_SCENES + (ui_scene_start ? ui_scene_count : 0u);
         unsigned k = 0;
         while (k < m && STEP[k] != g) k++;
@@ -1537,7 +1540,10 @@ static void midi_home(void)
 /* v42: one unsaved edit survives a preset change by foot or from the list: stepping away keeps it, coming back to its slot
  * gives it back (still EDITED). An edit elsewhere takes its place; it is dropped if its slot was saved over meanwhile. */
 static px_preset_t ui_kept;
-static px_scene_record ui_kept_scenes;
+#ifndef ST_HI
+#define ST_HI
+#endif
+static px_scene_record ui_kept_scenes ST_HI;
 static uint8_t ui_kept_active, ui_kept_fs, ui_kept_gs[4], ui_kept_fx[4];
 static uint32_t ui_kept_slot = ~0u, ui_kept_sum;     /* (the sum of what the slot held when the edit was kept) */
 static uint32_t ui_slot_sum(uint32_t k)  /* all that ui_goto gives back, as slot k stores it: the sound, scenes, footswitches, gestures */

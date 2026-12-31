@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 28u                             /* 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 29u                             /* 29: four scenes; 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -79,60 +79,71 @@ static void ed_preset(const px_preset_t *p)
     for (uint32_t i = 0; i < sizeof *p; i++) ed_b(b[i]);
 }
 
-#define ED_SCENE_WIRE (sizeof(px_scene_record) + (PX_SCENES - 1u) * PX_NBLK)   /* G1 (protocol 23): the record, then each other scene's ten types (0x7F: the patch's) */
+#define ED_SCENE_WIRE3 (sizeof(px_scene_base) + 2u * PX_NBLK)   /* G1 (protocol 23): the record, then the types of the two other scenes (0x7F: the patch's) */
+#define ED_SCENE_WIRE (ED_SCENE_WIRE3 + sizeof(px_scene_fourth) + PX_NBLK)   /* protocol 29: a patch that has a fourth scene, in use or hidden: its name, the third other sound, its types */
+static void ed_scene_sound(const px_scene_sound *s)
+{
+    px_scene_sound c = *s;
+    c.on[0] &= 0x7Fu; c.valve_on &= 1u;
+    for (unsigned b = 0; b < PX_NBLK; b++) for (unsigned k = 0; k < PX_NPAR; k++) c.p[b][k] &= 0x7Fu;
+    for (unsigned i = 0; i < sizeof c; i++) ed_b(((const uint8_t *)&c)[i]);
+}
+static void ed_scene_types(const px_scene_sound *s) { for (unsigned b = 0; b < PX_NBLK; b++) ed_b(px_scene_has_types(s) ? px_scene_type(s, b) : 0x7Fu); }
 static void ed_scene_record(const px_scene_record *scene)
 {
-    px_scene_record c = *scene;                        /* (wire bytes are 7 bit: the type bits ride in bit 7 of the stored form, so they are taken out here) */
-    const uint8_t *bytes = (const uint8_t *)&c;
-    ed_b(scene->start);
+    ed_b(scene->start);                                /* (wire bytes are 7 bit: the type bits ride in bit 7 of the stored form, so they are taken out: ed_scene_sound) */
     if (!scene->start) return;
-    for (unsigned i = 0; i < PX_SCENES - 1u; i++) {
-        c.other[i].on[0] &= 0x7Fu; c.other[i].valve_on &= 1u;
-        for (unsigned b = 0; b < PX_NBLK; b++) for (unsigned k = 0; k < PX_NPAR; k++) c.other[i].p[b][k] &= 0x7Fu;
-    }
-    for (unsigned i = 1; i < sizeof c; i++) ed_b(bytes[i]);
-    for (unsigned i = 0; i < PX_SCENES - 1u; i++)
-        for (unsigned b = 0; b < PX_NBLK; b++) ed_b(px_scene_has_types(&scene->other[i]) ? px_scene_type(&scene->other[i], b) : 0x7Fu);
+    for (unsigned i = 0; i < sizeof scene->name; i++) ed_b((uint8_t)scene->name[0][i]);
+    for (unsigned i = 0; i < 2u; i++) ed_scene_sound(&scene->other[i]);
+    for (unsigned i = 0; i < 2u; i++) ed_scene_types(&scene->other[i]);
+    if (!px_scene_has_fourth(&scene->d)) return;
+    for (unsigned i = 0; i < PX_SCENE_NAME; i++) ed_b((uint8_t)scene->d.name[i]);
+    ed_scene_sound(&scene->d.sound);
+    ed_scene_types(&scene->d.sound);
 }
 
 /* a name character from the editor: printable ASCII kept, anything else '?' (preset, rename and scene names alike) */
 static char ed_name_char(uint32_t c) { return (char)(c >= 32u && c <= 126u ? c : '?'); }
 
+static int ed_take_scene_name(char *name)      /* a scene's name as received; 0: not a name */
+{
+    for (unsigned j = 0; j < PX_SCENE_NAME - 1u; j++) {
+        const uint8_t c = (uint8_t)name[j];
+        if (c < 32u && c) return 0;                  /* (a control character) */
+        if (c) name[j] = ed_name_char(c);
+    }
+    name[PX_SCENE_NAME - 1u] = 0;
+    return 1;
+}
+static int ed_take_scene_sound(px_scene_sound *sound, const uint8_t *ty)   /* ty: all its types, or all 0x7F (the patch's); 0 = invalid */
+{
+    if (sound->volume > 100u || sound->valve_drive > 100u ||
+        sound->valve_level > PX_VALVE_LEVEL_MAX || sound->valve_on > 1u ||
+        sound->on[0] > 127u || sound->on[1] >= (1u << (PX_NBLK - 7))) return 0;
+    unsigned shared = 0;
+    for (unsigned b = 0; b < PX_NBLK; b++) {
+        for (unsigned j = 0; j < PX_NPAR; j++) if (sound->p[b][j] > 100u) return 0;
+        if (ty[b] == 0x7Fu) shared++;
+        else if (ty[b] >= (uint8_t)px_ntypes((int)b) || px_type_retired((int)b, ty[b])) return 0;
+    }
+    if (shared == PX_NBLK) return 1;
+    if (shared) return 0;
+    px_scene_set_types(sound, ty);
+    return 1;
+}
 static int ed_take_scene(px_scene_record *scene, const uint8_t *bytes, uint32_t n)
 {
     memset(scene, 0, sizeof *scene);
     if (!n || (n == 1 && !bytes[0])) return 1;
-    if (n != ED_SCENE_WIRE || !bytes[0] || !px_scene_start_valid(bytes[0])) return 0;
-    memcpy(scene, bytes, sizeof *scene);
-    for (unsigned i = 0; i < PX_SCENES; i++) {
-        for (unsigned j = 0; j < PX_SCENE_NAME - 1u; j++) {
-            const uint8_t c = (uint8_t)scene->name[i][j];
-            if (c < 32u && c) return 0;              /* (a control character: not a name) */
-            if (c) scene->name[i][j] = ed_name_char(c);
-        }
-        scene->name[i][PX_SCENE_NAME - 1u] = 0;
-    }
-    for (unsigned i = 0; i < PX_SCENES - 1u; i++) {
-        const px_scene_sound *sound = &scene->other[i];
-        if (sound->volume > 100u || sound->valve_drive > 100u ||
-            sound->valve_level > PX_VALVE_LEVEL_MAX || sound->valve_on > 1u ||
-            sound->on[0] > 127u || sound->on[1] >= (1u << (PX_NBLK - 7))) return 0;
-        for (unsigned b = 0; b < PX_NBLK; b++)
-            for (unsigned j = 0; j < PX_NPAR; j++)
-                if (sound->p[b][j] > 100u) return 0;
-        const uint8_t *ty = bytes + sizeof *scene + i * PX_NBLK;   /* G1: all ten types, or all 0x7F (the patch's) */
-        uint8_t t[PX_NBLK];
-        unsigned shared = 0;
-        for (unsigned b = 0; b < PX_NBLK; b++) {
-            t[b] = ty[b];
-            if (ty[b] == 0x7Fu) shared++;
-            else if (ty[b] >= (uint8_t)px_ntypes((int)b) || px_type_retired((int)b, ty[b])) return 0;
-        }
-        if (shared == PX_NBLK) continue;
-        if (shared) return 0;
-        px_scene_set_types(&scene->other[i], t);
-    }
-    return 1;
+    if ((n != ED_SCENE_WIRE3 && n != ED_SCENE_WIRE) || !bytes[0] || !px_scene_start_valid(bytes[0])) return 0;
+    if ((bytes[0] & PX_SCENE_FOUR) && n != ED_SCENE_WIRE) return 0;
+    memcpy(scene, bytes, sizeof(px_scene_base));
+    for (unsigned i = 0; i < 3u; i++) if (!ed_take_scene_name(scene->name[i])) return 0;
+    for (unsigned i = 0; i < 2u; i++) if (!ed_take_scene_sound(&scene->other[i], bytes + sizeof(px_scene_base) + i * PX_NBLK)) return 0;
+    if (n == ED_SCENE_WIRE3) return 1;
+    memcpy(&scene->d, bytes + ED_SCENE_WIRE3, sizeof scene->d);
+    return ed_take_scene_name(scene->d.name) && ed_take_scene_sound(&scene->d.sound, bytes + ED_SCENE_WIRE3 + sizeof scene->d)
+        && px_scene_has_fourth(&scene->d);             /* (the fourth always has types of its own) */
 }
 
 /* a received preset: every field in range, the name cleaned; 0 = invalid */
@@ -169,7 +180,7 @@ static uint32_t ed_state_hash(void)
     for (i = 0; i < 4u; i++) h = (h ^ ui_fx[i]) * 16777619u;
     h = (h ^ (fxs[0].on | (uint32_t)fxs[1].on << 1)) * 16777619u;
     for (i = 0; i < 4u; i++) h = (h ^ ui_gs[i]) * 16777619u;                  /* v75: their gestures */
-    h = (h ^ (ui_scene_start | ui_scene << 2 | ui_scene_mode << 4)) * 16777619u;
+    h = (h ^ (ui_scene_start | ui_scene << 3 | ui_scene_mode << 5)) * 16777619u;
     h = (h ^ ui_scene_revision) * 16777619u;
     return (h ^ st_gen) * 16777619u;
 }
@@ -182,8 +193,9 @@ static void ed_state_frame(void)
     ed_preset(&PRESET);
     ed_b(ui_scene_start); ed_b(ui_scene); ed_b(ui_scene_mode);
     if (ui_scene_start)
-        for (unsigned i = 0; i < PX_SCENES; i++) ed_str(ui_scene_names[i], PX_SCENE_NAME - 1u);
+        for (unsigned i = 0; i < 3u; i++) ed_str(ui_scene_names[i], PX_SCENE_NAME - 1u);
     ed_b(ui_scene_start ? ui_scene_count : 0u);
+    if (ui_scene_start) ed_str(ui_scene_names[3], PX_SCENE_NAME - 1u);   /* protocol 29: D's name, after the count: an older editor stops before it */
 }
 static void ed_ui_fix(void)                       /* the block page after a type change, a new preset... */
 {
@@ -234,7 +246,8 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
     int rc = 0;
     px_preset_t q;
     uint8_t old_slot[ST_SLOT], old_fx[4];
-    const px_scene_record old_scene = st_scene[s];
+    px_scene_record old_scene;
+    st_scene_get(s, &old_scene);
     memcpy(old_fx, st_fx[s], 4);
     memcpy(old_slot, st_slot[s], sizeof old_slot);
     if (a[1] & 1u) {
@@ -245,18 +258,18 @@ static int ed_slot_put(const uint8_t *a, uint32_t n)
             if (!ed_take_scene(&scene, n > base ? a + base : a, n > base ? n - base : 0u)) rc = 1;
             else {
                 st_pack_preset(s, &q);
-                st_scene[s] = scene;
+                st_scene_put(s, &scene);
             }
         }
     } else {
         memset(st_slot[s], 0xFF, ST_SLOT);
-        memset(&st_scene[s], 0, sizeof st_scene[s]);
+        st_scene_clear(s);
         memset(st_fx[s], 0xFF, 4);
     }
     if (!rc && (a[1] & 2u) && st_commit()) {    /* not written: RAM keeps what flash holds */
         rc = 2;
         memcpy(st_slot[s], old_slot, sizeof old_slot);
-        st_scene[s] = old_scene;
+        st_scene_put(s, &old_scene);
         memcpy(st_fx[s], old_fx, 4);
     }
     st_gen++;
@@ -302,7 +315,7 @@ static void ed_scene(const uint8_t *a, uint32_t n)
     if (n) {
         if (a[0] == 1u && n == 2u) {
             ui_scene_enable(a[1] != 0u);
-        } else if (a[0] == 7u && n == 2u && ui_scene_start && (a[1] == 2u || a[1] == 3u)) {
+        } else if (a[0] == 7u && n == 2u && ui_scene_start && a[1] >= 2u && a[1] <= PX_SCENES) {
             ui_scene_set_count(a[1]);
         } else if (ui_scene_start && n >= 2u && (a[0] == 6u || a[1] < ui_scene_count)) {
             if (a[0] == 2u && n == 2u) ui_scene_select(a[1]);

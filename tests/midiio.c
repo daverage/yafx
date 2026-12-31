@@ -58,6 +58,8 @@ static void ui_note(const char *s, uint16_t fg, uint16_t bg) { (void)fg; (void)b
 static void fm1_wdt_feed(void) { }
 static void fm1_delay_ms(int ms) { (void)ms; }
 static uint32_t ms_now(void) { return 0; }
+static uint8_t ui_scene, ui_scene_count;           /* the scenes: 0 none (ui.h's ui_scene_select) */
+static void ui_scene_select(unsigned s) { if (s < ui_scene_count) ui_scene = (uint8_t)s; }
 #include "px_midi_io.h"
 
 static uint32_t cc(uint32_t ch, uint32_t n, uint32_t v) { return 0xBu | (0xB0u | ch) << 8 | n << 16 | v << 24; }
@@ -106,6 +108,26 @@ int main(void)
     cur_preset = 9; load_preset(9);                  /* a footswitch */
     px_midi_service();
     ok(pop_out() == pc(0, 9) && pop_out() == 0, "a preset change on the pedal is one Program Change");
+
+    /* a Control Change per scene: 116 A .. 119 D */
+    reset();
+    ui_scene_count = 4; ui_scene = 0;
+    midi_enqueue(cc(0, 119, 127), 1); px_midi_service();
+    ok(ui_scene == 3, "CC 119 = 127 selects scene D");
+    midi_enqueue(cc(0, 119, 0), 1); midi_enqueue(cc(0, 116, 63), 1); px_midi_service();
+    ok(ui_scene == 3, "a button let go (0), or a value under 64, changes nothing");
+    for (unsigned s = 0; s < 4; s++) { midi_enqueue(cc(0, 116 + s, 64), 1); px_midi_service(); ok(ui_scene == s, "CC 116..119 = 64 select A, B, C, D"); }
+    ok(pop_out() == 0, "a scene the host selects is not echoed");
+    ui_scene_count = 2; ui_scene = 1;
+    midi_enqueue(cc(0, 118, 127), 1); midi_enqueue(cc(0, 119, 127), 2); px_midi_service();
+    ok(ui_scene == 1, "a patch of two scenes: C and D do nothing");
+    ui_scene_count = 4; ui_mode = M_TUNER;
+    midi_enqueue(cc(0, 116, 127), 1); px_midi_service();
+    ok(ui_scene == 1, "the tuner is open: the scene numbers are ignored too");
+    ui_mode = M_CHAIN; mid_cfg.chan = 4;
+    midi_enqueue(cc(0, 116, 127), 1); px_midi_service(); ok(ui_scene == 1, "channel 4: another channel's scene number is ignored");
+    midi_enqueue(cc(3, 116, 127), 1); px_midi_service(); ok(ui_scene == 0, "...its own is taken");
+    ui_scene_count = 0;
 
     reset();
     host_up = 0;

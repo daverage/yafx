@@ -47,7 +47,12 @@ static void px_midi_in(uint32_t pkt, int free_ui, int *touched)
     } else {
         uint32_t mv = master_vol;
         int mset = 0;
-        if (free_ui && px_midi_cc_apply(&PRESET, m.d1, m.d2, &mv, &mset)) *touched = 1;
+        const int scene = px_midi_scene(m.d1, m.d2);
+        if (free_ui && scene >= 0) {
+            const uint8_t was = ui_scene;
+            ui_scene_select((unsigned)scene);          /* (ui.h: nothing without scenes, or past the number in use) */
+            if (ui_scene != was) *touched = 1;
+        } else if (free_ui && px_midi_cc_apply(&PRESET, m.d1, m.d2, &mv, &mset)) *touched = 1;
         else if (mset) master_vol = mv;
     }
 }

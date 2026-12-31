@@ -2,6 +2,7 @@
 // F1b: a firmware update keeps the player's pedal. Before it the web app reads every saved slot with its footswitches, and the pedal's own settings, into a
 // backup file; after it, that file is turned into what the new firmware reads (presetFromJSON: retired effects, controls with a new meaning, new blocks) and
 // whatever the pedal does not hold already is written back and read again. The pedal itself converts nothing.
+import { sceneSizes, hasFourth, threeScenes } from "./pxscene.js";
 import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, FX } from "./pxedit.js";
 import { withFrozen, placeFrozen } from "./pxfrozen.js";
 
@@ -82,10 +83,12 @@ export function backupFile(store, date = new Date()) {
 export const backupText = (store, date) => JSON.stringify(backupFile(store, date), null, 2);
 
 const sound = (q) => [q.name, q.type, q.on.map((x) => (x ? 1 : 0)), q.p, q.order, q.patchVolume, !!q.valveOn, q.valveDrive, q.valveLevel, q.rtSplit ? [q.rtSplit, q.rtMerge, q.rtGa, q.rtGb, q.rtB] : 0];
-const sceneLen = (q) => 31 + 2 * (6 + q.p.length * q.p[0].length);   // (without the scenes' types)
-function same(a, b) {
-  const x = a.sceneData || [], y = b.sceneData || [], n = x.length === y.length ? x.length : Math.min(sceneLen(a), sceneLen(b));
-  return eq(sound(a), sound(b)) && eq(x.slice(0, n), y.slice(0, n));
+const sceneLen = (q) => sceneSizes(q.p.length, q.p[0].length).bare;   // (without the scenes' types)
+// four: the pedal keeps a fourth scene; on an older one a patch that has it is the same without it
+function same(a, b, four) {
+  const cut = (q) => (four || !hasFourth(q.sceneData, q.p.length, q.p[0].length) ? q.sceneData || [] : threeScenes(q.sceneData, q.p.length, q.p[0].length));
+  const x = cut(a), y = cut(b), n = x.length === y.length ? x.length : Math.min(sceneLen(a), sceneLen(b));
+  return eq(sound(a), sound(b)) && eq(x.slice(0, n), y.slice(0, n)) && (!four || hasFourth(x, a.p.length, a.p[0].length) === hasFourth(y, b.p.length, b.p[0].length));
 }
 // two entries of backup files: the same preset, whichever firmware each was read from
 const bare = (o) => JSON.stringify([o.name, o.patchVolume, o.blocks, o.order, o.sceneData, o.valve, o.routing, o.frozen]);
@@ -102,7 +105,7 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
     const todo = [];                                               // (another preset there, and not this one converted by an earlier try)
     for (const o of list) if (mine.has(o.slot)) {
       const { preset: q, frozen } = here.slots[o.slot - 1];
-      if (bare(mine.get(o.slot)) !== bare(o) && !(eq(frozen || [], o.frozen || []) && same(presetFromJSON(o, cat, q, levelled).preset, q))) todo.push(o.slot);
+      if (bare(mine.get(o.slot)) !== bare(o) && !(eq(frozen || [], o.frozen || []) && same(presetFromJSON(o, cat, q, levelled).preset, q, ed.hasFourScenes))) todo.push(o.slot);
     }
     if (todo.length) await found(backupFile(here), todo);
   }
@@ -112,7 +115,7 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
     const k = o.slot - 1;
     try {
       const now = await ed.slotGet(k), { preset: read, warn } = presetFromJSON(o, cat, now.preset, levelled), preset = await placeFrozen(ed, read, o.frozen, cat);
-      if (!now.saved || !same(now.preset, preset)) {
+      if (!now.saved || !same(now.preset, preset, ed.hasFourScenes)) {
         if (await ed.slotPut(k, preset, false)) throw new Error("refused");
         put.push({ k, preset });
       }
@@ -123,7 +126,7 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
   if (put.length && await ed.commit()) out.failed.push(...put.splice(0).map((x) => x.k + 1));
   for (const { k, preset } of put) {
     let good = false;
-    try { const g = await ed.slotGet(k); good = g.saved && same(g.preset, preset); } catch (_) { }
+    try { const g = await ed.slotGet(k); good = g.saved && same(g.preset, preset, ed.hasFourScenes); } catch (_) { }
     if (good) out.written++; else out.failed.push(k + 1);
   }
   // the footswitches belong to a preset, and only its SAVE stores them: the slots whose are not the pedal's already

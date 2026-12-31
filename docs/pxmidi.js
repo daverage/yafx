@@ -7,6 +7,7 @@ export const NBLK = 14, NPAR = 5;
 export const NBLK_CC = 12;                       // the blocks the pedal's map has numbers for: DELAY and REVERB have none (firmware/px_midi.h PXM_NB)
 export const PATCH = 111;                        // a target's block when it is the patch volume (docs/pxedit.js PATCH; until protocol 26 it was 11, now CAB)
 export const CC_MASTER = 7, CC_TOGGLE0 = 8, CC_ON0 = 20, CC_TYPE0 = 52;
+export const CC_SCENE0 = 116;                    // 116..119: scene A, B, C, D, from 64 up (firmware/px_midi.h px_midi_scene; protocol 29)
 
 // 60 settings over three runs of free numbers (px_cc_param)
 export function ccParam(b, k) {
@@ -17,11 +18,12 @@ export const ccOn = (b) => CC_ON0 + b;
 export const ccToggle = (b) => CC_TOGGLE0 + b;
 export const ccType = (b) => CC_TYPE0 + b;
 
-// what a Control Change number means to the pedal: { kind: "master" | "toggle" | "on" | "type" | "param", b, k } or null
+// what a Control Change number means to the pedal: { kind: "scene", k } | { kind: "master" | "toggle" | "on" | "type" | "param", b, k } or null
 // nblk: the pedal's own block count (an older pedal has nine: the numbers of the tenth block mean nothing there)
 export function ccTarget(cc, nblk = NBLK_CC) {
   nblk = Math.min(nblk, NBLK_CC);
   if (cc === 3) return { kind: "param", b: PATCH, k: 0 };
+  if (cc >= CC_SCENE0 && cc < CC_SCENE0 + 4) return { kind: "scene", k: cc - CC_SCENE0 };
   if (cc === CC_MASTER) return { kind: "master" };
   if (cc >= CC_TOGGLE0 && cc < CC_TOGGLE0 + nblk) return { kind: "toggle", b: cc - CC_TOGGLE0 };
   if (cc >= CC_ON0 && cc < CC_ON0 + nblk) return { kind: "on", b: cc - CC_ON0 };
@@ -58,6 +60,7 @@ export function decode(d) {
 //   { kind: "param", b, k }          the control's 0..127 sets the setting's 0..100
 //   { kind: "on", b, mode }          mode "follow": 64 and above is on; "toggle": each press (a value of 64 or more) flips it
 //   { kind: "type", b }              the control's range is cut in as many slices as the block has models
+//   { kind: "scene", k }             a press selects scene k (0..3)
 //   { kind: "preset", step }         a press goes step presets on (1 or -1)
 // slot: null = in every preset, n = only while preset slot n (0-based) is the current one.
 export const sameSrc = (a, b) => a.ch === b.ch && a.cc === b.cc;
@@ -70,7 +73,7 @@ export function resolve(mappings, msg, slot) {
 }
 
 // what a mapping does with a value: { do: "param", b, k, v } | { do: "on", b, v } | { do: "type", b, t } |
-// { do: "preset", step } | null (nothing: a pedal released, a toggle's 0). ctx: { on(b), ntypes(b), live?(b) }; live(b): the ids of the
+// { do: "scene", s } | { do: "preset", step } | null (nothing: a pedal released, a toggle's 0). ctx: { on(b), ntypes(b), live?(b) }; live(b): the ids of the
 // block's types that are not retired (Synth2): the model slices count only these, as the firmware's do (px_midi.h)
 export function action(m, value, ctx) {
   const t = m.tgt, press = value >= 64;
@@ -83,6 +86,7 @@ export function action(m, value, ctx) {
     const live = ctx.live ? ctx.live(t.b) : null;
     return { do: "type", b: t.b, t: live ? live[typeFromCc(value, live.length)] : typeFromCc(value, ctx.ntypes(t.b)) };
   }
+  if (t.kind === "scene") return press ? { do: "scene", s: t.k } : null;
   if (t.kind === "preset") return press ? { do: "preset", step: t.step } : null;
   return null;
 }
@@ -104,5 +108,6 @@ export function cleanMappings(list, v = 2) {
     ((m.tgt.kind === "param" && ((int(m.tgt.b, 0, NBLK - 1) && int(m.tgt.k, 0, NPAR - 1)) || (m.tgt.b === PATCH && m.tgt.k === 0))) ||
      (m.tgt.kind === "on" && int(m.tgt.b, 0, NBLK - 1) && (m.tgt.mode === "follow" || m.tgt.mode === "toggle")) ||
      (m.tgt.kind === "type" && int(m.tgt.b, 0, NBLK - 1)) ||
+     (m.tgt.kind === "scene" && int(m.tgt.k, 0, 3)) ||
      (m.tgt.kind === "preset" && (m.tgt.step === 1 || m.tgt.step === -1))));
 }

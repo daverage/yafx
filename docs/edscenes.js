@@ -23,7 +23,7 @@ export function sceneDiff(get, text = String) {
   if (!sounds || at !== patchKey()) return null;
   const v = sounds.map(get);
   if (v.every((x) => x === v[0])) return null;
-  return v.map((x, i) => `${"ABC"[i]} ${text(x)}`).join(" · ");
+  return v.map((x, i) => `${"ABCD"[i]} ${text(x)}`).join(" · ");
 }
 // every scene's sound, or null: no scenes, or not read yet
 export const allScenes = () => (sounds && at === patchKey() ? sounds : null);

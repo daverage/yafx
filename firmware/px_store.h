@@ -53,13 +53,20 @@ static uint8_t st_slot[ST_NSLOT][ST_SLOT] __attribute__((aligned(4)));
 #define ST_SCENE_B 0xC7000u
 #define ST_SCENE_SECS 3u
 #define ST_SCENE_PER 18u                       /* presets a sector */
-typedef char st_scene_fit[(ST_SCENE_PER * sizeof(px_scene_record) <= 0xF00u && ST_SCENE_PER * ST_SCENE_SECS >= ST_NSLOT) ? 1 : -1];
-static px_scene_record st_scene[ST_NSLOT];
+typedef char st_scene_fit[(ST_SCENE_PER * sizeof(px_scene_base) <= 0xF00u && ST_SCENE_PER * ST_SCENE_SECS >= ST_NSLOT) ? 1 : -1];
+static px_scene_base st_scene[ST_NSLOT];
+#ifndef ST_HI
+#define ST_HI
+#endif
+static px_scene_fourth st_scene_d[ST_NSLOT] ST_HI;     /* the fourth scenes (below) */
+static void st_scene_get(uint32_t k, px_scene_record *r) { memcpy(r, &st_scene[k], sizeof st_scene[k]); r->d = st_scene_d[k]; }
+static void st_scene_put(uint32_t k, const px_scene_record *r) { memcpy(&st_scene[k], r, sizeof st_scene[k]); st_scene_d[k] = r->d; }
+static void st_scene_clear(uint32_t k) { memset(&st_scene[k], 0, sizeof st_scene[k]); memset(&st_scene_d[k], 0, sizeof st_scene_d[k]); }
 
 static uint32_t st_scene_off(uint32_t base, uint32_t slot)
 {
     return (base == ST_A ? ST_SCENE_A : ST_SCENE_B) +
-           (slot / ST_SCENE_PER) * 0x1000u + (slot % ST_SCENE_PER) * sizeof(px_scene_record);
+           (slot / ST_SCENE_PER) * 0x1000u + (slot % ST_SCENE_PER) * sizeof(px_scene_base);
 }
 
 /* a footswitch that controls any setting (px_fsx.h): four bytes a preset (each footswitch: what it controls, the value), in the bytes each extension sector
@@ -67,7 +74,7 @@ static uint32_t st_scene_off(uint32_t base, uint32_t slot)
  * own and sees footswitches with nothing assigned; what it saves drops them. */
 #define ST_FX_OFF 0xE88u
 #define ST_FX_LEN (ST_SCENE_PER * 4u + 4u)
-typedef char st_fx_fit[(ST_SCENE_PER * sizeof(px_scene_record) <= ST_FX_OFF && ST_FX_OFF + ST_FX_LEN <= 0xF00u) ? 1 : -1];
+typedef char st_fx_fit[(ST_SCENE_PER * sizeof(px_scene_base) <= ST_FX_OFF && ST_FX_OFF + ST_FX_LEN <= 0xF00u) ? 1 : -1];
 static uint8_t st_fx[ST_SCENE_PER * ST_SCENE_SECS][4];   /* 0xFF 0xFF: none (whole sectors: a little past the last slot) */
 static void st_fx_pack(uint32_t sec, uint8_t *r)
 {
@@ -84,6 +91,44 @@ static void st_fx_read(uint32_t base)           /* the winning copy's; a sector 
         if (ota_crc16(r, ST_FX_LEN - 2u, 0) == ((uint32_t)r[ST_FX_LEN - 2u] << 8 | r[ST_FX_LEN - 1u])) memcpy(st_fx[h * ST_SCENE_PER], r, ST_SCENE_PER * 4u);
     }
 }
+/* the fourth scenes: two sectors a copy, in 0xF8000..0xFC000 (OpenPocket's last four cabinet IRs, which YAFX does not use and the update loader leaves alone,
+ * loader/ldr_core.c LDR_IR_LO). They are written, before the header, only while a patch has one. A sector: 26 x px_scene_fourth, and at ST_D_END 'D' 1, the copy's
+ * sequence number (4 bytes) and the CRC16 of all that. The header's CRC does not cover them, so an earlier version reads the store as its own; what it saves has
+ * another sequence number, and then there are none: such a patch goes on with three (st_d_read). */
+#define ST_SCENE_D_A 0xF8000u
+#define ST_SCENE_D_B 0xFA000u
+#define ST_D_SECS 2u
+#define ST_D_PER 26u
+#define ST_D_END 0xE00u
+#define ST_D_LEN 8u
+typedef char st_d_fit[(ST_D_PER * sizeof(px_scene_fourth) <= ST_D_END && ST_D_PER * ST_D_SECS == ST_NSLOT) ? 1 : -1];
+static uint32_t st_d_off(uint32_t base, uint32_t sec) { return (base == ST_A ? ST_SCENE_D_A : ST_SCENE_D_B) + sec * 0x1000u; }
+static void st_d_trailer(uint8_t *r, uint32_t sec, uint32_t seq)
+{
+    r[0] = 'D'; r[1] = 1;
+    for (uint32_t i = 0; i < 4u; i++) r[2u + i] = (uint8_t)(seq >> (8u * i));
+    const uint32_t c = ota_crc16(r, 6, ota_crc16((const uint8_t *)&st_scene_d[sec * ST_D_PER], ST_D_PER * sizeof(px_scene_fourth), 0));
+    r[6] = (uint8_t)(c >> 8); r[7] = (uint8_t)c;
+}
+static int st_d_check(uint32_t base, uint32_t sec, uint32_t seq)   /* the trailer there is the one of what st_scene_d holds */
+{
+    uint8_t want[ST_D_LEN], is[ST_D_LEN];
+    st_d_trailer(want, sec, seq);
+    return !ota_fread(st_d_off(base, sec) + ST_D_END, is, sizeof is) && !memcmp(is, want, sizeof is);
+}
+static void st_d_read(uint32_t base, uint32_t seq)
+{
+    for (uint32_t h = 0; h < ST_D_SECS; h++) {
+        px_scene_fourth *d = &st_scene_d[h * ST_D_PER];
+        if (ota_fread(st_d_off(base, h), (uint8_t *)d, ST_D_PER * sizeof *d) || !st_d_check(base, h, seq)) memset(d, 0, ST_D_PER * sizeof *d);
+    }
+    for (uint32_t k = 0; k < ST_NSLOT; k++) {      /* four scenes and the fourth is gone: three. (D was the default: its sound, the preset's own, is C now) */
+        px_scene_base *s = &st_scene[k];
+        if ((s->start & PX_SCENE_FOUR) && !px_scene_has_fourth(&st_scene_d[k])) s->start = px_scene_default(s->start) < 3u ? (uint8_t)px_scene_default(s->start) : 3u;
+    }
+}
+static int st_d_any(void) { for (uint32_t k = 0; k < ST_NSLOT; k++) if (px_scene_has_fourth(&st_scene_d[k])) return 1; return 0; }
+
 static int st_fx_any(uint32_t k) { return st_fx[k][0] != 0xFFu || st_fx[k][2] != 0xFFu; }
 
 static uint32_t st_seq, st_cur;                 /* sequence of the copy in use, its base (0: none yet) */
@@ -293,8 +338,9 @@ static void st_load(void)
         if (st_read_copy(best, &bh) != bh.crc) best = 0;   /* the re-read failed: never keep a mix of both copies */
     }
     memset(st_fx, 0xFF, sizeof st_fx);
+    memset(st_scene_d, 0, sizeof st_scene_d);
     if (best) {
-        if (bh.ver == ST_VER) st_fx_read(best);
+        if (bh.ver == ST_VER) { st_fx_read(best); st_d_read(best, bseq); }
         st_cur = best;
         st_seq = bseq;
     } else {
@@ -315,7 +361,7 @@ static void st_scene_of(uint32_t k, px_scene_record *scene)
 {
     memset(scene, 0, sizeof *scene);
     if (k < ST_NSLOT && px_scene_start_valid(st_scene[k].start)) {
-        *scene = st_scene[k];
+        st_scene_get(k, scene);
     }
 }
 
@@ -403,10 +449,20 @@ static int st_commit(void)
             if (!rc && fl_write(off + ST_FX_OFF, fx, sizeof fx)) rc = -3;
             if (!rc && (ota_fread(off + ST_FX_OFF, back, sizeof back) || memcmp(back, fx, sizeof fx))) rc = -5;
         }
-        px_scene_record check;
+        px_scene_base check;
         for (k = 0; !rc && k < ST_NSLOT; k++)
             if (ota_fread(st_scene_off(base, k), &check, sizeof check) ||
                 memcmp(&check, &st_scene[k], sizeof check)) rc = -5;
+        for (k = 0; !rc && k < ST_D_SECS && st_d_any(); k++) {
+            uint8_t end[ST_D_LEN];
+            px_scene_fourth back;
+            const uint32_t off = st_d_off(base, k);
+            st_d_trailer(end, k, h.seq);
+            if (fl_erase4k(off, &erased) || fl_write(off, (const uint8_t *)&st_scene_d[k * ST_D_PER], ST_D_PER * sizeof back) || fl_write(off + ST_D_END, end, sizeof end)) rc = -3;
+            for (uint32_t i = 0; !rc && i < ST_D_PER; i++)
+                if (ota_fread(off + i * sizeof back, (uint8_t *)&back, sizeof back) || memcmp(&back, &st_scene_d[k * ST_D_PER + i], sizeof back)) rc = -5;
+            if (!rc && !st_d_check(base, k, h.seq)) rc = -5;
+        }
     }
     if (!rc && fl_write(base, (const uint8_t *)&h, sizeof h)) rc = -4;      /* header last */
     if (!rc) {                                    /* read back */
@@ -451,7 +507,7 @@ static void st_fx_of(uint32_t k, uint8_t *out)  /* slot k's footswitches that co
 static void st_pack_preset(uint32_t k, const px_preset_t *p)
 {
     memset(st_fx[k], 0xFF, sizeof st_fx[k]);
-    memset(&st_scene[k], 0, sizeof st_scene[k]);
+    st_scene_clear(k);
     memset(st_slot[k], 0xFF, ST_SLOT);
     memcpy(st_slot[k], p, PX_PRESET_BASE_SIZE);
     st_slot[k][ST_MARK_OFF] = ST_MARK;
@@ -476,10 +532,11 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
     if (k >= ST_NSLOT || !st_ok) return -1;
     uint8_t old_slot[ST_SLOT], old_last = st_last, old_fx[4];
     memcpy(old_fx, st_fx[k], 4);
-    px_scene_record old_scene = st_scene[k];
+    px_scene_record old_scene;
+    st_scene_get(k, &old_scene);
     memcpy(old_slot, st_slot[k], sizeof old_slot);
     st_pack_preset(k, p);
-    if (scene) st_scene[k] = *scene;
+    if (scene) st_scene_put(k, scene);
     if (fx) memcpy(st_fx[k], fx, 4);
     if (gs) memcpy(&st_slot[k][ST_GS_OFF], gs, 4);
     st_slot[k][ST_FS_OFF] = fs;
@@ -488,7 +545,7 @@ static int st_save_scene(uint32_t k, const px_preset_t *p, uint8_t fs, const uin
     const int rc = st_commit();
     if (rc) {
         memcpy(st_slot[k], old_slot, sizeof old_slot);
-        st_scene[k] = old_scene;
+        st_scene_put(k, &old_scene);
         memcpy(st_fx[k], old_fx, 4);
         st_last = old_last;
     }
@@ -502,16 +559,17 @@ static int st_reset(uint32_t k)
 {
     if (k >= ST_NSLOT) return -1;
     uint8_t old_slot[ST_SLOT], old_fx[4];
-    px_scene_record old_scene = st_scene[k];
+    px_scene_record old_scene;
+    st_scene_get(k, &old_scene);
     memcpy(old_fx, st_fx[k], 4);
     memset(st_fx[k], 0xFF, 4);
     memcpy(old_slot, st_slot[k], sizeof old_slot);
-    memset(&st_scene[k], 0, sizeof st_scene[k]);
+    st_scene_clear(k);
     memset(st_slot[k], 0xFF, ST_SLOT);
     const int rc = st_commit();
     if (rc) {
         memcpy(st_slot[k], old_slot, sizeof old_slot);
-        st_scene[k] = old_scene;
+        st_scene_put(k, &old_scene);
         memcpy(st_fx[k], old_fx, 4);
     }
     return rc;

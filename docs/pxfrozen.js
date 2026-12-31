@@ -2,6 +2,7 @@
 // YAFX: the numbers of a frozen chain (AMP type FROZEN). A patch, and each of its scenes, names them by an id, the amp's fifth setting; the numbers are kept in the pedal
 // (firmware/px_frozen.h), 184 bytes each: 36 floats the engine plays (engine/px_rig.h rc_frz) and the blocks they were made from, for Unfreeze.
 // In a preset file the numbers travel with the patch, and its ids count them: 0, 1, 2.
+import { otherSounds } from "./pxscene.js";
 export const FROZEN = "FROZEN", ID_AT = 4, NO_ID = 100, NUMBERS = 36, ENTRY = 184;
 const MADE = NUMBERS * 4;                              // from here: 1, the number of blocks, Valve on, drive, level, then block, type and settings of each
 
@@ -27,8 +28,8 @@ function places(q, cat) {
   const { b, t } = ampOf(cat), nb = q.p.length, np = q.p[0].length, d = q.sceneData, out = [];
   if (t < 0) return out;
   if (q.type[b] === t) out.push({ id: q.p[b][ID_AT], set(id) { q.p[b][ID_AT] = id; } });
-  if (d?.[0]) for (let s = 0; s < 2; s++) {
-    const at = 31 + s * (6 + nb * np) + 2 + b * np + ID_AT, own = d[31 + 2 * (6 + nb * np) + s * nb + b] ?? 127;
+  if (d?.[0]) for (const o of otherSounds(d, nb, np)) {
+    const at = o.at + 2 + b * np + ID_AT, own = d[o.types + b] ?? 127;
     if ((own === 127 ? q.type[b] : own) === t) out.push({ id: d[at], set(id) { d[at] = id; } });
   }
   return out;
@@ -55,4 +56,4 @@ export async function placeFrozen(ed, q, frozen = [], cat) {
   for (const x of places(preset, cat)) { const e = frozen[x.id] && entryOf(frozen[x.id]); x.set(e ? await ed.frozenPut(e) : NO_ID); }
   return preset;
 }
-export const frozenOk = (f) => f === undefined || (Array.isArray(f) && f.length <= 3 && f.every((s) => typeof s === "string" && entryOf(s)));
+export const frozenOk = (f) => f === undefined || (Array.isArray(f) && f.length <= 4 && f.every((s) => typeof s === "string" && entryOf(s)));

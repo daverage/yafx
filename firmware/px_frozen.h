@@ -21,7 +21,7 @@
 typedef struct { uint8_t m0, m1, id, ver; uint16_t crc, state; uint8_t d[FZ_DATA]; } fz_entry_t;
 typedef char fz_check[(sizeof(fz_entry_t) == FZ_SIZE && FZ_PER * FZ_SIZE <= 0xF00u && FZ_PER * (FZ_SECS - 1u) >= PX_FRZ_NID && PX_FRZ_NW * 4u <= FZ_DATA) ? 1 : -1];
 
-static uint8_t fz_recent[PX_SCENES] = {0xFF, 0xFF, 0xFF};   /* the ids handed out last: the patch that names them may still be on its way */
+static uint8_t fz_recent[PX_SCENES] = {0xFF, 0xFF, 0xFF, 0xFF};   /* the ids handed out last: the patch that names them may still be on its way */
 
 static uint32_t fz_off(uint32_t sec, uint32_t k) { return FZ_BASE + sec * 0x1000u + k * FZ_SIZE; }
 static uint16_t fz_crc(const fz_entry_t *e) { return (uint16_t)ota_crc16(&e->id, 2, ota_crc16(e->d, FZ_DATA, 0)); }
@@ -69,7 +69,8 @@ static void fz_used_in(uint32_t *used, const px_preset_t *p, const px_scene_reco
     fz_mark(used, p->type[PX_B_AMP], p->p[PX_B_AMP][PX_FRZ_K]);
     if (!s->start || !px_scene_start_valid(s->start)) return;
     for (uint32_t i = 0; i < PX_SCENES - 1u; i++) {
-        const px_scene_sound *o = &s->other[i];
+        const px_scene_sound *o = PX_SCENE_OTHER_AT(s, i);
+        if (i == 2u && !px_scene_has_fourth(&s->d)) break;
         fz_mark(used, px_scene_has_types(o) ? (int)px_scene_type(o, PX_B_AMP) : p->type[PX_B_AMP], o->p[PX_B_AMP][PX_FRZ_K] & 0x7Fu);
     }
 }
@@ -79,7 +80,7 @@ static void fz_used(uint32_t used[2])
     px_preset_t p;
     px_scene_record s;
     used[0] = used[1] = 0;
-    for (uint32_t k = 0; k < ST_NSLOT; k++) if (st_saved(k)) fz_used_in(used, (const px_preset_t *)(const void *)st_slot[k], &st_scene[k]);
+    for (uint32_t k = 0; k < ST_NSLOT; k++) if (st_saved(k)) { st_scene_get(k, &s); fz_used_in(used, (const px_preset_t *)(const void *)st_slot[k], &s); }
     ui_scene_pack(&p, &s);
     fz_used_in(used, &p, &s);
     fz_mark(used, PX_AMP_FROZEN, ui_frozen);

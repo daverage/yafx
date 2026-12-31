@@ -34,7 +34,7 @@ Parallel routing splits the chain into two paths, A and B, that run side by side
 | Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
 | Editing & recording | Browser editor, Stage view, tuner, MIDI learn, JSON preset backup, USB audio and reamping |
 
-Fourteen reorderable effect blocks, 31 factory sounds, 21 initially blank slots and up to three scenes per patch. No specialist guitar pickup needed.
+Fourteen reorderable effect blocks, 31 factory sounds, 21 initially blank slots and up to four scenes per patch. No specialist guitar pickup needed.
 
 Use YAFX with your own amplifier, modeller or pedalboard, or straight into a PA or headphones with its amp and cabinet blocks. Not every combination fits the processor: the editor marks what may be too much. See the [formatted comparison](https://daverage.github.io/yafx/compare.html) or [technical comparison](docs/DIFFERENCES-FROM-UPSTREAM.md) before choosing.
 

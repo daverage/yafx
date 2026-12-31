@@ -13,7 +13,7 @@ checklist for the first test is in the release notes.
 | Message | What happens |
 | --- | --- |
 | Program Change 0 to 51 | Loads preset slot 1 to 52, as the footswitches do (unsaved changes are dropped). 52 and above are ignored |
-| Control Change, the map below | Switches or flips a block on or off, picks a block's model, sets one of its 5 settings, or sets the MASTER volume |
+| Control Change, the map below | Switches or flips a block on or off, picks a block's model, sets one of its 5 settings, selects a scene, or sets the MASTER volume |
 | Everything else | Ignored: notes, pitch bend, bank select (0 and 32), modulation, sustain, "all notes off", MIDI clock and transport (they do not set the delay time), system messages |
 
 **Sends** (when SEND is on and a host is connected):
@@ -66,7 +66,18 @@ held: for example the Drive setting's CC with 110, then 40. The pedal's own foot
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Block | GATE | DYNAMICS | PITCH | SYNTH | SFX | EQ | MOD | DRIVE | FILTER | BST | AMP | CAB |
 
-The order is the order of the blocks above: CC 8 + n flips what CC 20 + n switches. The pedal never sends these numbers: it reports a
+### Scenes
+
+| CC | 116 | 117 | 118 | 119 |
+| --- | --- | --- | --- | --- |
+| Scene | A | B | C | D |
+
+A value of 64 or more selects the scene; a lower one does nothing. Give each button of a foot controller its own number, with 127 at the press.
+A momentary button (127, then 0 when you let go) and a button that always sends 127 both work. A latching button that sends 127 and 0 in turn
+does not: its 0 is ignored, so every second press does nothing. A scene the patch does not have, or has hidden with Scene Count, is ignored, and so
+are all four on a patch without scenes. The pedal does not send these numbers: after a scene change on the pedal it sends the settings that changed.
+
+The order of the toggles is the order of the blocks above: CC 8 + n flips what CC 20 + n switches. The pedal never sends these numbers: it reports a
 block with its on/off number.
 
 CC **7** (volume) sets the MASTER volume, 0 to 127 to 0 to 100, like the MASTER knob (turning the knob takes over again).
@@ -85,7 +96,7 @@ number is unique, reserved ones are free, and a value sent by one pedal is appli
 
 ## From the web editor
 
-The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.js`, `docs/pxmidi.js`) does three things:
+The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.js`, `docs/pxmidi.js`) does four things:
 
 - **The map, named for the current preset.** The table above with each setting's name in the preset on the pedal
   (setting 1 of SYNTH is REGISTER for HAMMOND and VOICE for MONO SYNTH), and the settings a type does not have marked.
@@ -95,6 +106,7 @@ The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.j
   follow the value; a control can work in every preset or only in one; a switch can step to the next or the previous
   preset; Program Change 0 to 51 loads preset 1 to 52. Learned controls are kept in the browser and work only while the
   page is open and connected: the pedal itself stores no mapping.
+- **Scenes.** The table's first row has the four scene numbers. They can be learned too, for a controller plugged into the computer.
 - **Monitor.** What the controllers send and what it did, and the pedal's own messages (with SEND on), each named. A
   setting turned on the pedal lights its cell in the table, which is the quick way to find its number.
 

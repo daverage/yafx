@@ -59,7 +59,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 28 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 29 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 14 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 14 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -206,6 +206,40 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
   await ed.scene(7, 3);
   await ed.scene(2, 2);
   ok((await ed.state()).preset.p[drive][0] === 91, "Two scenes: turning C back on restores its settings");
+  // the fourth scene (protocol 29)
+  await ed.scene(7, 4);
+  current = await ed.state();
+  ok(current.scenes.count === 4 && current.scenes.names.length === 4 && current.preset.p[drive][0] === 91, "Four scenes: D is there, the sound that plays stays");
+  await ed.scene(2, 3);
+  ok((await ed.state()).preset.p[drive][0] === 91, "Four scenes: a new D is a copy of the sound that played");
+  await ed.setParam(drive, 0, 12);
+  await ed.scene(5, 3, ...Buffer.from("Solo"));
+  await ed.scene(3, 3);
+  await ed.scene(6, 1);
+  s.raw("#press fs_up");
+  ok((await ed.state()).scenes.active === 0, "Four scenes: right switch wraps from D to A");
+  s.raw("#press fs_dn");
+  current = await ed.state();
+  ok(current.scenes.active === 3 && current.scenes.names[3] === "Solo" && current.preset.p[drive][0] === 12, "Four scenes: left switch wraps from A to D, its name and sound kept");
+  ok(await ed.save(slot - 1) === 0, "Four scenes: saved");
+  await ed.select(0); await ed.select(slot - 1);
+  current = await ed.state();
+  ok(current.scenes.active === 3 && current.scenes.start === 4 && !current.dirty && current.preset.p[drive][0] === 12, "Four scenes: D as the default comes back with the patch");
+  const four = (await ed.slotGet(slot - 1)).preset, len3 = 31 + 2 * (6 + info.nblk * info.npar) + 2 * info.nblk;
+  ok(four.sceneData.length === len3 + 10 + 6 + info.nblk * info.npar + info.nblk && four.sceneData[0] === 12, "Four scenes: the record is longer by D's name, sound and types");
+  const sounds4 = sceneSounds(four);
+  ok(sounds4.length === 4 && sounds4[3].p[drive][0] === 12 && sounds4[2].p[drive][0] === 91, "Four scenes: each scene's sound is read from the record");
+  const again4 = presetFromJSON(presetToJSON(four, cat, slot - 1), cat, original);
+  ok(JSON.stringify(again4.preset.sceneData) === JSON.stringify(four.sceneData) && !again4.warn.length, "Four scenes: a preset file keeps all four");
+  parsePresetFile(JSON.stringify({ format: "openpocket-presets", version: 1, presets: [presetToJSON(four, cat, slot - 1)] }), cat);
+  ok(await ed.slotPut(slot, again4.preset, true) === 0 && JSON.stringify((await ed.slotGet(slot)).preset.sceneData) === JSON.stringify(four.sceneData), "Four scenes: written to another slot and read back the same");
+  {   // a pedal with older firmware (protocol 28) is sent three scenes; the sound of a default D goes on as C
+    const was = ed.info; ed.info = { ...was, proto: 28 };
+    const rc = await ed.slotPut(slot, four, true);
+    ed.info = was;
+    const got = (await ed.slotGet(slot)).preset;
+    ok(rc === 0 && got.sceneData.length === len3 && got.sceneData[0] === 3 && got.p[drive][0] === 12 && sceneSounds(got).length === 3, "Four scenes: protocol 28 gets three, D's sound as the default C");
+  }
   await ed.slotPut(slot - 1, null, false);
   await ed.slotPut(slot, null, true);
   await ed.select(0);
@@ -294,7 +328,7 @@ ok(st.slot === 0 && !st.dirty && st.preset.name.length > 0, `STATE: slot 1 "${st
     ok(sw(a) === "35:80,56m:0" && a.left === 15 && a.right === 15 && a.gestures.join() === "20,11,14,15", "FOOTSWITCH 25: a Drive setting to 80, Mod while held; the first two bytes read nothing, the gestures stay");
     const b = await ed.footswitch({ switches: [undefined, { ctl: FX.ON + 6, momentary: false }] });
     ok(sw(b) === "35:80,56:0" && b.left === 15 && b.right === 6, "FOOTSWITCH 25: one left alone; a latching on / off is the older assignment");
-    const c = await ed.footswitch({ switches: [{ ctl: FX.VLEVEL, momentary: true, value: 100 }, { ctl: 94, value: 1 }] });
+    const c = await ed.footswitch({ switches: [{ ctl: FX.VLEVEL, momentary: true, value: 100 }, { ctl: FX.END, value: 1 }] });
     ok(sw(c) === "61m:48,56:0", "FOOTSWITCH 25: a value past the end stops there; an unknown control changes nothing");
     const st = await ed.state();
     ok(!(await ed.save(st.slot)), "saved");

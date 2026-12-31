@@ -164,7 +164,7 @@ limiter (transparent up to -2 dBFS) instead of a hard clip.
 | HOME | Back to PLAY. On PLAY, opens the preset list. Hold for 0.7 s to open the tuner. Release and hold again for **GLOBAL**. |
 | Right / left footswitch | next / previous preset (on a block's EDIT page it also goes back to PLAY, where the preset shows). Coming back to a preset you edited without saving gives the edit back (one edit is kept) |
 | **Both footswitches** | **tuner** (the first one changes the preset at once, as always; the second within about 0.15 s changes it back and opens the tuner). Both again leave it |
-| **HOME + CAB** | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, each does what the patch assigns to it: an effect, Valve or bypass on / off, or [any setting](#any-setting-on-a-footswitch). In SCENE, the left switch selects the previous scene and the right selects the next, wrapping between A and C. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. |
+| **HOME + CAB** | Cycles **PATCH → STOMP → SCENE** on a patch with scenes enabled. In PATCH, the footswitches change presets. In STOMP, each does what the patch assigns to it: an effect, Valve or bypass on / off, or [any setting](#any-setting-on-a-footswitch). In SCENE, the left switch selects the previous scene and the right selects the next, wrapping round the scenes in use. The PLAY footer shows the assignments, for example `STOMP   L: VLV   R: BYP`. Saving a patch saves the mode with it, and loading the patch brings that mode back. Patches saved before v100 keep whatever mode the pedal is in. |
 | Footswitch held + a block button (STOMP) | Assigns that footswitch. MOD, AMP, CAB, DLY and REV step through their own blocks. FX cycles through Valve, all fourteen blocks, BYPASS, momentary Whammy (WHM) and unassigned. Save the preset to keep its assignments. |
 | BYPASS on a footswitch (STOMP) | the dry guitar, every block off (DSP off); the footer turns red (`BYPASSED`). Press again to come back. Leaving STOMP mode ends it. STOMP mode is kept in the flash with the next save |
 | FX, MOD, AMP, CAB, DLY, REV | Select the button's block on PLAY; again: its next one, along the chain, Valve last. On an effect's page, the page of the next. As delivered FX has GATE, BOOST / PREAMP, DYNAMICS, SPECIAL FX, EQ and Valve, MOD has MOD, AMP has SYNTH and AMP, CAB has PITCH and CAB, DLY has DRIVE / FUZZ and DELAY, REV has FILTER and REVERB. The web editor's **Global → Pedal buttons** gives each block the button you want. |
@@ -181,14 +181,16 @@ To open **Scenes** from PLAY, press **HOME**, then **FX**, turn PARA to **Scenes
 In the web editor, enable **Scenes** on the Sound page to copy the current sound to A, B and C.
 To play **momentary Whammy**, enable WHAMMY in PITCH and assign **WHM** to either footswitch in STOMP mode. In the editor, choose **Whammy (momentary)** under **Sound → Footswitches**. Set SHIFT to the interval you want underfoot, such as +12, and use GLIDE to set the speed in both directions. The press slides toward SHIFT, holding sustains that interval, and release glides back to unison. The assigned switch reserves its hold and double-tap actions for playing Whammy in STOMP mode. Saving keeps the SHIFT interval and assignment.
 
-The A/B/C buttons recall scenes in any footswitch mode. Choose **Stomp** under **Footswitches** to keep the pedal
+The A/B/C/D buttons recall scenes in any footswitch mode. Choose **Stomp** under **Footswitches** to keep the pedal
 switches on their stomp assignments while you select scenes in the editor. Choose **Scene** there to use both pedal
 switches for scene navigation.
 On the pedal, turn the knob to select a row and press **PUSH** to edit or confirm it. To enter a name,
 turn the knob to choose a character, press **PUSH** to advance, and tap **FX** to finish. **HOME** cancels
 an edit or returns to Patch Settings. Hold **PUSH** to save the patch.
-Set **Scene Count** to **2** to use A and B. Either scene footswitch toggles between them. If C was active or
-the default, A takes its place. C's sound and name remain saved and become available again at **3**.
+Set **Scene Count** to **2**, **3** or **4**. With 2, either scene footswitch toggles between A and B. The first time you choose 4,
+D starts as the sound that is playing. If a scene you hide was active or the default, A takes its place. A hidden scene's sound and
+name remain saved and become available again when you raise the count.
+On MIDI, Control Change **116 to 119** select scenes **A to D**, one button of a foot controller for each ([MIDI](MIDI.md#scenes)).
 The PLAY header shows the active scene or footswitch mode and the patch output level.
 Each scene has its own block on/off states, settings, Valve and patch volume. Models and routing are shared.
 Select a scene to edit it, and use **Copy scene to** to duplicate its sound settings. Set the default scene
@@ -315,7 +317,7 @@ On PLAY, tap **HOME → FX**, open **Footswitches**, then **LEFT** or **RIGHT**.
 | VALVE | ON / OFF, DRIVE, LEVEL | the other value |
 | VOLUME | the patch volume | the other value |
 | BYPASS, PATH A, PATH B | | |
-| SCENE A, B, C (scenes on) | | |
+| SCENE A, B, C, D (scenes on, those in use) | | |
 
 - **LATCH**: a press switches, the next press switches back. On a scene, the next press returns to the scene before.
 - **MOMENTARY**: switched while you hold it. It has no double tap or hold gesture.

@@ -13,7 +13,7 @@
 static uint8_t nor[0x100000];
 static int fails, ops, cut_at = -1, dead;          /* power cut: after cut_at flash operations nothing more happens */
 #define CHECK(c, what) do { if (!(c)) { printf("FAIL %s\n", what); fails++; } } while (0)
-static int in_store(uint32_t off, uint32_t n) { return off >= 0xC0000u && off + n <= 0xCA000u; }
+static int in_store(uint32_t off, uint32_t n) { return (off >= 0xC0000u && off + n <= 0xCA000u) || (off >= 0xF8000u && off + n <= 0xFC000u); }
 
 /* ---- the firmware pieces px_store.h uses ---- */
 static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c)
@@ -300,7 +300,7 @@ int main(void)
         px_scene_record first = {0}, next, got;
         first.start = PX_SCENE_TWO | 1u;
         memcpy(first.name[1], "Rhythm", 7);
-        for (unsigned i = 0; i < PX_SCENES - 1u; i++) px_scene_capture(&first.other[i], &patch);
+        for (unsigned i = 0; i < 2u; i++) px_scene_capture(&first.other[i], &patch);
         first.other[0].volume = 12;
         CHECK(st_save_scene(slot, &patch, 0xFFu, 0, &first, 0xFFu, 0) == 0, "scene bank saves");
         reboot();
@@ -341,7 +341,7 @@ int main(void)
         px_preset_factory(&patch, slot);
         px_scene_record rec = {0}, got;
         rec.start = PX_SCENE_TWO | 1u;
-        for (unsigned i = 0; i < PX_SCENES - 1u; i++) px_scene_capture(&rec.other[i], &patch);
+        for (unsigned i = 0; i < 2u; i++) px_scene_capture(&rec.other[i], &patch);
         uint8_t alt[PX_NBLK];
         memcpy(alt, patch.type, sizeof alt);
         unsigned t = patch.type[b];
@@ -362,6 +362,63 @@ int main(void)
         px_scene_apply(&play, &got.other[0]);
         CHECK(!memcmp(play.type, patch.type, sizeof play.type), "G1: a scene without the flag plays the patch's types");
         CHECK(st_reset(slot) == 0, "G1: reset");
+    }
+    {   /* the fourth scene: a record of its own in 0xF8000 / 0xFA000, written only while a patch has one */
+        static uint8_t snapshot[sizeof nor];
+        px_preset_t p;
+        px_scene_record rec = {0}, next, got, three = {0};
+        for (uint32_t k = 0; k < ST_NSLOT; k++) if (st_scene[k].start) st_reset(k);
+        px_preset_factory(&p, 30);
+        three.start = 1;
+        for (unsigned i = 0; i < 2u; i++) px_scene_capture(&three.other[i], &p);
+        memset(nor + 0xF8000u, 0xA5, 0x4000);
+        CHECK(st_save_scene(1, &p, 0xFFu, 0, &three, 0xFFu, 0) == 0 && st_save_scene(2, &p, 0xFFu, 0, &three, 0xFFu, 0) == 0, "D: (three scenes saved in both copies)");
+        { int kept = 1; for (uint32_t i = 0; i < 0x4000u; i++) kept &= nor[0xF8000u + i] == 0xA5; CHECK(kept, "D: patches of three scenes write nothing at 0xF8000"); }
+        reboot();
+        st_scene_of(1, &got); CHECK(!memcmp(&three, &got, sizeof got), "D: other bytes there are not read as fourth scenes");
+        rec = three;
+        rec.start = px_scene_start(1, 4);
+        memcpy(rec.name[0], "Clean", 5); memcpy(rec.d.name, "Solo", 4);
+        px_scene_capture(&rec.d.sound, &p); rec.d.sound.volume = 91;
+        const uint32_t slots[3] = {0, 25, 51};         /* the ends of both sectors */
+        for (unsigned i = 0; i < 3; i++) { rec.d.sound.volume = (uint8_t)(91 + i); CHECK(st_save_scene(slots[i], &p, 0xFFu, 0, &rec, 0xFFu, 0) == 0, "D: saves"); }
+        reboot();
+        for (unsigned i = 0; i < 3; i++) { rec.d.sound.volume = (uint8_t)(91 + i); st_scene_of(slots[i], &got); CHECK(!memcmp(&rec, &got, sizeof got), "D: four scenes survive a power cycle"); }
+        st_scene_of(1, &got); CHECK(!memcmp(&three, &got, sizeof got), "D: a patch of three scenes beside them is as it was");
+        rec.start = px_scene_start(4, 4);
+        CHECK(rec.start == 12 && st_save_scene(51, &p, 0xFFu, 0, &rec, 0xFFu, 0) == 0, "D: as the default"); reboot();
+        st_scene_of(51, &got); CHECK(!memcmp(&rec, &got, sizeof got) && px_scene_default(got.start) == 4 && px_scene_count(got.start) == 4, "D: the default scene survives a power cycle");
+        rec.start = px_scene_start(1, 2);
+        CHECK(st_save_scene(51, &p, 0xFFu, 0, &rec, 0xFFu, 0) == 0, "D: hidden"); reboot();
+        st_scene_of(51, &got); CHECK(!memcmp(&rec, &got, sizeof got), "D: hidden, its sound stays");
+        rec.start = px_scene_start(1, 4);
+        CHECK(st_save_scene(51, &p, 0xFFu, 0, &rec, 0xFFu, 0) == 0, "D: in use again"); reboot();
+        for (uint32_t s = 0xF8000u; s < 0xFC000u; s += 0x1000u)
+            for (uint32_t o = 0xF00; o < 0xF80; o++) CHECK(nor[s + o] == 0xFF, "D: the loader's record area stays erased");
+        next = rec; next.start = px_scene_start(2, 4); next.d.sound.volume = 17; next.other[0].volume = 18;
+        memcpy(snapshot, nor, sizeof nor);
+        int was = 0, is = 0;
+        for (int cut = 0; cut < 27000; cut += 61) {
+            cut_at = cut; dead = ops = 0;
+            if (st_save_scene(51, &p, 0xFFu, 0, &next, 0xFFu, 0)) { st_scene_of(51, &got); CHECK(!memcmp(&rec, &got, sizeof got), "D: a failed save rolls back"); }
+            cut_at = -1; reboot();
+            st_scene_of(51, &got);
+            if (!memcmp(&rec, &got, sizeof got)) was++; else if (!memcmp(&next, &got, sizeof got)) is++; else CHECK(0, "D: a power cut leaves the old four scenes or the new, never a mix");
+            memcpy(nor, snapshot, sizeof nor); reboot();
+        }
+        CHECK(was > 50 && is > 0, "D: (the cuts covered the whole save)");
+        /* an earlier version saved the store: another sequence number, nothing at 0xF8000 */
+        nor[st_d_off(st_cur, 1) + ST_D_END + 2] ^= 1u; reboot();
+        st_scene_of(51, &got);
+        CHECK(got.start == 1 && !px_scene_has_fourth(&got.d) && !memcmp(got.other, rec.other, sizeof got.other) && !memcmp(got.name, rec.name, sizeof got.name) && st_saved(51), "D: from another save: three scenes, the rest of the patch as it was");
+        st_scene_of(0, &got); CHECK(px_scene_count(got.start) == 4 && got.d.sound.volume == 91, "D: the other sector's stay");
+        memcpy(nor, snapshot, sizeof nor); reboot();
+        next = rec; next.start = px_scene_start(4, 4);
+        CHECK(st_save_scene(51, &p, 0xFFu, 0, &next, 0xFFu, 0) == 0, "D: (the default)");
+        nor[st_d_off(st_cur, 1)] ^= 1u; reboot();
+        st_scene_of(51, &got); CHECK(got.start == 3 && !px_scene_has_fourth(&got.d), "D: damaged while it is the default: the preset's own sound is C's");
+        for (uint32_t k = 0; k < ST_NSLOT; k++) if (st_scene[k].start) st_reset(k);
+        reboot(); st_scene_of(0, &got); CHECK(!got.start && !px_scene_has_fourth(&got.d), "D: a factory reset clears it");
     }
     {   /* F1: the pedal converts nothing. A slot that holds a retired type (an old store the web app did not convert) loads with that block off and its first live type,
          * its settings and the other blocks as they were; a Fuzz Face or Hammond value is not turned */

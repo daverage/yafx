@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.24.0
+
+- **A fourth scene.** Scene Count now goes from 2 to 4, on the pedal and in the editor. A new scene D starts as the sound that is playing. Patches you have stay as they are.
+- **A MIDI button for each scene.** Control Change 116, 117, 118 and 119 select scene A, B, C and D, so a foot controller with four buttons can have a scene on each. [How to set the buttons](MIDI.md#scenes)
+- **Going back to an older version:** 0.23.0 and earlier read the presets, but a patch with four scenes opens with three. If D was its default, D's sound becomes C's. Saving a patch with a fourth scene also overwrites a preset area of the official firmware, which matters only if you go back to that firmware.
+- The effects sound as in 0.23.0. The editor protocol is 29.
+- **Not tested on a real pedal yet:** the new scene, its storage and the MIDI numbers were tested on a simulated pedal only. Back up your presets in the web editor before you update.
+
 ## YAFX 0.23.0
 
 0.22.0 was never published: its level-matched amps and cabs are part of this release.
