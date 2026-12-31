@@ -16,6 +16,7 @@ if (process.argv.includes("--restamp")) {   // after tools/cost_validate.mjs sho
 }
 if (arg("--write")) {
   const m = JSON.parse(readFileSync(arg("--write"), "utf8"));
+  { const { COST } = await import("../docs/pxcost.js"), i = m.types.findIndex((t) => t.block === "AMP" && t.type === "NAM"); if (i >= 0) m.types.splice(i + 1, 0, { block: "AMP", type: "FROZEN", cost: COST["AMP:FROZEN"] }); }   // (measured with the chains of docs/research/FREEZE-CHAIN-DESIGN.md)
   const rows = m.types.map((t) => `  ${JSON.stringify(`${t.block}:${t.type}`)}: ${t.cost.toFixed(1)},`).join("\n");
   const rr = arg("--ranges") ? JSON.parse(readFileSync(arg("--ranges"), "utf8")) : null;
   // the share a block was seen to take in tools/cost_validate.mjs runs (--observed A.json,B.json) counts too: the dearest setting is often a mix of settings
@@ -83,7 +84,7 @@ try {
   for (let b = 0; b < cat.blocks.length; b++) {
     const B = cat.blocks[b];
     for (let t = 0; t < B.types.length; t++) {
-      if (!B.types[t].name) continue;
+      if (!B.types[t].name || B.types[t].name === "FROZEN") continue;   // (without its numbers it is no amp: --write keeps the figure that is there)
       if (only && !only.some((s) => `${B.label}:${B.types[t].name}`.includes(s))) continue;
       await ed.setType(b, t); await ed.setOn(b, true);
       const r = await read();

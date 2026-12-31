@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packModel, packFrozen, FROZEN, pack7, NW } from "../docs/pxnam.js";
+import { packModel, pack7, NW } from "../docs/pxnam.js";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
 import { storePlan, readStore, backupFile, backupText, restoreStore } from "../docs/pxstore.js";
 import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, layoutOf, releaseOf, sceneSounds, LEVEL_CHANGE, FX } from "../docs/pxedit.js";
@@ -59,7 +59,7 @@ let s = sim(["--dump", flash1]);
 await s.ready;
 let ed = new Editor(s.access);
 const info = await ed.connect();
-ok(info && info.proto === 27 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
+ok(info && info.proto === 28 && info.version === "v39" && info.identity === "PocketX_939", `INFO: ${info && `${info.version} ${info.identity}`}`);
 ok(info && info.nblk === 14 && info.npar === 5 && info.nslot === 52 && info.nameMax === 13, "INFO: 14 blocks, 5 parameters, 52 slots, names of 13");
 const t0 = Date.now();
 const cat = await ed.catalog();
@@ -851,15 +851,6 @@ await s.end();
   ok((await e.request(C.NAM_WRITE, [2, 1, 0, ...pack7(good.weights.subarray(112, 224))]))[1] === 1 && (await e.namList()).slots[2].used, "NAM: nothing is written over a capture that is there");
   await e.namPut(2, packModel("SECOND", weights, 0, 0));
   ok((await e.namList()).slots[2].name === "SECOND", "NAM: a new upload takes the place of the old one");
-  const frozen = packFrozen("FROZEN 1", 3, Array.from({ length: 35 }, (_, i) => i + 0.5));
-  await e.namPut(6, frozen);
-  const l3 = await e.namList(); e.namTexts(l3);
-  ok(l3.slots[6].used && l3.slots[6].name === "FROZEN 1" && l3.slots[6].timing === FROZEN && names().includes("FROZEN 1"), "NAM: a frozen amp sent, listed as one");
-  const v1 = packFrozen("OLD", 3, new Array(35).fill(1)); v1.header[4] = 1;
-  ok(await refused(() => e.namPut(7, v1), /refused/), "NAM: a frozen amp marked as a network is refused");
-  const fcrc = packFrozen("BAD", 4, new Array(35).fill(1)); fcrc.weights[143] ^= 1;
-  ok(await refused(() => e.namPut(7, fcrc), /refused/) && !(await e.namList()).slots[7].used, "NAM: a frozen amp that does not match its check is refused");
-  await e.namErase(6);
   await e.namPut(4, good); await e.namErase(4);
   ok(!(await e.namList()).slots[4].used, "NAM: a slot emptied");
   for (let i = 0; i < 20; i++) await e.request(C.NAM_WRITE, [5, i, 0, ...pack7(good.weights.subarray(i * 112, (i + 1) * 112))]);   // the cable pulled here
@@ -870,6 +861,49 @@ await s.end();
   const l2 = await e.namList();
   ok(l2.slots[2].used && l2.slots[2].name === "SECOND" && l2.slots.filter((x) => x.used).length === 1, "NAM: power cycle: the capture is there, a cut upload left its slot empty");
   await p.end();
+}
+
+{ // protocol 28: a frozen amp's numbers: on the pedal, in a preset file, in a backup, on another pedal
+  const { packEntry, madeFrom, withFrozen, placeFrozen, entryOf } = await import("../docs/pxfrozen.js"), { restoreStore } = await import("../docs/pxstore.js");
+  const amp = cat.blocks.findIndex((b) => b.label === "AMP"), FZ = cat.blocks[amp].types.findIndex((t) => t.name === "FROZEN"), drv = cat.blocks.findIndex((b) => b.label === "DRV");
+  const refused = async (fn, re) => { try { await fn(); return false; } catch (x) { return re.test(x.message); } };
+  const made = { valve: [70, 24], blocks: [{ b: drv, type: 6, p: [10, 20, 30, 40, 50] }, { b: amp, type: 8, p: [33, 50, 50, 50, 50] }] };
+  const entry = (n) => packEntry([3 + n % 2, ...Array.from({ length: 35 }, (_, i) => n + i / 8)], made), eqb = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+  const connect = async (args = []) => { const p = sim(args); await p.ready; const e = new Editor(p.access); await e.connect(); e.cat = await e.catalog(); return { p, e }; };
+  const file = join(TMP, "frozen.bin"), A = await connect(["--dump", file]), e = A.e;
+  ok(e.hasFrozen && FZ === 9 && cat.blocks[amp].types[FZ].params.length === 4 && JSON.stringify(madeFrom(entry(1))) === JSON.stringify(made), "FROZEN: the last amp, four settings; an entry says what it was made from");
+  const x = await e.frozenPut(entry(1)), y = await e.frozenPut(entry(2)), again = await e.frozenPut(entry(1));
+  e._frozen.clear();                                    // (read from the pedal again)
+  ok(x !== y && again === x && eqb(await e.frozenGet(x), entry(1)) && eqb(await e.frozenGet(y), entry(2)) && await e.frozenGet(59) === null, "FROZEN: numbers written, read back, the same ones kept once");
+  const nan = entry(3); nan.set([0, 0, 0xC0, 0x7F], 8);
+  ok(await refused(() => e.frozenPut(nan), /refused/), "FROZEN: a number that is none is refused");
+  // a preset with scenes: A plays one, B the other, C another amp
+  await e.setType(amp, FZ);
+  ok((await e.state()).preset.p[amp][4] === 100, "FROZEN: chosen without numbers, it has none");
+  await e.setParam(amp, 4, x); await e.setOn(amp, 1); await e.name("ICE"); await e.scene(1, 1);
+  await e.scene(2, 1); await e.setParam(amp, 4, y); await e.scene(2, 2); await e.setType(amp, 3); await e.scene(2, 0);
+  await e.save(7);
+  const g = await e.slotGet(7), f = await withFrozen(e, g.preset, cat);
+  ok(f.frozen?.length === 2 && eqb(entryOf(f.frozen[0]), entry(1)) && eqb(entryOf(f.frozen[1]), entry(2)) && f.preset.p[amp][4] === 0 && g.preset.p[amp][4] === x && sceneSounds(f.preset)[1].p[amp][4] === 1 &&
+    sceneSounds(f.preset)[2].type[amp] === 3, "FROZEN: a file has the numbers of the patch and its scenes, and counts them");
+  const back = await placeFrozen(e, f.preset, f.frozen, cat);
+  ok(JSON.stringify(back.p) === JSON.stringify(g.preset.p) && JSON.stringify(back.sceneData) === JSON.stringify(g.preset.sceneData), "FROZEN: read back on the same pedal: the same ids");
+  ok((await placeFrozen(e, f.preset, [], cat)).p[amp][4] === 100, "FROZEN: a file without the numbers: none, not another patch's");
+  const backup = JSON.parse(JSON.stringify(backupFile(await readStore(e))));
+  ok(parsePresetFile(JSON.stringify(backup), cat).length === 1 && await refused(async () => parsePresetFile(JSON.stringify({ ...backup, presets: [{ ...backup.presets[0], frozen: ["AAAA"] }] }), cat), /frozen/), "FROZEN: a backup with them is a good file; a damaged one is not");
+  ok((await A.p.dump()).split("|")[2] === "1", "FROZEN: only the pedal's own range was written");
+  await A.p.end();
+  // another pedal, which has other frozen amps under these ids
+  const B = await connect(), o = B.e;
+  await o.frozenPut(entry(9)); await o.frozenPut(entry(10)); await o.frozenPut(entry(11));
+  const r = await restoreStore(o, backup), h = (await o.slotGet(7)).preset, s2 = sceneSounds(h);
+  ok(r.written === 1 && !r.failed.length && eqb(await o.frozenGet(h.p[amp][4]), entry(1)) && eqb(await o.frozenGet(s2[1].p[amp][4]), entry(2)) && h.p[amp][4] !== x, "FROZEN: the backup on another pedal: its patch and its scene play their own numbers");
+  let found = 0; const r2 = await restoreStore(o, backup, () => {}, () => { found++; });
+  ok(r2.written === 0 && !r2.failed.length && !found, "FROZEN: restored again: nothing to write");
+  await B.p.end();
+  const c = await connect([file]), k = (await c.e.slotGet(7)).preset;
+  ok(eqb(await c.e.frozenGet(k.p[amp][4]), entry(1)), "FROZEN: power cycle: the patch has its numbers");
+  await c.p.end();
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall editor tests passed");

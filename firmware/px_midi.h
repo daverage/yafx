@@ -22,6 +22,7 @@ static uint8_t pxm_set_type(px_preset_t *p, uint32_t b, uint32_t t, int defaults
     p->type[b] = (uint8_t)t;
     if (b == PX_B_COMP && p->type[b] == PX_CMP_VALVE) p->type[b] = was;
     if (defaults && p->type[b] != was) px_type_defaults((int)b, p->type[b], p->p[b]);
+    else if (px_type_made((int)b, was) && p->type[b] != was) p->p[b][PX_FRZ_K] = 50;   /* (it was an id, not a setting) */
     return p->type[b];
 }
 
@@ -158,7 +159,7 @@ static int px_midi_cc_apply(px_preset_t *p, uint32_t cc, uint32_t val, uint32_t 
         return 1;
     case PXM_PARAM:
         v = pxm_from_cc(val);
-        if (p->p[t.blk][t.k] == v) return 0;
+        if (p->p[t.blk][t.k] == v || px_par_fixed(t.blk, p->type[t.blk], t.k)) return 0;
         p->p[t.blk][t.k] = (uint8_t)v;
         return 1;
     case PXM_MASTER:
@@ -211,12 +212,14 @@ static uint32_t px_midi_tx_next(px_midi_tx_t *t, const px_midi_cfg_t *cfg, const
         }
         if (cur->type[b] != t->seen.type[b]) {
             t->seen.type[b] = cur->type[b];
+            if (px_type_made((int)b, cur->type[b])) continue;   /* (no number of the MODEL control means it) */
             c.kind = PXM_TYPE; c.blk = (uint8_t)b; c.k = 0;
             return pxm_cc_pkt(ch, px_cc_of(&c), pxm_type_to_cc((uint32_t)px_live_index((int)b, cur->type[b]), (uint32_t)px_nlive((int)b)));
         }
         for (k = 0; k < PX_NPAR; k++) {
             if (cur->p[b][k] != t->seen.p[b][k]) {
                 t->seen.p[b][k] = cur->p[b][k];
+                if (px_par_fixed((int)b, cur->type[b], (int)k)) continue;
                 c.kind = PXM_PARAM; c.blk = (uint8_t)b; c.k = (uint8_t)k;
                 return pxm_cc_pkt(ch, px_cc_of(&c), pxm_to_cc(cur->p[b][k]));
             }

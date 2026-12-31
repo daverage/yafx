@@ -35,7 +35,6 @@ try {
   // KLON into it, with an EQ after the amp that must stay
   await core(async (m) => {
     const { app } = m, at = (l) => m.blockIndex(l), type = (b, n) => app.cat.blocks[b].types.findIndex((t) => t.name === n), q = structuredClone(app.st.preset);
-    app.info.identity = app.info.identity.replace(/_.*/, "_0.22.903");              // (the tree still has the released version's number)
     q.on = q.on.map(() => 0); q.valveOn = false; q.rtSplit = 0;
     const order = q.order.filter((b) => ![at("DRV"), at("AMP"), at("EQ")].includes(b)); q.order = [...order, at("DRV"), at("AMP"), at("EQ")];
     q.on[at("DRV")] = q.on[at("AMP")] = q.on[at("EQ")] = 1; q.type[at("DRV")] = type(at("DRV"), "KLON"); q.type[at("AMP")] = type(at("AMP"), "NAM"); q.p[at("AMP")] = [(await import("./ednam.js")).knobOf(0), 50, 50, 50, 50];
@@ -53,16 +52,22 @@ try {
   await page.waitForFunction(() => document.getElementById("fz-keep") || /could not/.test(document.getElementById("fz-text")?.textContent || ""), null, { timeout: 900000 });
   console.log(`the fit took ${((Date.now() - t) / 1000).toFixed(0)} s in the browser: ${await page.textContent("#dlg .dlg-body")}`);
   await page.getByRole("button", { name: "Frozen", exact: true }).click(); await page.waitForTimeout(300); await page.screenshot({ path: join(OUT, "result.png") });
-  await page.fill("#fz-name", "KLON 900"); await page.click("#fz-keep");
+  await page.click("#fz-keep");
   await page.waitForFunction(() => /Unfreeze/.test(document.getElementById("freeze").textContent), null, { timeout: 20000 });
   const mid = await core((m) => ({ p: m.app.st.preset, amp: m.blockIndex("AMP"), drv: m.blockIndex("DRV"), eq: m.blockIndex("EQ"), type: m.typeOf(m.app.st.preset, m.blockIndex("AMP")).name }));
-  ok(mid.type === "NAM" && mid.p.on[mid.amp] && !mid.p.on[mid.drv] && mid.p.on[mid.eq], "the frozen amp plays, the drive is off and the EQ after it is still on");
-  const now = await all(); ok([0, 2].every((i) => !now[i].on[mid.drv] && now[i].p[mid.amp][0] === mid.p.p[mid.amp][0]) && JSON.stringify(now[1]) === JSON.stringify(scenes[1]), "scenes A and C play it, scene B is as it was");
-  ok(/KLON 900/.test(await page.textContent("#captures")) && /Frozen/.test(await page.textContent("#captures")), "the capture list shows it as frozen");
+  ok(mid.type === "FROZEN" && await page.locator("#type option").evaluateAll((l) => l.some((o) => /frozen/i.test(o.textContent))) && mid.p.on[mid.amp] && !mid.p.on[mid.drv] && mid.p.on[mid.eq], "the frozen amp plays, the drive is off and the EQ after it is still on");
+  const now = await all(); ok([0, 2].every((i) => !now[i].on[mid.drv] && now[i].type[mid.amp] === mid.p.type[mid.amp] && now[i].p[mid.amp][4] === mid.p.p[mid.amp][4] && mid.p.p[mid.amp][4] < 60) && JSON.stringify(now[1]) === JSON.stringify(scenes[1]), "scenes A and C play it, scene B is as it was");
+  ok(/Made from Klon \+ NAM OWN AMP/.test(await page.textContent("#freeze")) && !(await core(async (m) => (await import("./ednam.js")).captures().slots.slice(1).some((x) => x.used))), "it says what it was made from, and no capture slot was taken");
+  // exported, the patch has its numbers, and what they were made from comes from the pedal, not from this page
+  const [dl] = await Promise.all([page.waitForEvent("download"), core(async (m) => (await import("./edpresets.js")).exportOne(m.app.st.slot))]), one = JSON.parse(readFileSync(await dl.path(), "utf8")).presets[0];
+  ok(one.frozen?.length === 1 && one.blocks.find((x) => x.block === "AMP").type === "FROZEN", "its file has the numbers");
+  await core((m) => { m.app.ed._frozen.clear(); delete document.getElementById("freeze").dataset.sig; m.emit("state", {}); });
+  await page.waitForFunction(() => /Unfreeze/.test(document.getElementById("freeze").textContent), null, { timeout: 5000 });
   await page.waitForTimeout(500); await page.screenshot({ path: join(OUT, "frozen.png"), fullPage: true });
   await page.click("#unfreeze"); await page.waitForFunction(() => /Freeze…/.test(document.getElementById("freeze").textContent), null, { timeout: 8000 });
   const after = await core((m) => structuredClone(m.app.st.preset)), same = (k) => JSON.stringify(before[k]) === JSON.stringify(after[k]);
   ok(["on", "type", "p", "order", "valveOn"].every(same), "Unfreeze brings the sound back as it was");
+  ok(!(await page.locator("#type option").evaluateAll((l) => l.some((o) => /frozen/i.test(o.textContent)))), "and FROZEN is no type to choose");
   ok(JSON.stringify(await all()) === JSON.stringify(scenes), "in every scene");
 } finally { await browser.close(); sim.kill(); }
 process.exit(failed ? 1 : 0);

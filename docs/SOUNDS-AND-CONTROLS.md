@@ -92,7 +92,7 @@ These blocks, and the drives TS9, KLON, M77 OD and SWEDE HM-2, are the original 
 
 **Your own captures:** 11 slots, after the built-in models in MODEL (U1 to U11 while empty). The web editor loads them from .nam files (A2 format, 48 or 44.1 kHz), sets their level like the built-in ones and fits a 48 kHz capture to the pedal's 44.1 kHz. They cost the same as the built-in models. A capture with a cabinet in it wants CAB off. See the [manual](MANUAL.md).
 
-**A frozen amp** can take one of these slots too: the web editor's **Freeze** fits one amp to the Valve, boost, drive, EQ and amp together, for less DSP. GAIN, BASS, MID and TREBLE at 50 are the sound as it was frozen. See the [manual](MANUAL.md).
+**FROZEN** is an amp the web editor's **Freeze** makes: one amp fitted to the Valve, boost, drive, EQ and amp together, for less DSP. It belongs to the patch and takes no capture slot. GAIN at 0 dB, and BASS, MID and TREBLE at 50, are the sound as it was frozen; GAIN is the level going in, as the guitar's volume. See the [manual](MANUAL.md).
 
 **Not brought back:** your own cabinet impulse responses (USER IR), and delay and reverb tails that ring on after a preset change.
 

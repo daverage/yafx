@@ -138,7 +138,7 @@ Original and frozen reamped over USB, four 1 s pieces of the owner's test set, f
 1. **Freeze** in the editor's Sound page, on a preset with an AMP on. It says which blocks go in, the load now, and an estimate after.
 2. It fits in the browser (Web Workers, cancel at any time; the pedal is not involved).
 3. Listen: original and frozen, same loudness, on a bundled loop. It shows the match, played quietly, normally and hard, and warns when it is poor.
-4. Keep: a name and a slot. The preset gets the frozen amp, the blocks it replaces go off with their settings kept, so **Unfreeze** is switching them back.
+4. Keep it: the preset gets the frozen amp, the blocks it replaces go off, and **Unfreeze** reads from the pedal what they were.
 
 ## What can be frozen
 
@@ -146,14 +146,18 @@ Original and frozen reamped over USB, four 1 s pieces of the owner's test set, f
 - Stay live: GATE (it needs the guitar), the CAB, and everything after the AMP.
 - Refused: anything moving or remembering (DYN, PITCH, SYNTH, SFX, MOD, FILTER, DELAY, REVERB) between the frozen blocks; parallel paths through them; scenes or footswitches that change a frozen block.
 
-## Storage: a frozen amp is a NAM slot
+## Storage: a frozen amp belongs to the patch (2026-12-31)
 
-A second kind of entry in the 11 user slots (0xCA000, 8 KiB each): 144 bytes of numbers in place of the network's 7484. The list, upload, CRC, commit and erase exist (protocol 27); the update loader already leaves the range alone. It is picked with NAM's MODEL, so stored presets, MIDI and the type list do not change. The header needs a new version, which older firmware reads as an empty slot. GAIN, BASS, MID and TREBLE work around the frozen sound, 50 = as frozen; GAIN is the level going in, as the guitar's volume.
+AMP type FROZEN, four settings; its fifth value is the id of its numbers in a pool in flash, 0xF4000..0xF8000 (`firmware/px_frozen.h`; the update loader already leaves it alone). 60 ids, 192 bytes each, with the original chain for Unfreeze. The preset format does not change, and each scene can have its own. A file and a backup carry the numbers (`docs/pxfrozen.js`). `tests/test_frozen.c` cuts the power at the steps of a write that also gives an id away and moves a sector.
+
+When all 60 ids hold something, each new one costs a sector erase (294 erases for 300 writes in that test).
+
+Before this (test builds up to 0.22.903) a frozen amp was a second kind of entry in the 11 NAM slots. That form was never released and is gone: such a slot now reads as empty.
 
 ## Work, in order
 
-1. Engine: MODEL picks a network or a fitted amp (`rc_nam` -> the amp path with the slot's numbers, bit-identical for everything else); cost and two-core sharing (NAM adds 1.5 ms, a frozen amp should not); host tests.
-2. Firmware and protocol: the header kind, sizes in NAM_WRITE / NAM_COMMIT, store tests.
+1. Engine: a type plays the fitted amp (`rc_frz` -> the amp path with its numbers, bit-identical for everything else); cost and two-core sharing (NAM adds 1.5 ms, a frozen amp should not); host tests.
+2. Firmware and protocol: the pool, FROZEN (protocol 28), store tests.
 3. Browser fitter: the engine with an entry for one amp's numbers, the solver and the scoring in workers, checked against `fit_fast.py`.
 4. Editor: the dialog, A/B, Unfreeze, load estimate, manuals.
 

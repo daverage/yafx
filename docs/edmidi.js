@@ -3,7 +3,7 @@
 // current preset; controls learned from another MIDI device (a foot controller on this computer), which this page
 // passes on to the pedal as editor commands while it is open; and a monitor of what arrives. docs/MIDI.md, docs/pxmidi.js.
 
-import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog, toggle } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, slotName, say, confirmDialog, toggle, madeType } from "./edcore.js";
 import { sendParam, setOn, setType } from "./edsound.js";
 import { selectPreset, stepPreset } from "./edpresets.js";
 import { decode, ccParam, ccOn, ccToggle, ccType, ccTarget, resolve, action, learn, cleanMappings, sameTgt, NPAR, NBLK_CC, PATCH } from "./pxmidi.js";
@@ -76,7 +76,7 @@ function fromController(input, data) {
   const hits = resolve(cfg.mappings, m, app.st.slot);
   if (!hits.length) { note(from, m, "not learned: click a control below, then move this one"); return; }
   for (const map of hits) {
-    const a = action(map, m.value, { on: (b) => app.st.preset.on[b], ntypes: (b) => blk(b).types.length, live: (b) => blk(b).types.flatMap((x, i) => x && x.name ? [i] : []) });
+    const a = action(map, m.value, { on: (b) => app.st.preset.on[b], ntypes: (b) => blk(b).types.length, live: (b) => blk(b).types.flatMap((x, i) => x && x.name && !madeType(b, i) ? [i] : []) });
     note(from, m, a ? `→ ${tgtName(map.tgt)}${a.do === "param" ? ` ${a.v}` : a.do === "on" ? (a.v ? ": on" : ": off") : ""}` : `${tgtName(map.tgt)}: the switch released, nothing to do`, a ? "hit" : "");
     if (!a) continue;
     if (a.do === "param") { sendParam(a.b, a.k, a.v); redrawSoon(); }

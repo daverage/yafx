@@ -501,6 +501,8 @@ static void ui_scene_switches(int enabled)
     ui_scene_mode = (uint8_t)enabled;
     if (enabled) ui_stomp = ui_byp = ui_whammy_down = 0;
 }
+static uint8_t ui_frozen = PX_FRZ_NONE;  /* the type was turned away from FROZEN on the pedal: the numbers it had, so that it can be turned back (until a preset is loaded) */
+static int ui_type_shown(int b, int t) { return px_type_name(b, t)[0] && (!px_type_made(b, t) || PRESET.type[b] == t || ui_frozen < PX_FRZ_NID); }   /* (a retired type has no name; FROZEN only where there is one) */
 static void ui_fx_reset(void);
 static void ui_fx_check(void);
 /* v100: the footswitch mode is saved with each preset (px_store.h, ST_MODE_OFF): 0 PATCH, 1 STOMP, 2 SCENE */
@@ -775,7 +777,7 @@ static void draw_types(void)           /* the type is being changed: the effect'
     uint8_t list[64];
     uint32_t n = 0, at = 0;
     for (int q = 0; q < px_ntypes((int)ui_blk) && n < sizeof list; q++)
-        if (px_type_name((int)ui_blk, q)[0]) { if (q <= (int)PRESET.type[ui_blk]) at = n; list[n++] = (uint8_t)q; }   /* (a retired type has no name) */
+        if (ui_type_shown((int)ui_blk, q)) { if (q <= (int)PRESET.type[ui_blk]) at = n; list[n++] = (uint8_t)q; }
     if (ui_head(ui_block_name((int)ui_blk), "CHOOSE THE TYPE", 0, PRESET.on[ui_blk] ? HD_DOT : HD_NONE)) ui_status_draw();
     const uint32_t top = ui_rows(n, at);
     for (uint32_t i = 0; i < PG_ROWS && top + i < n; i++)
@@ -1279,9 +1281,12 @@ static void ui_knob(int dd, int fast)
         if (ui_item == 0u) {
             int nt = px_ntypes((int)ui_blk);
             int type = PRESET.type[ui_blk];
-            do { type = (type + nt + dd) % nt; } while (!px_type_name((int)ui_blk, type)[0]);
+            do { type = (type + nt + dd) % nt; } while (!ui_type_shown((int)ui_blk, type));
+            const int frz = px_type_made((int)ui_blk, PRESET.type[ui_blk]);
+            if (frz) ui_frozen = PRESET.p[ui_blk][PX_FRZ_K];
             if (PRESET.type[ui_blk] != (uint8_t)type) px_type_defaults((int)ui_blk, type, PRESET.p[ui_blk]);   /* v76: a new type starts at its own settings */
             PRESET.type[ui_blk] = (uint8_t)type;
+            if (px_type_made((int)ui_blk, type)) PRESET.p[ui_blk][PX_FRZ_K] = ui_frozen;
         } else if (ui_item >= 2u) {
             int k = (int)ui_item - 2;
             int v = PRESET.p[ui_blk][k] + dd * (fast ? 5 : 1);

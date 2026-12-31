@@ -708,6 +708,9 @@ typedef char px_fl_store_check[(ST_A == PX_FL_STORE_LO && ST_B - ST_A == 0x2000u
 #define NM_RAM __attribute__((section(".pool.tail.nm_cache")))
 #include "px_models.h"      /* the user's NAM captures in flash */
 typedef char px_fl_nam_check[(NM_BASE == PX_FL_NAM_LO && NM_END == PX_FL_NAM_HI) ? 1 : -1];
+static void fz_changed(uint32_t id) { if (g_eng.nam_idx == (int)(PX_FRZ_AT + id)) g_eng.nam_idx = -1; }   /* that id has other numbers now: loaded again when a patch plays it (none that plays does: fz_used) */
+#include "px_frozen.h"      /* the frozen amps' numbers in flash */
+typedef char px_fl_frz_check[(FZ_BASE == PX_FL_FRZ_LO && FZ_END == PX_FL_FRZ_HI) ? 1 : -1];
 #include "px_level.h"
 #include "ui_global.h"
 static void nm_changed(uint32_t s)                     /* a capture was written or erased: the engine loads it again if it plays it */

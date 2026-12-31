@@ -3,12 +3,13 @@
 // Request / reply, one at a time; STATE frames the pedal pushes while watched go to onState.
 
 import { PORT_RE } from "./pxota.js";
-import { pack7, FACTORY_MODELS } from "./pxnam.js";
+import { pack7, unpack7, FACTORY_MODELS } from "./pxnam.js";
+import { ENTRY, frozenOk } from "./pxfrozen.js";
 
 const H = [0x7D, 0x4F, 0x50];
 export const C = { INFO: 1, CAT_BLOCK: 2, CAT_TYPE: 3, TEXTS: 4, STATE: 5, SET: 6, ORDER: 7, NAME: 8, PUT: 9, SELECT: 10,
   FOCUS: 11, LIST: 12, SLOT_GET: 13, SLOT_PUT: 14, COMMIT: 15, SAVE: 16, WATCH: 17, PING: 18,
-  NAM_LIST: 19, NAM_WRITE: 20, NAM_COMMIT: 21, NAM_ERASE: 22, DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36 };   // (19..22: retired in v70, back in protocol 27; 24..27, the IRs, retired in v70)
+  NAM_LIST: 19, NAM_WRITE: 20, NAM_COMMIT: 21, NAM_ERASE: 22, DIAG: 23, USB_AUDIO: 28, FOOTSWITCH: 29, SHED: 30, GLOBAL: 31, TUNER: 32, SCENE: 33, TRAIN: 35, LEVEL: 36, FROZEN: 37 };   // (19..22: retired in v70, back in protocol 27; 24..27, the IRs, retired in v70)
 // px_preset_t: a 14-byte name, then on, type, 5 settings and the order for each block (14 blocks, 126 bytes; v75: 10, 94; v70: 9, 86)
 export const presetSize = (nblk = 10, npar = 5, valveBytes = 0) => 14 + nblk * (3 + npar) + valveBytes;
 // What a footswitch, a gesture and SET call a thing on the wire (firmware/px_dsp.h px_act_of): a block 0..9 its index, 10 Valve, 11 path A (in SET: the patch
@@ -272,6 +273,22 @@ export class Editor {
     progress(1);
   }
   async namErase(slot) { if ((await this.request(C.NAM_ERASE, [slot], 4000))[1]) throw fail("nam", "the pedal could not empty the slot"); }
+  // ---- the frozen amps' numbers (protocol 28; docs/pxfrozen.js, firmware/px_frozen.h) ----
+  get hasFrozen() { return this.info?.proto >= 28; }
+  // an entry's bytes, null when there is none. One never changes under its id but by frozenPut, so each is read once; frozenHere: one that has been
+  frozenHere(id) { return this._frozen?.get(id); }
+  async frozenGet(id) {
+    this._frozen ||= new Map();
+    if (!this._frozen.has(id)) { const r = await this.request(C.FROZEN, [0, id]); this._frozen.set(id, r[2] ? null : unpack7(r.slice(3)).slice(0, ENTRY)); }
+    return this._frozen.get(id);
+  }
+  // -> its id: the one it has when the pedal holds the same bytes already
+  async frozenPut(bytes) {
+    const [, id, rc] = await this.request(C.FROZEN, [1, ...pack7(bytes)], 4000);
+    if (rc) throw fail("frozen", rc === 3 ? "the pedal has no room for another frozen amp: 60 are in use" : rc === 2 ? "the pedal could not write its memory" : "the pedal refused the frozen amp");
+    (this._frozen ||= new Map()).set(id, Uint8Array.from(bytes));
+    return id;
+  }
   // MODEL's names in the catalogue, in full (the pedal's own texts are cut to 7 letters), from what namList() said
   namTexts({ nfact, slots }) {
     const p = this.cat.blocks.find((x) => x.label === "AMP")?.types.find((x) => x.name === "NAM")?.params[0], n = nfact + slots.length;
@@ -544,7 +561,7 @@ export function releaseOf(info) {
 // 102: how much quieter (dB) each AMP and CAB type plays since 0.22.0, by type number (engine/px_trim.h: AMP_DB, and CAB_DB less its older values). A sound saved
 // with one of them on gets that much patch volume (0.3 dB a step), so that it plays as loud as it did; a new file on an older pedal loses it
 export const LEVEL_CHANGE = {
-  AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81],
+  AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81, 0],                       // (FROZEN: there was none)
   CAB: [2.10, 2.20, 1.25, 1.66, 2.75, 1.92, 2.60, 0],
 };
 function matchLevels(q, dir, has) {
@@ -707,6 +724,7 @@ export function parsePresetFile(text, cat) {
       const order = (o.order ?? [...labels]).map((l) => byLabel.get(l));
       if (!routingFromJSON(o.routing, { order }, byLabel)) bad("invalid parallel routing");
     }
+    if (!frozenOk(o.frozen)) bad("invalid frozen amp");
     const d = o.sceneData, base = 31 + 2 * (6 + labels.size * 5);
     if (d !== undefined) {
       if (!Array.isArray(d) || ![base, base + 2 * labels.size].includes(d.length) ||

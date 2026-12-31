@@ -44,10 +44,10 @@ static unsigned fx_max(unsigned c)     /* the largest value of a control; 1: on 
 {
     return fx_par(c) >= 0 || c == FX_VDRIVE || c == FX_VOL ? 100u : c == FX_VLEVEL ? PX_VALVE_LEVEL_MAX : fx_blk(c) >= 0 || c == FX_VON ? 1u : 0u;
 }
-static uint8_t *fx_ref(px_preset_t *p, unsigned c)              /* where a preset keeps it; 0: not in the preset */
+static uint8_t *fx_ref(px_preset_t *p, unsigned c)              /* where a preset keeps it; 0: not in the preset, or no control there */
 {
     const int b = fx_blk(c), k = fx_par(c);
-    if (b >= 0) return k >= 0 ? &p->p[b][k] : &p->on[b];
+    if (b >= 0) return k < 0 ? &p->on[b] : px_par_fixed(b, p->type[b], k) ? 0 : &p->p[b][k];
     return c == FX_VDRIVE ? &p->valve_drive : c == FX_VLEVEL ? &p->valve_level : c == FX_VON ? &p->valve_on : c == FX_VOL ? &p->patch_volume : 0;
 }
 static int fx_held(int i) { return ui_stomp && fxs[i].on && fx_ref(&PRESET, fxs[i].ctl) != 0; }   /* footswitch i is changing the preset's sound */
@@ -92,6 +92,7 @@ static void ui_fx_release(int i)       /* back to the preset's own; a momentary 
 static void ui_fx_reset(void)          /* another preset is loaded: nothing engaged; what a held switch did outside the preset is undone */
 {
     fx_loads++;
+    ui_frozen = PX_FRZ_NONE;
     for (int i = 0; i < 2; i++) {
         if (fxs[i].on && fxs[i].ctl == FX_BYP) ui_byp = fxs[i].base;
         fxs[i].on = 0;

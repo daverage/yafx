@@ -36,7 +36,7 @@ try {
     for (const l of withB) pick.add(cat.blocks.findIndex((B) => B.label === l));
     while (pick.size < k) pick.add(Math.floor(rnd() * nb));
     for (const b of pick) {
-      const live = cat.blocks[b].types.map((t, i) => (t.name ? i : -1)).filter((i) => i >= 0), t = live[Math.floor(rnd() * live.length)];
+      const live = cat.blocks[b].types.map((t, i) => (t.name && t.name !== "FROZEN" ? i : -1)).filter((i) => i >= 0), t = live[Math.floor(rnd() * live.length)];
       p.on[b] = 1; p.type[b] = t;
       p.p[b] = p.p[b].map(() => (rnd() < 0.25 ? (rnd() < 0.5 ? 0 : 100) : Math.round(rnd() * 100)));
     }

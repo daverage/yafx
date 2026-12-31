@@ -8,9 +8,6 @@
  * tap positions (made at 44.1 kHz), 1 = made at 48 kHz, its positions scaled by 147/160 when it is loaded and its weights fitted to them
  * by the web app (docs/pxnam.js).
  *
- * Version 2, `timing` 2: a frozen amp in place of a network (engine/px_rig.h frz_load): PX_FRZ_NW floats, and the CRC over those. It is sent in the same
- * pieces, the second one filled up. Older firmware takes such a slot for an empty one.
- *
  * The editor sends the weights in pieces straight into the slot (the first one erases it), then the header: it is written last, after the
  * weights have been read back and checked, so a cut upload leaves an empty slot. No copy in RAM. The audio is held for each write as for a
  * preset save. Names and levels are read once into RAM; the weights only when a preset picks the capture (px_engine_set, the audio held). */
@@ -42,8 +39,7 @@ static struct { char name[12]; int16_t level_cdb; uint8_t ok, timing; } nm_cache
 
 static int nm_hdr_ok(const nm_hdr_t *h)
 {
-    if (h->magic != NM_MAGIC) return 0;
-    return h->ver == 1u ? h->nw == PXN_NW && h->timing <= 1u : h->ver == 2u && h->nw == PX_FRZ_NW && h->timing == PX_FRZ;
+    return h->magic == NM_MAGIC && h->ver == 1u && h->nw == PXN_NW && h->timing <= 1u;
 }
 static void nm_scan(void)                        /* boot, and after each write: the headers into nm_cache */
 {

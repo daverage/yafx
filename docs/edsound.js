@@ -2,7 +2,7 @@
 // OpenPocket web editor: the current sound. Its name and what can be done with it, the signal chain (the order, what is
 // on), and the block editor (type, settings). Every change plays at once on the pedal; a change made on the pedal shows here.
 
-import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue } from "./edcore.js";
+import { app, $, h, icon, pretty, on, emit, blk, typeOf, choices, act, menu, slotName, toast, say, sleep, parseValue, madeType } from "./edcore.js";
 import { costPct, costMax, costFit } from "./pxcost.js";
 import { LOAD_LIMIT, WARN_AT, clockScale, reading, loadWith, ownCost, pct } from "./edcost.js";
 import { sceneDiff, mark } from "./edscenes.js";
@@ -313,7 +313,7 @@ export function setType(b, t) {
   const types = blk(b).types, n = types.length;
   const direction = t < app.st.preset.type[b] ? -1 : 1;
   t = ((t % n) + n) % n;
-  while (!types[t].name) t = (t + direction + n) % n;
+  while (!types[t].name || madeType(b, t)) t = (t + direction + n) % n;
   const was = { on: !!app.st.preset.on[b], type: app.st.preset.type[b] };
   return act(async () => { app.st.preset.type[b] = await app.ed.setType(b, t); fitCheck(b, was, { on: was.on, type: app.st.preset.type[b] }); await sync(); renderTiles(); renderPage(); });
 }
@@ -567,10 +567,11 @@ function renderPage(fromPush) {
   sw.querySelector("span").textContent = is ? "On" : "Off";
   $("mvl").disabled = pos <= 0; $("mvr").disabled = pos >= p.order.length - 1;
   const sel = $("type");
-  if (sel.dataset.b !== String(b) || sel.options.length !== B.types.filter((t) => t.name).length) {         // (v75: the pedal sends no retired type: it turns one into a live type, off)
+  const shown = B.types.flatMap((t, i) => (t.name && (!madeType(b, i) || i === p.type[b]) ? [i] : []));
+  if (sel.dataset.b !== String(b) || sel.options.length !== shown.length) {         // (v75: the pedal sends no retired type: it turns one into a live type, off)
     for (const o of [...sel.children].slice(1)) o.remove();           // (its button, editor.html, stays)
     sel.append(h("div", { class: "o-h" }, h("b", { text: B.title }), "Choose the type · share of the DSP"));   // (the styled list's head)
-    B.types.forEach((t, i) => { if (t.name) sel.append(h("option", { value: i, text: t.title })); });
+    for (const i of shown) sel.append(h("option", { value: i, text: B.types[i].title }));
     sel.dataset.b = b;
   }
   sel.value = p.type[b];

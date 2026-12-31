@@ -115,6 +115,23 @@ int main(void)
             ch = px_midi_cc_apply(&p, px_cc_of(&t), 127, &master, &mset);
             ok(ch == 1 && p.p[PX_B_SYN][1] == 100, "the synth's 2nd setting at 127 is 100");
         }
+        {   /* FROZEN: MODEL never means it, and its fifth setting is no control */
+            px_cc_t m = {PXM_TYPE, PX_B_AMP, 0}, k5 = {PXM_PARAM, PX_B_AMP, PX_FRZ_K}, k1 = {PXM_PARAM, PX_B_AMP, 0};
+            const px_preset_t keep = p;
+            px_midi_cc_apply(&p, px_cc_of(&m), 127, &master, &mset);
+            ok(p.type[PX_B_AMP] == PX_AMP_NAM, "the amp model at 127 is NAM, as before");
+            p.type[PX_B_AMP] = PX_AMP_FROZEN; p.p[PX_B_AMP][PX_FRZ_K] = 7;
+            ch = px_midi_cc_apply(&p, px_cc_of(&k5), 127, &master, &mset);
+            ok(!ch && p.p[PX_B_AMP][PX_FRZ_K] == 7, "a frozen amp keeps its numbers whatever the fifth control says");
+            ch = px_midi_cc_apply(&p, px_cc_of(&k1), 127, &master, &mset);
+            ok(ch == 1 && p.p[PX_B_AMP][0] == 100, "and its GAIN follows the first");
+            px_midi_cc_apply(&p, px_cc_of(&m), 0, &master, &mset);
+            ok(p.type[PX_B_AMP] == 0 && p.p[PX_B_AMP][PX_FRZ_K] == 50, "another amp chosen: the id does not become its PRESENCE");
+            px_midi_tx_t tx = {0}; px_midi_cfg_t c = {0}; px_preset_t q = p;
+            px_midi_tx_sync(&tx, &p, 0); q.type[PX_B_AMP] = PX_AMP_FROZEN; q.p[PX_B_AMP][PX_FRZ_K] = 7;
+            ok(px_midi_tx_next(&tx, &c, &q, 0) == 0, "the pedal sends neither the type nor the id");
+            p = keep;
+        }
         {
             px_cc_t t = {PXM_TYPE, PX_B_SYN, 0};
             const int n = px_nlive(PX_B_SYN);

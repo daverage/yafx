@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// YAFX web editor: freeze a chain. The Valve, boost, drive and EQ in front of the amp, and the amp itself, become ONE fitted amp in one of the pedal's
-// capture slots, for less load. The fitting runs here (docs/pxfreezerun.js, in workers); the pedal is not involved until the player keeps the result.
-// What was there is remembered in this browser with the slot, so Unfreeze can put it back.
+// YAFX web editor: freeze a chain. The Valve, boost, drive and EQ in front of the amp, and the amp itself, become ONE fitted amp that belongs to
+// the patch (AMP type FROZEN), for less load. The fitting runs here (docs/pxfreezerun.js, in workers); the pedal is not involved until the player keeps the result.
+// What was there goes to the pedal with the numbers (docs/pxfrozen.js), so Unfreeze can put it back, in any browser.
 import { app, $, h, fill, on, emit, say, task, blockIndex, typeOf, blk, openDialog, dlgHead, dlgFoot } from "./edcore.js";
-import { FROZEN, packFrozen, parseNam, retime48, levelTrim, readDi } from "./pxnam.js";
-import { captures, captureOf, playing, freeName, knobOf, reload, remember } from "./ednam.js";
+import { FROZEN, ID_AT, packEntry, madeFrom } from "./pxfrozen.js";
+import { parseNam, retime48, levelTrim, readDi } from "./pxnam.js";
+import { captures, captureOf, playing } from "./ednam.js";
 import { comparing } from "./edpresets.js";
 import { allScenes } from "./edscenes.js";
-import { sceneSounds } from "./pxedit.js";
+import { sceneSounds, clonePreset } from "./pxedit.js";
 import { frozenLoad, reading, pct } from "./edcost.js";
 import { flushed } from "./edsound.js";
 
-const GOES_IN = ["BST", "DRV", "EQ"], NEEDS = [0, 22, 903];
+const GOES_IN = ["BST", "DRV", "EQ"];
 const THREE = ["JCM900", "JCM2000"];                    // (the rest of the table amps and the captures want four stages)
-const newer = () => { const v = (app.info?.identity || "").match(/_(\d+)\.(\d+)\.(\d+)/); if (!v) return false; for (let i = 0; i < 3; i++) if (+v[i + 1] !== NEEDS[i]) return +v[i + 1] > NEEDS[i]; return true; };
+const newer = () => !!app.ed?.hasFrozen;
+// the frozen amp a sound plays: { id, was (what it was made from: null when it has none, undefined while the pedal is still being asked) }, or null
+function frozenIn(p) {
+  const b = blockIndex("AMP");
+  if (typeOf(p, b).name !== FROZEN) return null;
+  const id = p.p[b][ID_AT], e = app.ed.frozenHere(id);
+  return { id, was: e === undefined ? undefined : e && madeFrom(e) };
+}
 
 // -> { blocks (in the order played, the amp last), valve } or { why }
 export function whatFreezes(p, cat) {
@@ -63,7 +71,6 @@ async function inScenes(others, change) {
 async function chainFor(p, w) {
   const amp = w.blocks.at(-1), user = playing(p), chain = { rows: w.blocks.map((b) => [b, p.type[b], ...p.p[b]]), valve: w.valve ? p.valveDrive : -1, valveLevel: p.valveLevel ?? 24, stages: stagesOf(p, w) };
   if (typeOf(p, amp).name === "NAM" && user) {
-    if (user.timing === FROZEN) throw new Error("this amp is frozen already");
     const f = user.used && captureOf(user.slot);
     if (!f?.text) throw new Error(user.used ? "the file of this capture is not in this browser: add it again" : "the capture slot is empty");
     const m = parseNam(f.text, f.file), fit = user.timing === 1, weights = fit ? retime48(m.weights) : m.weights;
@@ -95,14 +102,12 @@ async function freezeDialog(p, w) {
         const r = await freeze({ chain, wasm, audio: readDi(wav), makeWorker: browserWorker, workers: Math.max(2, (navigator.hardwareConcurrency || 4) - 2), stop: () => stopped, progress: (x, t) => { bar.value = x; text.textContent = `${t}: ${Math.round(100 * x)}%`; } });
         if (stopped) return;
         sound = listener(r.clip);
-        const free = captures().slots.filter((s) => !s.used), name = h("input", { id: "fz-name", maxLength: 11, spellcheck: false, autocomplete: "off", value: freeName(`FZ ${called(p, w.blocks.at(-1)).replace(/^NAM /, "")}`) });
         const ab = ["Original", "Frozen"].map((t, i) => h("button", { type: "button", "aria-pressed": "false", text: t, onclick: () => { sound.play(i); ab.forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false")); } }));
         fill(body, h("p", { id: "fz-match", text: `${r.poor ? "A poor match" : r.eq < 0.8 ? "A close match" : "A fair match"}: its tone is ${r.eq.toFixed(1)} dB off on average and its loudness ${r.loud.toFixed(1)} dB, over three settings of the guitar's volume.` }),
           r.poor && h("p", { text: "This chain does not freeze well. Compare the two before you keep it." }),
-          h("p", {}, "Listen, at the same loudness: "), h("div", { class: "seg", role: "group", "aria-label": "Compare" }, ...ab),
-          free.length ? h("label", { class: "field" }, h("span", { text: "Name on the pedal (11 characters at most)" }), name) : h("p", { text: "Every capture slot is in use. Remove a capture first, then freeze again." }));
+          h("p", {}, "Listen, at the same loudness: "), h("div", { class: "seg", role: "group", "aria-label": "Compare" }, ...ab));
         fill(foot, h("button", { type: "button", class: "btn", text: "Discard", onclick: () => done(null) }),
-          free.length > 0 && h("button", { type: "button", class: "btn primary", id: "fz-keep", text: `Keep it in U${free[0].slot + 1}`, onclick: () => done({ slot: free[0].slot, name: name.value, fit: r }) }));
+          h("button", { type: "button", class: "btn primary", id: "fz-keep", text: "Keep it in this patch", onclick: () => done({ fit: r }) }));
       } catch (e) { if (!stopped) { text.textContent = `It could not be frozen: ${e.message}.`; bar.hidden = true; } }
     })();
     return [dlgHead("Freeze this chain"), body, foot];
@@ -111,7 +116,12 @@ async function freezeDialog(p, w) {
   return answer;
 }
 
-const pick = (p, blocks) => blocks.map((b) => ({ b, on: p.on[b] ? 1 : 0, type: p.type[b], p: [...p.p[b]] }));
+// what an entry was made from, in words
+function madeOf(was) {
+  const p = clonePreset(app.st.preset);
+  for (const x of was.blocks) { p.type[x.b] = x.type; p.p[x.b] = [...x.p]; }
+  return inside(p, { valve: !!was.valve, blocks: was.blocks.map((x) => x.b) });
+}
 
 async function start() {
   if (comparing()) { say("Finish comparing first.", "err"); return; }
@@ -120,32 +130,29 @@ async function start() {
   if (w.why) { say(w.why, "err"); return; }
   const r = await freezeDialog(p, w);
   if (!r) return;
-  await task("Writing the frozen amp", async (progress) => {
-    const name = freeName(r.name), amp = w.blocks.at(-1), was = { blocks: pick(p, w.blocks), valve: w.valve, names: inside(p, w) };
-    await app.ed.namPut(r.slot, packFrozen(name, r.fit.slot[0], [...r.fit.slot].slice(1)), progress);
-    await remember({ slot: r.slot, name, frozen: { slot: [...r.fit.slot], was } });
-    await reload();
-    if (!captures().slots[r.slot].used || captures().slots[r.slot].timing !== FROZEN) throw new Error("this firmware does not play frozen amps");
-    if (app.st.slot !== slot || app.st.scenes?.active !== scene || chainSig(app.st.preset) !== chainSig(p)) return `${name} is in U${r.slot + 1}. The sound has changed since, so it was left as it is.`;
+  await task("Writing the frozen amp", async () => {
+    const amp = w.blocks.at(-1), type = blk(amp).types.findIndex((t) => t.name === FROZEN);
+    if (app.st.slot !== slot || app.st.scenes?.active !== scene || chainSig(app.st.preset) !== chainSig(p)) return { text: "The sound has changed since, so it was left as it is.", kind: "err" };
+    const id = await app.ed.frozenPut(packEntry([...r.fit.slot], { valve: w.valve ? [p.valveDrive, p.valveLevel ?? 24] : null, blocks: w.blocks.map((b) => ({ b, type: p.type[b], p: p.p[b] })) }));
     const others = app.st.scenes?.start ? alike(sceneSounds(await app.ed.patchWithScenes()) || [], app.st.preset, scene) : [];
     await inScenes(others, (q) => {
       for (const b of w.blocks) if (b !== amp) q.on[b] = 0;
       if (w.valve) q.valveOn = false;
-      q.on[amp] = 1; q.type[amp] = blk(amp).types.findIndex((t) => t.name === "NAM"); q.p[amp] = [knobOf(r.slot), 50, 50, 50, 50];
+      q.on[amp] = 1; q.type[amp] = type; q.p[amp] = [50, 50, 50, 50, id];
     });
-    return `${name} plays now. Save the preset to keep it.`;
+    return "The frozen amp plays now. Save the preset to keep it.";
   });
 }
-async function unfreeze(was) {
+async function unfreeze({ id, was }) {
   await flushed();
   await task("Unfreezing", async () => {
-    const amp = blockIndex("AMP"), mine = (s) => s.on[amp] && s.type[amp] === app.st.preset.type[amp] && playing({ ...app.st.preset, ...s })?.slot === playing(app.st.preset).slot;
+    const amp = blockIndex("AMP"), names = madeOf(was), mine = (s) => s.type[amp] === app.st.preset.type[amp] && s.p[amp][ID_AT] === id;
     const others = app.st.scenes?.start ? (sceneSounds(await app.ed.patchWithScenes()) || []).flatMap((s, i) => (i !== app.st.scenes.active && mine(s) ? [i] : [])) : [];
     await inScenes(others, (q) => {
-      for (const x of was.blocks) { q.on[x.b] = x.on; q.type[x.b] = x.type; q.p[x.b] = [...x.p]; }
-      if (was.valve) q.valveOn = true;
+      for (const x of was.blocks) { if (x.b !== amp) q.on[x.b] = 1; q.type[x.b] = x.type; q.p[x.b] = [...x.p]; }
+      if (was.valve) { q.valveOn = true; [q.valveDrive, q.valveLevel] = was.valve; }
     });
-    return `${was.names.join(" + ")} ${was.names.length === 1 ? "is" : "are"} back. The frozen amp stays in its slot. Save the preset to keep the change.`;
+    return `${names.join(" + ")} ${names.length === 1 ? "is" : "are"} back. Save the preset to keep the change.`;
   });
 }
 
@@ -154,14 +161,15 @@ function render() {
   const show = !!(app.ed?.hasNam && captures() && app.st && app.focus === amp && app.st.preset.on[amp]);
   el.hidden = !show;
   if (!show) return;
-  const p = app.st.preset, now = playing(p), frozen = now?.timing === FROZEN, was = frozen && captureOf(now.slot)?.frozen?.was, w = whatFreezes(p, app.cat);
-  const sig = JSON.stringify([frozen, now?.slot, !!was, w.why, w.why ? 0 : [inside(p, w), outside(p, w), saving(p, w), sceneNote(p)], newer()]);
+  const p = app.st.preset, frozen = frozenIn(p), was = frozen?.was, w = whatFreezes(p, app.cat);
+  if (frozen && was === undefined) { const { ed } = app; ed.frozenGet(frozen.id).then(() => { if (app.ed === ed) render(); }, () => { }); return; }
+  const sig = JSON.stringify([!!frozen, was && madeOf(was), w.why, w.why ? 0 : [inside(p, w), outside(p, w), saving(p, w), sceneNote(p)], newer()]);
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   fill(el, h("div", { class: "cap-head" }, h("h3", { text: frozen ? "Frozen chain" : "Freeze this chain" }),
-    frozen ? was && h("button", { type: "button", class: "btn small", id: "unfreeze", text: "Unfreeze", onclick: () => unfreeze(was) })
+    frozen ? was && h("button", { type: "button", class: "btn small", id: "unfreeze", text: "Unfreeze", onclick: () => unfreeze(frozen) })
       : h("button", { type: "button", class: "btn small", id: "freezego", text: "Freeze…", disabled: !newer() || !!w.why, onclick: start })),
-  !frozen && newer() && !w.why ? facts(p, w) : h("p", { class: "dim", text: frozen ? (was ? `Made from ${was.names.join(" + ")}.` : "What it was made from is not in this browser.")
+  !frozen && newer() && !w.why ? facts(p, w) : h("p", { class: "dim", text: frozen ? (was ? `Made from ${madeOf(was).join(" + ")}. It is saved with the patch.` : "Its numbers are not on the pedal, so the guitar passes through. Import the patch again from its file.")
     : !newer() ? "Freezing needs newer firmware on the pedal."
     : w.why }));
 }

@@ -320,6 +320,7 @@ export const HELP = {
   "AMP:SHIRLEY": AMP_KNOBS,
   "AMP:PRO MOD": AMP_KNOBS,
   "AMP:5150": AMP_KNOBS,
+  "AMP:FROZEN": { GAIN: "How hard the frozen chain is driven, in dB, like your guitar's own volume knob. 0 is as it was frozen.", BASS: "Low end added or taken away. 50 is as it was frozen.", MID: "Middle added or taken away. 50 is as it was frozen.", TREBLE: "Treble added or taken away. 50 is as it was frozen." },
   "AMP:NAM": {
     MODEL: "Which amp was captured: the built-in ones, then your own (Your captures, below the settings). The sound stops for a moment while it loads.",
     GAIN: "How hot your guitar goes into the amp, 12 dB either way. The middle is as it was captured.",

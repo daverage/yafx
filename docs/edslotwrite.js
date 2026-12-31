@@ -4,13 +4,16 @@
 // "refused" (the pedal said no: nothing of that step happened) or "uncertain" (no answer: it may have happened). Either way every
 // slot that may have been touched goes back to what it held, and a commit that was sent is repeated on the restored bank, so the
 // pedal's memory ends up as one known state; if that cannot be confirmed the error says so.
-export async function applySlotChanges(ed, changes, before) {
+// (c.frozen: the frozen amps a preset from a file brings, docs/pxfrozen.js: written right before it)
+import { placeFrozen } from "./pxfrozen.js";
+export async function applySlotChanges(ed, changes, before, cat) {
   let attempted = 0, committed = false;
   try {
     for (const c of changes) {
+      const q = c.frozen ? await placeFrozen(ed, c.preset, c.frozen, cat) : c.preset;
       attempted++;                                    // counted before the call: a lost reply may follow an applied put
       let r;
-      try { r = await ed.slotPut(c.slot, c.preset, false); } catch (e) { e.uncertain = true; throw e; }
+      try { r = await ed.slotPut(c.slot, q, false); } catch (e) { e.uncertain = true; throw e; }
       if (r) { attempted--; const e = new Error(`refused:${c.slot}`); e.refusedSlot = c.slot; throw e; }
     }
     committed = true;

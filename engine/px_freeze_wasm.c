@@ -19,3 +19,4 @@ int px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w)
     if (w) memcpy(w, fu_w, sizeof fu_w);
     return 1;
 }
+int px_frz_user(int id, float *w) { (void)id; (void)w; return 0; }   /* (what is frozen already is not frozen again) */

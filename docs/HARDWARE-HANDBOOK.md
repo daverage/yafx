@@ -187,6 +187,7 @@ PCM ring at `0x1F29EE0`, inside the cache-way range above (**likely**: the stock
 | `0xC0000..0xCA000` | YAFX with 14 blocks (editor protocol 26): presets A at `0xC0000`, B at `0xC2000`, scenes A at `0xC4000`, B at `0xC7000`. It is inside the stock `pd40j` file, so the stock amp models there are overwritten by the first save |
 | `0xF0000..0xF4000` | OpenPocket presets, A/B copies, header written last (sequence + CRC16), read back after writing; bytes `0xF00..0xF7F` of each sector left erased (the loader reads that area) |
 | `0xF4000..0xFC000` | OpenPocket: cabinet IRs (8 x 4 KB) |
+| `0xF4000..0xF8000` | YAFX (editor protocol 28): the frozen amps' numbers (4 x 4 KB, 192 bytes each, `firmware/px_frozen.h`), over OpenPocket's first four cabinet IRs. The loader leaves the range alone |
 | near `0xFF000` | key/MAC area |
 
 **Writing the flash while audio runs (measured, v25 on):** the SFC (XIP) is switched off during erase and program, so

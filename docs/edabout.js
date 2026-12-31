@@ -79,6 +79,7 @@ export const ABOUT = {
   "AMP:PRO MOD": "Thick modern rock gain, in the style of the Splawn Pro Mod.",
   "AMP:5150": "Tight, aggressive high gain, in the style of the Peavey 5150.",
   "AMP:NAM": "Captures of real amps: twelve built in, 11 slots for yours. Heavy, and it shortens the delay. Put a Cab after it.",
+  "AMP:FROZEN": "A chain frozen into one amp, for less load. It is saved with the patch. Put a Cab after it.",
 
   // ---- cabs ----
   "CAB:1x12 US OPEN": "An open-backed American combo speaker: light, clear and airy.",

@@ -6,6 +6,7 @@ import { app, $, h, icon, fxChip, pretty, on, emit, slotName, say, task, act, bu
   fileSafe, blk, typeOf, plural, dropTarget } from "./edcore.js";
 import { applySlotChanges } from "./edslotwrite.js";
 import { presetToJSON, presetFromJSON, levellerOn, filePresets, parsePresetFile, planImport, clonePreset, cleanName } from "./pxedit.js";
+import { withFrozen, placeFrozen } from "./pxfrozen.js";
 
 // ---- reading the pedal ----
 // opt.reset: another sound took the place of this one (the undo steps of edhistory.js no longer fit it)
@@ -106,7 +107,7 @@ export async function writeSlots(changes, sound = "follow") {
   changes = changes.map((c) => (c.preset && factory[c.slot] && same(c.preset, factory[c.slot]) ? { slot: c.slot, preset: null } : c));
   const dirty = app.st.dirty;
   try {
-    await applySlotChanges(app.ed, changes, before);
+    await applySlotChanges(app.ed, changes, before, app.cat);
   } catch (e) {
     if (e.refusedSlot !== undefined) e.message = `the pedal refused preset ${slotName(e.refusedSlot)}`;
     try { await refreshSlots(); await refreshBank(changes.map((c) => c.slot)); } catch (_) { }   // what the pedal holds now, not what was meant
@@ -218,15 +219,16 @@ export async function restoreFactory(slot) {
 }
 
 // ---- files ----
+const toFile = async (p, slot) => { const { preset, frozen } = await withFrozen(app.ed, p, app.cat); return { ...presetToJSON(preset, app.cat, slot), ...(frozen && { frozen }) }; };
 export async function exportOne(slot) {
   const cur = slot === app.st.slot, p = cur ? (app.ed.hasScenes ? await app.ed.patchWithScenes() : app.st.preset) : (await entry(slot)).preset;
-  download(`${fileSafe(p.name)}.json`, JSON.stringify({ ...filePresets([presetToJSON(p, app.cat, slot)]), firmware: app.info.version }, null, 1));
+  download(`${fileSafe(p.name)}.json`, JSON.stringify({ ...filePresets([await toFile(p, slot)]), firmware: app.info.version }, null, 1));
   say(`${pretty(p.name)} exported${cur && app.st.dirty ? ", with its unsaved changes" : ""}.`, "ok");
 }
 export function exportAll() {
   return task("Backing up the presets", async (progress) => {
     const all = [];
-    for (let s = 0; s < app.slots.length; s++) { progress(s / app.slots.length); const e = await entry(s); all.push({ ...presetToJSON(e.preset, app.cat, s), factory: !e.saved }); }
+    for (let s = 0; s < app.slots.length; s++) { progress(s / app.slots.length); const e = await entry(s); all.push({ ...(await toFile(e.preset, s)), factory: !e.saved }); }
     const d = new Date();
     download(`yafx-presets-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.json`, JSON.stringify({ ...filePresets(all), firmware: app.info.version }, null, 1));
     return `All ${app.slots.length} presets are in one file. Import it to bring them back.`;
@@ -264,7 +266,7 @@ export async function importFile(f) {
       if (o.factory) { changes.push({ slot: s, preset: null }); continue; }
       const r = presetFromJSON(o, app.cat, (await entry(s)).preset, levelled);
       warn.push(...r.warn.map((w) => `${slotName(s)}: ${w}`));
-      changes.push({ slot: s, preset: r.preset });
+      changes.push({ slot: s, preset: r.preset, frozen: o.frozen || [] });
     }
     const restore = await writeSlots(changes);
     return { text: `${plural(ok.length, "preset")} imported.${warn.length ? ` Notes: ${warn.slice(0, 4).join("; ")}${warn.length > 4 ? `; and ${warn.length - 4} more` : ""}.` : ""}`,
@@ -277,7 +279,7 @@ async function importOne(o, fileName) {
   await act(async () => {
     await setCompare(false);
     const r = presetFromJSON(o, app.cat, app.st.preset, app.ed.hasGlobal && levellerOn(await app.ed.global()));
-    if (await app.ed.put(r.preset, true)) { say("The pedal refused this preset.", "err"); return; }
+    if (await app.ed.put(await placeFrozen(app.ed, r.preset, o.frozen, app.cat), true)) { say("The pedal refused this preset.", "err"); return; }
     await refreshState({ reset: true });
     say(`${pretty(r.preset.name)} is playing now. Save it to keep it.${r.warn.length ? ` Notes: ${r.warn.join("; ")}.` : ""}`, r.warn.length ? "info" : "ok");
     emit("view-go", "sound");

@@ -34,7 +34,8 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
 | E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Open (owner, 2026-12-30) |
 | E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Open (owner, 2026-12-30) |
-| E6 | Drive: a crunch pedal (Guv'nor) | Yes (cost, ear) | E4 | Open: a proposal, the owner to confirm the pedal |
+| E6 | Drive: Crunch Box (MI Audio) | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
+| E7 | Drive: King of Tone | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
 
 Original order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D5 → E.
 
@@ -247,11 +248,11 @@ None is designed. Choose one, write a short spec here (controls, cost target, me
 2. **E2 Freeze.** Capture and sustain a chord. Needs spectral work and a resource test next to the cabinet's FFT use; do C2 first.
 3. **E3 Feedback simulator.** Controlled harmonic feedback using the existing pitch detection.
 
-### E4 to E6 · Rat, Big Muff, crunch
+### E4 to E7 · Rat, Big Muff, Crunch Box, King of Tone
 
 Three more drives, one at a time. Cost target: near TS9 and KLON (9 to 11 % at 360 MHz, `docs/pxcost.js`); the Muff may need more. Names on the pedal are descriptive, not trademarks. New types go last in the DRV list, so saved presets keep theirs.
 
-Method: write our own float C from the circuit; use the open-source models as references on the host (same DI, same settings), and for component values. Their C++ needs libraries and double precision the pedal cannot afford. Any code taken over keeps its author and licence in the file and in the notices.
+Method (owner, 2026-12-31): port an existing open-source model to float C, keeping its maths and values, and compare the port with the original on the host (same DI, same settings). Their C++ needs libraries and double precision the pedal cannot afford. Any code taken over keeps its author and licence in the file and in the notices.
 
 | Source | Licence | Holds | Missing |
 |---|---|---|---|
@@ -265,7 +266,9 @@ Method: write our own float C from the circuit; use the open-source models as re
 
 - **E4 Rat.** DIST, FILTER, LEVEL. One gain stage whose bandwidth falls as the gain rises, hard diodes to ground, a one-pole FILTER. Add the LM308's slew limit and check by ear if it matters.
 - **E5 Big Muff.** SUSTAIN, TONE, LEVEL. Two clipping stages, each with a filter in its feedback; the tone control mixes a low and a high path, which makes the mid scoop. Try a table in place of Newton's method.
-- **E6 Crunch.** Guv'nor: DRIVE, BASS, MID, TREBLE, LEVEL: Marshall crunch in a box.
+- **E6 Crunch Box** (MI Audio): Marshall crunch in a box.
+- **E7 King of Tone.**
+- **Sources (owner, 2026-12-31: port them, AGPL-3 allowed; those files keep their licence and author, and the notices say so).** Rat: accraze/rodent, GPL-3. Big Muff: Chowdhury-DSP/BYOD, GPL-3. Crunch Box: victorcosta/timbrex, AGPL-3 (from the Madbean Turnabout, a near clone). King of Tone: tehguitarist/Monarch-of-Tone, AGPL-3, or BYOD's, GPL-3. Compare each with its original on the host and measure its load on the pedal. LuhOli42/OpenGuitarMultiFx has no licence: not to be used.
 
 Done when: matches its reference on the host, measured on a pedal, judged by the owner's ear, level-matched, manuals and editor texts written.
 
@@ -296,6 +299,7 @@ Add the newest entry at the top.
 | 2026-12-28 | DSP sprint, T1 | Owner opened a bounded optimisation sprint: plan, tasks and results in [DSP-OPTIMISATION-SPRINT.md](research/DSP-OPTIMISATION-SPRINT.md). First trial: the Mono Synth, Smart Harmony and Feedback tracker computes only the lags a one-bit correlation picks (`PX_MO_BITS`, default 0, off is bit-identical). On the host 20 to 42 of 178 lags, same pitch on five of six recordings (chords differ). One 48 kHz two-string case fails. Not measured on the pedal. | not committed | `equiv.sh HEAD`, `mono_bits_test`, `mono_overlap` |
 | 2026-12-26 | USB comparison | The earlier host comparison omitted the BlackBox global cabinet IR and room reverb. With both captured and rendered, a fresh effects-off control measured −48.1 dB RMS error relative to wet (previously +2.1 dB). Re-rendering FUZZ FACE with those settings improved +2.8 to −10.7 dB. That residual needs investigation before claiming waveform equivalence for nonlinear effects. | 0.19.14 | 44.1 kHz, 30 seconds of leading silence, REAMP IN −5 dB and OUT 0 dB |
 | 2026-12-29 | Buttons: press selects, hold edits; the blocks of each button (owner's design) | FX MOD AMP CAB DLY REV select and rotate their blocks, a hold opens the page; settings through HOME (HOME + FX MIDI, HOME + CAB footswitch mode, HOME, then FX Patch settings), HOME + PUSH BYPASS. Which block is on which button is a global setting, editor only (GLOBAL, protocol 25; flash 0x1EE0). | branch `footswitch-any-setting`, not committed | `uisim.c` face_buttons, `lightsim.c`, `test_store.c`, `test_editor.mjs`, `test_sim.mjs`, page tests; not on a pedal |
+| 2026-12-31 | Freeze a chain: the frozen amp belongs to the patch (branch `freeze`, not released) | AMP type FROZEN; its numbers in a flash pool named by the patch and its scenes, carried by preset files and backups (protocol 28). No capture slot used. Host tests and Chromium against the simulated pedal; not on a pedal yet. The drives E4 to E7 are to be ported from open source (owner), not written from the circuits. |
 | 2026-12-30 | Freeze a chain: the editor's fits on the pedal (branch `freeze`) | 21 chains reamped on a BlackBox (0.22.903): mean load 45.9 -> 36.1 %, tone 0.64 dB off at full and 0.71 at -18 dB, loudness within 0.5 dB, as the host predicted. Light clean chains (TWIN, EQ > AC15) get dearer; NAM AC15 stays the weakest. The editor's load estimate now knows whether the Leveller is on (2 points). 2026-12-31: all 92 types measured again, 0.6 points from `docs/pxcost.js` on average and 2 at most, so the table was restamped. The page itself froze, kept and unfroze a chain on the real pedal. |
 | 2026-12-30 | Freeze a chain, in the editor (branch `freeze`, not released) | The Valve, boost, drive, EQ and amp become one fitted amp in a capture slot, worked out in the browser in 96 to 155 s on an M5 Pro. EQ error on the owner's test recordings 0.74 dB, mean of five chains. Checked in Chromium against the simulated pedal, scenes and an own capture included; an editor-made freeze has not been on a pedal yet. [Design and results](research/FREEZE-CHAIN-DESIGN.md). |
 | 2026-12-29 | Any setting on a footswitch (owner's exception to the freeze) | Each footswitch's press controls any setting, on / off, Valve, patch volume, path, BYPASS or scene, LATCH or MOMENTARY, on the pedal and in the editor (`firmware/px_fsx.h`, protocol 25). Stored in the scene sectors' spare bytes, so 0.19.15 still reads the store. Five levels that jumped now glide. | branch `footswitch-any-setting`, not committed | `test_store.c`, `uisim.c`, `test_editor.mjs`, `test_sim.mjs`, `fsx_click.c`, editor page test; not on a pedal |

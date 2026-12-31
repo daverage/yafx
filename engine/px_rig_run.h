@@ -463,7 +463,7 @@ static __attribute__((noinline)) void rig_run(px_engine *e, int b, float *xb, in
             return;
         }
         if (px_nam_m.ready) { nam_run(e, xb, n, strim); return; }
-        break;                                         /* (NAM without its model: passes through) */
+        break;                                         /* (NAM without its model, FROZEN without its numbers: passes through) */
     case PX_B_CAB:
         if (!e->cab_n) break;                          /* DI */
         bq_chain(e->cab, e->cab_n, xb, n);

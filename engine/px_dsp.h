@@ -119,7 +119,8 @@ enum { PX_MOD_CHORUS, PX_MOD_DIMENSION, PX_MOD_FLANGER, PX_MOD_PHASE90, PX_MOD_S
 
 /* the original firmware's blocks (engine/px_rig.h) */
 enum { PX_AMP_TWIN, PX_AMP_AC15, PX_AMP_JCM900, PX_AMP_JCM2000, PX_AMP_MARK4, PX_AMP_SHIRLEY, PX_AMP_PROMOD, PX_AMP_5150,
-       PX_AMP_NFIT, PX_AMP_NAM = PX_AMP_NFIT, PX_AMP_COUNT };   /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE */
+       PX_AMP_NFIT, PX_AMP_NAM = PX_AMP_NFIT,
+       PX_AMP_FROZEN, PX_AMP_COUNT };                   /* 8 fitted amps, then NAM A2-Lite: MODEL, GAIN, BASS, MID, TREBLE; then a frozen chain: GAIN, BASS, MID, TREBLE */
 enum { PX_CAB_112JN, PX_CAB_212BLUE, PX_CAB_412GB, PX_CAB_412T75, PX_CAB_412V30, PX_CAB_112CREAM, PX_CAB_DI,
        PX_CAB_IR,                                      /* reserved: USER IR (its slots in the flash are not back) */
        PX_CAB_COUNT };
@@ -131,9 +132,17 @@ enum { PX_REV_ROOM, PX_REV_HALL, PX_REV_CATHEDRAL, PX_REV_PLATE, PX_REV_SPRING, 
 int  px_nam_model(int v);                              /* the MODEL knob (0..100) <-> a model */
 int  px_nam_knob(int model);
 int  px_nam_name(int model, char *buf12);
-int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz, PX_FRZ = a frozen amp (px_rig.h), w then takes PX_FRZ_NW floats */
-#define PX_FRZ 2
+int  px_nam_user(int slot, char *name12, float *level_db, int *timing, float *w);   /* a user's capture, from the firmware: 0 = none; w: 0, or room for its weights; timing 1 = made at 48 kHz */
+/* FROZEN (px_rig.h rc_frz): its fifth setting is no control, it says which numbers the patch plays: an id, or PX_FRZ_NONE. The pedal's own list and MIDI leave the
+ * type out (only the web editor makes one), and nothing but a whole preset or the editor changes the id */
 #define PX_FRZ_NW 36
+#define PX_FRZ_NID 60
+#define PX_FRZ_NONE 100
+#define PX_FRZ_K 4
+#define PX_FRZ_AT 256                                  /* the engine's nam_idx for them, after the networks' */
+int  px_frz_user(int id, float *w);                    /* those numbers, from the firmware (firmware/px_frozen.h): PX_FRZ_NW floats; 0 = there are none */
+static inline int px_type_made(int b, int t) { return b == PX_B_AMP && t == PX_AMP_FROZEN; }   /* a type the editor makes: not to be chosen */
+static inline int px_par_fixed(int b, int t, int k) { return px_type_made(b, t) && k == PX_FRZ_K; }
 int  px_nam_check(uint32_t (*ticks)(void));            /* start-up, before px_engine_init: the hand routines checked, the ways of running timed */
 void px_nam_helper(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));   /* the second core, for the network's frames (before px_nam_check) */
 uint32_t px_nam_tuned(int mode);                       /* that timing: ticks for 256 frames */

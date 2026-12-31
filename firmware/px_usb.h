@@ -32,9 +32,12 @@
 #define PX_FL_SCENE_HI 0xCA000u
 #define PX_FL_NAM_LO 0xCA000u                   /* the user's NAM captures, px_models.h NM_BASE .. NM_END (checked in openpocket.c) */
 #define PX_FL_NAM_HI 0xE0000u
+#define PX_FL_FRZ_LO 0xF4000u                   /* the frozen amps, px_frozen.h FZ_BASE .. FZ_END (checked in openpocket.c) */
+#define PX_FL_FRZ_HI 0xF8000u
 /* (the ten-block store, 0xF0000 and 0xE8000, is not in the ranges: nothing here can write to it) */
 #define FL_RANGE_OK(off, n) (FL_IN(off, n, FL_OTA_LO, FL_OTA_HI) || FL_IN(off, n, PX_FL_STORE_LO, PX_FL_STORE_HI) || \
-                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_NAM_LO, PX_FL_NAM_HI))
+                             FL_IN(off, n, PX_FL_SCENE_LO, PX_FL_SCENE_HI) || FL_IN(off, n, PX_FL_NAM_LO, PX_FL_NAM_HI) || \
+                             FL_IN(off, n, PX_FL_FRZ_LO, PX_FL_FRZ_HI))
 
 /* the package identity, patched by pxpkg.py ("OP-PRODUCT:" + identity, 32 bytes, exactly once in the app) */
 #ifndef OP_BUILD_NUM                   /* the identity's version: from 0.9.0 the release's major.minor.patch (it was 900 + the version: PocketX_1015) */

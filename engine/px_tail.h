@@ -136,7 +136,7 @@ static const uint8_t TAIL_COST[PX_NBLK][23] = {
     [PX_B_DRIVE] = {[0] = 72, [2] = 31, [5] = 48, [6] = 50, [7] = 50, [8] = 60},
     [PX_B_FILTER] = {[0] = 4, [1] = 4, [2] = 5, [3] = 23},
     [PX_B_BST] = {[1] = 24, [2] = 26, [4] = 7, [6] = 18, [7] = 21, [8] = 57, [9] = 8},
-    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145, [8] = 145},
+    [PX_B_AMP] = {[0] = 82, [1] = 127, [2] = 130, [3] = 147, [4] = 146, [5] = 126, [6] = 150, [7] = 145, [8] = 145, [9] = 145},
     [PX_B_CAB] = {[0] = 31, [1] = 31, [2] = 28, [3] = 28, [4] = 30, [5] = 28, [6] = 3},
     [PX_B_DELAY] = {[0] = 17, [1] = 21, [2] = 21, [3] = 22, [4] = 27, [5] = 19, [6] = 23, [7] = 23},
     [PX_B_REVERB] = {[0] = 51, [1] = 51, [2] = 51, [3] = 41, [4] = 55, [5] = 64, [6] = 57, [7] = 49},
@@ -169,7 +169,7 @@ static int tail_heavy(const px_engine *e)              /* too much for one core,
 int px_engine_tail_wants(const px_engine *e)
 {
     const px_preset_t *p = &e->run;
-    if (p->type[PX_B_AMP] == PX_AMP_NAM && e->amp_n <= 0) return 0;     /* (its rings and its queue are in the way, also with the AMP off; a frozen amp has neither) */
+    if (p->type[PX_B_AMP] == PX_AMP_NAM) return 0;     /* (its rings and its queue are in the way, also with the AMP off) */
     if (!(p->on[PX_B_AMP] | p->on[PX_B_CAB] | p->on[PX_B_DELAY] | p->on[PX_B_REVERB])) return 0;
     if (tp.stick) return 1;
     return tail_bank(p) || tail_heavy(e);

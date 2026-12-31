@@ -75,6 +75,8 @@ export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many
 // ---- the catalogue ----
 export const blk = (b) => app.cat.blocks[b];
 export const typeOf = (preset, b) => blk(b).types[preset.type[b]] || blk(b).types[0];
+// a type only the freeze makes (docs/edfreeze.js): shown where a sound has it, never offered
+export const madeType = (b, t) => blk(b).label === "AMP" && blk(b).types[t]?.name === "FROZEN";
 export const blockIndex = (label) => app.cat.blocks.findIndex((x) => x.label === label);
 
 // a setting that picks one of a few named things (a model, an interval, a pattern) is a choice, not a slider:

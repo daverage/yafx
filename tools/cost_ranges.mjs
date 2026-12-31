@@ -33,6 +33,7 @@ try {
     const B = cat.blocks[b];
     for (let t = 0; t < B.types.length; t++) {
       const T = B.types[t];
+      if (T.name === "FROZEN") continue;                        // (without its numbers it is no amp)
       if (!T.name || (COST[B.label + ":" + T.name] || 0) < 5) continue;
       if (only && !only.some((s) => `${B.label}:${T.name}`.includes(s))) continue;
       await ed.setType(b, t); await ed.setOn(b, true);

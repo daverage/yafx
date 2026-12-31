@@ -227,6 +227,8 @@ CC="$CC" run_summary 4 tests/pitch_qa.sh
 echo "== preset store"
 $CC -O1 -Iengine tests/test_store.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_store
 run_summary 2 build/test_store
+$CC -g -O1 -w -fsanitize=address,undefined -Iengine tests/test_frozen.c engine/px_dsp.c firmware/px_math.c -lm -o build/test_frozen   # the frozen amps' numbers in flash, a power cut at every step
+run_summary 2 build/test_frozen
 echo "== audio callbacks' order (the output block is its interrupt's, whichever callback the driver calls first)"
 $CC -O1 -Wall -Ifirmware tests/test_aorder.c -o build/test_aorder
 run_summary 1 build/test_aorder
@@ -242,7 +244,7 @@ $CC -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/fsx_click.c engine/
 build/fsx_click
 $CC -g -O1 -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_pipe_test.c firmware/px_math.c -lm -o build/nam_pipe_test   # the NAM network split between the cores: the one-core output, a block later
 build/nam_pipe_test
-$CC -g -O1 -w -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/frz_test.c firmware/px_math.c -lm -o build/frz_test   # a frozen amp in a NAM slot: the fit itself, the guitar's volume, the second core
+$CC -g -O1 -w -fsanitize=address,undefined -fno-builtin -ffp-contract=off -Iengine tests/engine/frz_test.c firmware/px_math.c -lm -o build/frz_test   # a frozen amp: the fit itself, the guitar's volume, the second core
 build/frz_test
 $CC -g -O2 -fno-builtin -ffp-contract=off -Iengine tests/engine/nam_rate_test.c -lm -o build/nam_rate_test   # (run by test_nam.mjs)
 node tests/test_nam.mjs                                           # the user's captures: a .nam file read, fitted to 44.1 kHz, and the pedal's network playing it

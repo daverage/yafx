@@ -407,7 +407,7 @@ static const char *const PN_AMP[] = {"GAIN", "BASS", "MID", "TREBLE", "PRESENCE"
 static const char *const PN_NAM[] = {"MODEL", "GAIN", "BASS", "MID", "TREBLE"};
 static const char *const PN_CAB[] = {"BODY", "BRIGHT", "MIC"};
 static const tdef T_AMP[PX_AMP_COUNT] = {{"TWIN", 5, PN_AMP}, {"AC15 TB", 5, PN_AMP}, {"JCM900", 5, PN_AMP}, {"JCM2000", 5, PN_AMP}, {"MARK IV", 5, PN_AMP},
-    {"SHIRLEY", 5, PN_AMP}, {"PRO MOD", 5, PN_AMP}, {"5150", 5, PN_AMP}, {"NAM", 5, PN_NAM}};
+    {"SHIRLEY", 5, PN_AMP}, {"PRO MOD", 5, PN_AMP}, {"5150", 5, PN_AMP}, {"NAM", 5, PN_NAM}, {"FROZEN", 4, PN_AMP}};   /* (FROZEN: GAIN .. TREBLE) */
 static const tdef T_CAB[PX_CAB_COUNT] = {{"1x12 US OPEN", 3, PN_CAB}, {"2x12 BLUE", 3, PN_CAB}, {"4x12 GREEN", 3, PN_CAB}, {"4x12 T75", 3, PN_CAB},
     {"4x12 V30", 3, PN_CAB}, {"1x12 CREAM", 3, PN_CAB}, {"DI (NO CAB)", 0, PN_CAB}, {"", 0, 0}};
 static const char *const PN_DT[] = {"TIME", "FDBK", "MIX", "TONE"};
@@ -433,15 +433,15 @@ static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZ
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"TALK BOX", 5, PN_TB}};   /* v99 */
 /* a tombstone is a type id with no name: kept so saved presets keep their numbers, bypassed by the engine, skipped by the UI and MIDI */
 int px_type_retired(int b, int t) { return t < 0 || t >= px_ntypes(b) || px_type_name(b, t)[0] == 0; }   /* (an id beyond the catalogue too) */
-int px_nlive(int b) { int n = 0; for (int t = 0; t < px_ntypes(b); t++) n += !px_type_retired(b, t); return n; }
+int px_nlive(int b) { int n = 0; for (int t = 0; t < px_ntypes(b); t++) n += !px_type_retired(b, t) && !px_type_made(b, t); return n; }
 int px_live_type(int b, int i)
 {
-    for (int t = 0, n = 0; t < px_ntypes(b); t++) if (!px_type_retired(b, t) && n++ == i) return t;
+    for (int t = 0, n = 0; t < px_ntypes(b); t++) if (!px_type_retired(b, t) && !px_type_made(b, t) && n++ == i) return t;
     return 0;
 }
 int px_live_index(int b, int type)
 {
-    for (int t = 0, n = 0; t < px_ntypes(b); t++) { if (t == type) return n; n += !px_type_retired(b, t); }
+    for (int t = 0, n = 0; t < px_ntypes(b); t++) { if (t == type) return n; n += !px_type_retired(b, t) && !px_type_made(b, t); }
     return 0;
 }
 
@@ -686,7 +686,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         break;
     case PX_B_AMP:
         if (t == PX_AMP_NAM && k == 0) { char nm[12]; px_nam_name(px_nam_model(v), nm); put_str(buf, nm); return 1; }   /* the model's name (7 letters: SHIRL CL and SUPER 59 are cut) */
-        if (t == PX_AMP_NAM && k == 1) { const float db = (x - 0.5f) * 24.0f; put_int(buf, (int)(db + (db >= 0 ? 0.5f : -0.5f)), 1); return 1; }
+        if (k == (t == PX_AMP_NAM ? 1 : t == PX_AMP_FROZEN ? 0 : -1)) { const float db = (x - 0.5f) * 24.0f; put_int(buf, (int)(db + (db >= 0 ? 0.5f : -0.5f)), 1); return 1; }
         break;
     case PX_B_DELAY:
         if (k == 0) { put_int(buf, (int)(dly_ms(t, v) + 0.5f), 0); return 1; }
@@ -1146,6 +1146,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_SYN_HAMMOND2: d[0] = 30; d[1] = 5; d[2] = 35; d[3] = 30; break;   /* BLUES, the percussion on, a little drive, Leslie slow */
     case PX_SYN_BS_ARCADE: d[0] = 40; d[1] = 50; d[2] = 35; d[3] = 20; break;   /* pulse 25 %, a mid arpeggio, a little crush */
     }
+    if (px_type_made(blk, type)) d[PX_FRZ_K] = PX_FRZ_NONE;
     for (int k = 0; k < PX_NPAR; k++) p[k] = d[k];
 }
 /* ---- v76: ACOUSTIC PREAMP (BST) and ACOUSTIC DRIVE (SFX), for a piezo pickup into a PA or a recorder (docs/research/ACOUSTIC-BOOSTS-RESEARCH.md) ---- */
@@ -2085,6 +2086,7 @@ int px_engine_change(const px_engine *e, const px_preset_t *p)
     for (int b = 0; b < PX_NBLK; b++) {
         if (c->type[b] != p->type[b]) return PX_CH_FULL;
         if (b == PX_B_AMP && p->type[b] == PX_AMP_NAM && px_nam_model(c->p[b][0]) != px_nam_model(p->p[b][0])) return PX_CH_FULL;   /* another network */
+        if (px_type_made(b, p->type[b]) && c->p[b][PX_FRZ_K] != p->p[b][PX_FRZ_K]) return PX_CH_FULL;                                        /* another frozen amp */
         if (c->on[b] != p->on[b] || memcmp(c->p[b], p->p[b], PX_NPAR)) k = 1;
     }
     return k ? PX_CH_KNOBS : PX_CH_NONE;

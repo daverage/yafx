@@ -59,12 +59,12 @@ int fz_row(int t, float *v)
     *w++ = a->res; *w++ = a->res_db; *w++ = a->vf ? a->vf : 1000.0f; *w++ = a->vdb; *w++ = a->sag100; *w++ = a->pw10 * 0.1f; *w++ = AMP_LVL[t][5];
     return a->n;
 }
-/* a fit as a slot of the pedal holds it (engine/px_rig.h frz_load, PX_FRZ_NW floats): the fit was made under the trim of the table amp it borrows, a slot plays under NAM's */
+/* a fit as the pedal holds it (engine/px_rig.h frz_load, PX_FRZ_NW floats): it was made under the trim of the table amp it borrows and plays under FROZEN's */
 void fz_slot(const float *v, int nst, float *w)
 {
     w[0] = (float)nst;
     memcpy(w + 1, v, (PX_FRZ_NW - 1) * sizeof *w);
-    w[PX_FRZ_NW - 1] += AMP_DB[nst >= 4 ? PX_AMP_5150 : PX_AMP_JCM900] - AMP_DB[PX_AMP_NAM];
+    w[PX_FRZ_NW - 1] += AMP_DB[nst >= 4 ? PX_AMP_5150 : PX_AMP_JCM900] - AMP_DB[PX_AMP_FROZEN];
 }
 /* the AMP block alone with these numbers: what rc_amp works out, from v. The same code and the same cost as a table amp of that many stages */
 void fz_amp(const float *v, int nst, const float *in, float *out, int n)

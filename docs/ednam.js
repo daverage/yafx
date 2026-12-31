@@ -4,7 +4,7 @@
 // to rename a capture or to play it unfitted.
 
 import { app, $, h, fill, icon, on, emit, slotName, say, task, sleep, confirmDialog, promptDialog, plural, dropTarget, blockIndex, choices } from "./edcore.js";
-import { parseNam, retime48, levelTrim, packModel, packFrozen, readDi, FROZEN } from "./pxnam.js";
+import { parseNam, retime48, levelTrim, packModel, readDi } from "./pxnam.js";
 import { sendParam, setOn } from "./edsound.js";
 
 let list = null, di = null;             // the pedal's slots ({ nfact, slots }), the clip the level is measured on
@@ -41,11 +41,10 @@ export async function reload() {
   emit("state", {});                    // (MODEL's list shows the names)
 }
 
-// ---- for the freeze (docs/edfreeze.js): the list, a slot's file, the slot a sound plays, and a frozen amp kept beside the files ----
+// ---- for the freeze (docs/edfreeze.js): the list, a slot's file, the slot a sound plays ----
 export const captures = () => list;
 export const captureOf = (slot) => files.get(slot);
 export const playing = (p) => (list && list.slots[modelOf(p)]) || null;
-export const remember = (o) => store("readwrite", (s) => s.put({ ...o, key: key(o.slot), file: "", text: "" }));
 
 // ---- writing ----
 async function send(slot, name, file, text, fitted, progress) {
@@ -85,7 +84,7 @@ async function rename(s) {
   const f = files.get(s.slot);
   const typed = await promptDialog({ title: `Rename ${s.name}`, label: "Name on the pedal (11 characters at most)", value: s.name, max: 11 });
   if (typed === null || !cleanName(typed) || cleanName(typed) === s.name) return;
-  await task(`Renaming ${s.name}`, async (progress) => { const name = freeName(typed, s.slot); if (f.frozen) { await app.ed.namPut(s.slot, packFrozen(name, f.frozen.slot[0], f.frozen.slot.slice(1)), progress); await remember({ slot: s.slot, name, frozen: f.frozen }); } else await send(s.slot, name, f.file, f.text, s.timing === 1, progress); await reload(); return `It is ${name} now.`; });
+  await task(`Renaming ${s.name}`, async (progress) => { const name = freeName(typed, s.slot); await send(s.slot, name, f.file, f.text, s.timing === 1, progress); await reload(); return `It is ${name} now.`; });
 }
 function setFitted(s, fitted) {
   const f = files.get(s.slot);
@@ -93,7 +92,7 @@ function setFitted(s, fitted) {
 }
 async function remove(s) {
   const u = usedBy(s.slot), read = app.bank.filter(Boolean).length >= app.slots.length;
-  const body = `${u.length ? `${plural(u.length, "preset")} (${u.map((i) => `${slotName(i)} ${app.slots[i].name}`).join(", ")}) will play without an amp. ` : read ? "" : "The presets have not all been read yet, so one may still use it. "}${s.timing === FROZEN ? "To get it back you freeze the chain again." : "To get it back you add its file again."}`;
+  const body = `${u.length ? `${plural(u.length, "preset")} (${u.map((i) => `${slotName(i)} ${app.slots[i].name}`).join(", ")}) will play without an amp. ` : read ? "" : "The presets have not all been read yet, so one may still use it. "}To get it back you add its file again.`;
   if (!(await confirmDialog({ title: `Remove ${s.name} from the pedal?`, body, confirm: "Remove", danger: true }))) return;
   await task(`Removing ${s.name}`, async () => { await app.ed.namErase(s.slot); await store("readwrite", (o) => o.delete(key(s.slot))); await reload(); return `${s.name} is removed.`; });
 }
@@ -114,13 +113,13 @@ function render() {
     h("div", { class: "cap-head" }, h("h3", { text: "Your captures" }), h("span", { class: "dim", text: `${used.length} of ${list.slots.length} slots` }),
       h("button", { type: "button", class: "btn small", id: "namadd", disabled: used.length === list.slots.length, onclick: () => { $("namfile").value = ""; $("namfile").click(); } }, icon("plus"), " Add .nam files")),
     !used.length && h("p", { class: "dim", text: "Add a NAM A2 capture from TONE3000 or your own, or drop the file here. It gets a place in Model. The sound is interrupted for a moment while it is written." }),
-    here && !here.frozen && about(here).cab && app.st.preset.on[cab] && h("p", { class: "cap-note" }, "This capture has a cabinet in it already. ",
+    here && about(here).cab && app.st.preset.on[cab] && h("p", { class: "cap-note" }, "This capture has a cabinet in it already. ",
       h("button", { type: "button", class: "btn small", id: "namcab", text: "Switch Cab off", onclick: () => setOn(cab, false) })),
     used.map((s) => {
-      const f = files.get(s.slot), ice = s.timing === FROZEN, a = f && !ice ? about(f) : {}, playing = s.slot === now;
+      const f = files.get(s.slot), a = f ? about(f) : {}, playing = s.slot === now;
       return h("div", { class: `cap-row${playing ? " now" : ""}`, "data-slot": s.slot },
         h("button", { type: "button", class: "cap-pick", "aria-pressed": playing ? "true" : "false", onclick: () => play(s.slot) }, h("span", { class: "n", text: tag(s.slot) }), h("b", { text: s.name }),
-          h("span", { class: "dim", text: ice ? ["Frozen", f?.frozen && f.frozen.was.names.join(" + ")].filter(Boolean).join(" · ") : f ? [a.title, a.cab && "with cabinet"].filter(Boolean).join(" · ") : "Its file is not in this browser" })),
+          h("span", { class: "dim", text: f ? [a.title, a.cab && "with cabinet"].filter(Boolean).join(" · ") : "Its file is not in this browser" })),
         f && a.rate === 48000 && h("div", { class: "seg", role: "group", "aria-label": `${s.name}: how it is played` },
           [[1, "Fitted", "Fitted to the pedal's 44.1 kHz: closest to the capture"], [0, "As made", "Not fitted: its tone sits about 8 % lower. To compare by ear"]].map(([t, text, title]) =>
             h("button", { type: "button", "aria-pressed": s.timing === t ? "true" : "false", title, text, onclick: () => { if (s.timing !== t) setFitted(s, t === 1); } }))),

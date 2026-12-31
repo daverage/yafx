@@ -3,6 +3,7 @@
 // backup file; after it, that file is turned into what the new firmware reads (presetFromJSON: retired effects, controls with a new meaning, new blocks) and
 // whatever the pedal does not hold already is written back and read again. The pedal itself converts nothing.
 import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, FX } from "./pxedit.js";
+import { withFrozen, placeFrozen } from "./pxfrozen.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -56,7 +57,7 @@ export async function readStore(ed, progress = () => {}, { switches = true } = {
   for (const e of list) {
     if (!e.saved) { slots.push({ slot: e.slot, saved: false, name: e.name, preset: null }); continue; }
     const g = await ed.slotGet(e.slot);
-    slots.push({ slot: e.slot, saved: true, name: e.name, preset: g.preset });
+    slots.push({ slot: e.slot, saved: true, name: e.name, ...(await withFrozen(ed, g.preset, cat)) });   // (as a file has it: a frozen amp's numbers beside it)
     progress(slots.length / list.length);
   }
   if (switches && list.length) {
@@ -74,7 +75,7 @@ export async function readStore(ed, progress = () => {}, { switches = true } = {
 // the backup file: the player's presets as the pedal held them, importable by the editor, with their footswitches and the pedal's settings beside them. Each
 // says the layout of the firmware it was read from (v), so that it is converted whenever it is read
 export function backupFile(store, date = new Date()) {
-  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), v: layoutOf(store.version),
+  const presets = store.slots.filter((s) => s.saved).map((s) => ({ ...presetToJSON(s.preset, store.cat, s.slot), v: layoutOf(store.version), ...(s.frozen && { frozen: s.frozen }),
     ...(s.footswitches && { footswitches: s.footswitches }) }));
   return { ...filePresets(presets), firmware: store.version, saved: date.toISOString(), ...(Object.keys(store.settings || {}).length && { settings: store.settings }) };
 }
@@ -87,7 +88,7 @@ function same(a, b) {
   return eq(sound(a), sound(b)) && eq(x.slice(0, n), y.slice(0, n));
 }
 // two entries of backup files: the same preset, whichever firmware each was read from
-const bare = (o) => JSON.stringify([o.name, o.patchVolume, o.blocks, o.order, o.sceneData, o.valve, o.routing]);
+const bare = (o) => JSON.stringify([o.name, o.patchVolume, o.blocks, o.order, o.sceneData, o.valve, o.routing, o.frozen]);
 
 // puts a backup file (backupFile, or its text read back) on the pedal: each entry as this firmware reads it; what the pedal holds already is not written again.
 // found(file): called before anything is written when the pedal holds other presets in slots the backup fills (a store an earlier install left): a backup of them
@@ -100,8 +101,8 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
   if (list.some((o) => mine.has(o.slot) && bare(mine.get(o.slot)) !== bare(o))) {
     const todo = [];                                               // (another preset there, and not this one converted by an earlier try)
     for (const o of list) if (mine.has(o.slot)) {
-      const q = here.slots[o.slot - 1].preset;
-      if (bare(mine.get(o.slot)) !== bare(o) && !same(presetFromJSON(o, cat, q, levelled).preset, q)) todo.push(o.slot);
+      const { preset: q, frozen } = here.slots[o.slot - 1];
+      if (bare(mine.get(o.slot)) !== bare(o) && !(eq(frozen || [], o.frozen || []) && same(presetFromJSON(o, cat, q, levelled).preset, q))) todo.push(o.slot);
     }
     if (todo.length) await found(backupFile(here), todo);
   }
@@ -110,7 +111,7 @@ export async function restoreStore(ed, file, progress = () => {}, found = () => 
   for (const o of list) {
     const k = o.slot - 1;
     try {
-      const now = await ed.slotGet(k), { preset, warn } = presetFromJSON(o, cat, now.preset, levelled);
+      const now = await ed.slotGet(k), { preset: read, warn } = presetFromJSON(o, cat, now.preset, levelled), preset = await placeFrozen(ed, read, o.frozen, cat);
       if (!now.saved || !same(now.preset, preset)) {
         if (await ed.slotPut(k, preset, false)) throw new Error("refused");
         put.push({ k, preset });

@@ -407,11 +407,13 @@ If the capture has the cabinet in it, the editor offers to switch Cab off. A cap
 1. Select the AMP block, with the amp on, and look at **Freeze this chain**. It lists what goes in and what stays live, with the pedal's DSP load now and an estimate of it frozen. Press **Freeze**.
 2. Wait while your computer works it out: a couple of minutes on a fast one, longer on others. The pedal keeps playing, and you can cancel.
 3. Compare **Original** and **Frozen** through a cab, at the same loudness. The page says how close the match is, and warns you when it is poor.
-4. Give it a name and keep it. It goes into one of the 11 capture slots, the blocks it replaces are switched off, and the cab and everything else stay as they were. Save the preset.
+4. Press **Keep it in this patch**. The amp's type becomes **Frozen**, the blocks it replaces are switched off, and the cab and everything else stay as they were. Save the preset.
 
 With scenes on, every scene that plays the same chain changes; a scene that plays another one keeps its own sound, and the page says which.
 
-**Unfreeze** brings the original blocks back. It works in the browser that made the frozen amp. The gate, the cab and anything after the amp stay live, and so does a Fuzz Face, because it does not freeze well. Parallel paths cannot be frozen. Changing Gain, Bass, Mid and Treble works on the frozen sound: 50 is as it was frozen. Freezing needs firmware newer than 0.22.0.
+The frozen amp belongs to the patch. It takes no capture slot, and it is saved, copied, exported and backed up with the patch. The pedal holds 60 different ones; copies of a patch share one. On the pedal, Frozen is in the list of amps only while the patch has one: if you turn to another amp you can turn back until you load another preset.
+
+**Unfreeze** brings the original blocks back, from any browser. The gate, the cab and anything after the amp stay live, and so does a Fuzz Face, because it does not freeze well. Parallel paths cannot be frozen. Changing Gain, Bass, Mid and Treble works on the frozen sound: Gain at 0 dB and the others at 50 are as it was frozen. If the original was one of your own captures, keep that capture on the pedal: Unfreeze goes back to its slot. Freezing needs firmware newer than 0.22.0. The frozen amps use the flash area where OpenPocket kept its cabinet IRs, so the first one you keep starts to overwrite any left there.
 
 ### Cab (CAB)
 

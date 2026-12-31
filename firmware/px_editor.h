@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 27u                             /* 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 28u                             /* 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -37,6 +37,7 @@ enum { ED_INFO = 1, ED_CAT_BLOCK, ED_CAT_TYPE, ED_TEXTS, ED_STATE, ED_SET, ED_OR
        ED_GLOBAL, ED_TUNER, ED_SCENE                                    /* v75: 31, 32 */
        , ED_TRAIN = 35                                         /* the level training (px_level.h); 34 is not used */
        , ED_LEVEL                                              /* 36: what the gate hears (engine/px_gate_meter.h) */
+       , ED_FROZEN                                             /* 37: a frozen amp's numbers (px_frozen.h) */
 };
 
 static uint8_t ed_out[1024];
@@ -550,6 +551,20 @@ static void ed_handle(const uint8_t *a, uint32_t n)   /* a: the args, after the 
         if (cmd != ED_NAM_WRITE || (!a[1] && !a[2])) nm_changed(a[0]);   /* (piece 0 empties the slot) */
         ed_b(a[0]); ed_b((uint32_t)rc);
         break;
+    case ED_FROZEN: {                                  /* protocol 28: 0 id: read an entry; 1, FZ_DATA bytes packed: write one -> its id */
+        if (n < 2u) return;
+        if (a[0] == 1u) { rc = fz_put(a + 1, n - 1u, &i); ed_b(1); ed_b(i); ed_b((uint32_t)rc); break; }
+        fz_entry_t e;
+        const int there = a[0] == 0u && fz_find(a[1], &e);
+        ed_b(0); ed_b(a[1]); ed_b(there ? 0u : 1u);
+        for (i = 0; there && i < FZ_DATA; i += 7u) {
+            uint32_t high = 0;
+            for (k = 0; k < 7u && i + k < FZ_DATA; k++) high |= (uint32_t)(e.d[i + k] >> 7) << k;
+            ed_b(high);
+            for (k = 0; k < 7u && i + k < FZ_DATA; k++) ed_b(e.d[i + k]);
+        }
+        break;
+    }
 #ifdef OP_HWFFT_PROBE
     case ED_DIAG:                                      /* (a diagnostic build: firmware/px_hwfft_probe.h) */
         ed_hwfft(a, n);

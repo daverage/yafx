@@ -877,5 +877,18 @@ int main(int argc, char **argv)
     mid_cfg.chan = 16; midi_open(); midi_push(); midi_knob(1); midi_draw(); shot(d, "midi_channel_wraps_to_omni");
     if (mid_cfg.chan != 0) { printf("midi: channel 16 + 1 must wrap to omni\n"); return 1; }
     midi_knob(-1); if (mid_cfg.chan != 16) { printf("midi: omni - 1 must wrap to 16\n"); return 1; }
+    {   /* FROZEN: only where a sound has it; turned away from, it can be turned back with its numbers, until a preset is loaded */
+        const px_preset_t was = PRESET;
+        load_preset(9); ui_home(); ui_blk = PX_B_AMP; ui_mode = M_EDIT; ui_item = 0;
+        PRESET.type[PX_B_AMP] = PX_AMP_NAM; ui_turn(1, 0);
+        CHECK(PRESET.type[PX_B_AMP] == 0, "FROZEN: a sound without it: not in the list");
+        PRESET.type[PX_B_AMP] = PX_AMP_FROZEN; PRESET.p[PX_B_AMP][PX_FRZ_K] = 7; PRESET.on[PX_B_AMP] = 1;
+        poison(); uc.screen = -1; ui_invalidate(); ui_render(); shot(d, "edit_frozen_amp");
+        CHECK(ui_np() == 4, "FROZEN: four settings");
+        ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == 0 && PRESET.p[PX_B_AMP][PX_FRZ_K] == 50, "FROZEN: turned to TWIN, with TWIN's settings");
+        ui_turn(-1, 0); CHECK(PRESET.type[PX_B_AMP] == PX_AMP_FROZEN && PRESET.p[PX_B_AMP][PX_FRZ_K] == 7, "FROZEN: turned back, with its numbers");
+        ui_turn(-1, 0); ui_fs_mode_load(0xFFu); ui_turn(1, 0); CHECK(PRESET.type[PX_B_AMP] == 0, "FROZEN: another preset loaded: gone from the list");
+        PRESET = was; ui_home();
+    }
     return quick_wins(d) || overhaul(d) || more_pages(d) || gestures() || any_setting(d);
 }
