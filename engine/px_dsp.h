@@ -46,7 +46,7 @@ enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC,
        PX_DRV_X_CONTINUUM,                              /* reserved: CONTINUUM (0.9.0 .. 0.19.15), one amp in the place of the AMP block, which is back */
        PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; the web app's conversion made it CONTINUUM) */
        PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2,   /* the original firmware's fitted drives (engine/px_rig.h) */
-       PX_DRV_RODENT, PX_DRV_MUFF, PX_DRV_CRUNCH,       /* ported from open source (engine/px_rodent.h, px_muff.h, px_crunch.h) */
+       PX_DRV_RODENT, PX_DRV_MUFF, PX_DRV_CRUNCH, PX_DRV_MONARCH,   /* ported from open source (engine/px_rodent.h, px_muff.h, px_crunch.h, px_monarch.h) */
        PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
@@ -273,6 +273,8 @@ typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter
 typedef struct { float c[5], t[5], khi, klo, step, hi, lo, bw, op, tone; int on; } px_rodent;   /* RODENT (engine/px_rodent.h): DIST's resistor, two filters, the diodes, LEVEL: now and wanted; on 0: not set up */
 typedef struct { float c[2], t[2], klp, khp, kdc, lp, hp[2], s[2], dc; px_bq tone; uint8_t m, on; } px_muff;   /* MUFF (engine/px_muff.h): SUSTAIN and LEVEL now and wanted; two stages' states; its model */
 typedef struct { float c[5], t[5], osr, khp, g3, r4, gg, i1, b1, ib1, r5, gin, g6, i2, b2, ib2, r7, g1, g8, ka, kq, kh, wa, wh, k9, gt, ig, nv, inv, l, hp, q3, h4, h5, q6, h7, q8, h9; uint8_t m, on, net; } px_crunch;   /* BRIT CRUNCH (engine/px_crunch.h): the settings now and wanted; its networks' numbers; its capacitors */
+typedef struct { float c[4], t[4], sr, osr, khp, xa, xb, k3, rg, kz, kw, w0, w1, mk, kb, bl, a1, a2, a3, m1, kt, th, tl, k7, kdc, kd7, ke, km, kl, ko, ol, tx, t8, t9, ow, o9, k8, k9,
+                       hp, h3, h4, z, w, b, i1, i2, th1, h7, dc7, g1, dc, ev, gh, ms, xl, ml, gl, le, os1, h8, h9; uint8_t m, on, net; } px_monarch;   /* MONARCH (engine/px_monarch.h): the settings now and wanted; its networks' numbers; its states */
 typedef struct { float c[6], t[6], hk, l, h, z; } px_fflite;   /* FUZZ FACE (engine/px_fflite.h): gain, the two filters, the two limits, VOLUME: now and wanted; hk 0: not set up */
 /* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
@@ -522,7 +524,7 @@ typedef struct px_engine_s {
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     float fz_env, fz_m, fft_a, fft_k, fft_lp;           /* the guitar-volume stand-in and FUZZ FACE's TONE (0.19) */
-    union { px_rodent rod; px_muff muff; px_crunch cr; } ported;   /* DRIVE RODENT, MUFF, BRIT CRUNCH: one at a time; their half-bands are os_drv too */
+    union { px_rodent rod; px_muff muff; px_crunch cr; px_monarch mon; } ported;   /* DRIVE RODENT, MUFF, BRIT CRUNCH, MONARCH: one at a time; their half-bands are os_drv too */
     px_fflite fl;                                      /* DRIVE FUZZ FACE: the circuit's fitted model (engine/px_fflite.h); its half-bands are os_drv */
     px_range_master range_master;
     px_bmboost bmboost;

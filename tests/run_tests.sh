@@ -119,6 +119,8 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/muff_test.c firm
 build/muff_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/crunch_test.c firmware/px_math.c -lm -o build/crunch_test   # BRIT CRUNCH against the pedal it was ported from
 build/crunch_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/monarch_test.c firmware/px_math.c -lm -o build/monarch_test   # MONARCH against the pedal it was ported from
+build/monarch_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hum_test.c firmware/px_math.c -lm -o build/hum_test
 run_summary 1 build/hum_test
 $CC -O2 -w tests/tunersim.c -lm -o build/tunersim

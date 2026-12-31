@@ -123,6 +123,14 @@ Changed: the op-amps are ideal up to their rails (their 15 MHz and 7 V/µs do no
 
 `tests/engine/crunch_test.c` holds the original with its own solvers in double precision and compares at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.17 dB, loudness within 0.01 dB. **Load not measured on a pedal yet** (14 % is an estimate).
 
+## MONARCH (DRV): a King of Tone style overdrive, ported
+
+From [Monarch of Tone](https://github.com/tehguitarist/Monarch-of-Tone) by tehguitarist (AGPL-3.0; `engine/px_monarch.h` keeps that licence), one channel (Yellow) at 9 V, its circuit values kept, and with them the corrections its author fitted to recordings of the pedal: unequal rails (+3.9 V and -2.7 V), more gain past DRIVE 50, a bass shelf, a low-mid cut at low DRIVE, a treble trim, the even harmonics, and low mids given back when the overdrive clips hard. MODE is the pedal's two switches: BOOST (only the op-amps clip), DRIVE (soft diodes in the feedback) and DISTORT (a hard diode pair behind it).
+
+Changed: no antiderivative antialiasing, only the engine's x4 oversampling (x2 in front of a NAM amp); the even harmonics and the low-mid correction run at 44.1 kHz, one sample late to meet the signal; the diode pairs use the omega table; the engine's rational tanh.
+
+`tests/engine/monarch_test.c` compares with the original's equations in double precision, written again in C (not the plugin itself), at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.6 dB, loudness within 0.2 dB. Without the original's antialiasing they are within 0.8 dB, and with the exact tanh 0.17 dB. **Load not measured on a pedal yet** (14 % is an estimate).
+
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).
 * EP BOOST uses the EP-3 circuit family. The Xotic V2 trace and a level-matched DI comparison could inform a future model.

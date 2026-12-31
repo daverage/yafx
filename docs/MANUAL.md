@@ -345,6 +345,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | RODENT | A thick, gritty distortion in the style of the ProCo RAT, from crunch to fuzz. FILTER is darker as you turn it up. DIODES: Silicon (the classic), LED (louder, more open) or Germanium (quieter, more squashed). |
 | MUFF | A smooth, sustaining fuzz with scooped mids, in the style of the Electro-Harmonix Big Muff. MODEL chooses the Triangle, Ram's Head or Russian version; MIDS sets how deep the scoop is, 50 is the real pedal. |
 | BRIT CRUNCH | A British stack in a box, in the style of the MI Audio Crunch Box. POWER changes how it clips: 25W is squashed and quieter, 50W the classic crunch, 100W the loudest and most open. AIR is a second treble control. |
+| MONARCH | A clear, touch-sensitive overdrive in the style of the AnalogMan King of Tone. MODE: Boost (the loudest, clean until it is pushed hard), Drive (the classic soft overdrive) or Distort (tighter, much quieter). PRESENCE opens the very top; 0 is the pedal as it is shipped. |
 
 ### Special FX (SFX)
 

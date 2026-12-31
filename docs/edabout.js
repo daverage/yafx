@@ -71,6 +71,7 @@ export const ABOUT = {
   "DRV:RODENT": "A thick, gritty distortion in the style of the ProCo RAT, from crunch to fuzz. Choose between three kinds of diode.",
   "DRV:MUFF": "A smooth, sustaining fuzz with scooped mids, in the style of the Electro-Harmonix Big Muff. Three versions of the pedal.",
   "DRV:BRIT CRUNCH": "A British stack in a box, in the style of the MI Audio Crunch Box. Goes from tight crunch to high gain.",
+  "DRV:MONARCH": "A clear, touch-sensitive overdrive in the style of the AnalogMan King of Tone. Also a boost and a distortion.",
 
   // ---- amps ----
   "AMP:TWIN": "A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it.",

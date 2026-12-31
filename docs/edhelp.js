@@ -328,6 +328,11 @@ export const HELP = {
     TONE: "Brightness. Higher is brighter.", LEVEL: "Output level. Higher drives an amp after it harder.",
     AIR: "A second treble control, for the very top. Higher is more open.",
     POWER: "What clips the sound: 25W is squashed and quieter, 50W is the classic crunch, 100W is the loudest and most open." },
+  "DRV:MONARCH": {
+    DRIVE: "How hard it is driven. Low stays nearly clean, high adds gain and bass.",
+    TONE: "Brightness. Higher is brighter.", LEVEL: "Output level. Higher drives an amp after it harder.",
+    PRESENCE: "Opens the very top. 0 is the pedal as it is shipped.",
+    MODE: "Boost is the loudest and cleanest, Drive is the classic soft overdrive, Distort is tighter and much quieter." },
   "AMP:TWIN": AMP_KNOBS,
   "AMP:AC15 TB": AMP_KNOBS,
   "AMP:JCM900": AMP_KNOBS,

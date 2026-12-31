@@ -402,7 +402,7 @@ static const tdef T_BST[PX_BST_COUNT] = {
     {"", 0, 0}, {"ACOUSTIC PRE", 5, PN_AP}, {"SIGNATURE", 5, PN_SIGNATURE},
     {"RANGE MASTER", 4, PN_RM}, {"BMBOOST", 2, PN_BMBOOST}
 };
-static const char *const PN_RDT[] = {"DRIVE", "TONE", "LEVEL"}, *const PN_RDTR[] = {"DRIVE", "TREBLE", "LEVEL"}, *const PN_RHM[] = {"DIST", "LOW", "HIGH", "LEVEL"}, *const PN_ROD[] = {"DIST", "FILTER", "LEVEL", "DIODES"}, *const PN_MUFF[] = {"SUSTAIN", "TONE", "LEVEL", "MIDS", "MODEL"}, *const PN_CRUNCH[] = {"DRIVE", "TONE", "LEVEL", "AIR", "POWER"};   /* (px_rig.h: RIG_DRV's roles, in order) */
+static const char *const PN_RDT[] = {"DRIVE", "TONE", "LEVEL"}, *const PN_RDTR[] = {"DRIVE", "TREBLE", "LEVEL"}, *const PN_RHM[] = {"DIST", "LOW", "HIGH", "LEVEL"}, *const PN_ROD[] = {"DIST", "FILTER", "LEVEL", "DIODES"}, *const PN_MUFF[] = {"SUSTAIN", "TONE", "LEVEL", "MIDS", "MODEL"}, *const PN_CRUNCH[] = {"DRIVE", "TONE", "LEVEL", "AIR", "POWER"}, *const PN_MONARCH[] = {"DRIVE", "TONE", "LEVEL", "PRESENCE", "MODE"};   /* (px_rig.h: RIG_DRV's roles, in order) */
 static const char *const PN_AMP[] = {"GAIN", "BASS", "MID", "TREBLE", "PRESENCE"};
 static const char *const PN_NAM[] = {"MODEL", "GAIN", "BASS", "MID", "TREBLE"};
 static const char *const PN_CAB[] = {"BODY", "BRIGHT", "MIC"};
@@ -430,7 +430,7 @@ static const tdef T_REV[PX_REV_COUNT] = {
 
 static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"", 0, 0}, {"", 0, 0},
     {"TS9", 3, PN_RDT}, {"KLON", 3, PN_RDTR}, {"M77 OD", 3, PN_RDT}, {"SWEDE HM-2", 4, PN_RHM}, {"RODENT", 4, PN_ROD}, {"MUFF", 5, PN_MUFF},
-    {"BRIT CRUNCH", 5, PN_CRUNCH}};   /* v99; CONTINUUM and CONTINUUM 2 retired */
+    {"BRIT CRUNCH", 5, PN_CRUNCH}, {"MONARCH", 5, PN_MONARCH}};   /* v99; CONTINUUM and CONTINUUM 2 retired */
 static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"TALK BOX", 5, PN_TB}};   /* v99 */
 /* a tombstone is a type id with no name: kept so saved presets keep their numbers, bypassed by the engine, skipped by the UI and MIDI */
 int px_type_retired(int b, int t) { return t < 0 || t >= px_ntypes(b) || px_type_name(b, t)[0] == 0; }   /* (an id beyond the catalogue too) */
@@ -665,6 +665,7 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_DRV_RODENT && k == 3) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "SILICON" : v2 < 67 ? "LED" : "GERMAN"); return 1; }   /* DIODES */
         if (t == PX_DRV_MUFF && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "TRIANGL" : v2 < 67 ? "RAMS HD" : "RUSSIAN"); return 1; }   /* MODEL */
         if (t == PX_DRV_CRUNCH && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "25W" : v2 < 67 ? "50W" : "100W"); return 1; }   /* POWER: the diodes */
+        if (t == PX_DRV_MONARCH && k == 4) { const int v2 = (int)(x * 100.0f + 0.5f); put_str(buf, v2 < 34 ? "BOOST" : v2 < 67 ? "DRIVE" : "DISTORT"); return 1; }   /* MODE */
         if (t == PX_DRV_ACOUSTIC && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
         break;
     case PX_B_FILTER:
@@ -1143,6 +1144,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_DRIVE && type == PX_DRV_ACOUSTIC) d[0] = 60;               /* DRIVE: breaking up */
     if (blk == PX_B_DRIVE && type == PX_DRV_RODENT) { d[1] = 30; d[3] = 0; }        /* its author's Classic: DIST 50, FILTER 30, silicon */
     if (blk == PX_B_DRIVE && type == PX_DRV_MUFF) d[4] = 50;                        /* all as its author's preset, Ram's Head */
+    if (blk == PX_B_DRIVE && type == PX_DRV_MONARCH) d[3] = 0;                      /* PRESENCE: off, as the pedal's trimmer; overdrive */
     if (blk == PX_B_SFX && type == PX_SFX_FEEDBACK) { d[0] = 70; d[1] = 45; d[2] = 0; d[3] = 40; d[4] = 40; }   /* 0.19.3: AUTO harmonic */
     if (blk == PX_B_SFX && type == PX_SFX_ACSIM) { d[0] = 100; d[1] = 0; }     /* v101: all MIC, DREADNOUGHT, BODY and TOP as designed, LEVEL 0 dB */
     if (blk == PX_B_SYN) switch (type) {                                       /* the waveform-following synths */
@@ -1664,6 +1666,7 @@ static void ofz_reset(px_engine *e)
 static void rod_set(px_rodent *r, float sr, int os, const uint8_t *q);   /* px_rodent.h */
 static void muff_set(px_muff *r, float sr, int os, const uint8_t *q);    /* px_muff.h */
 static void cr_set(px_crunch *r, float sr, int os, const uint8_t *q);    /* px_crunch.h */
+static void mon_set(px_monarch *r, float sr, int os, const uint8_t *q);  /* px_monarch.h */
 static void rc_drv(px_engine *e)
 {
     const uint8_t *q = e->cur.p[PX_B_DRIVE];
@@ -1685,10 +1688,10 @@ static void rc_drv(px_engine *e)
     case PX_DRV_ACOUSTIC: ad_set(&e->ad, sr, q); break;   /* v76: DRIVE, BLEND, PIEZO, TONE, LEVEL */
     case PX_DRV_TS9: case PX_DRV_KLON: case PX_DRV_M77: case PX_DRV_HM2: rc_rig_drive(e, t); break;
     case PX_DRV_RODENT:
-    case PX_DRV_MUFF: case PX_DRV_CRUNCH: {
+    case PX_DRV_MUFF: case PX_DRV_CRUNCH: case PX_DRV_MONARCH: {
         const int os = rig_drive_os(e);
         if (e->drv_new) { memset(&e->ported, 0, sizeof e->ported); e->drv_new = 0; }                    /* from silence */
-        if (t == PX_DRV_RODENT) rod_set(&e->ported.rod, sr, os, q); else if (t == PX_DRV_MUFF) muff_set(&e->ported.muff, sr, os, q); else cr_set(&e->ported.cr, sr, os, q);
+        if (t == PX_DRV_RODENT) rod_set(&e->ported.rod, sr, os, q); else if (t == PX_DRV_MUFF) muff_set(&e->ported.muff, sr, os, q); else if (t == PX_DRV_CRUNCH) cr_set(&e->ported.cr, sr, os, q); else mon_set(&e->ported.mon, sr, os, q);
     }
         break;
     default:                                           /* FUZZ, VOLUME, TONE, BIAS, TRANSISTOR */
@@ -2318,6 +2321,7 @@ static inline float mod_tap(const px_engine *e, float d)
 #include "px_rodent.h"                                 /* DRIVE RODENT */
 #include "px_muff.h"                                   /* DRIVE MUFF */
 #include "px_crunch.h"                                 /* DRIVE BRIT CRUNCH */
+#include "px_monarch.h"                                /* DRIVE MONARCH */
 #include "px_rig_run.h"                                /* the original's drives, amps, NAM, cabinets, delays and reverbs: processing */
 /* Feather the delayed voice near unison. Slew the blend so even a fast
  * sweep across zero cannot abruptly switch between unrelated waveforms. */
@@ -2919,7 +2923,8 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (sblk == PX_B_DRIVE && drv_t >= PX_DRV_RODENT) {
             if (drv_t == PX_DRV_RODENT) rod_run(&e->ported.rod, e->os_drv, xb, n, e->drv_os, strim);
             else if (drv_t == PX_DRV_MUFF) muff_run(&e->ported.muff, e->os_drv, xb, n, e->drv_os, strim);
-            else cr_run(&e->ported.cr, e->os_drv, xb, n, e->drv_os, strim);
+            else if (drv_t == PX_DRV_CRUNCH) cr_run(&e->ported.cr, e->os_drv, xb, n, e->drv_os, strim);
+            else mon_run(&e->ported.mon, e->os_drv, xb, n, e->drv_os, strim);
             e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f; goto faded; }
         if (sblk == PX_B_DRIVE && drv_t == PX_DRV_FUZZFACE) {
             fz_vol(e, xb, n);
