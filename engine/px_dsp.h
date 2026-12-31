@@ -417,13 +417,15 @@ struct px_engine_s;
 typedef struct {
     uint8_t hpf, eq[5], lim, lvl, ir, rv, rv_mix, rv_dec, rv_tone, hum;   /* (v99: tails, for the delay and reverb, removed) */
     uint8_t trn;                                       /* PX_TRN_*: what uses the player's baseline (engine/px_train.h); without a baseline, as if 0 */
+    uint8_t nf;                                        /* 0.25.0 SYNTH NOISE: the guitar's own noise with the strings muted, as MONO SYNTH's detector reads it, half-dB steps under full scale (1 .. 120), 0 not learned */
     uint8_t nl, np, lp;                                /* the baseline: normal playing's loudness and peak, loud playing's peak, half-dB steps under full scale (1 .. 120), 0 none */
 } px_global_t;
 #define PX_TRN_LVL 1u                                  /* the LEVELLER measures each sound once, at the normal level, and remembers it (0: AUTO, after every change) */
 #define PX_TRN_LIM 2u                                  /* the LIMITER's ceiling follows the normal level in the sound played (lim, the fixed ceiling, stays over it) */
 static inline int px_trained(const px_global_t *g) { return g->nl && g->np && g->lp; }
-/* the training (engine/px_train.h): px_train_start(1) starts it, (0) stops it, the audio side takes it at its next block; px_train_get reads where it is */
-enum { PX_TRAIN_OFF, PX_TRAIN_LOUD, PX_TRAIN_NORMAL, PX_TRAIN_DONE, PX_TRAIN_ALIKE };   /* ALIKE: loud was not 3 dB over normal */
+/* the training (engine/px_train.h): px_train_start(1) starts it, (2) the noise's, (0) stops it, the audio side takes it at its next block; px_train_get reads where it is */
+enum { PX_TRAIN_OFF, PX_TRAIN_LOUD, PX_TRAIN_NORMAL, PX_TRAIN_DONE, PX_TRAIN_ALIKE,   /* ALIKE: loud was not 3 dB over normal */
+       PX_TRAIN_QUIET, PX_TRAIN_LEARNED, PX_TRAIN_NOISY };   /* 0.25.0, SYNTH NOISE: it listens to the muted strings; learned (nl: px_global_t.nf); NOISY: something sounded, or the noise is too loud */
 typedef struct { uint8_t state, pct, level, nl, np, lp; } px_train_t;   /* pct: of this step; level: the guitar now, 0 .. 100 */
 void px_train_start(int on);
 void px_train_get(px_train_t *t);

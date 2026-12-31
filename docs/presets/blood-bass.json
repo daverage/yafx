@@ -4,7 +4,7 @@
  "app": "YAFX",
  "presets": [
   {
-   "v": 101,
+   "v": 102,
    "name": "BLOOD BASS",
    "patchVolume": 25,
    "blocks": [
@@ -35,11 +35,11 @@
     {
      "block": "PIT",
      "on": true,
-     "type": "WHAMMY",
+     "type": "POLY OCTAVE",
      "params": [
-      100,
-      100,
       0,
+      0,
+      100,
       0,
       0
      ]
@@ -73,11 +73,11 @@
      "on": true,
      "type": "5 BAND",
      "params": [
-      10,
+      0,
       75,
-      80,
+      64,
       40,
-      45
+      33
      ]
     },
     {
@@ -94,14 +94,14 @@
     },
     {
      "block": "DRV",
-     "on": true,
-     "type": "CONTINUUM",
+     "on": false,
+     "type": "FUZZ FACE",
      "params": [
-      55,
-      70,
-      75,
-      45,
-      50
+      65,
+      50,
+      100,
+      50,
+      0
      ]
     },
     {
@@ -127,6 +127,54 @@
       50,
       50
      ]
+    },
+    {
+     "block": "AMP",
+     "on": true,
+     "type": "JCM900",
+     "params": [
+      63,
+      65,
+      70,
+      28,
+      50
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": true,
+     "type": "4x12 T75",
+     "params": [
+      54,
+      36,
+      34,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "HALL",
+     "params": [
+      50,
+      50,
+      20,
+      40,
+      0
+     ]
     }
    ],
    "order": [
@@ -135,11 +183,15 @@
     "BST",
     "PIT",
     "DRV",
+    "AMP",
     "EQ",
     "SYN",
     "FLT",
     "SFX",
-    "MOD"
+    "MOD",
+    "CAB",
+    "DLY",
+    "REV"
    ],
    "valve": {
     "on": false,
@@ -148,13 +200,14 @@
    },
    "routing": {
     "split": 1,
-    "merge": 10,
-    "levelA": 95,
-    "levelB": 62,
+    "merge": 11,
+    "levelA": 90,
+    "levelB": 70,
     "branchB": [
      "PIT",
      "EQ",
-     "DRV"
+     "DRV",
+     "AMP"
     ]
    }
   }

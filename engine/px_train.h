@@ -20,12 +20,12 @@ static struct {
     float env, pk, hold, sum, top[4];
     uint32_t wait, n, wn;
 } tr;
-void px_train_start(int on) { tr.ask = on ? 1u : 2u; }
+void px_train_start(int on) { tr.ask = on == 2 ? 3u : on ? 1u : 2u; }
 void px_train_get(px_train_t *t)
 {
     const uint8_t ask = tr.ask;
     t->state = tr.r.state; t->pct = tr.r.pct; t->level = tr.r.level; t->nl = tr.r.nl; t->np = tr.r.np; t->lp = tr.r.lp;
-    if (ask) { t->state = ask == 1u ? PX_TRAIN_LOUD : PX_TRAIN_OFF; t->pct = t->level = 0; }   /* (not taken yet) */
+    if (ask) { t->state = ask == 1u ? PX_TRAIN_LOUD : ask == 3u ? PX_TRAIN_QUIET : PX_TRAIN_OFF; t->pct = t->level = 0; }   /* (not taken yet) */
 }
 static uint8_t tr_code(float lin)                      /* a level as half-dB steps under full scale, 1 .. 120 */
 {
@@ -39,15 +39,37 @@ static void tr_step(px_engine *e, uint8_t state, float wait)
     for (int i = 0; i < 4; i++) tr.top[i] = 0.0f;
     tr.r.pct = 0; tr.r.state = state;
 }
+/* SYNTH NOISE (0.25.0): the highest level MONO SYNTH's detector (px_mono.h, m->fast) shows over two seconds of muted strings. The two halves have to agree
+ * within 3 dB, else a string rang or was touched; over TR_QUIET_MAX it would keep soft notes out */
+#define TR_QUIET_S 2.0f
+#define TR_QUIET_MAX 0.01f
+static void tr_quiet(px_engine *e, const float *x, int n)
+{
+    float hi = 0.0f;
+    for (int k = 0; k < n; k++) { tr.env += (px_abs(x[k]) - tr.env) * 0.0224f; if (tr.env > hi) hi = tr.env; }
+    tr.hold = hi > tr.hold ? hi : tr.hold * (1.0f - (float)n / (0.3f * e->sr));
+    { const int l = 100 - (int)tr_code(tr.hold) * 100 / 120; tr.r.level = (uint8_t)(l < 0 ? 0 : l); }
+    if (tr.wait > (uint32_t)n) { tr.wait -= (uint32_t)n; return; }   /* (the strings are being muted) */
+    const float need = TR_QUIET_S * e->sr;
+    const int half = (float)tr.n >= 0.5f * need;
+    if (hi > tr.top[half]) tr.top[half] = hi;
+    tr.n += (uint32_t)n;
+    if ((float)tr.n < need) { tr.r.pct = (uint8_t)(100.0f * (float)tr.n / need); return; }
+    const float a = tr.top[0], b = tr.top[1], m = a > b ? a : b;
+    tr.r.nl = tr_code(m); tr.r.pct = 100;
+    tr.r.state = m > TR_QUIET_MAX || (m > 5e-4f && (a > 1.41f * b || b > 1.41f * a)) ? PX_TRAIN_NOISY : PX_TRAIN_LEARNED;
+}
 static void tr_block(px_engine *e, const float *x, int n)
 {
     if (tr.ask) {
         if (tr.ask == 1u) {
             bq_highshelf(&tr.k[0], e->sr, 1681.97f, 4.0f); bq_highpass(&tr.k[1], e->sr, 38.14f, 0.5f);
             tr_step(e, PX_TRAIN_LOUD, 0.3f);
-        } else tr.r.state = PX_TRAIN_OFF;
+        } else if (tr.ask == 3u) tr_step(e, PX_TRAIN_QUIET, 1.0f);
+        else tr.r.state = PX_TRAIN_OFF;
         tr.ask = 0;
     }
+    if (tr.r.state == PX_TRAIN_QUIET) { tr_quiet(e, x, n); return; }
     if (tr.r.state != PX_TRAIN_LOUD && tr.r.state != PX_TRAIN_NORMAL) return;
     float s = 0.0f, pk = 0.0f;
     for (int k = 0; k < n; k++) {

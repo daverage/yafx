@@ -1957,6 +1957,8 @@ void px_engine_globals(px_engine *e, const px_global_t *g)
     for (int i = 0; i < 5; i++) if (q.eq[i] > 48u) q.eq[i] = 48u;
     if (q.lim > 24u) q.lim = 24u;
     q.ir = q.ir != 0u; q.rv = q.rv != 0u;
+    if (q.nf > 120u) q.nf = 0u;
+    mo_floor = q.nf ? tr_lin(q.nf) : 0.0f;             /* 0.25.0 SYNTH NOISE (px_mono.h) */
     if (q.rv_mix > 100u) q.rv_mix = 100u;
     if (q.rv_dec > 100u) q.rv_dec = 100u;
     if (q.rv_tone > 100u) q.rv_tone = 100u;

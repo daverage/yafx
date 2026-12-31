@@ -19,7 +19,7 @@
 #define ED_H0 0x7Du
 #define ED_H1 0x4Fu
 #define ED_H2 0x50u
-#define ED_PROTO 29u                             /* 29: four scenes; 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
+#define ED_PROTO 30u                             /* 30: SYNTH NOISE (TRAIN 2, GLOBAL's last byte); 29: four scenes; 28: AMP type FROZEN and its numbers (FROZEN); 27: NAM_LIST .. NAM_ERASE, the clock speed (GLOBAL's lights byte, PING's flags); 26: 14 blocks (AMP 10, CAB 11, DELAY 12, REVERB 13): in SET, FOOTSWITCH's first bytes and gestures they are 32..35, as controls 70..93; GLOBAL's face buttons: 0..9, Valve, then them; 25: FOOTSWITCH: a footswitch controls any setting, latching or momentary; GLOBAL with the face buttons' blocks; 24: footswitch actions Path A (11), Path B (14) and, for a gesture, Swap paths (20); 23: each scene has its own effect types (the scene record carries ten types per other scene); 22: parallel routing, six more bytes in the preset; 21: GLOBAL with HUM FILTER; 20: LEVEL (what the gate hears); 19: TRAIN, GLOBAL with the training; 18: v110, USB_AUDIO sets and reports the reamp levels; 17: Momentary Whammy; 11: Valve Level; 10: per-preset valve; 9: v75, GLOBAL (the global settings, TUNER); 8: v75, SHED (the blocks switched off for the load); 7: v75, ten blocks (BST); 6: v70 OpenPocket Synth, no NAM models or IRs (their commands get no reply); 5: v48, FOOTSWITCH; 4: v42, USB_AUDIO; 3: v38, cabinet IRs (IR_LIST .. IR_ERASE); 2: v37, NAM models */
 #define ED_NAME_MAX 13u
 #define ED_P_SIZE PX_PRESET_BASE_SIZE          /* the name, then per block on, type, 5 settings and its place in the order: v75: 10 blocks, 94 bytes; v70: 9, 86 */
 #define ED_UA_STATS 20u                         /* USB_AUDIO's counts after the state (ed_ua_stat 1..20) */
@@ -358,7 +358,8 @@ static void ed_global(const uint8_t *a, uint32_t n)
         if (n >= 18u + ST_NBTN) for (uint32_t k = 0; k < ST_NBTN; k++) if (a[18 + k] <= ST_BTN_NONE) st_cfg.btn[k] = a[18 + k];   /* the face button of each block, then Valve (protocol 25) */
         if (n >= 21u + ST_NBTN) {                  /* the training's baseline, put back after an update (protocol 26; docs/pxstore.js) */
             const uint8_t *q = a + 18u + ST_NBTN;
-            st_cfg.g.nl = q[0]; st_cfg.g.np = q[1]; st_cfg.g.lp = q[2];
+            if (q[0] != 127u) { st_cfg.g.nl = q[0]; st_cfg.g.np = q[1]; st_cfg.g.lp = q[2]; }   /* (127, protocol 30: kept, the byte after them is what is meant) */
+            if (n >= 22u + ST_NBTN && q[3] <= 120u) st_cfg.g.nf = q[3];   /* SYNTH NOISE (protocol 30) */
         }
         lt_fix();                                  /* (no baseline: nothing uses it) */
         audio_globals(&st_cfg.g); ui_tn_ref = st_tn_hz();
@@ -370,13 +371,14 @@ static void ed_global(const uint8_t *a, uint32_t n)
     ed_b(st_cfg.g.trn); ed_b(st_cfg.g.nl); ed_b(st_cfg.g.np); ed_b(st_cfg.g.lp);   /* protocol 19: the training (0 0 0 0: never trained) */
     ed_b(st_cfg.g.hum);                            /* protocol 21: HUM FILTER */
     for (uint32_t k = 0; k < ST_NBTN; k++) ed_b(st_cfg.btn[k]);   /* protocol 25: the face buttons */
+    ed_b(st_cfg.g.nf);                             /* protocol 30: SYNTH NOISE */
 }
 
 /* protocol 19: TRAIN, the level training (px_level.h): 1 and what to switch on at the end (PX_TRN_*) starts it, 0 stops it, nothing: where it is.
  * It is the editor's while the editor asks: 5 s without a word and it stops (ed_service). */
 static void ed_train(const uint8_t *a, uint32_t n)
 {
-    if (n >= 1u) { if (a[0]) lt_start(LT_EDITOR, n >= 2u ? a[1] : 0u); else lt_stop(); }
+    if (n >= 1u) { if (a[0] == 2u) lt_noise(LT_EDITOR); else if (a[0]) lt_start(LT_EDITOR, n >= 2u ? a[1] : 0u); else lt_stop(); }
     px_train_t t; lt_service(&t);
     ed_b(t.state); ed_b(t.pct); ed_b(t.level); ed_b(t.nl); ed_b(t.np); ed_b(t.lp);
 }

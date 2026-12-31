@@ -23,15 +23,18 @@ const load = async () => { await sync.load(); v = sync.v; };
 const send = () => sync.send();
 const change = (patch) => { sync.change(patch); v = sync.v; };
 // ---- the level training (protocol 19): the pedal listens, this page says what to play ----
+const RUNNING = new Set(["loud", "normal", "quiet"]);
 const STEP = {
   loud: ["Step 1 of 2", "Play as loud as you can", "Dig in the way you do at your loudest. It counts while you play."],
   normal: ["Step 2 of 2", "Now play as you normally do", "Your usual touch: chords, riffs, single notes."],
   alike: ["", "The loud part was not louder", "Step 1 has to be at least 3 dB over step 2. Try again, and play harder in step 1."],
   done: ["", "Trained", "The pedal knows how you play. Retrain after changing guitar or pickups."],
+  quiet: ["", "Mute all the strings", "Volume up, both hands on the strings. It listens for about 3 seconds."],
+  noisy: ["", "Not quiet enough", "A string sounded, or the noise is too loud to tell from playing. Mute all the strings and try again."],
   off: ["", "The training stopped", "The pedal is no longer listening."] };
 async function trainStart(want, then) {                 // then: the settings to send when it is done (nothing is changed before)
   sync.cancelSend();
-  train = { state: "loud", pct: 0, level: 0, want, then };
+  train = { state: want.noise ? "quiet" : "loud", pct: 0, level: 0, want, then };
   render();
   try { Object.assign(train, await app.ed.train(want)); } catch (_) { train = null; toast("The pedal did not answer.", { kind: "err" }); render(); return; }
   clearTimeout(trainTimer); trainTimer = setTimeout(trainPoll, 120);
@@ -43,6 +46,7 @@ async function trainPoll() {
   try { t = await app.ed.train(); } catch (_) { train = null; render(); return; }
   if (!train) return;                                    // (cancelled meanwhile)
   Object.assign(train, t);
+  if (train.state === "learned") { train = null; toast("Learned your guitar’s noise."); await load(); await send(); render(); return; }
   if (train.state === "done") {
     const then = train.then;
     await load();
@@ -54,7 +58,7 @@ async function trainPoll() {
     return;
   }
   if (train.state !== was) render(); else trainPaint();
-  if (train.state === "loud" || train.state === "normal") trainTimer = setTimeout(trainPoll, 120);
+  if (RUNNING.has(train.state)) trainTimer = setTimeout(trainPoll, 120);
 }
 async function trainStop() {
   clearTimeout(trainTimer); train = null;
@@ -67,8 +71,8 @@ function trainPaint() {
   if (l) l.value = train.level;
 }
 function trainView() {
-  const [step, title, text] = STEP[train.state], running = train.state === "loud" || train.state === "normal";
-  return [popHead("Level training", step), h("h3", { text: title, role: "status" }), h("p", { text }),
+  const [step, title, text] = STEP[train.state], running = RUNNING.has(train.state);
+  return [popHead(train.want.noise ? "Synth noise" : "Level training", step), h("h3", { text: title, role: "status" }), h("p", { text }),
     ...(running ? [h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Progress" }), h("progress", { id: "gltrainp", max: 100, value: train.pct, "aria-label": "Progress" })),
       h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: "Guitar" }), h("meter", { id: "gltrainl", min: 0, max: 100, value: train.level, "aria-label": "Guitar level" }))] : []),
     h("div", { class: "gl-foot" }, running ? "" : h("button", { type: "button", class: "btn small", text: "Try again", onclick: () => trainStart(train.want, train.then) }),
@@ -118,6 +122,10 @@ function render() {
     ...(tr ? [h("div", { class: "gl-row" }, h("span", { class: "gl-l", text: "Training" }),
       h("button", { type: "button", class: "btn small", text: v.trained ? "Retrain" : "Train", onclick: () => trainStart({}, null) }),
       h("small", { class: "dim", text: v.trained ? `Your loud playing is ${Math.round(v.loudPeak - v.normalPeak)} dB over your normal. Retrain after changing guitar or pickups.` : "The pedal listens to you play loud, then normally. About 15 seconds." }))] : []),
+    ...(v.noise === undefined ? [] : [h("div", { class: "gl-row" }, h("span", { class: "gl-l", text: "Synth noise" }),
+      h("button", { type: "button", class: "btn small", id: "glnoise", text: v.noise ? "Learn again" : "Learn", onclick: () => trainStart({ noise: true }, null) }),
+      v.noise ? h("button", { type: "button", class: "btn small", text: "Off", "aria-label": "Synth noise off", onclick: () => change({ noise: 0 }) }) : "",
+      h("small", { class: "dim", text: v.noise ? `Learned: ${-v.noise / 2} dB. Mono Synth ignores hum and hiss at that level. Learn again after changing guitar, pickups or room.` : "For Mono Synth: mute the strings and the pedal learns your guitar’s hum and hiss, so they no longer play or hold a note." }))]),
 
     ...(v.ir === undefined || !app.ed?.hasPa ? [] : [
       h("h3", { text: "PA output" }),
@@ -142,7 +150,7 @@ function render() {
     ...(v.fast === undefined ? [] : [
       h("h3", { text: "Processor" }),
       sel("Clock speed", [true, false], v.fast, (x) => (x ? "396 MHz" : "360 MHz"), (x) => change({ fast: x }), `396 MHz leaves about a tenth more room for effects. It changes when you switch the pedal off and on; it runs at ${app.ping?.fast ? 396 : 360} MHz now. If the pedal crashes at 396, it goes back to 360 by itself.${/^PocketX/.test(app.ed.info.identity) ? " A Pocket X comes set to 360: 396 has not been tested on one yet." : ""}`)]),
-    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }), ...(v.fast === undefined ? {} : { fast: !/^PocketX/.test(app.ed.info.identity) }), ...(v.buttons ? { buttons: BUTTON_DEFAULTS.slice(0, v.buttons.length) } : {}) }; sync.replace(v); render(); } }),
+    h("div", { class: "gl-foot" }, h("button", { type: "button", class: "btn small", text: "Back to the defaults", onclick: () => { v = { ...DEFAULTS, eq: [...DEFAULTS.eq], ...(v.ir === undefined ? {} : PA_DEFAULTS), ...(tr ? { trained: v.trained, lvlTrained: false, limTrained: false } : {}), ...(v.hum === undefined ? {} : { hum: 0 }), ...(v.noise === undefined ? {} : { noise: 0 }), ...(v.fast === undefined ? {} : { fast: !/^PocketX/.test(app.ed.info.identity) }), ...(v.buttons ? { buttons: BUTTON_DEFAULTS.slice(0, v.buttons.length) } : {}) }; sync.replace(v); render(); } }),
       sync.failed ? h("span", { class: "dim" }, "Not saved on the pedal. ", h("button", { type: "button", class: "btn small", text: "Retry", onclick: () => sync.retry() }))
         : h("span", { class: "dim", text: sync.saved ? "Saved on the pedal" : "Writing…" })));
 }

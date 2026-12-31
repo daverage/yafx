@@ -5,6 +5,8 @@
 enum { LT_NOBODY, LT_PEDAL, LT_EDITOR };
 static uint8_t lt_by, lt_want;                         /* who runs it (LT_*); PX_TRN_*: what to switch on at the end */
 
+#define LT_NOISE 4u                                    /* lt_want: this is SYNTH NOISE's (0.25.0), not the level training */
+static void lt_noise(uint8_t by) { lt_by = by; lt_want = LT_NOISE; px_train_start(2); }
 static void lt_start(uint8_t by, uint8_t want) { lt_by = by; lt_want = want & (PX_TRN_LVL | PX_TRN_LIM); px_train_start(1); }
 static void lt_stop(void) { if (lt_by) px_train_start(0); lt_by = LT_NOBODY; }
 /* the settings agree with each other: TRAINED needs a baseline and its control on; the trained limiter keeps the -0.5 dB ceiling over its own */
@@ -21,9 +23,10 @@ static void lt_fix(void)
 static int lt_service(px_train_t *t)
 {
     px_train_get(t);
-    if (!lt_by || t->state != PX_TRAIN_DONE) return 0;
+    if (!lt_by || (t->state != PX_TRAIN_DONE && t->state != PX_TRAIN_LEARNED)) return 0;
     px_global_t *g = &st_cfg.g;
     lt_by = LT_NOBODY;
+    if (t->state == PX_TRAIN_LEARNED) { g->nf = t->nl; audio_globals(g); return 1; }
     g->nl = t->nl; g->np = t->np; g->lp = t->lp;
     if ((lt_want & PX_TRN_LVL) && !g->lvl) g->lvl = 1;
     if (lt_want & PX_TRN_LIM) g->lim = 1;

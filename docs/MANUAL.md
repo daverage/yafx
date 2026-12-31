@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.24.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.25.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -211,6 +211,7 @@ Open it by holding HOME for the tuner, releasing, and holding again. These setti
 | Limiter | off, TRAINED, or a fixed ceiling from -0.5 to -12 dB |
 | Leveller | evens out presets and scenes: trained or AUTO, to a target of 0 to +12 dB over your dry guitar |
 | Level training | START or RETRAIN: play loud for 4 seconds, then normally |
+| Synth noise | LEARN: mute the strings for about 3 seconds, and MONO SYNTH ignores your guitar's hum and hiss. Push again to switch it off |
 | Tuner reference A | 415 to 466 Hz |
 | Tuner lights | BLINK, NEEDLE or STROBE on the button lights |
 | Button lights | turn the lights off while you play (the editor calls it Lights off) |

@@ -472,25 +472,30 @@ export class Editor {
   get hasGlobal() { return !!(this.info && this.info.proto >= 9); }
   // baseline (read: [normal loudness, normal peak, loud peak], raw): what the training measured. It is only sent when given as the second argument (protocol 26: an update
   // puts it back), so that an edit never replaces a newer training
+  //   noise (protocol 30; absent from an older pedal; left out, it is not changed): SYNTH NOISE, the guitar's own noise as train({ noise: true }) learned it,
+  //   half-dB steps under full scale (1..120), 0 off
   async global(v, baseline) {
     const args = v ? [v.tuner === 440 ? 0 : Math.max(1, Math.min(52, Math.round(v.tuner) - 414)), Math.round(v.hpf / 5), ...v.eq.map((d) => Math.max(0, Math.min(48, Math.round(d * 2) + 24))),
       Math.max(0, Math.min(24, Math.round(-v.lim * 2) || 0)), 0, v.lvl == null ? 0 : Math.max(0, Math.min(13, v.lvl < 0 ? 0 : Math.round(v.lvl) + 1)), (Math.max(0, Math.min(2, v.tunerLights | 0))) | (v.lightsOff ? 4 : 0) | (v.fast === undefined ? 0 : 16 | (v.fast ? 0 : 8)),
       ...(v.ir === undefined ? [] : [v.ir ? 1 : 0, v.rv ? 1 : 0, ...[v.rvMix, v.rvDecay, v.rvTone].map((x) => Math.max(0, Math.min(100, Math.round(x) || 0))),
         ...(v.trained === undefined ? [] : [(v.lvlTrained ? 1 : 0) | (v.limTrained ? 2 : 0),
-          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0)), ...(v.buttons || []), ...(v.buttons && baseline ? baseline : [])])])])] : [];
+          ...(v.hum === undefined ? [] : [Math.max(0, Math.min(3, v.hum | 0)), ...(v.buttons || []), ...(v.buttons && (baseline || this._noise(v)) ? baseline || [127, 127, 127] : []), ...(v.buttons && this._noise(v) ? [v.noise] : [])])])])] : [];
     const r = await this.request(C.GLOBAL, args);
     return { tuner: r[0] ? 414 + r[0] : 440, hpf: r[1] * 5, eq: Array.from(r.slice(2, 7), (c) => (c - 24) / 2), lim: r[7] ? -r[7] / 2 : 0, lvl: r[9] ? r[9] - 1 : -1, tunerLights: r[10] & 3, lightsOff: !!(r[10] & 4), ...(this.info.proto >= 27 ? { fast: !(r[10] & 8) } : {}),
       ...(r.length >= 16 ? { ir: !!r[11], rv: !!r[12], rvMix: r[13], rvDecay: r[14], rvTone: r[15] } : {}),
       ...(r.length >= 20 ? { lvlTrained: !!(r[16] & 1), limTrained: !!(r[16] & 2), trained: !!(r[17] && r[18] && r[19]), baseline: Array.from(r.slice(17, 20)), normalPeak: -r[18] / 2, loudPeak: -r[19] / 2 } : {}),
-      ...(r.length >= 21 ? { hum: r[20] } : {}), ...(r.length >= 32 ? { buttons: Array.from(r.slice(21, 22 + this.info.nblk)) } : {}) };
+      ...(r.length >= 21 ? { hum: r[20] } : {}), ...(r.length >= 32 ? { buttons: Array.from(r.slice(21, 22 + this.info.nblk)) } : {}), ...(this.info.proto >= 30 && r.length > 22 + this.info.nblk ? { noise: r[22 + this.info.nblk] } : {}) };
   }
   // the level training (protocol 19): the pedal listens to the player, loud and then normal; the leveller and the limiter use what it heard.
   // train() reads where it is (ask at least every 5 s, or it stops); train({ lvl, lim }) starts it, and switches the trained leveller or limiter on when
   // it is done; train(false) stops it. -> { state: "off", "loud", "normal", "done", "alike" (loud was not louder), pct of this step, level 0..100 }
+  _noise(v) { return this.info.proto >= 30 && Number.isInteger(v.noise) && v.noise >= 0 && v.noise <= 120; }
+  // SYNTH NOISE (protocol 30): train({ noise: true }) listens to the muted strings: "quiet", then "learned" (global().noise has it) or "noisy" (something sounded)
+  get hasNoise() { return this.info?.proto >= 30; }
   get hasTraining() { return !!(this.info && this.info.proto >= 19); }
   async train(what) {
-    const r = await this.request(C.TRAIN, what === undefined ? [] : what ? [1, (what.lvl ? 1 : 0) | (what.lim ? 2 : 0)] : [0]);
-    return { state: ["off", "loud", "normal", "done", "alike"][r[0]] || "off", pct: r[1], level: r[2] };
+    const r = await this.request(C.TRAIN, what === undefined ? [] : what ? what.noise ? [2] : [1, (what.lvl ? 1 : 0) | (what.lim ? 2 : 0)] : [0]);
+    return { state: ["off", "loud", "normal", "done", "alike", "quiet", "learned", "noisy"][r[0]] || "off", pct: r[1], level: r[2] };
   }
   // protocol 20: what the gate hears: { on (a gate runs), level: the highest since the last question, as a THRESH setting 0..100, open: it lets the sound through }
   get hasLevel() { return !!(this.info && this.info.proto >= 20); }

@@ -143,17 +143,17 @@ static uint32_t ed_load(void) { return dsp_load; }
 static px_global_t a_gl;                               /* v75: the global settings: the simulator has no audio to apply them to */
 /* the level training listens to a guitar: here an engine of its own hears one played as the page asks, loud then normal ("#guitar LOUD NORMAL", % of full
  * scale; faster than a person, so that a test does not wait) */
-static float tr_amp[2] = {0.6f, 0.2f};
+static float tr_amp[2] = {0.6f, 0.2f}, tr_hum = 0.002f;   /* tr_hum: the muted strings' hum, for SYNTH NOISE ("#hum N", 1/10000 of full scale) */
 static void train_play(void)
 {
     static px_engine *te; static unsigned at;
     px_train_t t;
     px_train_get(&t);
-    if (t.state != PX_TRAIN_LOUD && t.state != PX_TRAIN_NORMAL) return;
+    if (t.state != PX_TRAIN_LOUD && t.state != PX_TRAIN_NORMAL && t.state != PX_TRAIN_QUIET) return;
     if (!te) { te = malloc(sizeof *te); px_engine_init(te, 44100.0f); px_preset_t p; px_preset_base(&p); memset(p.on, 0, sizeof p.on); px_engine_set(te, &p); }
     for (int b = 0; b < 24; b++) {
         float x[64], y[64];
-        for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = tr_amp[t.state == PX_TRAIN_NORMAL] * expf(-3.0f * s) * sinf(2.0f * 3.14159265f * 196.0f * s); }
+        for (int k = 0; k < 64; k++, at++) { const float s = (float)(at % 22050u) / 44100.0f; x[k] = t.state == PX_TRAIN_QUIET ? tr_hum * sinf(2.0f * 3.14159265f * 100.0f * s) : tr_amp[t.state == PX_TRAIN_NORMAL] * expf(-3.0f * s) * sinf(2.0f * 3.14159265f * 196.0f * s); }
         px_engine_process(te, x, y, 64);
     }
 }
@@ -456,6 +456,8 @@ static void command(const char *l)
         gate_level = (uint32_t)(v < 0 ? 0 : v > 200 ? 200 : v); gate_open = w != 0;
         printf("#gate ok\n");
         fflush(stdout);
+    } else if (sscanf(l, "#hum %d", &v) == 1) {
+        tr_hum = (float)v / 10000.0f; printf("#hum ok\n");
     } else if (sscanf(l, "#guitar %d %d", &v, &w) == 2) {
         tr_amp[0] = (float)v * 0.01f; tr_amp[1] = (float)w * 0.01f;
         printf("#guitar ok\n");

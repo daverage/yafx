@@ -10,7 +10,7 @@ enum { GL_EQ,
 #if PX_PA
        GL_PA,
 #endif
-       GL_HPF, GL_HUM, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_CLOCK, GL_DIAG, GL_ROWS };
+       GL_HPF, GL_HUM, GL_LIMITER, GL_LEVELLER, GL_TRAIN, GL_NOISE, GL_TUNER_LIGHTS, GL_BUTTON_LIGHTS, GL_CLOCK, GL_DIAG, GL_ROWS };
 enum { GL_PA_IR, GL_PA_RV, GL_PA_MIX, GL_PA_DEC, GL_PA_TONE, GL_PA_ROWS };   /* the PA OUTPUT page (engine/px_pa.h) */
 #if !PX_PA
 #define GL_PA 255u                                     /* (no such row: the PA output is not built) */
@@ -35,6 +35,7 @@ static unsigned global_value(unsigned row)
     case GL_LIMITER: return st_cfg.g.trn & PX_TRN_LIM ? GL_TRN : st_cfg.g.lim;
     case GL_LEVELLER: return st_cfg.g.lvl | (st_cfg.g.trn & PX_TRN_LVL ? GL_TRN : 0u);
     case GL_TRAIN: return px_trained(&st_cfg.g);
+    case GL_NOISE: return st_cfg.g.nf;
     case GL_TUNER_LIGHTS: return st_cfg.lights & 3u;
     case GL_BUTTON_LIGHTS: return (st_cfg.lights & 4u) == 0;
     case GL_CLOCK: return (st_cfg.lights & ST_CLK_OFF) == 0;
@@ -56,6 +57,7 @@ static void global_text(char *s, unsigned row, unsigned value)
         { char t[12] = ""; global_db(t, 2 * ((int)(value & 31u) - 1)); b_str(s, t); }
         break;
     case GL_TRAIN: b_str(s, value ? "RETRAIN" : "START"); break;
+    case GL_NOISE: if (value) global_db(s, -(int)value); else b_str(s, "LEARN"); break;
     case GL_BUTTON_LIGHTS: b_str(s, value ? "ON" : "OFF"); break;
     case GL_CLOCK: b_str(s, value ? "396 MHZ" : "360 MHZ"); break;
     case GL_TUNER_LIGHTS: b_str(s, value == 2u ? "STROBE" : value == 1u ? "NEEDLE" : "BLINK"); break;
@@ -68,16 +70,17 @@ static void global_train_draw(void)
 {
     px_train_t t;
     if (lt_service(&t)) gl_dirty = 1;
-    const int playing = t.state == PX_TRAIN_LOUD || t.state == PX_TRAIN_NORMAL;
+    const int quiet = t.state == PX_TRAIN_QUIET, playing = t.state == PX_TRAIN_LOUD || t.state == PX_TRAIN_NORMAL || quiet, ok = t.state == PX_TRAIN_DONE || t.state == PX_TRAIN_LEARNED;
     if (gl_redraw) { gl_redraw = 0; uc.full = 1; }
     const uint32_t k[3] = {t.state, playing ? t.pct : 0u, playing ? t.level : 0u};
     if (!ui_page_due(SCR_TRAIN, ui_sum(2166136261u, k, sizeof k))) return;
-    static const char *const L[] = {"STOPPED", "PLAY AS LOUD AS YOU CAN", "PLAY AS YOU NORMALLY DO", "TRAINED", "PLAY LOUDER IN STEP 1"};
+    static const char *const L[] = {"STOPPED", "PLAY AS LOUD AS YOU CAN", "PLAY AS YOU NORMALLY DO", "TRAINED", "PLAY LOUDER IN STEP 1", "MUTE THE STRINGS", "LEARNED", "NOT QUIET ENOUGH"};
     char s[40] = "";
     if (t.state == PX_TRAIN_DONE) { b_str(s, "LOUD IS "); b_num(s, ((unsigned)t.np - t.lp + 1u) / 2u); b_str(s, " DB OVER NORMAL"); }
+    else if (t.state >= PX_TRAIN_QUIET) b_str(s, quiet ? "Volume up" UI_DOT "Home: cancel" : t.state == PX_TRAIN_NOISY ? "MUTE ALL THE STRINGS" : "FOR THE MONO SYNTH");
     else b_str(s, playing ? (t.state == PX_TRAIN_LOUD ? "Step 1 of 2" UI_DOT "Home: cancel" : "Step 2 of 2" UI_DOT "Home: cancel") : t.state == PX_TRAIN_ALIKE ? "NOT LOUD ENOUGH" : "");
-    ui_colors(t.state == PX_TRAIN_DONE ? UI_OK : UI_PAPER, C_INK);
-    if (ui_head("LEVEL TRAINING", s, 0, HD_NONE)) { ft_caps = 1; ui_big(PG_Y0, 3u * PG_H, L[t.state], pg.fg, pg.bg); ft_caps = 0; }
+    ui_colors(ok ? UI_OK : UI_PAPER, C_INK);
+    if (ui_head(lt_want & LT_NOISE ? "SYNTH NOISE" : "LEVEL TRAINING", s, 0, HD_NONE)) { ft_caps = 1; ui_big(PG_Y0, 3u * PG_H, L[t.state], pg.fg, pg.bg); ft_caps = 0; }
     ui_rows(PG_ROWS, 0);
     if (playing) {
         char p[12] = ""; b_num(p, t.pct > 100u ? 100u : t.pct); b_str(p, "%");
@@ -85,10 +88,10 @@ static void global_train_draw(void)
         ui_row(4, "GUITAR", "", t.level, RW_PLAIN, 0);
     } else {
         ui_row(3, "", "", -1, RW_PLAIN, 0);
-        ui_row(4, t.state == PX_TRAIN_DONE ? "PUSH: OK" : "PUSH: TRY AGAIN", "", -1, RW_PLAIN, 0);
+        ui_row(4, ok ? "PUSH: OK" : "PUSH: TRY AGAIN", "", -1, RW_PLAIN, 0);
     }
 }
-static void global_train(uint8_t want) { lt_start(LT_PEDAL, want); gl_tr_page = gl_redraw = 1; gl_edit = 0; }
+static void global_train(uint8_t want) { if (want & LT_NOISE) lt_noise(LT_PEDAL); else lt_start(LT_PEDAL, want); gl_tr_page = gl_redraw = 1; gl_edit = 0; }
 static uint8_t global_untrained(void)                  /* what is set to TRAINED and has no baseline yet */
 {
     return px_trained(&st_cfg.g) ? 0u : st_cfg.g.trn;
@@ -110,7 +113,7 @@ static void global_draw(void)
 #if PX_PA
                                             "PA OUTPUT",
 #endif
-                                            "INPUT HIGH-PASS", "HUM FILTER", "LIMITER", "LEVELLER", "LEVEL TRAINING",
+                                            "INPUT HIGH-PASS", "HUM FILTER", "LIMITER", "LEVELLER", "LEVEL TRAINING", "SYNTH NOISE",
                                             "TUNER LIGHTS", "BUTTON LIGHTS", "CLOCK SPEED", "DIAGNOSTICS"};
     static const char *const BANDS[5] = {"80 HZ", "250 HZ", "1 KHZ", "3.5 KHZ", "9 KHZ"};
     static const char *const PA[GL_PA_ROWS] = {"CAB IR", "ROOM REVERB", "REVERB MIX", "REVERB DECAY", "REVERB TONE"};
@@ -121,7 +124,7 @@ static void global_draw(void)
     for (unsigned i = 0; i < count; i++) k[3u + i] = global_value(i);
     if (!ui_page_due(SCR_GLOBAL, ui_sum(2166136261u, k, sizeof k))) return;
     ui_colors(UI_PAPER, C_INK);
-    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", gl_edit ? UI_EDIT_HINT : sub ? "Push: edit" UI_DOT "Home: back" : gl_row == GL_CLOCK ? (clk_fast ? "At 396 MHz now" UI_DOT "Restart to change" : "At 360 MHz now" UI_DOT "Restart to change") : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
+    ui_head(gl_eq_page ? "OUTPUT EQ" : gl_pa_page ? "PA OUTPUT" : "GLOBAL", gl_edit ? UI_EDIT_HINT : sub ? "Push: edit" UI_DOT "Home: back" : gl_row == GL_CLOCK ? (clk_fast ? "At 396 MHz now" UI_DOT "Restart to change" : "At 360 MHz now" UI_DOT "Restart to change") : gl_row == GL_NOISE ? (st_cfg.g.nf ? "Push: off" : "Push: mute the strings") : "SAVED WHEN YOU LEAVE", 0, HD_NONE);
     const uint32_t top = ui_rows(count, gl_row);
     for (uint32_t i = 0; i < PG_ROWS && top + i < count; i++) {
         const unsigned row = top + i, value = global_value(row);
@@ -227,14 +230,17 @@ static void global_push(void)
 {
     if (gl_tr_page) {
         px_train_t t; if (lt_service(&t)) gl_dirty = 1;
-        if (t.state == PX_TRAIN_DONE) global_train_end();
-        else if (t.state != PX_TRAIN_LOUD && t.state != PX_TRAIN_NORMAL) global_train(lt_want);
+        if (t.state == PX_TRAIN_DONE || t.state == PX_TRAIN_LEARNED) global_train_end();
+        else if (t.state != PX_TRAIN_LOUD && t.state != PX_TRAIN_NORMAL && t.state != PX_TRAIN_QUIET) global_train(lt_want);
         return;
     }
     if (!gl_eq_page && !gl_pa_page && gl_row == GL_EQ) { gl_eq_page = gl_redraw = 1; gl_row = 0; }
     else if (!gl_eq_page && !gl_pa_page && gl_row == GL_PA) { gl_pa_page = gl_redraw = 1; gl_row = 0; }
     else if (!gl_eq_page && !gl_pa_page && gl_row == GL_DIAG) { if (!global_save(diag_open)) diag_open(); }
     else if (!gl_eq_page && !gl_pa_page && gl_row == GL_TRAIN) global_train(0);
+    else if (!gl_eq_page && !gl_pa_page && gl_row == GL_NOISE) {   /* learned: a push forgets it */
+        if (st_cfg.g.nf) { st_cfg.g.nf = 0; gl_dirty = 1; audio_globals(&st_cfg.g); } else global_train(LT_NOISE);
+    }
     else {
         if (!gl_edit) { gl_was = st_cfg.g; gl_was_lights = st_cfg.lights; gl_was_dirty = gl_dirty; }
         gl_edit ^= 1u;

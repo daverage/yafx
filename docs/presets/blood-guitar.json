@@ -4,7 +4,7 @@
  "app": "YAFX",
  "presets": [
   {
-   "v": 101,
+   "v": 102,
    "name": "BLOOD GUITAR",
    "patchVolume": 30,
    "blocks": [
@@ -37,7 +37,7 @@
      "on": true,
      "type": "BASS SIM",
      "params": [
-      0,
+      50,
       50,
       60,
       30,
@@ -74,8 +74,8 @@
      "type": "5 BAND",
      "params": [
       40,
-      72,
-      80,
+      88,
+      76,
       48,
       50
      ]
@@ -94,14 +94,14 @@
     },
     {
      "block": "DRV",
-     "on": true,
-     "type": "CONTINUUM",
+     "on": false,
+     "type": "FUZZ FACE",
      "params": [
-      55,
-      80,
-      68,
-      48,
-      50
+      65,
+      50,
+      100,
+      50,
+      0
      ]
     },
     {
@@ -127,6 +127,54 @@
       50,
       50
      ]
+    },
+    {
+     "block": "AMP",
+     "on": true,
+     "type": "JCM900",
+     "params": [
+      55,
+      97,
+      34,
+      32,
+      50
+     ]
+    },
+    {
+     "block": "CAB",
+     "on": true,
+     "type": "4x12 T75",
+     "params": [
+      62,
+      44,
+      38,
+      0,
+      0
+     ]
+    },
+    {
+     "block": "DLY",
+     "on": false,
+     "type": "DIGITAL",
+     "params": [
+      28,
+      30,
+      25,
+      50,
+      30
+     ]
+    },
+    {
+     "block": "REV",
+     "on": false,
+     "type": "HALL",
+     "params": [
+      50,
+      50,
+      20,
+      40,
+      0
+     ]
     }
    ],
    "order": [
@@ -135,11 +183,15 @@
     "BST",
     "PIT",
     "DRV",
+    "AMP",
     "EQ",
     "SYN",
     "FLT",
     "SFX",
-    "MOD"
+    "MOD",
+    "CAB",
+    "DLY",
+    "REV"
    ],
    "valve": {
     "on": false,
@@ -148,12 +200,13 @@
    },
    "routing": {
     "split": 1,
-    "merge": 10,
-    "levelA": 82,
-    "levelB": 74,
+    "merge": 11,
+    "levelA": 78,
+    "levelB": 77,
     "branchB": [
      "EQ",
-     "DRV"
+     "DRV",
+     "AMP"
     ]
    }
   }

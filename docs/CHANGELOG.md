@@ -4,6 +4,14 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.25.0
+
+- **SYNTH NOISE: MONO SYNTH ignores your guitar's own hum.** Loud single-coil hum could start notes on MONO SYNTH, or hold one after you had stopped. On the pedal's GLOBAL page (**SYNTH NOISE: LEARN**) or in the editor's Global settings, mute the strings and let the pedal listen for about 3 seconds. MONO SYNTH then starts a note only above that noise. Your guitar's sound is not touched, and no other effect uses it. In computer tests with steady hum at -54 dB, false notes went from sounding all the time to none; played notes ended 3 to 30 % sooner over that hum. It is off until you use it, and the sound is then bit for bit that of 0.24.0. [How to use it](SOUNDS-AND-CONTROLS.md#synth-noise)
+- **Momentary footswitches in MIDI Learn.** The web editor can set a learned MIDI switch to work only while you hold it. [MIDI guide](MIDI.md)
+- **The two Royal Blood preset files** in `docs/presets` use the JCM900 amp and a 4x12 T75 cab in place of CONTINUUM.
+- The editor protocol is 30.
+- **Not tested on a real pedal yet:** SYNTH NOISE was tested on a computer and a simulated pedal only, and nobody has judged it by ear. Back up your presets in the web editor before you update.
+
 ## YAFX 0.24.0
 
 - **A fourth scene.** Scene Count now goes from 2 to 4, on the pedal and in the editor. A new scene D starts as the sound that is playing. Patches you have stay as they are.

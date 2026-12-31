@@ -170,8 +170,14 @@ static float mo_overlap(const px_mono *m)
 }
 
 enum { MO_SYNTH_TRACK = 2 }; /* Hybrid tracking with synth octave recovery. */
+/* 0.25.0 SYNTH NOISE (px_global_t.nf): the guitar's own noise as m->fast reads it, 0 = not learned: everything as it was. MONO SYNTH's note starts MO_START
+ * times over it and ends at MO_END times it, so steady noise neither plays a note nor holds one. The guitar's sound itself is not touched */
+#define MO_START 1.5f
+#define MO_END 1.15f
+static float mo_floor;
 static void mo_judge(px_mono *m, int hybrid)
 {
+    if (hybrid == MO_SYNTH_TRACK && !m->ok && m->fast < MO_START * mo_floor) { m->cnt = 0; return; }
     /* One update per completed sweep. Keep a ~300 ms peak of the
      * filtered signal so gradual damping is visible across sweeps. */
     if (hybrid == MO_SYNTH_TRACK) {
@@ -431,7 +437,7 @@ static inline float mo_soft(float x)
 static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float sr, float *restrict xb, int n, float strim MO_PLAN_ARG)
 {
     const mo_voice *const v = &MO_V[m->voice];
-    const float isr = 1.0f / sr;
+    const float isr = 1.0f / sr, shut = MO_END * mo_floor > 1.5e-3f ? MO_END * mo_floor : 1.5e-3f;
 #if PX_MO_PHASOR
 #define MO_TURN(i) { const float s_ = c->ph[i][0], c_ = c->ph[i][1]; c->ph[i][0] = s_*c->rot[i][1] + c_*c->rot[i][0]; c->ph[i][1] = c_*c->rot[i][1] - s_*c->rot[i][0]; }
 #endif
@@ -456,7 +462,7 @@ static __attribute__((noinline)) void mo_run_t(px_mono *m, px_classic *c, float 
             m->since = 1; m->attack_pending = 1; m->cnt = 0; m->arm = 0; m->harm = 0;
         }
         if (m->since < (1 << 20)) m->since++;
-        const int open = m->fast > 1.5e-3f && m->fast > 0.08f * m->peak;
+        const int open = m->fast > shut && m->fast > 0.08f * m->peak;
         if (!open) { if (m->rest < (1 << 20)) m->rest++; if (m->rest > 882 && m->ok) { m->ok = 0; m->cnt = 0; m->cand = 0.0f; m->harm = 0; } }
         else if (m->ok) m->rest = 0;
         /* Fade the old oscillator during acquisition. Bound the hold on a noisy pick. */

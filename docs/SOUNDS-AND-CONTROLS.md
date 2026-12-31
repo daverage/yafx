@@ -197,7 +197,7 @@ Select a scene to edit it, and use **Copy scene to** to duplicate its sound sett
 and save the patch. A scene switch acts on press and skips the usual edit debounce. In SCENE mode the
 footswitches' double tap and hold gestures work as in STOMP mode (v100); pressing both does not open the tuner, so use **Hold HOME**.
 
-On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Hum Filter**, **Limiter**, **Leveller**, **Level Training**,
+On **GLOBAL**, turn PARA to select **Output EQ**, **Input High-Pass**, **Hum Filter**, **Limiter**, **Leveller**, **Level Training**, **Synth Noise**,
 **Tuner Lights**, **Button Lights**, or **Clock Speed**. Press PARA to edit, turn it to adjust, and press it again to confirm. The effects
 apply live across presets. Output EQ opens a page of its own. Press HOME to go back from it, then press HOME on
 the main Global page to save and go back to PLAY. Open **Diagnostics** from the bottom of the Global list.
@@ -280,6 +280,7 @@ These settings apply across presets. Open **GLOBAL** from the tuner with another
 | Limiter | off, **TRAINED** (the ceiling follows how you play, see "Level training"), or a fixed ceiling from -0.5 to -12 dB on the output |
 | Leveller (v107) | off, or a target of 0, +3, +6, +9 or +12 dB over your guitar alone, trained or AUTO. See below. |
 | Level training | START or RETRAIN: the pedal listens to you play loud, then normally |
+| Synth noise | LEARN, or the level it has learned (for example -54 DB): MONO SYNTH ignores the guitar's own noise. See "Synth noise" |
 | Tuner reference A | 415 to 466 Hz (also the knob on the tuner page) |
 | Tuner lights | BLINK (HOME blinks, as before), NEEDLE (one of the seven button lights moves from HOME to CAB with the cents; the three in the middle are steady when in tune), STROBE (one light chases toward the side the note is out to, faster the further out) |
 | Button lights | turn the lights off while you play. The tuner still uses its chosen lights mode. The editor labels this setting **Lights off**. |
@@ -309,6 +310,20 @@ The trained leveller and the trained limiter need to know how you play. The firs
 Nothing in the sound changes while it listens. Step 1 has to be at least 3 dB louder than step 2, or it asks you to do it again. HOME (or **Cancel**) stops it: the old training stays, and a control that was waiting for its first training stays off. A new training makes the trained leveller measure its sounds again.
 
 The trained **limiter** lets your normal playing through and holds the loudest playing 1 to 6 dB over it (a third of the distance between your normal and your loud). The ceiling follows the sound: a preset with more LEVEL, a higher patch volume or the leveller's target raises it by as much, so a lead boost stays a boost. Until a sound has been measured, the ceiling is the fixed -0.5 dB.
+
+### Synth noise
+
+For **MONO SYNTH** only. If hum or hiss from your guitar starts notes, or keeps one going after you stop, let the pedal learn that noise.
+
+1. Turn the guitar's volume up, as you play, and set **Hum Filter** first if you use it.
+2. Choose **SYNTH NOISE: LEARN** on the Global page and push PARA, or press **Learn** in the editor.
+3. Mute all the strings with both hands for about 3 seconds.
+
+If a string sounds, or the noise is too loud to tell from playing, it says **NOT QUIET ENOUGH**: push to try again. HOME (or **Cancel**) stops it and changes nothing.
+
+A note then has to be 1.5 times as loud as the learned noise to start, and it ends when it has faded to 1.15 times the noise. So with loud noise a note ends a little sooner, and very soft notes may not start. The guitar's sound and the other effects are not changed.
+
+Learn again after you change guitar, pickups, Hum Filter or room. On the pedal, push once to switch it off and push again to learn; the editor has **Learn again** and **Off**.
 
 ## Any setting on a footswitch
 On PLAY, tap **HOME → FX**, open **Footswitches**, then **LEFT** or **RIGHT**. In the web editor: **Sound → Footswitches**. In STOMP mode the press then controls:

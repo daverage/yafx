@@ -408,6 +408,11 @@ static int overhaul(const char *d)
         CHECK(t.state == PX_TRAIN_ALIKE && st_cfg.g.np == np, "loud no louder than normal: it says so, the old baseline stays");
         tap(UB_PUSH); px_train_get(&t); CHECK(t.state == PX_TRAIN_LOUD, "PUSH: again"); tap(UB_HOME);
         CHECK(!gl_tr_page && st_cfg.g.np == np && st_cfg.g.lvl == 13, "a retraining cancelled changes nothing");
+        ui_turn(1, 0); CHECK(gl_row == GL_NOISE && !st_cfg.g.nf, "SYNTH NOISE: after LEVEL TRAINING, not learned"); ui_render(); shot(d, "global_noise");
+        tap(UB_PUSH); CHECK(gl_tr_page, "PUSH: it listens"); TR_PLAY(0.3f, 1); ui_render(); shot(d, "noise_quiet"); TR_PLAY(0.3f, 3); ui_render(); shot(d, "noise_refused");
+        px_train_get(&t); CHECK(t.state == PX_TRAIN_NOISY && !st_cfg.g.nf, "SYNTH NOISE: playing is refused");
+        tap(UB_PUSH); TR_PLAY(0.0f, 4); ui_render(); shot(d, "noise_learned"); CHECK(st_cfg.g.nf && st_cfg.g.np == np, "SYNTH NOISE: learned, the training kept");
+        tap(UB_PUSH); CHECK(!gl_tr_page && st_cfg.g.nf, "PUSH: back to the list"); tap(UB_PUSH); CHECK(!gl_tr_page && !st_cfg.g.nf, "PUSH on a learned value: off");
     }
     gl_row = 0; for (int i = 0; i < GL_DIAG; i++) ui_turn(1, 0);
     tap(UB_PUSH);

@@ -126,6 +126,28 @@ int main(void)
         if (c == 0) { p.patch_volume = 70; px_engine_set(&e, &p); phase = 0; play(&e, NORMAL, 1, 0); const float v = play(&e, NORMAL, 4, 0); CHECK(fabs(db(v / a) - 6) < 0.6, "a patch volume of +6 dB comes out +6 dB (%+.1f)", db(v / a)); }
     }
 
+    /* ---- SYNTH NOISE (0.25.0): learned from muted strings, refused over playing; MONO SYNTH then holds no note in that noise and still plays ---- */
+    { static float nz[SR * 4], y[SR * 4]; double held[2], play_on[2];
+      px_preset_factory(&p, 0); plain(&p); p.on[PX_B_SYN] = 1; p.type[PX_B_SYN] = PX_SYN_MONO; px_type_defaults(PX_B_SYN, PX_SYN_MONO, p.p[PX_B_SYN]);
+      for (int i = 0; i < SR * 4; i++) nz[i] = 0.002f * sinf(2 * 3.14159265f * 100.0f * (float)i / SR);
+      px_global_default(&g); CHECK(!g.nf, "synth noise: not learned by default");
+      px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p);
+      px_train_start(2); px_train_get(&t); CHECK(t.state == PX_TRAIN_QUIET, "synth noise: started");
+      for (int i = 0; i < SR * 4 / 64; i++) px_engine_process(&e, nz + 64 * i, y + 64 * i, 64);
+      px_train_get(&t); const uint8_t nf = t.nl;
+      CHECK(t.state == PX_TRAIN_LEARNED && nf > 105 && nf < 118, "synth noise: learned, %.1f dB", -0.5 * nf);
+      px_train_start(2); play(&e, NORMAL, 4, 0); px_train_get(&t); CHECK(t.state == PX_TRAIN_NOISY, "synth noise: refused over playing");
+      for (int c = 0; c < 2; c++) {
+          g.nf = c ? nf : 0; px_engine_init(&e, SR); px_engine_globals(&e, &g); px_engine_set(&e, &p); held[c] = play_on[c] = 0;
+          for (int i = 0; i < SR * 4 / 64; i++) { px_engine_process(&e, nz + 64 * i, y + 64 * i, 64); held[c] += e.mono.ok; }
+          phase = 0;
+          for (int i = 0; i < SR * 4 / 64; i++) { float a[64]; guitar(a, 64, NORMAL); for (int k = 0; k < 64; k++) a[k] += nz[64 * i + k]; px_engine_process(&e, a, a, 64); play_on[c] += e.mono.ok; }
+          held[c] *= 100.0 * 64 / (SR * 4); play_on[c] *= 100.0 * 64 / (SR * 4);
+      }
+      CHECK(held[0] > 50 && held[1] < 1, "synth noise: a note held in hum %.0f %% of the time, learned %.0f %%", held[0], held[1]);
+      CHECK(play_on[1] > 0.8 * play_on[0], "synth noise: playing over it sounds %.0f %% of the time (%.0f before)", play_on[1], play_on[0]);
+      g.nf = 0; px_engine_globals(&e, &g); }
+
     /* ---- gate, then cab, then room: the room rings on when the gate has closed ---- */
     { px_preset_factory(&p, 0); plain(&p); p.on[PX_B_GATE] = 1; p.type[PX_B_GATE] = 0; p.p[PX_B_GATE][0] = 60; p.p[PX_B_GATE][1] = 10; p.p[PX_B_GATE][2] = 0;
       double tail[2];
