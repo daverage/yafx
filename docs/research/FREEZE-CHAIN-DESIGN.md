@@ -80,7 +80,7 @@ Judged on six new recordings of the owner's (assets/New, one with the guitar's v
 
 - The training audio is no longer the limit; which start and which audio suit a chain is. So: several attempts, the best kept.
 - Two filters more before the first stage and one after the last (`EXT=1`) help nothing: 0.87 against 0.84 for a control with the same extra steps. On SUPER59 the richer model even fits its training audio worse, so the search gets stuck.
-- SUPER59 turned down has up to 5 dB too much at 80 to 95 Hz; about right at full volume. Not tried: the shape of the triode curve and the bias shift, which are fixed.
+- SUPER59 turned down has up to 5 dB too much at 80 to 95 Hz; about right at full volume. The shape of the triode curve and the bias shift are fixed; changing them did not help (below).
 - `mix` for 6505 and `own2` for KLNSHIR need the voice peak below 300 Hz and the bass above 500 Hz: FRZ_LIM widened for it.
 
 On the pedal (BlackBox, test build 0.22.903; the picked fits, SUPER59 from `srn`), frozen against original:
@@ -103,6 +103,19 @@ Loops at a hot level, tone by 21 bands. SUPER59 at full volume is worse than the
 - The matrix J J' must be summed in double precision: in single it is 0.2 % off and the steps go wrong.
 - The load shown for after (`edcost.js` frozenLoad) was 2.2 points above the pedal on average over 21 chains (2.9 at most); its two figures were lowered by 2.2 to match.
 - Scenes: every scene that plays the very same chain changes, the others keep their own sound.
+
+**The triode curve and the bias shift, tried (2026-12-31, host): no gain.** The three weakest NAM chains refitted (`freeze.py --halve`, from the loops) with the engine's curve changed for the fit only. EQ error on the owner's test set, rms dB:
+
+| Variant | NAM AC15 | MARK IV hot | SUPER59 | Mean |
+|---|---|---|---|---|
+| as it is | 1.46 | 1.39 | 1.19 | 1.35 |
+| symmetric | 1.51 | 1.49 | 1.20 | 1.40 |
+| grid side limits harder (0.4) | 1.58 | 1.40 | 1.27 | 1.42 |
+| softer knee | 1.42 | 1.42 | 1.06 | 1.30 |
+| bias shift x 3 | 1.49 | 1.48 | 1.29 | 1.42 |
+| no bias shift | 1.64 | 1.31 | 1.11 | 1.35 |
+
+The softer knee's 0.05 dB is one fit a cell, no more than different starts give, and not worth an engine change. The limit on these captures is elsewhere.
 
 ## The editor's fits on the pedal (2026-12-30, BlackBox, 360 MHz, test build 0.22.903, 21 chains, 4x12 V30, Leveller off)
 
