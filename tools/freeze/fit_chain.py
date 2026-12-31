@@ -7,7 +7,7 @@
 import argparse, ctypes, json, os, sys, time, wave
 from multiprocessing import get_context
 import numpy as np
-from scipy import signal
+from scipy import fft, signal
 from scipy.optimize import least_squares
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -132,9 +132,20 @@ BANDS = np.geomspace(60, 14000, 45)
 LP15 = signal.butter(1, 15, fs=SR, output="sos")
 
 
+HANN = {n: signal.get_window("hann", n).astype(np.float32) for n in (4096, 2048, 256)}
+BINS = [(np.arange(2049) * SR / 4096 >= a) & (np.arange(2049) * SR / 4096 < b) for a, b in zip(BANDS[:-1], BANDS[1:])]
+
+
+def power(z, n, mean=False):
+    """the power of each half-overlapped frame, a row a frame, in single precision (scipy's stft and welch, at half their time)"""
+    s = np.lib.stride_tricks.sliding_window_view(z.astype(np.float32), n)[::n // 2]
+    F = fft.rfft((s - s.mean(axis=1, keepdims=True) if mean else s) * HANN[n], axis=1)
+    return F.real ** 2 + F.imag ** 2
+
+
 def ltas(z):
-    f, P = signal.welch(z, SR, nperseg=4096)
-    return np.array([10 * np.log10(P[(f >= a) & (f < b)].mean() + 1e-16) if ((f >= a) & (f < b)).any() else 0.0 for a, b in zip(BANDS[:-1], BANDS[1:])])
+    P = power(z, 4096, True).mean(axis=0, dtype=float) * 2 / (SR * (HANN[4096].astype(float) ** 2).sum())
+    return np.array([10 * np.log10(P[m].mean() + 1e-16) if m.any() else 0.0 for m in BINS])
 
 
 def env(z, top):
@@ -146,8 +157,7 @@ EDGES = {n: np.unique((np.geomspace(3, 700, 60) * n / 2048).astype(int).clip(1))
 
 
 def spec(z, n, floor=None):
-    _, _, s = signal.stft(z, SR, nperseg=n, noverlap=n // 2, boundary=None, padded=False)
-    p = np.add.reduceat(np.abs(s) ** 2, EDGES[n], axis=0)
+    p = np.add.reduceat(power(z, n) / HANN[n].sum() ** 2, EDGES[n], axis=1).T
     floor = p.mean(axis=1, keepdims=True) * 1e-4 if floor is None else floor         # 40 dB under each band's mean: its silence
     return np.log10(p + floor), floor
 

@@ -402,6 +402,17 @@ An amp has no speaker in it: switch on a Cab after it, or use a real one. The NA
 
 If the capture has the cabinet in it, the editor offers to switch Cab off. A capture made at 48 kHz is **Fitted** to the pedal's 44.1 kHz; **As made** plays it without that, with its tone about 8 % lower, so that you can compare. **Rename** and this choice need the file, which the editor keeps in your browser on that computer. The pedal cannot send a capture back, and a preset backup does not have the captures in it: keep your .nam files. A preset whose capture was removed plays without an amp.
 
+**Freeze: a drive and its amp as one.** The web editor can turn the amp, with the Valve, boost, drive and EQ right in front of it, into one fitted amp. It takes less DSP, which leaves room for other effects, and it still cleans up when you turn the guitar's volume down.
+
+1. Select the AMP block, with the amp on, and look at **Freeze this chain**. It lists what goes in and what stays live, with the pedal's DSP load now and an estimate of it frozen. Press **Freeze**.
+2. Wait while your computer works it out: a couple of minutes on a fast one, longer on others. The pedal keeps playing, and you can cancel.
+3. Compare **Original** and **Frozen** through a cab, at the same loudness. The page says how close the match is, and warns you when it is poor.
+4. Give it a name and keep it. It goes into one of the 11 capture slots, the blocks it replaces are switched off, and the cab and everything else stay as they were. Save the preset.
+
+With scenes on, every scene that plays the same chain changes; a scene that plays another one keeps its own sound, and the page says which.
+
+**Unfreeze** brings the original blocks back. It works in the browser that made the frozen amp. The gate, the cab and anything after the amp stay live, and so does a Fuzz Face, because it does not freeze well. Parallel paths cannot be frozen. Changing Gain, Bass, Mid and Treble works on the frozen sound: 50 is as it was frozen. Freezing needs firmware newer than 0.22.0.
+
 ### Cab (CAB)
 
 | Effect | What it does |

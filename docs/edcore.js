@@ -194,7 +194,7 @@ export async function act(fn) {
 }
 
 // ---- questions (a dialog: the answer changes what is stored on the pedal) ----
-function openDialog(build) {
+export function openDialog(build) {
   const d = $("dlg");
   return new Promise((resolve) => {
     let answer = null;
@@ -205,8 +205,8 @@ function openDialog(build) {
     d.showModal();
   });
 }
-const dlgHead = (title, text) => popHead(title, text, null, "dlg-h");
-const dlgFoot = (...btns) => h("div", { class: "dlg-foot" }, ...btns);
+export const dlgHead = (title, text) => popHead(title, text, null, "dlg-h");
+export const dlgFoot = (...btns) => h("div", { class: "dlg-foot" }, ...btns);
 
 // -> true, false (cancelled), or the `other` button's value
 export function confirmDialog({ title, sub, body, confirm = "OK", danger = false, other = null }) {

@@ -92,6 +92,8 @@ These blocks, and the drives TS9, KLON, M77 OD and SWEDE HM-2, are the original 
 
 **Your own captures:** 11 slots, after the built-in models in MODEL (U1 to U11 while empty). The web editor loads them from .nam files (A2 format, 48 or 44.1 kHz), sets their level like the built-in ones and fits a 48 kHz capture to the pedal's 44.1 kHz. They cost the same as the built-in models. A capture with a cabinet in it wants CAB off. See the [manual](MANUAL.md).
 
+**A frozen amp** can take one of these slots too: the web editor's **Freeze** fits one amp to the Valve, boost, drive, EQ and amp together, for less DSP. GAIN, BASS, MID and TREBLE at 50 are the sound as it was frozen. See the [manual](MANUAL.md).
+
 **Not brought back:** your own cabinet impulse responses (USER IR), and delay and reverb tails that ring on after a preset change.
 
 **Changes from the original:** AMP and CAB settings glide over 23 ms, because a footswitch can now move a setting from end to end at once. At rest the sound is the same.

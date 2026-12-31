@@ -523,6 +523,7 @@ input[type="range"]:focus-visible { outline: none; }
 .cap-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .cap-head h3 { font: 700 1.25rem/1 var(--head); text-transform: uppercase; }
 .cap-head .btn { margin-inline-start: auto; }
+#fz-bar { inline-size: 100%; }
 .captures > p { max-inline-size: 72ch; margin-block: 10px 0; }
 .cap-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-block: 8px; border-block-start: 1px solid var(--line-soft); }
 .cap-head + .cap-row, .cap-note + .cap-row { margin-block-start: 10px; }

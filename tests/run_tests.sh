@@ -332,6 +332,7 @@ echo "== editor over Bluetooth LE MIDI (px_ble_ed.h, pxble.js)"
 $CC -O1 -Wall -Wno-unused-function tests/test_ble_ed.c -o build/test_ble_ed && build/test_ble_ed
 node tests/test_ble_ed.mjs
 node tests/test_pwa.mjs
+node tests/test_freeze.mjs                                        # the editor's freeze: its engine, its solver, and which blocks go in
 node tests/test_ping.mjs
 node tests/test_editor_logic.mjs
 node tests/test_look.mjs

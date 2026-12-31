@@ -10,6 +10,7 @@ import { dress } from "./edicons.js";
 import { initPresets, loadBank, refreshState, refreshSlots, refreshBank, stepPreset, save, typedName, comparing, compareSlotChanged, compareBeforeUnload } from "./edpresets.js";
 import { initSound } from "./edsound.js";
 import { initNam } from "./ednam.js";
+import { initFreeze } from "./edfreeze.js";
 import { checkFirmware } from "./edfwcheck.js";
 import { initMidi } from "./edmidi.js";
 import { initGlobal } from "./edglobal.js";
@@ -359,7 +360,7 @@ $("scenecopy").onchange = (e) => {
 $("scenename").onchange = (e) => changeScene(5, +e.target.dataset.scene,
   ...[...e.target.value.replace(/[^ -~]/g, "?")].map((c) => c.charCodeAt(0)));
 
-initPresets(); initScenes(); initSound(); initNam(); initRoute(); initHistory(); initMidi(); initGlobal(); initStage();
+initPresets(); initScenes(); initSound(); initNam(); initFreeze(); initRoute(); initHistory(); initMidi(); initGlobal(); initStage();
 on("view-go", (v) => setView(v));
 // the preset list beside the sound: shown or hidden, as it was left
 function setSide(open) {

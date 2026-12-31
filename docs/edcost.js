@@ -104,4 +104,14 @@ export function loadWith(r, blocks, preset, b, type, cost) {
   const now = { ...r, on: r.on.map((v, x) => v && !r.shed.includes(x)) };
   return Math.max(0, others + cost + (relief(blocks, now) - relief(blocks, then)) * clockScale(r));
 }
+// the load once `gone` (blocks, the amp among them) and the Valve, when it goes in too, are one frozen amp of that many stages: everything that stays, as it
+// costs now, and the amp. Added up, not taken off the reading: a NAM's load is already evened out over both cores. On the pedal (2026-12-30,
+// 21 chains with a cab): 33 and 36 to 37 % measured, 33 and 37 % by this
+const FROZEN_COST = { 3: 21.8, 4: 25.6 }, LIVE_VALVE = 5;
+export function frozenLoad(r, blocks, preset, gone, valveGoes, stages) {
+  const k = clockScale(r), amp = blocks.findIndex((B) => B.label === "AMP"), like = blocks[amp].types.findIndex((t) => t.name === (stages === 3 ? "JCM900" : "5150"));
+  const then = { ...preset, valveOn: preset.valveOn && !valveGoes, on: preset.on.map((v, b) => (b === amp ? 1 : gone.includes(b) ? 0 : v)), type: preset.type.map((t, b) => (b === amp ? like : t)) };
+  const rest = then.on.reduce((a, v, b) => a + (v && b !== amp && blocks[b] ? ownCost(r, blocks, preset, b) : 0), 0);
+  return rest + k * (COST_MEASURED.idle + FROZEN_COST[stages] + (then.valveOn ? LIVE_VALVE : 0) - (r.c1 ? relief(blocks, then) : 0));
+}
 export const pct = (v) => (v > 0 && v < 1 ? "under 1%" : `${Math.round(v)}%`);

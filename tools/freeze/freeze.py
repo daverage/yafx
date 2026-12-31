@@ -71,7 +71,7 @@ def moved(q, lim, vf=None):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("chain"); ap.add_argument("name"); ap.add_argument("stages", type=int); ap.add_argument("out")
-    ap.add_argument("--jobs", type=int, default=5); ap.add_argument("--low", type=float, default=2.0); ap.add_argument("--wav", help="NAM's training file: fit on passages of it"); a = ap.parse_args(); t0 = time.time()
+    ap.add_argument("--jobs", type=int, default=5); ap.add_argument("--low", type=float, default=2.0); ap.add_argument("--wav", help="NAM's training file: fit on passages of it"); ap.add_argument("--halve", action="store_true", help="drop two of the four after 4 steps"); a = ap.parse_args(); t0 = time.time()
     ff.render = render
     base = {k: f.LIM[k] for k in WIDE}
     with get_context("spawn").Pool(a.jobs, init, (a.chain, a.low, a.wav)) as pool, ThreadPoolExecutor(4) as th:
@@ -79,7 +79,9 @@ def main():
         list(th.map(lambda q: q.run("short", 8), fits)); fits.sort(key=lambda q: q.loss)
         print(f"{a.name}: {time.time() - t0:.0f} s, starts " + ", ".join(f"{f.AMPS[q.t]} {q.loss:.2f}" for q in fits), flush=True)
         go = [("firmware's limits", moved(q, base)) for q in fits[:2]] + [("wide limits", moved(q, WIDE, 115.0)) for q in fits[:2]]
-        list(th.map(lambda q: q[1].run("full", 14, tol=2e-3), go))
+        if a.halve:                                     # a few steps for all four, then only the best two go on
+            list(th.map(lambda q: q[1].run("full", 4, tol=2e-3), go)); go = sorted(go, key=lambda q: q[1].loss)[:2]
+        list(th.map(lambda q: q[1].run("full", 10 if a.halve else 14, tol=2e-3), go))
         res = []
         for what, q in go:
             v = q.dec(q.u); v[-1] -= float(np.mean(pool.map(refit.louder, [(v, q.n, i) for i in range(4)])))

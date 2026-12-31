@@ -25,6 +25,8 @@ export function sceneDiff(get, text = String) {
   if (v.every((x) => x === v[0])) return null;
   return v.map((x, i) => `${"ABC"[i]} ${text(x)}`).join(" · ");
 }
+// every scene's sound, or null: no scenes, or not read yet
+export const allScenes = () => (sounds && at === patchKey() ? sounds : null);
 // the dot in an element: shown with what differs, or hidden
 export function mark(el, diff) {
   let dot = el.querySelector(":scope > .sdot");

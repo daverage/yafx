@@ -10,7 +10,8 @@ for k in ("VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(k, "1")                       # (the pool is the parallel part)
 import argparse, json, sys, time, warnings
 from concurrent.futures import ThreadPoolExecutor
-from multiprocessing import get_context
+from contextlib import contextmanager
+from multiprocessing import get_context, shared_memory
 import numpy as np
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 import fit_chain as f
@@ -41,6 +42,28 @@ def render(job):
     return r.astype(np.float32), float((y[W["n"]] ** 2).mean() / (tg[W["n"]].ref ** 2).mean())
 
 
+@contextmanager
+def shared(name, rows, size):                           # (the parent makes it and removes it)
+    m = shared_memory.SharedMemory(name=name)
+    try: yield np.ndarray((rows, size), np.float32, m.buf)
+    finally: m.close()
+
+
+def put(job):
+    """a render whose residual stays in shared memory: a pipe to the parent was the bottleneck"""
+    fn, q, name, slot, size = job
+    r, gain = fn(q)
+    with shared(name, slot + 1, size) as M: M[slot] = r; del M
+    return float(r.astype(float) @ r), gain
+
+
+def gram(job):
+    """a stretch's part of J J' and J r, in double precision: in single J J' is 0.2 % off, enough to spoil a step"""
+    name, rows, size, slot, h, a, b = job
+    with shared(name, rows, size) as M: r = M[slot, a:b].copy(); J = (M[:len(h), a:b] - r).astype(float) / h[:, None]; del M
+    return J @ J.T, J @ r.astype(float)
+
+
 class Fit:
     def __init__(self, pool, t):
         self.pool, self.t, self.lam = pool, t, 1e-2
@@ -64,17 +87,27 @@ class Fit:
         return self.pool.map(render, [(s, self.dec(u), self.n) for u in us], chunksize=1)
 
     def run(self, s, steps, tol=3e-3):
+        first = self.many(s, [self.u])[0]
+        K, size = len(self.u), len(first[0]); rows = K + 7      # the K slopes, then the fit that stands and six tries
+        mem = shared_memory.SharedMemory(create=True, size=rows * size * 4)
+        try: return self.solve(s, steps, tol, first, mem.name, K, size, rows)
+        finally: mem.close(); mem.unlink()
+
+    def solve(self, s, steps, tol, first, name, K, size, rows):
+        go = lambda us, slots: self.pool.map(put, [(render, (s, self.dec(u), self.n), name, k, size) for u, k in zip(us, slots)], chunksize=1)
+        cuts = np.linspace(0, size, size // 100000 + 2, dtype=int)
         if self.r is None:                              # start at the right loudness
             i = self.F.index("out_db")
-            self.u[i] = np.clip(self.u[i] - 10 * np.log10(self.many(s, [self.u])[0][1] + 1e-12) / self.unit[i], STEP, 1 - STEP)
-        self.r = self.many(s, [self.u])[0][0]
-        self.loss = float(self.r @ self.r)
+            self.u[i] = np.clip(self.u[i] - 10 * np.log10(first[1] + 1e-12) / self.unit[i], STEP, 1 - STEP)
+        at0 = K; self.r = True
+        self.loss = go([self.u], [at0])[0][0]
         self.loss0 = self.loss0 or self.loss
         slow = 0
         for _ in range(steps):
             d = np.where(self.u > 0.5, -STEP, STEP)
-            J = np.stack([(q[0] - self.r) / h for q, h in zip(self.many(s, [self.u + h * e for h, e in zip(d, np.eye(len(self.u)))]), d)])
-            A, g = (J @ J.T).astype(float), (J @ self.r).astype(float)
+            go([self.u + h * e for h, e in zip(d, np.eye(K))], range(K))
+            G = self.pool.map(gram, [(name, rows, size, at0, d, a, b) for a, b in zip(cuts[:-1], cuts[1:])], chunksize=1)
+            A, g = sum(q[0] for q in G), sum(q[1] for q in G)
             at = ((self.u <= STEP) & (g > 0)) | ((self.u >= 1 - STEP) & (g < 0))      # held by its limit
             m = ~at
             dia = np.diag(A)[m] + 1e-6 * A.max()
@@ -83,8 +116,8 @@ class Fit:
                 w = self.u.copy()
                 w[m] -= np.linalg.solve(A[np.ix_(m, m)] + np.diag(l * dia), g[m])
                 us.append(w.clip(STEP, 1 - STEP))
-            rs = [q[0] for q in self.many(s, us)]
-            ls = [float(q @ q) for q in rs]
+            slots = [k for k in range(K, rows) if k != at0]
+            ls = [q[0] for q in go(us, slots)]
             b = int(np.argmin(ls))
             self.steps += 1
             if ls[b] >= self.loss:
@@ -92,7 +125,7 @@ class Fit:
                 if slow > 1: break
                 continue
             gain = 1 - ls[b] / self.loss
-            self.u, self.r, self.loss, self.lam = us[b], rs[b], ls[b], float(np.clip(lams[b], 1e-6, 1e4))
+            self.u, at0, self.loss, self.lam = us[b], slots[b], ls[b], float(np.clip(lams[b], 1e-6, 1e4))
             slow = slow + 1 if gain < tol else 0
             if slow > 1: break
         return self

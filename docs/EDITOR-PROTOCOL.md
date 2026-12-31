@@ -40,6 +40,8 @@ them no reply. The other numbers are unchanged. **Protocol 27** brings 19 to 22 
 
 Result: 0 done, 1 refused, 2 the flash could not be written. The 7484 bytes of weights (1871 floats, little endian, in the .nam file's order) go in 67 pieces; piece 0 erases the slot, and the later ones are refused while the slot holds a capture. NAM_COMMIT checks the weights in the flash against the header's CRC16 and for values that are not numbers, then writes the header, so an upload that is cut leaves the slot empty. Packed: groups of a byte of high bits, then 7 bytes. The header is in `firmware/px_models.h`; `docs/pxnam.js` makes both. MODEL's choices are the built-in models, then the slots: model = `value * 23 / 101`. `TEXTS` gives the names cut to 7 letters.
 
+**A frozen amp in a slot** (firmware after 0.22.0, still protocol 27) uses the same commands. Its header has version 2, a count of 36 and timing 2, and its CRC16 covers the 144 bytes of the numbers: the stages (3 or 4), then the 35 numbers of `engine/px_rig.h` frz_load. They go in 2 pieces of 112 bytes, zeros at the end. NAM_LIST gives timing 2 for it. Earlier firmware does not play it and shows the slot as empty.
+
 | cmd | Request args | Reply args |
 | --- | --- | --- |
 | 1 INFO | — | protocol (21), firmware string (such as "v0.16.0"), identity string ("PocketX_0.16.0"), blocks (10), parameters per block (5), slots (52), name length (13) |

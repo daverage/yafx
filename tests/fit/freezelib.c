@@ -4,6 +4,8 @@
  *   cc -O2 -w -shared -fPIC -Iengine tests/fit/freezelib.c firmware/px_math.c -lm -o build/freeze/lib.so */
 #include "../../engine/px_dsp.c"
 static px_engine fz;
+static int fz_vlevel = PX_VALVE_LEVEL_UNITY;
+void fz_valve_level(int v) { fz_vlevel = v; }          /* the Valve's LEVEL in the chains that follow */
 
 static void fz_blank(px_preset_t *p)
 {
@@ -41,7 +43,7 @@ void fz_chain(const int *blk, int nblk, int valve, const float *in, float *out, 
         p.on[blk[0]] = 1; p.type[blk[0]] = (uint8_t)blk[1];
         for (int k = 0; k < PX_NPAR; k++) p.p[blk[0]][k] = (uint8_t)blk[2 + k];
     }
-    if (valve >= 0) { p.valve_on = 1; p.valve_drive = (uint8_t)valve; }
+    if (valve >= 0) { p.valve_on = 1; p.valve_drive = (uint8_t)valve; p.valve_level = (uint8_t)fz_vlevel; }
     px_engine_init(&fz, 44100.0f); px_engine_set(&fz, &p);
     fz_play(in, out, n);
 }

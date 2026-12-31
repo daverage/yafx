@@ -1,4 +1,4 @@
-# Freeze a chain: design (proposal, not approved)
+# Freeze a chain: design and results (in the editor on the branch `freeze`, not released)
 
 Replace the drive-to-amp part of a preset with one fitted native amp, made in the web editor. (Not E2 "Freeze", the held chord, in WORK-PACKAGES.md.)
 
@@ -94,6 +94,31 @@ On the pedal (BlackBox, test build 0.22.903; the picked fits, SUPER59 from `srn`
 | KLNSHIR | 56 -> 37 % | 0.6 / 0.7 dB | +0.4 / +0.2 dB |
 
 Loops at a hot level, tone by 21 bands. SUPER59 at full volume is worse than the fit before it (1.1 dB): 5 dB short at 8 kHz. Not judged by ear yet.
+
+## In the editor (2026-12-30)
+
+- `tools/freeze/best.py CHAIN NAME STAGES OUT`: the whole desktop process in one command. Starts on three kinds of audio, half the finalists dropped after 4 steps, the best two polished, the winner picked on playing no fit heard (second halves of the owner's three older tracks, three loops). About 5 minutes a chain.
+- `docs/pxfreezerun.js`: a shorter recipe for the browser, on two kinds of audio (`docs/freeze_di.wav`, the owner's recordings in it with their leave). 96 to 155 s a chain with 14 workers on an M5 Pro; no slower computer timed.
+- EQ error on the owner's test set, mean of five chains: hand-picked on the pedal 0.64, `best.py` 0.68, browser 0.74 dB. SUPER59: 0.98, 1.10, 1.20.
+- The matrix J J' must be summed in double precision: in single it is 0.2 % off and the steps go wrong.
+- The load shown for after (`edcost.js` frozenLoad) was 2.2 points above the pedal on average over 21 chains (2.9 at most); its two figures were lowered by 2.2 to match.
+- Scenes: every scene that plays the very same chain changes, the others keep their own sound.
+
+## The editor's fits on the pedal (2026-12-30, BlackBox, 360 MHz, test build 0.22.903, 21 chains, 4x12 V30, Leveller off)
+
+Original and frozen reamped over USB, four 1 s pieces of the owner's test set, full and -18 dB. Two takes of one sound differ by 0.03 to 0.12 dB. Tone: rms over 1/6-octave bands, 75 Hz to 8.5 kHz, level matched.
+
+| Chains | Load | Tone, full / -18 dB |
+|---|---|---|
+| NAM with or without pedals (9) | 50 to 59 -> 36.5 to 37 % | 0.49 to 1.32 / 0.48 to 2.32 dB |
+| Native with drives or boosts, EQ (9) | 38 to 49 -> 32 to 37 % | 0.17 to 1.00 / 0.23 to 0.79 dB |
+| EP BOOST > TWIN, Valve > TWIN | 27, 29 -> 37 % (dearer) | 0.23, 0.36 / 0.23, 0.35 dB |
+| EQ > AC15 | 34 -> 37 % (dearer) | 0.36 / 0.44 dB |
+
+- Mean tone error 0.64 / 0.71 dB, the host engine says 0.70 / 0.64 for the same playing: the pedal does what the fit promised. Loudness within 0.5 dB on every chain. Nothing was shed or bypassed.
+- Weakest: NAM AC15 1.32 / 2.32, SUPER59 1.04 / 1.49, Valve > MAXIMIZER > KLON > NAM JVM 1.03 / 1.41, NAM MARK IV hot 1.24 / 1.17.
+- Measuring: takes must be put in step (the dry channel) and compared without a loudness gate; else the gate keeps different blocks and up to 1 dB of false error appears.
+- The editor page itself, in Chromium against this pedal: TS9 > AC15 frozen in 138 s, kept in U8, played at 37 % (39 promised, before the correction), unfrozen; the pedal had its own sound back.
 
 ## For the player
 
