@@ -105,7 +105,7 @@ Four biquads handle the tonal shaping: a broad low-mid bell (BODY), a mid bell a
 
 From [Rodent](https://github.com/accraze/rodent) 0.2.0 by accraze (GPL-3.0-or-later), its maths and values kept (`engine/px_rodent.h`): the LM308 stage with its two ground legs, falling bandwidth, rails and 0.3 V/µs slew limit; a diode pair to ground; the FILTER low-pass. One engine unit is 2 V at its input, as for the other circuits.
 
-Changed: the engine's half-band oversampling (x4, or x2 in front of a NAM amp) in place of two 8th-order Butterworths, and the engine's rational tanh. `tests/engine/rodent_test.c` holds the original's processing line for line and compares harmonics up to 8 kHz at eight settings, three notes and three levels: loudness within 0.23 dB, 0.9 dB at worst on a harmonic about 35 dB down. All of that is the rational tanh: with the exact one the two agree to 0.03 dB. The type is trimmed to the guitar's loudness at the settings it starts with (DIST 50, FILTER 30, LEVEL 50, silicon). **Load not measured on a pedal yet** (12 % is an estimate).
+Changed: the engine's half-band oversampling (x4, or x2 in front of a NAM amp) in place of two 8th-order Butterworths, and the engine's rational tanh. `tests/engine/rodent_test.c` holds the original's processing line for line and compares harmonics up to 8 kHz at eight settings, three notes and three levels: loudness within 0.23 dB, 0.9 dB at worst on a harmonic about 35 dB down. All of that is the rational tanh: with the exact one the two agree to 0.03 dB. The type is trimmed to the guitar's loudness at the settings it starts with (DIST 50, FILTER 30, LEVEL 50, silicon). **Load on a BlackBox: 11 %**.
 
 ## MUFF (DRV): a Big Muff style fuzz, ported
 
@@ -113,7 +113,7 @@ From [BYOD](https://github.com/Chowdhury-DSP/BYOD) by Jatin Chowdhury (GPL-3.0),
 
 Its clipping stage solves the diodes in the feedback by Newton's method, 4 or 8 rounds a sample with an exponential each. Written with the capacitor's state on the other side it is `a v + b sinh(v / Vt) = w`, one fixed curve for each model and rate, so the pedal looks `v` up (`tools/gen_muff.py`, 257 points, straight lines between). The tone control and the last high-pass run at 44.1 kHz instead of the oversampled rate.
 
-`tests/engine/muff_test.c` compares with the original's equations solved in double precision, at eight settings, three notes and three levels: harmonics up to 8 kHz within 0.34 dB, loudness within 0.05 dB. **Load not measured on a pedal yet** (13 % is an estimate).
+`tests/engine/muff_test.c` compares with the original's equations solved in double precision, at eight settings, three notes and three levels: harmonics up to 8 kHz within 0.34 dB, loudness within 0.05 dB. **Load on a BlackBox: 13 %**.
 
 ## BRIT CRUNCH (DRV): a Crunch Box style crunch, ported
 
@@ -121,15 +121,15 @@ From [Timbrex](https://github.com/victorcosta/timbrex)'s Cruncher by Victor Cost
 
 Changed: the op-amps are ideal up to their rails (their 15 MHz and 7 V/µs do not act at audio rates), and the diode pair is solved with Wright's omega function from a table (`engine/px_omega.h`, `tools/gen_omega.py`) instead of Newton's method.
 
-`tests/engine/crunch_test.c` holds the original with its own solvers in double precision and compares at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.17 dB, loudness within 0.01 dB. **Load not measured on a pedal yet** (14 % is an estimate).
+`tests/engine/crunch_test.c` holds the original with its own solvers in double precision and compares at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.17 dB, loudness within 0.01 dB. **Load on a BlackBox: 16 %**.
 
 ## MONARCH (DRV): a King of Tone style overdrive, ported
 
 From [Monarch of Tone](https://github.com/tehguitarist/Monarch-of-Tone) by tehguitarist (AGPL-3.0; `engine/px_monarch.h` keeps that licence), one channel (Yellow) at 9 V, its circuit values kept, and with them the corrections its author fitted to recordings of the pedal: unequal rails (+3.9 V and -2.7 V), more gain past DRIVE 50, a bass shelf, a low-mid cut at low DRIVE, a treble trim, the even harmonics, and low mids given back when the overdrive clips hard. MODE is the pedal's two switches: BOOST (only the op-amps clip), DRIVE (soft diodes in the feedback) and DISTORT (a hard diode pair behind it).
 
-Changed: no antiderivative antialiasing, only the engine's x4 oversampling (x2 in front of a NAM amp); the even harmonics and the low-mid correction run at 44.1 kHz, one sample late to meet the signal; the diode pairs use the omega table; the engine's rational tanh.
+Changed: the filters under 200 Hz between the two stages run at 44.1 kHz, their output a straight line between its samples (22 % became 19 %); no antiderivative antialiasing, only the engine's x4 oversampling (x2 in front of a NAM amp); the even harmonics and the low-mid correction run at 44.1 kHz, one sample late to meet the signal; the diode pairs use the omega table; the engine's rational tanh.
 
-`tests/engine/monarch_test.c` compares with the original's equations in double precision, written again in C (not the plugin itself), at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.6 dB, loudness within 0.2 dB. Without the original's antialiasing they are within 0.8 dB, and with the exact tanh 0.17 dB. **Load not measured on a pedal yet** (14 % is an estimate).
+`tests/engine/monarch_test.c` compares with the original's equations in double precision, written again in C (not the plugin itself), at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.6 dB, loudness within 0.2 dB. Without the original's antialiasing they are within 0.8 dB, and with the exact tanh 0.17 dB. **Load on a BlackBox: 19 % (14 % in BOOST)**.
 
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).

@@ -274,7 +274,7 @@ typedef struct { float c[5], t[5], khi, klo, step, hi, lo, bw, op, tone; int on;
 typedef struct { float c[2], t[2], klp, khp, kdc, lp, hp[2], s[2], dc; px_bq tone; uint8_t m, on; } px_muff;   /* MUFF (engine/px_muff.h): SUSTAIN and LEVEL now and wanted; two stages' states; its model */
 typedef struct { float c[5], t[5], osr, khp, g3, r4, gg, i1, b1, ib1, r5, gin, g6, i2, b2, ib2, r7, g1, g8, ka, kq, kh, wa, wh, k9, gt, ig, nv, inv, l, hp, q3, h4, h5, q6, h7, q8, h9; uint8_t m, on, net; } px_crunch;   /* BRIT CRUNCH (engine/px_crunch.h): the settings now and wanted; its networks' numbers; its capacitors */
 typedef struct { float c[4], t[4], sr, osr, khp, xa, xb, k3, rg, kz, kw, w0, w1, mk, kb, bl, a1, a2, a3, m1, kt, th, tl, k7, kdc, kd7, ke, km, kl, ko, ol, tx, t8, t9, ow, o9, k8, k9,
-                       hp, h3, h4, z, w, b, i1, i2, th1, h7, dc7, g1, dc, ev, gh, ms, xl, ml, gl, le, os1, h8, h9; uint8_t m, on, net; } px_monarch;   /* MONARCH (engine/px_monarch.h): the settings now and wanted; its networks' numbers; its states */
+                       hp, h3, h4, z, w, b, i1, i2, th1, h7, dc7, lo, g1, dc, ev, gh, ms, xl, ml, gl, le, os1, h8, h9; uint8_t m, on, net; } px_monarch;   /* MONARCH (engine/px_monarch.h): the settings now and wanted; its networks' numbers; its states */
 typedef struct { float c[6], t[6], hk, l, h, z; } px_fflite;   /* FUZZ FACE (engine/px_fflite.h): gain, the two filters, the two limits, VOLUME: now and wanted; hk 0: not set up */
 /* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
