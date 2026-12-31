@@ -207,6 +207,12 @@ ok(!(await page.isVisible('#sceneactive button[value="2"]')), "Two scenes: C is 
   ok(await page.inputValue("#fslval") === "42" && await page.inputValue("#fslset") === "35" && await page.locator('#tiles .tile[data-b="7"] .fsb').textContent() === "L", "Any setting: Change to by the slider and by hand; the effect's tile says L");
   const fill = (id) => page.evaluate((x) => parseFloat(document.querySelector(x).style.getPropertyValue("--p")), id);
   ok(await fill("#fslval") === 42, "Any setting: the slider is filled up to its value");
+  const wrong = await page.evaluate(() => {              // every slider there is, and one made just now that nobody paints
+    const r = document.createElement("input"); r.type = "range"; r.value = 80; r.max = 160; r.id = "madenow"; document.body.append(r);
+    const bad = [...document.querySelectorAll('input[type="range"]')].filter((x) => Math.abs(parseFloat(x.style.getPropertyValue("--p")) - (x.value - (x.min || 0)) * 100 / ((x.max || 100) - (x.min || 0))) > 0.01).map((x) => x.id || x.ariaLabel);
+    r.remove(); return bad;
+  });
+  ok(wrong.length === 0, `Sliders: each is filled up to its value, a new one by itself (${wrong.join(", ") || "all"})`);
   await page.click('#tiles .tile[data-b="7"] .tsel');
   await page.waitForSelector("#p0");
   const own = await page.inputValue("#p0");

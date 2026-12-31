@@ -113,7 +113,6 @@ function renderSwitch(i) {
     if (document.activeElement !== range) range.value = s.value;
     if (!$(`${id}out`).querySelector("input")) $(`${id}out`).textContent = fxValue(c, +range.value);
     range.setAttribute("aria-valuetext", fxValue(c, +range.value));
-    paintRange(range);
   }
 }
 function setSwitch(i, to) {
@@ -206,17 +205,12 @@ function typable(out, slider, options) {
 const setText = (out, text) => { if (!out.querySelector("input")) out.textContent = text; };
 // a block's setting as the pedal shows it
 export const valueText = (b, t, k, v) => pretty(blk(b).types[t]?.params[k]?.texts?.[v] || v);
-function paintRange(input) {
-  const min = Number(input.min || 0), max = Number(input.max || 100);
-  input.style.setProperty("--p", `${(Number(input.value) - min) * 100 / (max - min)}%`);
-}
 function renderPatch() {
   const p = heard();
   $("patchrow").hidden = p?.patchVolume === undefined;
   if (p?.patchVolume === undefined) return;
   const el = $("patchvolume");
   if (!inUse(el)) el.value = p.patchVolume;
-  paintRange(el);
   const text = patchText(p.patchVolume);
   setText($("patchdb"), text);
   el.setAttribute("aria-valuetext", text);
@@ -231,7 +225,6 @@ function renderValve() {
   sw.setAttribute("aria-checked", String(!!p.valveOn));
   sw.querySelector("span").textContent = on;
   if (!inUse(input)) input.value = p.valveDrive;
-  paintRange(input);
   const db = driveText(+input.value);
   setText($("valvedb"), db);
   input.setAttribute("aria-valuetext", db);
@@ -239,7 +232,6 @@ function renderValve() {
   $("valvedriverow").hidden = !p.valveOn;                 // (its settings show once it is on)
   $("valvelevelrow").hidden = !hasLevel || !p.valveOn;
   if (hasLevel && !inUse(level)) level.value = (p.valveLevel - VALVE_LEVEL_UNITY) / 2;
-  if (hasLevel) paintRange(level);
   const levelDb = formatDb(+level.value);
   setText($("valveleveldb"), levelDb);
   level.setAttribute("aria-valuetext", levelDb);
@@ -667,7 +659,6 @@ function showVal(k) {
     const v = +c.value, t = param.texts && param.texts[v];
     const out = c.parentElement.querySelector(".val");
     setText(out, pretty(t || v));
-    c.style.setProperty("--p", `${v}%`);
     c.setAttribute("aria-valuetext", pretty(t || v));
   } else if (c.classList.contains("seg")) {
     const cur = optionOf(choices(param), p.p[b][k]);
@@ -725,7 +716,7 @@ export function initSound() {
     $(`${id}set`).onchange = () => setSwitch(i, { ctl: +$(`${id}set`).value });
     $(`${id}act`).onchange = () => setSwitch(i, { momentary: $(`${id}act`).value === "1" });
     const range = $(`${id}val`), out = $(`${id}out`);
-    range.oninput = () => { paintRange(range); out.textContent = fxValue(fs.switches[i].ctl, +range.value); range.setAttribute("aria-valuetext", out.textContent); };
+    range.oninput = () => { out.textContent = fxValue(fs.switches[i].ctl, +range.value); range.setAttribute("aria-valuetext", out.textContent); };
     range.onchange = () => setSwitch(i, { value: +range.value });
     range.onblur = renderFs;
     typable(out, range, () => ({ name: "Change to", texts: fxTexts(fs.switches[i].ctl), value: () => +range.value, show: renderFs, set: (v) => { range.value = v; setSwitch(i, { value: v }); } }));

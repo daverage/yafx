@@ -47,7 +47,6 @@ function recall(p) {
   if (!v || !(v.rtSplit > 0) || routingProblem({ ...p, ...v })) return null;
   return { rtSplit: v.rtSplit, rtMerge: v.rtMerge, rtB: v.rtB | 0, rtGa: v.rtGa, rtGb: v.rtGb };
 }
-const paint = (r) => r.style.setProperty("--p", `${+r.value}%`);
 
 let lastSig = "";
 export function renderRoute() {
@@ -80,11 +79,10 @@ export function renderRoute() {
     const other = name === "A" ? "B" : "A", silent = running === 0 && p.order.some((x) => p.on[x] && branchOf(p, x) === other);
     const out = h("output", { for: `rtl${name}`, text: levelText(p[key]) });
     const r = h("input", { type: "range", id: `rtl${name}`, min: 0, max: 100, step: 1, value: p[key], "aria-label": `Path ${name} level`, disabled: comparing(),
-      oninput: () => { out.textContent = levelText(+r.value); paint(r); }, onchange: () => apply({ [key]: +r.value }) });
+      oninput: () => { out.textContent = levelText(+r.value); }, onchange: () => apply({ [key]: +r.value }) });
     return h("div", { class: "valve-param rt-lane", "data-lane": name }, h("label", { for: `rtl${name}`, text: `Path ${name} · ${running === 0 ? (silent ? "silent" : "empty") : `${Math.round(c[costKey])}% DSP`}` }), out, r);
   };
   box.append(lane("A", "rtGa", "A"), lane("B", "rtGb", "B"));
-  box.querySelectorAll('input[type="range"]').forEach(paint);
   const total = c.pre + c.A + c.B + c.post;
   box.append(h("p", { class: "rt-note", text: `Drag an effect between the paths; drag SPLIT and MERGE to change where they start and end. A path with nothing switched on is silent. Both run on the pedal: about ${Math.round(total)}% DSP in all.` }));
 }

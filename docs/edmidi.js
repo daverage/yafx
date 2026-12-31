@@ -173,10 +173,8 @@ const raDb = (v) => { const d = v - 24; return d === 0 ? "0 dB" : `${d > 0 ? "+"
 let raTimer = 0;
 function uaLevelRow(label, key, hint) {
   const out = h("output", { class: "dim", text: raDb(ua[key]) });
-  const fill = () => input.style.setProperty("--p", `${Number(input.value) * 100 / 36}%`);   // (the track's filled part: editor.css)
   const input = h("input", { type: "range", min: 0, max: 36, step: 1, value: ua[key], "aria-label": label, title: hint,
     oninput: () => {
-      fill();
       ua = { ...ua, [key]: Number(input.value) };
       out.textContent = raDb(ua[key]);
       clearTimeout(raTimer);
@@ -188,7 +186,6 @@ function uaLevelRow(label, key, hint) {
         } catch (e) { say(`Reamp level not changed: ${e.message}`, "err"); }
       }, 250);
     } });
-  fill();
   return h("div", { class: "reamp-level" }, h("label", { text: label }), input, out);
 }
 

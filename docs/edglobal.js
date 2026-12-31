@@ -76,13 +76,11 @@ function trainView() {
 }
 // a trained setting chosen: with a baseline it is sent, without one the training comes first
 const trained = (patch, want) => (v.trained ? change(patch) : trainStart(want, patch));
-// a slider with its value written beside it; --p is the fill the editor's slider style reads
+// a slider with its value written beside it
 function slider(min, max, step, val, label, fmt, set) {
   const out = h("output", { text: fmt(val) });
   const inp = h("input", { type: "range", min, max, step, value: val, "aria-label": label });
-  const paint = () => inp.style.setProperty("--p", `${((+inp.value - min) / (max - min)) * 100}%`);
-  paint();
-  inp.addEventListener("input", () => { paint(); out.textContent = fmt(+inp.value); set(+inp.value); });
+  inp.addEventListener("input", () => { out.textContent = fmt(+inp.value); set(+inp.value); });
   return h("div", { class: "gl-range" }, inp, out);
 }
 const check = (label, cur, set, help) => h("label", { class: "gl-row" }, h("span", { class: "gl-l", text: label }),

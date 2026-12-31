@@ -39,6 +39,19 @@ export function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
 }
+// Every slider's filled part (--p, editor.css) follows its value by itself, whoever sets it: the hand, a script, a new maximum. Nothing else paints it.
+if (typeof HTMLInputElement !== "undefined") {
+  const fill = (el) => {
+    const min = +(el.min || 0), max = +(el.max || 100);
+    el.style.setProperty("--p", `${max > min ? (+el.value - min) * 100 / (max - min) : 0}%`);
+  };
+  for (const key of ["type", "value", "min", "max"]) {
+    const was = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, key);
+    Object.defineProperty(HTMLInputElement.prototype, key, { ...was, set(v) { was.set.call(this, v); if (this.type === "range") fill(this); } });
+  }
+  document.addEventListener("input", (e) => { if (e.target.type === "range") fill(e.target); }, true);
+  document.querySelectorAll('input[type="range"]').forEach(fill);   // (those in the page itself)
+}
 // an on/off setting as a switch (the same one the parallel routing uses): a button, so it is as easy to hit with a finger as with a pointer.
 // "label" is its spoken name; set(on) is called with the new state
 export function toggle(cur, set, label, id) {
