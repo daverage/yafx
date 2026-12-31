@@ -129,10 +129,15 @@ static void drive_setup(px_drive_state *state, float sr, int os, int t,
     state->blend = bl;
     state->level = RIG_DRV_TRIM[t] * 2.0f * level * powf(10.0f, RIG_DRV_DB[t] * 0.05f);   /* (v36 trim: before the amp) */
 }
-static void rc_rig_drive(px_engine *e, int t)
+static int rig_drive_os(px_engine *e)                  /* the drives' oversampling (os_drv) */
 {
     const int os = e->cur.on[PX_B_AMP] && e->cur.type[PX_B_AMP] == PX_AMP_NAM ? 2 : PX_OVERSAMPLE;   /* x2 before a network, which does not alias (v37) */
     if (os != e->drv_os) { memset(e->os_drv, 0, sizeof e->os_drv); e->drv_os = os; }
+    return os;
+}
+static void rc_rig_drive(px_engine *e, int t)
+{
+    const int os = rig_drive_os(e);
     drive_setup(&e->drive, e->sr, os, t - PX_DRV_TS9, &RIG_DRV[t - PX_DRV_TS9], e->cur.p[PX_B_DRIVE]);
 }
 static void rig_drive_reset(px_engine *e) { memset(e->os_drv, 0, sizeof e->os_drv); memset(&e->drive, 0, sizeof e->drive); }

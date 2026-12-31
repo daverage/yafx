@@ -101,6 +101,12 @@ The color stage (v99) is the JFET stage of the Xotic EP Booster V2 as traced by 
 
 Four biquads handle the tonal shaping: a broad low-mid bell (BODY), a mid bell and shelves for bass and definition (FOCUS). The Maximizer influence is spectral. The target is under 5% of the BlackBox's audio processing budget, pending pedal measurement.
 
+## RODENT (DRV): a ProCo RAT style distortion, ported
+
+From [Rodent](https://github.com/accraze/rodent) 0.2.0 by accraze (GPL-3.0-or-later), its maths and values kept (`engine/px_rodent.h`): the LM308 stage with its two ground legs, falling bandwidth, rails and 0.3 V/µs slew limit; a diode pair to ground; the FILTER low-pass. One engine unit is 2 V at its input, as for the other circuits.
+
+Changed: the engine's half-band oversampling (x4, or x2 in front of a NAM amp) in place of two 8th-order Butterworths, and the engine's rational tanh. `tests/engine/rodent_test.c` holds the original's processing line for line and compares harmonics up to 8 kHz at eight settings, three notes and three levels: loudness within 0.23 dB, 0.9 dB at worst on a harmonic about 35 dB down. All of that is the rational tanh: with the exact one the two agree to 0.03 dB. The type is trimmed to the guitar's loudness at the settings it starts with (DIST 50, FILTER 30, LEVEL 50, silicon). **Load not measured on a pedal yet** (12 % is an estimate).
+
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).
 * EP BOOST uses the EP-3 circuit family. The Xotic V2 trace and a level-matched DI comparison could inform a future model.

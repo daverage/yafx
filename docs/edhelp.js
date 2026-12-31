@@ -312,6 +312,11 @@ export const HELP = {
     DIST: "Amount of distortion.",
     LOW: "The low growl. Everything at 100 is the Swedish death metal sound.",
     HIGH: "The buzz-saw upper middle.", LEVEL: "Output level." },
+  "DRV:RODENT": {
+    DIST: "Amount of distortion. High settings also get darker and thicker, as on the real pedal.",
+    FILTER: "Takes treble off. Higher is darker: the opposite of a tone knob.",
+    LEVEL: "Output level. Higher drives an amp after it harder.",
+    DIODES: "What clips the sound: Silicon is the classic pedal, LED is much louder and more open, Germanium is quieter and more squashed." },
   "AMP:TWIN": AMP_KNOBS,
   "AMP:AC15 TB": AMP_KNOBS,
   "AMP:JCM900": AMP_KNOBS,

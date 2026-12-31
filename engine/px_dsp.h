@@ -46,6 +46,7 @@ enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC,
        PX_DRV_X_CONTINUUM,                              /* reserved: CONTINUUM (0.9.0 .. 0.19.15), one amp in the place of the AMP block, which is back */
        PX_DRV_X_CONTINUUM2,                             /* reserved: CONTINUUM 2 (0.12.0 .. 0.15.0; the web app's conversion made it CONTINUUM) */
        PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2,   /* the original firmware's fitted drives (engine/px_rig.h) */
+       PX_DRV_RODENT,                                   /* ported from open source (engine/px_rodent.h) */
        PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
 enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
@@ -269,6 +270,7 @@ typedef struct { float b0, b1, a1, z; } px_op;         /* first-order section (R
 #define PX_CABT 8                                      /* cabinet detail: sparse taps (mic comb, back wave) */
 typedef struct { float tg[PX_CABT], m[PX_CABM][3], dg; uint8_t ti[PX_CABT]; int nt; } px_cabd;
 typedef struct { float x[6], y[6]; } px_hb;           /* v38: a half-band filter's all-pass sections (x2 up or down) */
+typedef struct { float c[5], t[5], khi, klo, step, hi, lo, bw, op, tone; int on; } px_rodent;   /* RODENT (engine/px_rodent.h): DIST's resistor, two filters, the diodes, LEVEL: now and wanted; on 0: not set up */
 typedef struct { float c[6], t[6], hk, l, h, z; } px_fflite;   /* FUZZ FACE (engine/px_fflite.h): gain, the two filters, the two limits, VOLUME: now and wanted; hk 0: not set up */
 /* GATE TIGHT GATE (engine/px_tg.h) */
 typedef struct {
@@ -518,6 +520,7 @@ typedef struct px_engine_s {
     px_ad ad;                                          /* SFX ACOUSTIC DRIVE (v76): four biquads and the oversampling filter, about 450 bytes */
     px_tg tg;                                          /* GATE TIGHT GATE (engine/px_tg.h) */
     float fz_env, fz_m, fft_a, fft_k, fft_lp;           /* the guitar-volume stand-in and FUZZ FACE's TONE (0.19) */
+    px_rodent rod;                                     /* DRIVE RODENT; its half-bands are os_drv too */
     px_fflite fl;                                      /* DRIVE FUZZ FACE: the circuit's fitted model (engine/px_fflite.h); its half-bands are os_drv */
     px_range_master range_master;
     px_bmboost bmboost;

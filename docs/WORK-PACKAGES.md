@@ -32,7 +32,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | E1 | Hold or sustain for the synth voices | Yes | D3 optional | Parked, outside the freeze. |
 | E2 | Freeze | Yes | C2 | Parked, outside the freeze. |
 | E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
-| E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Open (owner, 2026-12-30) |
+| E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Ported as RODENT (2026-12-31); load and ear on a pedal open |
 | E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Open (owner, 2026-12-30) |
 | E6 | Drive: Crunch Box (MI Audio) | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
 | E7 | Drive: King of Tone | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
