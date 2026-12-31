@@ -520,7 +520,7 @@ export class Editor {
 export function presetToJSON(q, cat, slot) {
   return {
     slot: slot === undefined ? undefined : slot + 1,
-    v: layoutOf(cat.version),                                    // 102: volumes saved with level-matched amps and cabs (LEVEL_CHANGE); 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
+    v: layoutOf(cat.version),                                    // 103: LEVELs saved with the effects of LEVEL_FIX matched; 102: volumes saved with level-matched amps and cabs (LEVEL_CHANGE); 101: FUZZ FACE TONE and HAMMOND RELEASE replace PICKUP and PERC (PARAM_MIGRATIONS); 100: NOISE SUPPRESSOR without HUM; 99: the DRIVE / FILTER layout (82: patch-level volume; suppressor controls)
     name: q.name,
     patchVolume: q.patchVolume,
     ...(q.sceneData && { sceneData: [...q.sceneData] }),
@@ -561,7 +561,7 @@ export const PARAM_MIGRATIONS = [
   { block: "SYN", type: "HAMMOND", index: 1, since: 101, value: 5, was: "PERC", now: "RELEASE" },
 ];
 // the layout number (`v` in a file) of the presets each firmware stores, newest first
-export const LAYOUTS = [["0.22.0", 102], ["0.19.0", 101], ["0", 100]];
+export const LAYOUTS = [["0.26.0", 103], ["0.22.0", 102], ["0.19.0", 101], ["0", 100]];
 const RELEASE = /^\d+\.\d+\.\d+$/;
 export const layoutOf = (version) => (RELEASE.test(String(version)) ? LAYOUTS.find(([from]) => cmpVer(version, from) >= 0) : LAYOUTS[0])[1];
 // the plain release of a pedal: it says "v0.18.1"; its identity ("BlackBox_0.18.1") is the fallback
@@ -575,6 +575,35 @@ export const LEVEL_CHANGE = {
   AMP: [14.53, 13.39, 16.23, 13.29, 12.24, 11.14, 12.79, 12.25, 9.81, 0],                       // (FROZEN: there was none)
   CAB: [2.10, 2.20, 1.25, 1.66, 2.75, 1.92, 2.60, 0],
 };
+// 103: how much louder (dB) these effects play since 0.26.0 with the same settings, by type number (engine/px_trim.h, px_rig.h, px_banksyn.h). The block's own LEVEL (setting k)
+// takes it back, so that a saved sound stays as it was, also where the block drives an amp. law: LEVEL to a gain, and back
+const LINEAR = [(v) => v / 50, (g) => 50 * g], DB24 = [(v) => 10 ** ((v - 50) * 0.24 / 20), (g) => 50 + 20 * Math.log10(g) / 0.24];
+const SYNTH = [(v) => (v < 50 ? 4 * (v / 100) ** 2 : 10 ** ((v - 50) * 0.12 / 20)), (g) => (g < 1 ? 50 * Math.sqrt(g) : 50 + 20 * Math.log10(g) / 0.12)];
+const VOWEL_DB = [4.2, 3.2, 0.7, -0.4, 0, -1.3, -1.6, -2.2, -2.4];
+const vowelDb = (p) => { const d = 8 * p[0] / 100, i = Math.min(7, Math.floor(d)); return VOWEL_DB[i] + (VOWEL_DB[i + 1] - VOWEL_DB[i]) * (d - i); };
+export const LEVEL_FIX = {
+  DRV: { 6: { name: "KLON", k: 2, law: LINEAR, db: () => -1.93 }, 7: { name: "M77 OD", k: 2, law: LINEAR, db: () => 1.74 },
+    8: { name: "SWEDE HM-2", k: 3, law: LINEAR, db: () => 3.89 }, 10: { name: "MUFF", k: 2, law: LINEAR, db: () => -2.03 } },
+  SFX: { 21: { name: "ACOUSTIC SIM", k: 4, law: DB24, db: () => -2.1 } },
+  SYN: { 53: { name: "ENSEMBLE", k: 4, law: SYNTH, db: (p) => [0, -1.4, 0, 1.2, -6.1][Math.floor(p[0] * 5 / 101)] }, 54: { name: "CHOIR", k: 4, law: SYNTH, db: vowelDb } },
+};
+function matchOwnLevels(q, dir, has) {
+  const nb = q.p.length, np = q.p[0].length, d = q.sceneData, out = [];
+  const fix = (l, i, type, p, set) => {
+    const f = LEVEL_FIX[l][type];
+    if (!f) return;
+    const was = p[f.k], want = was ? Math.round(f.law[1](f.law[0](was) * 10 ** (-dir * f.db(p) / 20))) : 0, now = Math.max(0, Math.min(100, want));
+    if (now !== was) { set(f.k, now); out.push(`${f.name} LEVEL ${was} is now ${now}${now !== want ? " (as far as it goes: check its loudness)" : ""}`); }
+  };
+  for (const [l, i] of has) {
+    fix(l, i, q.type[i], [...q.p[i]], (k, v) => { q.p[i][k] = v; });
+    if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np).slice(0, sceneCount(d[0]) - 1)) {
+      const at = m + 2 + i * np;
+      fix(l, i, d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i], d.slice(at, at + np), (k, v) => { d[at + k] = v; });
+    }
+  }
+  return out.length ? [`${[...new Set(out)].join(", ")} (matched levels since 0.26.0)`] : [];
+}
 function matchLevels(q, dir, has) {
   const nb = q.p.length, np = q.p[0].length, d = q.sceneData, out = [], short = [];
   const moved = (vol, on, type) => {
@@ -652,9 +681,11 @@ export function presetFromJSON(o, cat, base, levelled = false) {
     if (q.sceneData) for (const { at } of otherSounds(q.sceneData, nb, np)) q.sceneData[at + 2 + i * np + m.index] = m.value;
     warn.push(`${m.type}: ${m.was} ${was} is now ${m.now} ${m.value} (the control changed meaning)`);
   }
-  const dir = (layoutOf(cat.version) >= 102) - (fileV >= 102);
-  if (dir && !levelled) warn.push(...matchLevels(q, dir, new Map(Object.keys(LEVEL_CHANGE).map((l) => [l, byLabel.get(l)]).filter(([l, i]) => i !== undefined &&
-    blocksIn.some((ob) => ob.block === l && (ob.type === q.type[i] || ob.type === cat.blocks[i].types[q.type[i]]?.name))))));
+  const known = (table) => new Map(Object.keys(table).map((l) => [l, byLabel.get(l)]).filter(([l, i]) => i !== undefined &&
+    blocksIn.some((ob) => ob.block === l && (ob.type === q.type[i] || ob.type === cat.blocks[i].types[q.type[i]]?.name))));
+  const since = (v) => (layoutOf(cat.version) >= v) - (fileV >= v);   // 1: an older file on a newer pedal, -1: the other way
+  if (since(102) && !levelled) warn.push(...matchLevels(q, since(102), known(LEVEL_CHANGE)));
+  if (since(103) && !levelled) warn.push(...matchOwnLevels(q, since(103), known(LEVEL_FIX)));
   if (Array.isArray(o.order)) {
     const ord = o.order.map((l) => typeof l === "number" ? l : byLabel.get(l));
     if (ord.length === q.order.length && new Set(ord).size === ord.length && ord.every((x) => x !== undefined && x >= 0 && x < q.order.length)) q.order = ord;
@@ -671,7 +702,7 @@ export function presetFromJSON(o, cat, base, levelled = false) {
   return { preset: q, warn };
 }
 // F1: preset conversion is the web app's, not the pedal's. A store written by a firmware older than CONVERTED_IN has an older layout: below 0.19.0 the old
-// meanings of the controls in PARAM_MIGRATIONS (PICKUP and PERC where TONE and RELEASE are now), below 0.22.0 the volumes from before LEVEL_CHANGE. Only stores from CONVERT_FROM up are supported.
+// meanings of the controls in PARAM_MIGRATIONS (PICKUP and PERC where TONE and RELEASE are now), below 0.22.0 the volumes from before LEVEL_CHANGE, below 0.26.0 the LEVELs from before LEVEL_FIX. Only stores from CONVERT_FROM up are supported.
 export const CONVERT_FROM = "0.18.0", CONVERTED_IN = LAYOUTS[0][0];
 export function cmpVer(a, b) {
   const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);

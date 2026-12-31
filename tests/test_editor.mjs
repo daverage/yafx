@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { packModel, pack7, NW } from "../docs/pxnam.js";
 import { branchOf, routingOn, routingOff, routingProblem, routeCost, levelText } from "../docs/pxroute.js";
 import { storePlan, readStore, backupFile, backupText, restoreStore } from "../docs/pxstore.js";
-import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, layoutOf, releaseOf, sceneSounds, LEVEL_CHANGE, FX } from "../docs/pxedit.js";
+import { VALVE, PATCH, C, Editor, encodePreset, presetToJSON, presetFromJSON, filePresets, parsePresetFile, clonePreset, storeStatus, layoutOf, releaseOf, sceneSounds, LEVEL_CHANGE, LEVEL_FIX, FX } from "../docs/pxedit.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SIM = process.env.EDSIM || join(ROOT, "build", "edsim");
@@ -677,7 +677,7 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
 { // 0.22.0: amps and cabs are level-matched; a sound saved with one on gets the volume it lost, in the preset and in each scene, and only on a pedal that has the new levels
   const b = (l) => cat.blocks.findIndex((x) => x.label === l), a = b("AMP"), c = b("CAB"), n = info.nblk * info.npar, rec = 6 + n;
   const at = (version) => ({ ...cat, version }), old = at("0.21.0"), now = at("0.22.0"), twin = Math.round((14.53 + 2.75) / 0.3), v30 = cat.blocks[c].types.findIndex((t) => t.name === "4x12 V30");
-  ok(LEVEL_CHANGE.AMP.length === cat.blocks[a].types.length && v30 === 4 && layoutOf("0.18.1") === 100 && layoutOf("0.21.0") === 101 && layoutOf("0.22.0") === 102 && layoutOf(undefined) === 102,
+  ok(LEVEL_CHANGE.AMP.length === cat.blocks[a].types.length && v30 === 4 && layoutOf("0.18.1") === 100 && layoutOf("0.21.0") === 101 && layoutOf("0.22.0") === 102 && layoutOf("0.25.0") === 102 && layoutOf("0.26.0") === 103 && layoutOf(undefined) === 103,
     "levels: every amp has its change, and each firmware its layout");
   const p = clonePreset(q); delete p.sceneData; p.on = p.on.map(() => 0); p.type[a] = 0; p.type[c] = v30; p.patchVolume = 4;
   const go = (x, from = old, to = now) => presetFromJSON(presetToJSON(x, from, 0), to, q);
@@ -702,6 +702,28 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   const f = (version) => backupFile({ version, cat, slots: [{ slot: 0, saved: true, preset: p }] }).presets[0].v;
   ok(f("0.18.1") === 100 && f("0.21.0") === 101 && f("0.22.0") === 102 && storePlan("0.21.0", "0.22.0") === "convert" && storePlan("0.18.1", "0.22.0") === "convert" && storePlan("0.22.0", "0.22.1") === "keep"
     && storePlan("0.22.0", "0.21.0") === "none", "levels: a backup carries its firmware's layout, and an update from 0.21.0 converts");
+}
+{ // 0.26.0: seven effects are level-matched; a saved sound keeps its loudness by the block's own LEVEL, in each scene, and goes back on an older pedal
+  const b = (l) => cat.blocks.findIndex((x) => x.label === l), n = info.nblk * info.npar, rec = 6 + n, at = (version) => ({ ...cat, version }), old = at("0.25.0"), now = at("0.26.0");
+  ok(Object.entries(LEVEL_FIX).every(([l, t]) => Object.entries(t).every(([id, f]) => cat.blocks[b(l)].types[id]?.name === f.name && cat.blocks[b(l)].types[id].params[f.k]?.name === "LEVEL")),
+    "own levels: every entry names its type and that type's LEVEL");
+  const mk = (l, type, set) => { const p = clonePreset(q); delete p.sceneData; p.on = p.on.map(() => 0); p.on[b(l)] = 1; p.type[b(l)] = type; p.p[b(l)] = [...set]; return p; };
+  const go = (x, from = old, to = now, lev = false) => presetFromJSON(presetToJSON(x, from, 0), to, q, lev);
+  for (const [l, type, set, k, want] of [["DRV", 6, [50, 50, 50, 0, 0], 2, 62], ["DRV", 7, [50, 50, 50, 0, 0], 2, 41], ["DRV", 8, [50, 50, 50, 50, 0], 3, 32], ["DRV", 10, [50, 50, 50, 50, 50], 2, 63],
+    ["SFX", 21, [100, 0, 50, 50, 50], 4, 59], ["SYN", 53, [90, 35, 35, 50, 30], 4, 43], ["SYN", 53, [10, 35, 35, 50, 50], 4, 50], ["SYN", 54, [0, 25, 40, 50, 50], 4, 39], ["SYN", 54, [50, 25, 40, 50, 50], 4, 50], ["DRV", 5, [50, 50, 50, 0, 0], 2, 50]]) {
+    const p = mk(l, type, set), m = go(p), back = go(m.preset, now, old).preset.p[b(l)][k];
+    ok(m.preset.p[b(l)][k] === want && m.preset.patchVolume === p.patchVolume && m.warn.length === (want === set[k] ? 0 : 1) && Math.abs(back - set[k]) <= 1 && go(p, now, now).preset.p[b(l)][k] === set[k] && go(p, old, now, true).preset.p[b(l)][k] === set[k],
+      `own levels: ${l} ${cat.blocks[b(l)].types[type].name} LEVEL ${set[k]} becomes ${m.preset.p[b(l)][k]}, back ${back}, kept with the leveller on`);
+  }
+  ok(go(mk("SYN", 53, [90, 35, 35, 50, 80])).preset.p[b("SYN")][4] === 100 && /check its loudness/.test(go(mk("SYN", 53, [90, 35, 35, 50, 80])).warn[0]), "own levels: LEVEL stops at 100 and the note says so");
+  ok(go(mk("DRV", 6, [50, 50, 0, 0, 0])).preset.p[b("DRV")][2] === 0, "own levels: LEVEL 0 stays silent");
+  const p = mk("DRV", 6, [50, 50, 50, 0, 0]), d = new Array(31 + 2 * rec + 2 * info.nblk).fill(0), pv = 2 + b("DRV") * info.npar; d[0] = 1;
+  for (let s = 0; s < 2; s++) { d[31 + s * rec + pv + 2] = d[31 + s * rec + pv + 3] = 50; d[31 + (s + 1) * rec - 1] = 50; }
+  for (let k = 0; k < info.nblk; k++) d[31 + 2 * rec + k] = 0x7F;
+  d[31 + 2 * rec + info.nblk + b("DRV")] = 8;
+  p.sceneData = d;
+  const s = go(p).preset.sceneData;
+  ok(s[31 + pv + 2] === 62 && s[31 + rec + pv + 3] === 32 && s[31 + rec + pv + 2] === 50, "own levels: each scene by its own type");
 }
 // Patch volume is independent of the gate and is carried by wire and JSON.
 const volumeBefore = clonePreset((await ed.state()).preset);

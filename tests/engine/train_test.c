@@ -93,13 +93,13 @@ int main(void)
 
     {   /* 0.22.0: amps and cabs changed level, so what was learned of a sound with one is asked for again; every other sound keeps its correction */
         px_preset_t s; px_preset_factory(&s, 7); for (int b = 0; b < PX_NBLK; b++) s.on[b] = b == PX_B_DRIVE; s.valve_on = 0;
-        for (int w = 0; w < 3; w++) {
-            if (w) { s.on[PX_B_AMP] = w == 1; s.on[PX_B_CAB] = w == 2; }
+        for (int w = 0; w < 4; w++) {
+            if (w == 3) { s.on[PX_B_AMP] = s.on[PX_B_CAB] = 0; s.type[PX_B_DRIVE] = PX_DRV_MUFF; } else if (w) { s.on[PX_B_AMP] = w == 1; s.on[PX_B_CAB] = w == 2; }
             px_engine_init(&e2, SR); px_engine_set(&e2, &s);
             uint32_t h = 2166136261u;                      /* (the key as it was up to 0.21.0) */
             for (int i = 0; i < PX_NBLK; i++) { const int b = e2.ord[i]; if (!s.on[b]) continue;
                 h = (h ^ (uint32_t)b) * 16777619u; h = (h ^ s.type[b]) * 16777619u; for (int k = 0; k < PX_NPAR; k++) h = (h ^ s.p[b][k]) * 16777619u; }
-            CHECK((lm_key(&e2) == ((h ^ h >> 17) & 0x1FFFFu)) == !w, "%s: %s", w == 0 ? "a drive alone" : w == 1 ? "with an amp" : "with a cab", w ? "learned again after 0.21.0" : "its older correction is kept");
+            CHECK((lm_key(&e2) == ((h ^ h >> 17) & 0x1FFFFu)) == !w, "%s: %s", w == 0 ? "a drive alone" : w == 1 ? "with an amp" : w == 2 ? "with a cab" : "MUFF (0.26.0)", w ? "learned again" : "its older correction is kept");
         }
     }
     /* ---- what is learned, kept ---- */

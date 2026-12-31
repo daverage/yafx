@@ -46,6 +46,7 @@ static const float BS_CHIP_A[3][7] = {
     {0.707f, 0.5f, 0.236f, 0, 0.141f, 0.167f, 0},              /* pulse 25 % */
     {0.383f, 0.354f, 0.308f, 0.25f, 0.185f, 0.118f, 0}};       /* pulse 12.5 % */
 static inline int px_syn_bs(int t) { return t == PX_SYN_BS_ARCADE || t == PX_SYN_ENSEMBLE || t == PX_SYN_CHOIR; }
+/* 0.26.0: BRASS -1.4 dB, MIXTURE +1.2, BAGPIPES -6.1, so that the voices are as loud as each other (LEVEL_FIX in docs/pxedit.js) */
 /* ENSEMBLE's five voices, each with its own way to start, hold and shine: STRINGS a saw that swells in, behind a chorus; BRASS a drive and a filter that
  * bursts open on the pick and closes again; PIPE ranks that speak at once and stand still; MIXTURE the same organ with its
  * fifths and high ranks drawn; BAGPIPES a chanter of reed harmonics (a weak fundamental) over three drones that stay in A whatever is played. att: the shortest attack and what ATTACK adds (s) */
@@ -53,10 +54,10 @@ static inline int px_syn_bs(int t) { return t == PX_SYN_BS_ARCADE || t == PX_SYN
 #define BS_BAGPIPES 4
 static const struct { bs_voice v; float att0, att1, tone, chorus; } BS_ENS[BS_ENS_N] = {
     {{BS_PAD, 0, 0, {0.15f, 1.0f, 0.95f, 0.75f, 0.62f, 0.54f, 0.46f, 0.36f}, 1.0f}, 0.06f, 1.2f, 6500.0f, 0.85f},
-    {{BS_BRASS, 0, 0, {0.12f, 1.0f, 1.10f, 0.95f, 0.75f, 0.55f, 0.40f, 0.20f}, 0.60f}, 0.004f, 0.25f, 7000.0f, 0.0f},
+    {{BS_BRASS, 0, 0, {0.12f, 1.0f, 1.10f, 0.95f, 0.75f, 0.55f, 0.40f, 0.20f}, 0.511f}, 0.004f, 0.25f, 7000.0f, 0.0f},
     {{BS_PAD, 0, 0, {0.75f, 0.80f, 1.00f, 0.0f, 0.95f, 0.0f, 0.0f, 0.70f}, 0.62f}, 0.003f, 0.5f, 5000.0f, 0.0f},
-    {{BS_PAD, 0, 0, {0.50f, 0.70f, 0.60f, 0.50f, 0.60f, 0.40f, 0.30f, 0.45f}, 0.62f}, 0.003f, 0.5f, 7000.0f, 0.0f},
-    {{BS_PAD, 0, 0, {0.0f, 0.45f, 1.00f, 1.50f, 1.60f, 1.40f, 1.00f, 0.80f}, 0.56f}, 0.002f, 0.25f, 7000.0f, 0.0f},
+    {{BS_PAD, 0, 0, {0.50f, 0.70f, 0.60f, 0.50f, 0.60f, 0.40f, 0.30f, 0.45f}, 0.712f}, 0.003f, 0.5f, 7000.0f, 0.0f},
+    {{BS_PAD, 0, 0, {0.0f, 0.45f, 1.00f, 1.50f, 1.60f, 1.40f, 1.00f, 0.80f}, 0.2775f}, 0.002f, 0.25f, 7000.0f, 0.0f},
 };
 static const bs_voice BS_CHOIR_V = {BS_PAD, 0, 1, {0.12f, 1.0f, 1.30f, 1.30f, 1.30f, 1.30f, 1.30f, 1.30f}, 0.52f};
 /* CHOIR's vowels, dark to bright, so that VOWEL moves through them as a mouth does: the first three formants (Hz, an adult's), and their levels */
@@ -67,6 +68,9 @@ static const float BS_VOWEL2[5][6] = {
     {530, 1850, 2600, 1.0f, 1.40f, 0.80f},   /* EH */
     {290, 2250, 3000, 1.0f, 1.80f, 1.50f},   /* EE */
 };
+
+/* 0.26.0: what makes every vowel as loud as AH, dB at VOWEL 0, 12.5 .. 100 (LEVEL_FIX in docs/pxedit.js has the same numbers) */
+static const float BS_VOWEL_DB[9] = {4.2f, 3.2f, 0.7f, -0.4f, 0.0f, -1.3f, -1.6f, -2.2f, -2.4f};
 
 /* the bank at 11.025 kHz: PADS mix the drawbars; LEADS pick the lowest band and measure its phase step */
 #if BS_FINE
@@ -436,6 +440,7 @@ static void bs_setup(px_engine *e, int t, const uint8_t *q)
                 bq_bandpass(&b->cf[j], erb_rate, a[j] + (z[j] - a[j]) * vf, Q[j]);
                 b->cfg[j] = a[3 + j] + (z[3 + j] - a[3 + j]) * vf;
             }
+            { const float d = 8.0f * k0; const int i = d >= 7.999f ? 7 : (int)d; b->lvl *= db2lin(BS_VOWEL_DB[i] + (BS_VOWEL_DB[i + 1] - BS_VOWEL_DB[i]) * (d - (float)i)); }
             b->plain = 0.03f; b->tone_hz = 7000.0f; b->chorus = 0.6f;
         }
     }

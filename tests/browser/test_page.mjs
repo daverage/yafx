@@ -21,7 +21,7 @@ cpSync(join(ROOT, "docs"), SITE, { recursive: true });
 cpSync(join(FIX, "firmware"), join(SITE, "firmware"), { recursive: true });
 { // the fixture packages keep the older numeric identities (PocketX_924); the installer's manifest needs an "X.Y.Z" version
   const mf = join(SITE, "firmware", "manifest.json");
-  writeFileSync(mf, JSON.stringify({ ...JSON.parse(readFileSync(mf, "utf8")), version: "0.25.0" }, null, 2));
+  writeFileSync(mf, JSON.stringify({ ...JSON.parse(readFileSync(mf, "utf8")), version: "0.26.0" }, null, 2));
 }
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css", ".md": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".fwsc": "application/octet-stream" };
@@ -84,19 +84,19 @@ let failed = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(64)} ${c ? "ok" : "FAIL"}`); if (!c) failed++; };
 {
   const latest = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_0.25.0`, file: `${model}_0.25.0.fwsc` }));
-  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: "0.25.0", packages } }));
+  const packages = ["PocketX", "BlackBox"].map((model) => ({ model, product: `${model}_0.26.0`, file: `${model}_0.26.0.fwsc` }));
+  await latest.route("**/firmware/manifest.json", (route) => route.fulfill({ json: { version: "0.26.0", packages } }));
   await latest.goto(url + "install.html");
-  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v0.25.0");
-  ok(await latest.isVisible("#whatsnew"), "0.25.0 shows its notes");
+  await latest.waitForFunction(() => document.getElementById("pkgver").textContent === "v0.26.0");
+  ok(await latest.isVisible("#whatsnew"), "0.26.0 shows its notes");
   await latest.click("#pkgfiles summary");
   const downloads = await latest.locator("#pkgdownloads a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  ok(downloads.join() === "firmware/PocketX_0.25.0.fwsc,firmware/BlackBox_0.25.0.fwsc", "downloads follow both model entries in the manifest");
+  ok(downloads.join() === "firmware/PocketX_0.26.0.fwsc,firmware/BlackBox_0.26.0.fwsc", "downloads follow both model entries in the manifest");
   const notes = await latest.request.get(url + "CHANGELOG.md");
-  ok(notes.ok() && (await notes.text()).includes("YAFX 0.25.0"), "the 0.25.0 release notes are available");
+  ok(notes.ok() && (await notes.text()).includes("YAFX 0.26.0"), "the 0.26.0 release notes are available");
   ok(await latest.locator(".top .wordmark").isVisible(), "installer uses the shared YAFX navigation");
   ok(await latest.locator("body").evaluate(el => getComputedStyle(el).backgroundColor) === "rgb(16, 20, 24)", "installer uses the shared dark palette");
-  await latest.screenshot({ path: join(OUT, "page_0.25.0.png"), fullPage: true });
+  await latest.screenshot({ path: join(OUT, "page_0.26.0.png"), fullPage: true });
   await latest.goto(url);
   ok(await latest.getByRole("heading", {name:/Small pedal/}).isVisible(), "YAFX product homepage is accessible");
   ok(await latest.getByRole("link", {name:"Install YAFX"}).getAttribute("href")==="install.html", "homepage links to installer");

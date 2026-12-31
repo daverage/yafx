@@ -128,6 +128,8 @@ static uint32_t lm_key(const px_engine *e)             /* the sound: the blocks 
         if (!p->on[b]) continue;
         LM_H(b); LM_H(p->type[b]);
         if (b == PX_B_AMP || b == PX_B_CAB) LM_H(22);   /* 0.22.0: their trims changed (px_trim.h): what was learned before no longer fits, so these sounds are measured again */
+        if ((b == PX_B_DRIVE && (p->type[b] == PX_DRV_KLON || p->type[b] == PX_DRV_M77 || p->type[b] == PX_DRV_HM2 || p->type[b] == PX_DRV_MUFF)) ||
+            (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) || (b == PX_B_SYN && (p->type[b] == PX_SYN_ENSEMBLE || p->type[b] == PX_SYN_CHOIR))) LM_H(26);   /* 0.26.0: theirs too */
         for (int k = 0; k < PX_NPAR; k++) LM_H(p->p[b][k]);
     }
     if (p->valve_on) { LM_H(255); LM_H(p->valve_drive); LM_H(p->valve_level); }

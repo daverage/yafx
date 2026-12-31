@@ -4,6 +4,15 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.26.0
+
+- **Seven effects now match the guitar's loudness.** Every effect type was measured on the five bundled loops, and these were corrected: **SWEDE HM-2** (3.9 dB louder), **M77 OD** (1.7 louder), **KLON** (1.9 quieter), **MUFF** (2.0 quieter) and **ACOUSTIC SIM** (2.1 quieter).
+- **The voices of ENSEMBLE and the vowels of CHOIR match each other.** Bagpipes are 6.1 dB quieter, Brass 1.4 quieter and Mixture 1.2 louder; Strings and Pipe are as they were. CHOIR goes from OO to EE without getting louder: OO is 4.2 dB louder, EE 2.4 quieter, AH as it was.
+- **Your saved presets keep their sound.** The web installer, and the editor's import of an older file, move the **LEVEL** of these effects the other way, in every scene, and list what changed. A drive then still pushes the amp behind it as before. A LEVEL that reaches 100 is marked: check its loudness. **With the Leveller on they leave LEVEL alone,** and the Leveller measures those sounds again, once, as you play them.
+- **Not converted:** a value that a footswitch or a MIDI controller sets for one of these LEVELs, and a KLON, M77 OD, SWEDE HM-2 or MUFF brought back by **Unfreeze** from an amp frozen before this version. **An update with the command-line flasher converts nothing:** make a backup in the editor first and import it afterwards.
+- Every other effect, and every factory preset, sounds bit for bit as in 0.25.0.
+- **Not tested on a real pedal yet:** the levels were measured on a computer, and nobody has judged them by ear. Back up your presets in the web editor before you update.
+
 ## YAFX 0.25.0
 
 - **SYNTH NOISE: MONO SYNTH ignores your guitar's own hum.** Loud single-coil hum could start notes on MONO SYNTH, or hold one after you had stopped. On the pedal's GLOBAL page (**SYNTH NOISE: LEARN**) or in the editor's Global settings, mute the strings and let the pedal listen for about 3 seconds. MONO SYNTH then starts a note only above that noise. Your guitar's sound is not touched, and no other effect uses it. In computer tests with steady hum at -54 dB, false notes went from sounding all the time to none; played notes ended 3 to 30 % sooner over that hum. It is off until you use it, and the sound is then bit for bit that of 0.24.0. [How to use it](SOUNDS-AND-CONTROLS.md#synth-noise)

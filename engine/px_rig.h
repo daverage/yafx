@@ -48,7 +48,7 @@ static const rig_drv RIG_DRV[RIG_DRV_N] = {
     {"M77 OD", L3(R_DRIVE, R_TONE, R_LEVEL), {10.0f, 1111.0f, 0.0f, 0.0f, 0.0f, 7.0f, 39.88f, 67.88f, CL_ASYM, TM_LP, 1249.0f, 4995.0f, 0.0f, 0.0f, 0.09043f, 0.06363f, 0.0f}},  /* Tudor N MXR M77 Custom Badass Modified OD Tone@6.5_Output@10 */
     {"SWEDE HM-2", L4(R_DIST, R_LOW, R_HIGH, R_LEVEL), {49.27f, 0.0f, 0.0f, 0.0f, 0.0f, 7.0f, 36.83f, 61.83f, CL_HARD, TM_HM2, 100.1f, 1265.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f}},  /* Peter N HM-2_SWEDE_Std_ESR-0.0034 */
 };
-static const float RIG_DRV_TRIM[RIG_DRV_N] = {0.064f, 0.102f, 0.071f, 0.032f}, RIG_DRV_DB[RIG_DRV_N] = {-9.03f, -5.23f, -11.89f, -12.62f};
+static const float RIG_DRV_TRIM[RIG_DRV_N] = {0.064f, 0.102f, 0.071f, 0.032f}, RIG_DRV_DB[RIG_DRV_N] = {-9.03f, -7.16f, -10.15f, -8.73f};   /* 0.26.0: KLON -1.93, M77 OD +1.74, SWEDE HM-2 +3.89: as loud as the guitar (LEVEL_FIX in docs/pxedit.js) */
 static inline int rig_drive(int t) { return t >= PX_DRV_TS9 && t <= PX_DRV_HM2; }
 static float role_val(const rig_drv *d, const uint8_t *q, int role, float def)
 {
