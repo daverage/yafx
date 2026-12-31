@@ -234,7 +234,7 @@ Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge
 
 **Over USB** (the reference way): connect the pedal with a USB-C cable that carries data.
 
-**Over Bluetooth** (alpha, since 0.19.7): set **BLUETOOTH** to ON on the pedal's MIDI page, save and power-cycle, then press **Connect over Bluetooth** in the editor and pick YAFX. On a Mac you can also pair the pedal in Audio MIDI Setup and use the ordinary Connect. Bluetooth has no pairing, so anyone in range could change your presets while it is on: turn it off when you are done. The firmware cannot be updated over Bluetooth, and the first read of the effects takes several seconds. Details: [MIDI.md](MIDI.md#web-editor-over-bluetooth-0197-untested-on-hardware).
+**Over Bluetooth** (alpha, since 0.19.7): set **BLUETOOTH** to ON on the pedal's MIDI page, save and power-cycle, then press **Connect over Bluetooth** in the editor and pick YAFX. On a Mac you can also pair the pedal in Audio MIDI Setup and use the ordinary Connect. Bluetooth has no pairing, so anyone in range could change your presets while it is on: turn it off when you are done. The firmware cannot be updated over Bluetooth, and the first read of the effects takes several seconds. Details: [MIDI.md](MIDI.md#web-editor-over-bluetooth-0197).
 
 **As an app:** Chrome and Edge offer **Install app** in the editor's header. Installed, the editor opens full screen from your home screen or Start menu, and loads without a network (it still needs the pedal to show anything).
 

@@ -1,6 +1,6 @@
 # YAFX work packages
 
-**0.19.14 maintenance freeze.** New features and speculative optimisations are parked, except the [DSP optimisation sprint](research/DSP-OPTIMISATION-SPRINT.md) the owner opened on 2026-12-28. The summary supersedes the original plans and dated trial notes below. The browser editor over Bluetooth shipped in 0.19.7 as an alpha. USB remains the reference. Phone reliability, listening checks, nonlinear effect reamp accuracy and Pocket X hardware verification remain open.
+**0.19.14 maintenance freeze.** New features and speculative optimisations are parked, except the [DSP optimisation sprint](research/DSP-OPTIMISATION-SPRINT.md) the owner opened on 2026-12-28. The summary supersedes the original plans and dated trial notes below. The browser editor over Bluetooth shipped in 0.19.7 as an alpha and is confirmed working on a pedal. USB remains the reference. Phone reliability, listening checks, nonlinear effect reamp accuracy and Pocket X hardware verification remain open.
 
 Design spec and progress record for the next stretch of work after 0.18.1 (`0b481b0`). Derived from the review in [REVIEWS.md](research/REVIEWS.md), checked against the source, [RANKED-UPDATES.md](RANKED-UPDATES.md) (tickets 1 to 41) and the hardware findings recorded so far.
 

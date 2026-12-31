@@ -171,9 +171,9 @@ and the pedal's state; `firmware/ui.h` has the MIDI page; `firmware/px_store.h` 
 2. On macOS, open Audio MIDI Setup, show MIDI Studio, and open Bluetooth Configuration. Connect to **YAFX-XXXX**. The suffix distinguishes pedals.
 3. Select the Bluetooth MIDI output in your DAW or MIDI utility. Set the pedal to **OMNI** or match the sender's channel. Return to the preset screen and send Program Change or Control Change using the map above.
 
-Program Change and Control Change reception was tested on a BlackBox with a Mac. The pedal advertises as a BLE MIDI peripheral. A foot controller that also acts as a peripheral requires a host to connect and route MIDI between them. Direct controller compatibility and Pocket X operation are unverified. Bluetooth audio and MIDI transmission to other devices are outside the alpha. The USB connection continues to support the editor, USB MIDI and firmware updates.
+Program Change and Control Change reception was tested on a BlackBox with a Mac. The pedal advertises as a BLE MIDI peripheral. A foot controller that also acts as a peripheral requires a host to connect and route MIDI between them. Direct controller compatibility and Pocket X operation are unverified. Bluetooth audio and MIDI transmission to other devices are outside the alpha. The web editor also works over Bluetooth (below). USB MIDI, audio and firmware updates still use the USB connection.
 
-### Web editor over Bluetooth (0.19.7, untested on hardware)
+### Web editor over Bluetooth (0.19.7)
 
 1. Set **BLUETOOTH** to **ON** on the MIDI page, save and power-cycle, as above.
 2. Open [the editor](https://daverage.github.io/yafx/editor.html) in Chrome or Edge on a computer or an Android phone and press **Connect over Bluetooth**; pick **YAFX-XXXX**. (On a Mac you can instead pair the pedal in Audio MIDI Setup and press **Connect**.)

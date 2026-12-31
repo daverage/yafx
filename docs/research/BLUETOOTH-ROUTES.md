@@ -71,7 +71,7 @@ The standard package includes Bluetooth MIDI input in alpha. The radio starts of
 
 ### 0.19.7 status
 
-The editor's SysEx now runs both ways over the BLE-MIDI link (`firmware/px_ble_ed.h`; web side `docs/pxble.js`, Web Bluetooth). Host tests cover the codec round trip and the editor against a simulated pedal; it has not been run on a pedal. The update protocol is excluded from the radio path by design.
+The editor's SysEx now runs both ways over the BLE-MIDI link (`firmware/px_ble_ed.h`; web side `docs/pxble.js`, Web Bluetooth). Host tests cover the codec round trip and the editor against a simulated pedal; the owner has since confirmed it works on a pedal. The update protocol is excluded from the radio path by design.
 
 ### Step 3, as built (2026-12-11)
 
