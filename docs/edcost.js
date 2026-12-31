@@ -10,7 +10,7 @@ export const LOAD_LIMIT = 85;          // where the pedal sheds a block
 export const WARN_AT = 74;
 
 // a reading to judge by: the PING, and the sound it was taken with. shed: the blocks the pedal had switched off for the load
-export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], order: [...(preset.order || [])], rtSplit: preset.rtSplit || 0, rtMerge: preset.rtMerge || 0, valveOn: !!preset.valveOn, shed: [...shed], c1: ping.c1 !== false, fast: !!ping.fast });
+export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], order: [...(preset.order || [])], rtSplit: preset.rtSplit || 0, rtMerge: preset.rtMerge || 0, valveOn: !!preset.valveOn, shed: [...shed], c1: ping.c1 !== false, fast: !!ping.fast, out: ping.profOut });
 // the table's figures are at 360 MHz: what they come to on a pedal that runs at 396 (CLOCK SPEED; x: a reading or a PING)
 export const clockScale = (x) => (x && x.fast ? 360 / 396 : 1);
 
@@ -105,13 +105,13 @@ export function loadWith(r, blocks, preset, b, type, cost) {
   return Math.max(0, others + cost + (relief(blocks, now) - relief(blocks, then)) * clockScale(r));
 }
 // the load once `gone` (blocks, the amp among them) and the Valve, when it goes in too, are one frozen amp of that many stages: everything that stays, as it
-// costs now, and the amp. Added up, not taken off the reading: a NAM's load is already evened out over both cores. On the pedal (2026-12-30,
-// 21 chains with a cab): 33 and 36 to 37 % measured, 33 and 37 % by this
-const FROZEN_COST = { 3: 21.8, 4: 25.6 }, LIVE_VALVE = 5;
+// costs now, and the amp. Added up, not taken off the reading: a NAM's load is already evened out over both cores. The table's idle has the
+// Leveller on; what the pedal's output stage really takes is in the reading (0.7 % with it off). On the pedal (2026-12-30, 21 chains with a cab, Leveller off): 0.3 points high
+const FROZEN_COST = { 3: 24, 4: 27.8 }, LIVE_VALVE = 5, OUT_IN_IDLE = 2.6;
 export function frozenLoad(r, blocks, preset, gone, valveGoes, stages) {
   const k = clockScale(r), amp = blocks.findIndex((B) => B.label === "AMP"), like = blocks[amp].types.findIndex((t) => t.name === (stages === 3 ? "JCM900" : "5150"));
   const then = { ...preset, valveOn: preset.valveOn && !valveGoes, on: preset.on.map((v, b) => (b === amp ? 1 : gone.includes(b) ? 0 : v)), type: preset.type.map((t, b) => (b === amp ? like : t)) };
   const rest = then.on.reduce((a, v, b) => a + (v && b !== amp && blocks[b] ? ownCost(r, blocks, preset, b) : 0), 0);
-  return rest + k * (COST_MEASURED.idle + FROZEN_COST[stages] + (then.valveOn ? LIVE_VALVE : 0) - (r.c1 ? relief(blocks, then) : 0));
+  return rest + (r.out == null ? 0 : r.out - k * OUT_IN_IDLE) + k * (COST_MEASURED.idle + FROZEN_COST[stages] + (then.valveOn ? LIVE_VALVE : 0) - (r.c1 ? relief(blocks, then) : 0));
 }
 export const pct = (v) => (v > 0 && v < 1 ? "under 1%" : `${Math.round(v)}%`);

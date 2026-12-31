@@ -101,7 +101,7 @@ Loops at a hot level, tone by 21 bands. SUPER59 at full volume is worse than the
 - `docs/pxfreezerun.js`: a shorter recipe for the browser, on two kinds of audio (`docs/freeze_di.wav`, the owner's recordings in it with their leave). 96 to 155 s a chain with 14 workers on an M5 Pro; no slower computer timed.
 - EQ error on the owner's test set, mean of five chains: hand-picked on the pedal 0.64, `best.py` 0.68, browser 0.74 dB. SUPER59: 0.98, 1.10, 1.20.
 - The matrix J J' must be summed in double precision: in single it is 0.2 % off and the steps go wrong.
-- The load shown for after (`edcost.js` frozenLoad) was 2.2 points above the pedal on average over 21 chains (2.9 at most); its two figures were lowered by 2.2 to match.
+- The load shown for after (`edcost.js` frozenLoad) was 2.2 points above the pedal on average over 21 chains (2.9 at most). The cause was the Leveller, off in that test and worth 2 points: the estimate now counts what the pedal says its output stage takes, and is right with it on or off.
 - Scenes: every scene that plays the very same chain changes, the others keep their own sound.
 
 **The triode curve and the bias shift, tried (2026-12-31, host): no gain.** The three weakest NAM chains refitted (`freeze.py --halve`, from the loops) with the engine's curve changed for the fit only. EQ error on the owner's test set, rms dB:
