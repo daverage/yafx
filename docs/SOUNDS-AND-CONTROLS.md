@@ -15,7 +15,7 @@ Each block stores its effect model, on/off state and up to five parameters. The 
 semitones, gain in dB, frequency or an effect-specific setting.
 
 ### Parallel paths (v0.19.0)
-**Patch settings → Paths** switches parallel routing on: ROUTING, the level of PATH A and PATH B, SPLIT (after which block the chain divides) and MERGE (where the paths join). An effect between them has a PATH row after its settings (A or B). A footswitch gesture can mute path A or B, or swap them. Factory presets 27 to 29 use it. See the [manual](MANUAL.md#6-scenes-paths-and-patch-volume).
+**Patch settings → Paths** switches parallel routing on: ROUTING, the level of PATH A and PATH B, SPLIT (after which block the chain divides) and MERGE (where the paths join). An effect between them has a PATH row after its settings (A or B). A footswitch gesture can mute path A or B, or swap them. Factory presets 27 to 29 use it. See the [manual](MANUAL.md#6-scenes-paths-and-patch-volume). Since 0.23.0 switching paths on costs next to nothing by itself.
 
 ### SYN — waveform-following synths
 Play these voices from a normal guitar. The bank synths shape the guitar’s harmonics to follow picks,
@@ -98,7 +98,7 @@ These blocks, and the drives TS9, KLON, M77 OD and SWEDE HM-2, are the original 
 
 **Changes from the original:** AMP and CAB settings glide over 23 ms, because a footswitch can now move a setting from end to end at once. At rest the sound is the same.
 
-**Processor load** of these blocks, each alone, measured on a BlackBox: the drives 10 to 11 %, TWIN 16, AC15 TB, JCM900 and SHIRLEY 28, the other modelled amps 33 to 34, NAM 45 (55 with parallel paths), the cabs 5 to 6, the delays 3 to 5, the reverbs 9 to 13. Their settings hardly change it.
+**Processor load** of these blocks, each alone, measured on a BlackBox: the drives 10 to 11 %, TWIN 16, AC15 TB, JCM900 and SHIRLEY 28, the other modelled amps 33 to 34, NAM 45, the cabs 5 to 6, the delays 3 to 5, the reverbs 9 to 13. Their settings hardly change it.
 
 ### AMP — 8 amps, fitted to captures of the real ones (GAIN, BASS, MID, TREBLE, PRESENCE)
 Each amp is fitted by computer to a capture of the real amp . With the knobs at noon it sounds like the capture.

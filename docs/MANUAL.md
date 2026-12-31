@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.22.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.23.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -182,6 +182,8 @@ Normally the chain is one line: every effect feeds the next. With paths switched
 
 The **Parallel routing** switch and the **Path A** and **Path B** levels (with each path's share of the DSP) are beside the chain, under Patch volume.
 
+Switching paths on costs almost nothing by itself; each effect you add costs its own load. The pedal's second core takes over the amp, cab, delay, reverb, modulation and EQ at the end of each path. An effect of another kind behind the amp on the same path, or after the merge, keeps that amp on the first core, so a heavy preset runs lighter with its drives and octaves in front of the amp.
+
 ## 7 Valve input
 
 ![The Valve page](manual/07-valve.png)
@@ -261,7 +263,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 |---|---|
 | Clicks or the page turns red | The overload guard acted. Switch off a heavy effect (check the DSP meter), or choose a lighter model |
 | Sound is quiet or loud after loading a preset | Patch volume (Patch page), or the Leveller in Global |
-| A preset with an amp or a cab is much quieter after updating to 0.22.0 or later | Amps and cabs now keep the guitar's loudness. The web installer and the editor's import raise the Patch volume of your older presets to match (with the Leveller on they do not: play each sound for a few seconds and it is levelled again); after another kind of update, import your backup file in the editor or raise Patch volume yourself |
+| A preset with an amp or a cab is much quieter after updating to 0.23.0 or later | Amps and cabs now keep the guitar's loudness. The web installer and the editor's import raise the Patch volume of your older presets to match (with the Leveller on they do not: play each sound for a few seconds and it is levelled again); after another kind of update, import your backup file in the editor or raise Patch volume yourself |
 | Hiss between notes | Gate block: NOISE SUPPRESSOR or TIGHT GATE; Global → Hum filter |
 | The pedal does not appear in the editor or installer | Use Chrome or Edge, close other tabs using it, replug the USB-C cable |
 | The editor does not find the pedal over Bluetooth | BLUETOOTH must be ON on the MIDI page and the pedal power-cycled; use Chrome or Edge (not Safari or an iPhone); the pedal may need to be unpaired in the computer's Bluetooth settings first |
@@ -419,7 +421,7 @@ With scenes on, every scene that plays the same chain changes; a scene that play
 
 The frozen amp belongs to the patch. It takes no capture slot, and it is saved, copied, exported and backed up with the patch. The pedal holds 60 different ones; copies of a patch share one. On the pedal, Frozen is in the list of amps only while the patch has one: if you turn to another amp you can turn back until you load another preset.
 
-**Unfreeze** brings the original blocks back, from any browser. The gate, the cab and anything after the amp stay live, and so does a Fuzz Face, because it does not freeze well. Parallel paths cannot be frozen. Changing Gain, Bass, Mid and Treble works on the frozen sound: Gain at 0 dB and the others at 50 are as it was frozen. If the original was one of your own captures, keep that capture on the pedal: Unfreeze goes back to its slot. Freezing needs firmware newer than 0.22.0. The frozen amps use the flash area where OpenPocket kept its cabinet IRs, so the first one you keep starts to overwrite any left there.
+**Unfreeze** brings the original blocks back, from any browser. The gate, the cab and anything after the amp stay live, and so does a Fuzz Face, because it does not freeze well. Parallel paths cannot be frozen. Changing Gain, Bass, Mid and Treble works on the frozen sound: Gain at 0 dB and the others at 50 are as it was frozen. If the original was one of your own captures, keep that capture on the pedal: Unfreeze goes back to its slot. Freezing needs firmware 0.23.0 or later. The frozen amps use the flash area where OpenPocket kept its cabinet IRs, so the first one you keep starts to overwrite any left there.
 
 ### Cab (CAB)
 

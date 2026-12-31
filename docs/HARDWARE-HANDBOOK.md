@@ -95,13 +95,13 @@ firmware read in three passes), `docs/NAM.md` (the fixed-point network), `docs/R
      `lw_job` in `firmware/px_audio.h`). CPU0 runs the first layers of this block, hands it over and plays the block
      before (64 frames, 1.45 ms). CPU1 runs the other layers across the interrupts, and takes the octave and synth
      banks' shares between two layers. The layers are balanced again every 8 blocks. Output equal to one core's bit for
-     bit (`tests/engine/nam_pipe_test.c`). Not used with parallel paths: the other path would have to be as late. The
+     bit (`tests/engine/nam_pipe_test.c`). With the NAM on a parallel path the other path is made one block late as well (0.23.0). The
      queue and the output blocks (4,728 B) come out of the delay line: 0.31 s at most with NAM, 2.0 s without.
   6. **YAFX, branch `full-pedal`: the end of the chain one block late** (`engine/px_tail.h`), for an octave or a synth
      before a modelled amp, cab, delay or reverb. CPU0 swaps its 64 samples with the block before and goes on; CPU1 runs
      the rest and takes the banks' shares between two blocks of it. The octave's bands (`px_wp4_m`) then even out the two
      cores' whole work: POLY OCTAVE + 5150 + CAB + DLY + HALL went from 77 % on CPU1 and 40 on CPU0 to 56 on both.
-     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`. Since 0.21.0 a chain with no
+     Settings change only while no tail runs (`tail_join`). Tested by `tests/engine/tail_test.c`. Since 0.23.0 the end of each parallel path and the merge go over with it. Since 0.21.0 a chain with no
      octave or synth does it too when its blocks add up to about half a core (`tail_heavy`, from a fixed table of costs).
 - **Lesson from pattern 6 (measured as a defect):** a worker that serves two queues must not look into one whose memory
   has gone to somebody else. NAM's unfinished blocks stayed queued when an amp took its place, CPU1 ran them out of the

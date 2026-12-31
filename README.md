@@ -28,6 +28,7 @@ Parallel routing splits the chain into two paths, A and B, that run side by side
 | Guitar synthesis | Waveform-following organs, strings, choir, brass and arcade sounds; Mono Synth for single notes |
 | Amps & cabinets | Eight modelled amps, seven cabinets, and NAM with 12 built-in models and 11 slots for your own captures |
 | Drives & boosts | Seven boost/preamp models, independent Valve stage, Fuzz Face, Poly Oct Fuzz, Acoustic Drive, TS9, Klon, M77 OD, Swede HM-2, Rodent, Muff, Brit Crunch and Monarch |
+| Freeze | The editor turns a drive and its amp into one lighter fitted amp, so more effects fit beside it |
 | Delay & reverb | Eight delays and eight reverbs |
 | Creative effects | Acoustic simulation, Talk Box, modulation, filters, compression, EQ and noise suppression |
 | Live performance | Patch, Stomp and Scene modes; configurable gestures; Leveller, global EQ, input high-pass and limiter |
@@ -46,7 +47,7 @@ Use YAFX with your own amplifier, modeller or pedalboard, or straight into a PA 
 
 Use the installer or [latest release](https://github.com/daverage/yafx/releases/latest) to select the matching package.
 
-**Status.** After 0.22.0 the work is on processor load, memory and reliability ([plan](docs/research/OPTIMISATION-PLAN.md)). See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
+**Status.** After 0.23.0 the work is on processor load, memory and reliability ([plan](docs/research/OPTIMISATION-PLAN.md)). See the [verification record](docs/WORK-PACKAGES.md) for hardware coverage.
 
 **Known limits.** Development and timing checks use a BlackBox. Pocket X hardware remains unverified, so it runs at 360 MHz there and at 396 MHz on a BlackBox. [Reports are welcome](https://github.com/daverage/yafx/issues). Bluetooth MIDI (Program/Control Change in, and the web editor) is in alpha and off by default. On BlackBox it has been tested with a Mac sending Program Change and Control Change. The web editor over Bluetooth is new and untested on hardware; USB remains the reference for editing and audio. [Bluetooth MIDI setup](docs/MIDI.md#bluetooth-midi-alpha).
 
@@ -103,4 +104,4 @@ Research notes and prototypes removed in the v111 cleanup are preserved at `arch
 
 YAFX builds on [isod89's original OpenPocket](https://github.com/isod89/openpocket). The new identity preserves the project history, versioning, existing identifiers, copyright notices and credits.
 
-GPL-3.0-only. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Barlow and Inter are OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.
+GPL-3.0-only, with two drives (Brit Crunch, Monarch) under AGPL-3.0. Board support and loader are MPL-2.0 (felucca-bsp), JieLi SDK files are Apache-2.0, Barlow and Inter are OFL 1.1, and the documentation renderer (Showdown) is MIT. See [NOTICE.md](NOTICE.md). Independent of Donner and M-VAVE.

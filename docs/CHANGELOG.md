@@ -4,13 +4,25 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
-## YAFX 0.22.0
+## YAFX 0.23.0
 
+0.22.0 was never published: its level-matched amps and cabs are part of this release.
+
+- **Freeze: a drive and its amp as one.** The web editor can turn the amp, with the Valve, boost, drive and EQ right in front of it, into one fitted amp that takes less of the processor. It works for NAM amps too, and still cleans up with the guitar's volume. The fit runs in your browser and takes a couple of minutes on a fast computer; you compare it with the original before you keep it, and **Unfreeze** brings the original back. Over 21 chains measured on a BlackBox the mean load fell from 45.9 to 36.1 %, with the tone 0.64 dB off on average. A frozen amp belongs to its preset and is saved, copied, exported and backed up with it; the pedal holds 60. Parallel paths cannot be frozen, and a Fuzz Face stays live. [How to use it](MANUAL.md#amp-amp)
+- **Four new drives**, ported from open-source projects: **RODENT** (RAT style; silicon, LED or germanium diodes), **MUFF** (Big Muff style; Triangle, Ram's Head and Russian), **BRIT CRUNCH** (Marshall style crunch in a box) and **MONARCH** (King of Tone style; boost, overdrive or distortion). Measured on a BlackBox they take 11, 13, 16 and 19 % load. Thanks to accraze, Jatin Chowdhury (BYOD), Victor Costa (Timbrex) and tehguitarist (Monarch of Tone): see [NOTICE.md](https://github.com/daverage/yafx/blob/main/NOTICE.md).
+- **New FOOT WAH** in the Filter block: a wah for a momentary footswitch. Press and it sweeps up to the toe, let go and it sweeps back and switches itself off. GLIDE sets the time of the sweep, AUTO OFF how long it waits. It takes about 2 % load. [Setting it up](MANUAL.md#5-footswitches)
+- **Parallel paths no longer cost extra.** Switching paths on used to bring the amp, cab, delay and reverb back to the first core, before you had put anything on path B. They now stay on the second core, and NAM keeps its split over both. Load on a BlackBox with paths off / on: TS9 + 5150 + Cab + Delay + Reverb 41 / 41 % (on was 55), Poly Octave + 5150 + Cab 40 / 40 (79), NAM + Cab + Delay + Reverb 51 / 51 (69). **Presets with paths and a heavy chain or NAM now have the same 1.5 ms of added latency as without paths.**
 - **Amps and cabs keep the guitar's loudness.** Switching on an amp came in 11 to 16 dB louder than the guitar, and NAM 8 to 12 dB. Every amp at GAIN 50 now averages level with the dry guitar over the bundled loops, and an amp with a cab stays within about 0.8 dB. NAM models differ from each other by up to about 2 dB. A high-gain amp compresses, so with soft playing it still comes out louder than the guitar alone.
 - **Your saved presets are matched to it.** The web installer, and the editor's import of an older file, raise the patch volume of presets that have an amp or a cab on, in every scene, and list what changed. **With the Leveller on they leave the volume alone,** because the Leveller sets the loudness itself; it measures sounds with an amp or a cab again, once, as you play them. A preset that reaches the +15 dB limit is marked: check its loudness. With parallel paths the whole preset is raised: check the balance of Path A and Path B. **An update with the command-line flasher does not do this:** make a backup in the editor first and import it afterwards.
 - The factory presets SURF TWIN, FEEDBACK LEAD, NAM CLEAN and NAM LEAD were levelled again for it.
-- Every other effect sounds bit for bit the same. Controls, MIDI and the editor protocol (27) are unchanged. Preset files are now marked 102.
-- **Not tested on a Pocket X.**
+- **NOISE GATE no longer crackles** as a low note dies away: it closes 3 dB under THRESH instead of 1, and holds for 50 ms. Presets that use it may close slightly later.
+- **A setting changed by a footswitch shows on screen.** The effect's page, its tile, Valve and the patch volume show the value the switch has set, on the pedal and in the web editor. Change it by hand and it goes on from there.
+- Fixed in the web editor: sliders whose filled part did not match their value.
+- The web editor's load estimate follows frozen amps, parallel paths and the Leveller.
+- **MIDI: the model numbers of the Drive and Filter blocks have moved**, because both have new models. If a controller chooses a drive or a filter model by Control Change, set it again from the [MIDI guide](MIDI.md).
+- Apart from the amps, the cabs and NOISE GATE, the effects you had sound bit for bit the same. The editor protocol is 28.
+- **Licence:** BRIT CRUNCH and MONARCH are AGPL-3.0, the rest of YAFX is GPL-3.0 with the parts named in NOTICE.md. A firmware built with them carries both licences.
+- Tested on one BlackBox. **Not tested on a Pocket X.**
 
 ## YAFX 0.21.0
 

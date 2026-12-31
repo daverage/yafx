@@ -67,11 +67,18 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.22.0">
-    <h2>What’s new in 0.22.0</h2>
+  <section class="card" id="whatsnew" data-version="0.23.0">
+    <h2>What’s new in 0.23.0</h2>
     <ul>
+      <li><b>Freeze:</b> the web editor can turn a drive and its amp into one fitted amp that takes less of the processor, which leaves room for more effects. You compare the two before you keep it, and you can always go back.</li>
+      <li><b>Four new drives:</b> RODENT, MUFF, BRIT CRUNCH and MONARCH, in the style of the RAT, Big Muff, Marshall in a box and King of Tone.</li>
+      <li><b>FOOT WAH:</b> a wah you play with a momentary footswitch. It switches itself off when you let go.</li>
+      <li><b>Parallel paths no longer cost extra.</b> Switching them on could add 14 to 40 points of load to a preset with an amp.</li>
       <li><b>Amps and cabs keep your guitar’s loudness.</b> Switching on an amp, NAM or a cab no longer makes a big jump in volume.</li>
       <li><b>Your presets are matched.</b> The installer raises the patch volume of presets saved with an amp or a cab, in every scene, so they play about as loud as before. If you use the Leveller, it measures those sounds again as you play.</li>
+      <li>NOISE GATE no longer crackles as a low note dies away.</li>
+      <li>The pedal and the editor show the value a footswitch has set.</li>
+      <li><b>MIDI:</b> if a controller chooses a Drive or Filter model by Control Change, set it again. The model numbers have moved.</li>
       <li>Not tested on a Pocket X.</li>
       <li>0.21.0: <b>Seven new factory presets:</b> SURF TWIN, SHIMMER SWELL, TALK BOX, 80S CLEAN, BASS GUITAR, SMART THIRDS and FEEDBACK LEAD. A slot you have saved to keeps your preset.</li>
       <li><b>Changed: FUZZ FACE</b> is a new, lighter model with the same controls. Your presets that use it will sound slightly different.</li>
@@ -239,7 +246,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.22.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.23.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
