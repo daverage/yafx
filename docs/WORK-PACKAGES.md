@@ -34,7 +34,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
 | E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Ported as RODENT (2026-12-31); load and ear on a pedal open |
 | E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Ported as MUFF (2026-12-31); load and ear on a pedal open |
-| E6 | Drive: Crunch Box (MI Audio) | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
+| E6 | Drive: Crunch Box (MI Audio) | Yes (cost, ear) | E4 | Ported as BRIT CRUNCH (2026-12-31, AGPL-3.0 file); load and ear on a pedal open |
 | E7 | Drive: King of Tone | Yes (cost, ear) | E4 | Open (owner, 2026-12-31) |
 
 Original order: A1, A2 → B1 → A3, A4 → C1, C2 (B2 alongside) → D1, D2 → D3 to D5 → E.

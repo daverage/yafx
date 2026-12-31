@@ -344,6 +344,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | SWEDE HM-2 | The Swedish buzz-saw distortion, in the style of the Boss HM-2. |
 | RODENT | A thick, gritty distortion in the style of the ProCo RAT, from crunch to fuzz. FILTER is darker as you turn it up. DIODES: Silicon (the classic), LED (louder, more open) or Germanium (quieter, more squashed). |
 | MUFF | A smooth, sustaining fuzz with scooped mids, in the style of the Electro-Harmonix Big Muff. MODEL chooses the Triangle, Ram's Head or Russian version; MIDS sets how deep the scoop is, 50 is the real pedal. |
+| BRIT CRUNCH | A British stack in a box, in the style of the MI Audio Crunch Box. POWER changes how it clips: 25W is squashed and quieter, 50W the classic crunch, 100W the loudest and most open. AIR is a second treble control. |
 
 ### Special FX (SFX)
 

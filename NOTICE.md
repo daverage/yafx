@@ -1,6 +1,7 @@
 # Credits and licences
 
 OpenPocket is GPL-3.0-only (`LICENSE`), except the parts below, which keep their own licences.
+GPL-3.0 and AGPL-3.0 parts may be combined in one work (section 13 of both): the AGPL files stay under the AGPL, and a firmware, editor or simulator built with them carries both.
 
 | Part | Origin | Licence |
 | --- | --- | --- |
@@ -14,6 +15,7 @@ OpenPocket is GPL-3.0-only (`LICENSE`), except the parts below, which keep their
 | `engine/px_pa_ir.h` (the PA output's cabinet IR) | resampled and shortened from [Guitarix](https://github.com/brummer10/guitarix)'s 4x12 cabinet (`cab_data_4x12` in `trunk/src/gx_head/engine/gx_cabinet_data.cc`), Copyright (C) 2009, 2010 Hermann Meyer, James Warden, Andreas Degert; (C) 2011 Pete Shorthose | GPL-2.0-or-later, used under GPL-3.0 |
 | `engine/px_rodent.h` (the RODENT drive) and the reference in `tests/engine/rodent_test.c` | ported to C from [Rodent](https://github.com/accraze/rodent) 0.2.0, Copyright (C) accraze | GPL-3.0-or-later |
 | `engine/px_muff.h`, `tools/gen_muff.py` (the MUFF drive) and the reference in `tests/engine/muff_test.c` | ported to C from [BYOD](https://github.com/Chowdhury-DSP/BYOD) (`big_muff`, `BigMuffTone`), Copyright (C) Jatin Chowdhury | GPL-3.0 |
+| `engine/px_crunch.h` (the BRIT CRUNCH drive) and `tests/engine/crunch_test.c` | ported to C from [Timbrex](https://github.com/victorcosta/timbrex)'s Cruncher, Copyright (C) Victor Costa | AGPL-3.0 (`LICENSES/AGPL-3.0.txt`) |
 | `assets/loops/*.wav` (guitar loops for the simulator) | cut from [Guitar-TECHS](https://zenodo.org/records/14963133), credits in `assets/loops/ATTRIBUTION.md` | CC BY 4.0 |
 | (removed in Synth2; kept on the `synth` branch) `engine/px_acoustic.h` (v48: the CELLO and TRUMPET MODEL waveguides) | written for OpenPocket from the bowed-string and brass algorithms of the [Synthesis ToolKit (STK)](https://github.com/thestk/stk) `Bowed` and `Brass`, Copyright (c) 1995-2023 Perry R. Cook and Gary P. Scavone, with their structure and starting constants. STK's licence: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software." (The software is provided "as is", without warranty of any kind.) | MIT-style (STK), within GPL-3.0 |
 

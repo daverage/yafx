@@ -115,6 +115,14 @@ Its clipping stage solves the diodes in the feedback by Newton's method, 4 or 8 
 
 `tests/engine/muff_test.c` compares with the original's equations solved in double precision, at eight settings, three notes and three levels: harmonics up to 8 kHz within 0.34 dB, loudness within 0.05 dB. **Load not measured on a pedal yet** (13 % is an estimate).
 
+## BRIT CRUNCH (DRV): a Crunch Box style crunch, ported
+
+From [Timbrex](https://github.com/victorcosta/timbrex)'s Cruncher by Victor Costa (AGPL-3.0; `engine/px_crunch.h` keeps that licence), its equations and values kept. They follow the Madbean Turnabout's schematic, of the Guv'nor / Crunch Box / Angry Charlie family: two op-amp stages that stop at the rails, 2.2 µF and 470 ohm into the diodes, then the two treble controls. POWER is the original's headroom switch: Schottky diodes, LEDs or none.
+
+Changed: the op-amps are ideal up to their rails (their 15 MHz and 7 V/µs do not act at audio rates), and the diode pair is solved with Wright's omega function from a table (`engine/px_omega.h`, `tools/gen_omega.py`) instead of Newton's method.
+
+`tests/engine/crunch_test.c` holds the original with its own solvers in double precision and compares at nine settings, three notes and three levels: harmonics up to 8 kHz within 0.17 dB, loudness within 0.01 dB. **Load not measured on a pedal yet** (14 % is an estimate).
+
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).
 * EP BOOST uses the EP-3 circuit family. The Xotic V2 trace and a level-matched DI comparison could inform a future model.

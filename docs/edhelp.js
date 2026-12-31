@@ -323,6 +323,11 @@ export const HELP = {
     LEVEL: "Output level. Higher drives an amp after it harder.",
     MIDS: "How deep the scoop in the mids is. 50 is the real pedal; higher brings the mids up.",
     MODEL: "Which Big Muff: Triangle, Ram's Head or Russian." },
+  "DRV:BRIT CRUNCH": {
+    DRIVE: "How hard it is driven, from crunch to high gain.",
+    TONE: "Brightness. Higher is brighter.", LEVEL: "Output level. Higher drives an amp after it harder.",
+    AIR: "A second treble control, for the very top. Higher is more open.",
+    POWER: "What clips the sound: 25W is squashed and quieter, 50W is the classic crunch, 100W is the loudest and most open." },
   "AMP:TWIN": AMP_KNOBS,
   "AMP:AC15 TB": AMP_KNOBS,
   "AMP:JCM900": AMP_KNOBS,
