@@ -189,6 +189,8 @@ for runs in 0 1; do
   build/suppressor_test
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/tight_gate_test.c firmware/px_math.c -lm -o build/tight_gate_test
   build/tight_gate_test
+  $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/footwah_test.c firmware/px_math.c -lm -o build/footwah_test
+  build/footwah_test
   $CC -O2 -w -fno-builtin -ffp-contract=off -DPX_RUNS=$runs -Iengine tests/engine/noise_gate_test.c firmware/px_math.c -lm -o build/noise_gate_test
   build/noise_gate_test
 done

@@ -145,6 +145,7 @@ Press **HOME + CAB** together to cycle the footswitch mode: **PATCH → STOMP �
 - **BYPASS** (also HOME + PUSH, in any mode): the dry guitar with every block off. The footer turns red (BYPASSED). Press again to return.
 - **Momentary Whammy:** switch on WHAMMY in the Pitch block, set SHIFT (for example +12) and GLIDE, and assign **WHM** to a footswitch in STOMP mode. Press to slide to the interval, hold to sustain it, release to glide back. In the editor choose **Whammy (momentary)** under Sound → Footswitches.
 - **Momentary Feedback:** FEEDBACK in the Special block takes the same assignment.
+- **Foot wah:** switch on FOOT WAH in the Filter block. On the Footswitches page set a switch to CONTROL FLT, SETTING PEDAL, CHANGE TO 100, ACTION MOMENTARY, and choose STOMP mode. Press and the wah comes on and sweeps up to the toe; let go and it sweeps back to the heel. Let go early and it turns round where it is. Once it has rested at the heel for **AUTO OFF** (500 ms at 50, up to 2 s; OFF at 0 keeps the wah on) your guitar is dry again until the next press. **GLIDE** is the time from heel to toe: 300 ms at 50, at once at 0, up to 2.4 s. A MIDI expression pedal can move PEDAL instead: turn GLIDE down for that.
 - **Double tap and hold:** the Footswitches page (Patch settings → Footswitches) gives each switch a double-tap and a hold action, available in STOMP and SCENE mode. The choices are NEXT PATCH, PREV PATCH, TUNER, SWITCH MODE, BYPASS, VALVE, A/B SWAP, PATH A, PATH B, any block, and OFF. DEFAULT is NEXT PATCH for a double tap and OFF for a hold. Press PARA on a row, turn to choose, press to keep; hold to save.
 
 ## 6 Scenes, paths and patch volume
@@ -327,6 +328,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | Effect | What it does |
 |---|---|
 | FIXED WAH | A wah pedal parked in one place, for a nasal, cutting lead tone. |
+| FOOT WAH | A wah you play with a momentary footswitch: press to sweep up to the toe, let go to sweep back to the heel. Left at the heel it switches itself off. See [Foot wah](#5-footswitches). |
 | ENVELOPE WAH | A wah that opens with your picking, in the style of the Mu-Tron. Made for funk. |
 | AUTO WAH | A wah that moves by itself at a steady speed. |
 | TALK BOX | Makes the guitar say words, with a mouth that opens as you pick. Chords work. |

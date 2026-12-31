@@ -352,6 +352,7 @@ static const char *const PN_RING[] = {"FREQ", "MIX", "WOBBLE"};
 static const char *const PN_CRUSH[] = {"BITS", "SR DIV", "MIX"};
 static const char *const PN_SLICE[] = {"RATE", "DEPTH", "PATTERN"};
 static const char *const PN_LOFI[] = {"TONE", "DRIVE", "MIX"};
+static const char *const PN_FW[] = {"PEDAL", "GLIDE", "PEAK", "LEVEL", "AUTO OFF"};   /* FOOT WAH */
 static const char *const PN_TB[] = {"WORD", "SENS", "SPEED", "BUZZ", "LEVEL"};   /* TALK BOX */
 static const char *const PN_RM[] = {"VOLUME", "PICKUP", "BODY", "GAIN"};
 static const char *const PN_BMBOOST[] = {"VOLUME", "GAIN"};
@@ -431,7 +432,7 @@ static const tdef T_REV[PX_REV_COUNT] = {
 static const tdef T_DRV[PX_DRV_COUNT] = {{"FUZZ FACE", 5, PN_FF}, {"POLY OCT FUZZ", 5, PN_OCT_FUZZ}, {"ACOUSTIC DRIVE", 5, PN_AD}, {"", 0, 0}, {"", 0, 0},
     {"TS9", 3, PN_RDT}, {"KLON", 3, PN_RDTR}, {"M77 OD", 3, PN_RDT}, {"SWEDE HM-2", 4, PN_RHM}, {"RODENT", 4, PN_ROD}, {"MUFF", 5, PN_MUFF},
     {"BRIT CRUNCH", 5, PN_CRUNCH}, {"MONARCH", 5, PN_MONARCH}};   /* v99; CONTINUUM and CONTINUUM 2 retired */
-static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"TALK BOX", 5, PN_TB}};   /* v99 */
+static const tdef T_FLT[PX_FLT_COUNT] = {{"FIXED WAH", 3, PN_VW}, {"ENVELOPE WAH", 4, PN_AWAH}, {"AUTO WAH", 4, PN_LWAH}, {"TALK BOX", 5, PN_TB}, {"FOOT WAH", 5, PN_FW}};   /* v99 */
 /* a tombstone is a type id with no name: kept so saved presets keep their numbers, bypassed by the engine, skipped by the UI and MIDI */
 int px_type_retired(int b, int t) { return t < 0 || t >= px_ntypes(b) || px_type_name(b, t)[0] == 0; }   /* (an id beyond the catalogue too) */
 int px_nlive(int b) { int n = 0; for (int t = 0; t < px_ntypes(b); t++) n += !px_type_retired(b, t) && !px_type_made(b, t); return n; }
@@ -604,6 +605,7 @@ static float erb_range_band(int value, float spacing, float growth)
     }
     return i;
 }
+#include "px_footwah.h"                                 /* FILTER FOOT WAH */
 
 static float syn_fuzz_level_db(float level)
 {
@@ -672,6 +674,12 @@ int px_param_text(int b, int t, int k, int v, char *buf)
         if (t == PX_FLT_VOXWAH && k == 0) { put_int(buf, (int)(pxp_vw_hz(x) + 0.5f), 0); return 1; }   /* POSITION: the peak's frequency in Hz */
         if (t == PX_FLT_TALKBOX && k == 0) { static const char *const r[] = {"WOW", "YEAH", "YOU", "WHY", "TALK"}; put_str(buf, r[v * 5 / 101]); return 1; }   /* WORD */
         if (t == PX_FLT_TALKBOX && k == 4) { put_int(buf, (int)((x - 0.5f) * 24.0f + (x >= 0.5f ? 0.5f : -0.5f)), 1); return 1; }   /* LEVEL in dB */
+        if (t == PX_FLT_FOOTWAH) {
+            const float ms = 1000.0f * (k == 1 ? fw_glide_s(x) : fw_off_s(x));
+            if (k == 0 && (x < FW_HEEL || x > 0.995f)) { put_str(buf, x < 0.5f ? "HEEL" : "TOE"); return 1; }   /* PEDAL */
+            if (k == 3) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }                                 /* LEVEL in dB */
+            if (k == 1 || k == 4) { if (x < 0.005f) put_str(buf, "OFF"); else { put_int(buf, (int)(ms + 0.5f), 0); int n = 0; while (buf[n]) n++; put_str(buf + n, " MS"); } return 1; }
+        }
         if (t == PX_FLT_VOXWAH && k == 2) { put_int(buf, (int)(x * 12.0f + 0.5f), 1); return 1; }   /* LEVEL in dB */
         break;
     case PX_B_EQ:
@@ -1139,6 +1147,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     if (blk == PX_B_COMP && type == PX_CMP_SWELL) d[2] = 16;                   /* Allow headroom on sustained guitar. */
     if (blk == PX_B_FILTER && type == PX_FLT_ENVWAH) d[2] = 45;               /* keep the stock sweep grounded on low strings */
     if (blk == PX_B_FILTER && type == PX_FLT_TALKBOX) d[0] = 10;               /* WOW */
+    if (blk == PX_B_FILTER && type == PX_FLT_FOOTWAH) d[0] = d[3] = 0;         /* at the heel, the guitar's loudness; 300 ms, off after 500 ms */
     if (blk == PX_B_FILTER && type == PX_FLT_VOXWAH) d[2] = 0;                 /* LEVEL 0 = the guitar's loudness */
     if (blk == PX_B_DRIVE && type == PX_DRV_FUZZFACE) { d[0] = 65; d[2] = 50; d[4] = 0; } /* FUZZ, VOLUME 50, TONE 50 (flat), BIAS 50, germanium */
     if (blk == PX_B_DRIVE && type == PX_DRV_OCTFUZZ) d[3] = 50;                     /* TONE 50: flat */
@@ -1395,6 +1404,7 @@ static void rc_flt(px_engine *e)
     switch (e->cur.type[PX_B_FILTER] % PX_FLT_COUNT) {
     case PX_FLT_ENVWAH: fx_set(&e->flt, e->sr, PX_SFX_AUTOWAH, q); break;
     case PX_FLT_TALKBOX: tb_set(&e->tb, e->sr, q); break;
+    case PX_FLT_FOOTWAH: fw_set(&e->fw, e->sr, q); break;
     case PX_FLT_AUTOWAH: fx_set(&e->flt, e->sr, PX_SFX_LFOWAH, q); break;
     default: pxp_vw_set(&e->vw, (float)q[0], (float)q[1], (float)q[2]); break;   /* POSITION, PEAK, LEVEL */
     }
@@ -2060,6 +2070,7 @@ void px_engine_set(px_engine *e, const px_preset_t *p)
     if (px_order_valid(p->order)) for (int i = 0; i < PX_NBLK; i++) e->ord[i] = p->order[i];
     else px_order_default(e->ord);
     px_recalc(e);
+    if (p->type[PX_B_FILTER] == PX_FLT_FOOTWAH) fw_park(&e->fw);
     if (e->cur.on[PX_B_PITCH] && e->cur.type[PX_B_PITCH] == PX_PIT_LOWEST_HQ)
         lowest_pitch_reset(e);
     lv_arm(e, 1);                                      /* v107: the leveller measures the new preset */
@@ -2190,6 +2201,7 @@ void px_engine_knobs(px_engine *e, const px_preset_t *p)
             if (b == PX_B_SFX && p->type[b] == PX_SFX_FEEDBACK) { memset(&e->fbk, 0, sizeof e->fbk); fbk_set(e, e->sr, p->p[b]); }   /* 0.19.3: from silence */
             if (b == PX_B_SFX && p->type[b] == PX_SFX_ACSIM) { memset(&e->as, 0, sizeof e->as); as_set(&e->as, e->sr, p->p[b]); }   /* v101: from silence */
             if (b == PX_B_SYN && p->type[b] == PX_SYN_MONO) { memset(&e->mono, 0, sizeof e->mono); mo_set(&e->mono, &e->classic, e->sr, p->p[b]); }
+            if (b == PX_B_FILTER && p->type[b] == PX_FLT_FOOTWAH) { fw_set(&e->fw, e->sr, p->p[b]); fw_park(&e->fw); }
             if (b == PX_B_FILTER && p->type[b] == PX_FLT_TALKBOX) { memset(&e->tb, 0, sizeof e->tb); tb_set(&e->tb, e->sr, p->p[b]); }
             if (b == PX_B_SYN && px_syn_bs(p->type[b])) {
                 bs_reset(e);

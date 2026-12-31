@@ -48,7 +48,7 @@ enum { PX_DRV_FUZZFACE, PX_DRV_OCTFUZZ, PX_DRV_ACOUSTIC,
        PX_DRV_TS9, PX_DRV_KLON, PX_DRV_M77, PX_DRV_HM2,   /* the original firmware's fitted drives (engine/px_rig.h) */
        PX_DRV_RODENT, PX_DRV_MUFF, PX_DRV_CRUNCH, PX_DRV_MONARCH,   /* ported from open source (engine/px_rodent.h, px_muff.h, px_crunch.h, px_monarch.h) */
        PX_DRV_COUNT };   /* v99 DRIVE / FUZZ: FUZZ FACE (was BST), POLY OCT FUZZ (was SYN), ACOUSTIC DRIVE (was SFX) */
-enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
+enum { PX_FLT_VOXWAH, PX_FLT_ENVWAH, PX_FLT_AUTOWAH, PX_FLT_TALKBOX, PX_FLT_FOOTWAH, PX_FLT_COUNT };      /* v99 FILTER: FIXED WAH (was BST), ENVELOPE WAH, AUTO WAH (were SFX) */
 #define PX_NPAR 5
 
 enum { PX_GATE_NORMAL,
@@ -364,6 +364,7 @@ typedef struct {                                      /* SFX FEEDBACK (engine/px
     float fa[4], b0[4], a1[4], a2[4], z1[4], z2[4], wt[4], dr[4];   /* the four resonators (harmonics 1..4): tuned frequency, coefficients, state, coupling, its drift */
     uint8_t on[4];
 } px_fbk;
+typedef struct { px_vw w; float aim, step, lvl, mix; unsigned off, wait; } px_footwah;   /* FOOT WAH (engine/px_footwah.h): where the foot is on its way, its speed, LEVEL in dB, wet 0..1, AUTO OFF and the time at the heel in samples */
 typedef struct {                                      /* TALK BOX (engine/px_talkbox.h) */
     uint8_t word, say, last;
     float sens, ka, kb, km, kl, kd, kp, buzz, bz, lvl, lvl_t, w;
@@ -513,6 +514,7 @@ typedef struct px_engine_s {
     /* SYNTH block: POLY OCT FUZZ (the only type that runs; Synth2 types are added here) */
     px_bbe bbe;                                        /* SFX MAXIMIZER: three bands, two delay lines (about 1 KB) */
     px_ep ep;                                          /* SFX EP BOOST: the JFET stage (about 100 bytes) */
+    px_footwah fw;                                     /* FILTER FOOT WAH */
     px_vw vw;                                          /* BST VOX FIXED WAH: one biquad (about 70 bytes) */
     px_ap ap;                                          /* BST ACOUSTIC PREAMP (v76): seven biquads, about 250 bytes */
     px_signature signature;                            /* BST SIGNATURE: tone, JFET color and pick enhancement */

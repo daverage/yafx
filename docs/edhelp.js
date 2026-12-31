@@ -250,6 +250,12 @@ export const HELP = {
     POSITION: "Where the wah pedal is parked: heel (dark) at 0, toe (bright) at 100.",
     PEAK: "How strong and sharp the wah sound is.",
     LEVEL: "Adds up to 12 dB of volume. 0 is as loud as your guitar." },
+  "FLT:FOOT WAH": {
+    PEDAL: "Where the wah pedal is: Heel (dark) or Toe (bright). Put this on a momentary footswitch that changes it to 100, or on a MIDI pedal.",
+    GLIDE: "How long the pedal takes from heel to toe, and back.",
+    PEAK: "How strong and sharp the wah sound is.",
+    LEVEL: "Adds up to 12 dB of volume. 0 is as loud as your guitar.",
+    "AUTO OFF": "How long the pedal rests at the heel before the wah switches itself off. Off keeps the wah on." },
   "FLT:ENVELOPE WAH": {
     SENS: "How easily your picking opens the wah. Turn it up for a light touch.",
     RESO: "How sharp and vocal the wah sound is.",

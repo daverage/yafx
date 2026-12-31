@@ -255,6 +255,7 @@ static __attribute__((noinline)) void sfx_run(px_engine *e, int type, float *res
 static __attribute__((noinline)) void flt_run(px_engine *e, int type, float *restrict xb, int n, float strim)
 {
     PX_NEAR(e, vw);
+    if (type == PX_FLT_FOOTWAH) { fw_run(&e->fw, xb, n, strim); return; }
     if (type == PX_FLT_TALKBOX) { tb_run(&e->tb, xb, n, strim); return; }
     if (type != PX_FLT_VOXWAH) { fx_run(&e->flt, e->sr, type == PX_FLT_ENVWAH ? PX_SFX_AUTOWAH : PX_SFX_LFOWAH, xb, n, strim); return; }
     int at = 0;

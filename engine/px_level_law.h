@@ -18,6 +18,7 @@ static const px_level_law PX_LEVEL_LAW[] = {
     {PX_B_COMP, 2, 1, {-4.15f, -2.36f, 0.00f, 2.92f, 6.31f}},   /* OPTO LA-2 LEVEL */
     {PX_B_COMP, 3, 2, {-2.85f, 1.62f, 6.12f, 10.62f, 15.09f}},   /* SLOW SWELL LEVEL */
     {PX_B_FILTER, 0, 2, {0.00f, 3.00f, 6.00f, 8.99f, 11.99f}},   /* FIXED WAH LEVEL */
+    {PX_B_FILTER, 4, 3, {0.00f, 3.00f, 6.00f, 8.99f, 11.99f}},   /* FOOT WAH LEVEL (FIXED WAH's) */
     {PX_B_FILTER, 3, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* TALK BOX LEVEL */
     {PX_B_PITCH, 12, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 12.00f}},   /* BASS SIM LEVEL */
     {PX_B_SFX, 21, 4, {-12.00f, -6.00f, 0.00f, 6.00f, 11.98f}},   /* ACOUSTIC SIM LEVEL */

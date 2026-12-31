@@ -116,6 +116,7 @@ export const ABOUT = {
 
   // ---- filter ----
   "FLT:FIXED WAH": "A wah pedal parked in one place, for a nasal, cutting lead tone.",
+  "FLT:FOOT WAH": "A wah for a momentary footswitch set to Pedal: press to sweep up, let go to sweep back and switch off.",
   "FLT:ENVELOPE WAH": "A wah that opens with your picking, in the style of the Mu-Tron. Made for funk.",
   "FLT:AUTO WAH": "A wah that moves by itself at a steady speed.",
   "FLT:TALK BOX": "Makes the guitar say words, with a mouth that opens as you pick. Chords work.",
