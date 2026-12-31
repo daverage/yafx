@@ -113,6 +113,8 @@ From [BYOD](https://github.com/Chowdhury-DSP/BYOD) by Jatin Chowdhury (GPL-3.0),
 
 Its clipping stage solves the diodes in the feedback by Newton's method, 4 or 8 rounds a sample with an exponential each. Written with the capacitor's state on the other side it is `a v + b sinh(v / Vt) = w`, one fixed curve for each model and rate, so the pedal looks `v` up (`tools/gen_muff.py`, 257 points, straight lines between). The tone control and the last high-pass run at 44.1 kHz instead of the oversampled rate.
 
+SUSTAIN also reaches further than the original's: a gain of 0.4 to 10 (4 at noon) in front of the clipping stages, where BYOD has 0.4 to 2 (1 at noon). BYOD leaves out the pedal's first transistor stage, and without it the fuzz was short of gain on a guitar (the owner's ear, 2026-12-31).
+
 `tests/engine/muff_test.c` compares with the original's equations solved in double precision, at eight settings, three notes and three levels: harmonics up to 8 kHz within 0.34 dB, loudness within 0.05 dB. **Load on a BlackBox: 13 %**.
 
 ## BRIT CRUNCH (DRV): a Crunch Box style crunch, ported

@@ -27,7 +27,7 @@ static void mf_init(mf *r, double fs, double sustain, double tone, double mids, 
     const double b1 = C9 * R5 * (R8 + RT), fL = 1 / (6.283185307179586 * R8 * C8), fH = 1 / (6.283185307179586 * R5 * C9);
     mf_bil(&r->tone, phi * Za, b1, R5 + Zb, phi * (Za + Zb), C8 * R8 * (R5 + RT) + b1, R5 + R8 + RT, mf_k(sqrt(fL * fH), fs));
     r->G = 2 * (470e-12 + SMO[m] * 200e-12) * fs;
-    r->sus = 0.4 + 1.6 * pow(sustain, log(0.6 / 1.6) / log(0.5));
+    r->sus = 0.4 + 9.6 * pow(sustain, log(0.6 / 1.6) / log(0.5));   /* (the module: 1.6 for 9.6; the port adds the gain of the pedal's first stage) */
 }
 static double mf_stage(mf *r, int k, double x)
 {

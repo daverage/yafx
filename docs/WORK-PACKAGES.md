@@ -33,7 +33,7 @@ Design spec and progress record for the next stretch of work after 0.18.1 (`0b48
 | E2 | Freeze | Yes | C2 | Parked, outside the freeze. |
 | E3 | Feedback simulator | Yes | none | Shipped as FEEDBACK in 0.19.3. |
 | E4 | Drive: Rat | Yes (cost, ear) | freeze work settled | Ported as RODENT (2026-12-31); 11 % on a BlackBox; the owner's ear open |
-| E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Ported as MUFF (2026-12-31); 13 % on a BlackBox; the owner's ear open |
+| E5 | Drive: Big Muff | Yes (cost, ear) | E4 | Ported as MUFF (2026-12-31); 13 % on a BlackBox; more gain after the owner's ear (SUSTAIN to 10, was 2), to be heard again |
 | E6 | Drive: Crunch Box (MI Audio) | Yes (cost, ear) | E4 | Ported as BRIT CRUNCH (2026-12-31, AGPL-3.0 file); 16 % on a BlackBox; the owner's ear open |
 | E7 | Drive: King of Tone | Yes (cost, ear) | E4 | Ported as MONARCH (2026-12-31, AGPL-3.0 file); 19 % on a BlackBox; the owner's ear open |
 

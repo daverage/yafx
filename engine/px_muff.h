@@ -7,6 +7,7 @@
  * MODEL is its presets Triangle, Ram's Head and Russian: their low-pass, feedback capacitor and tone parts.
  * Changed for the pedal: the diode stage is not solved at every sample by Newton's method (4 or 8 rounds, an exponential each): written as
  * a v + b sinh(v / Vt) = w it is one fixed curve, kept in a table (tools/gen_muff.py). The tone and the last high-pass run at the base rate.
+ * SUSTAIN goes up to 10, not 2: the original leaves out the pedal's first transistor stage, which gives the clipping stages about that much more.
  * Checked against the original: tests/engine/muff_test.c. Part of px_dsp.c. */
 #pragma once
 #include "px_muff_table.h"
@@ -21,7 +22,7 @@ static void muff_set(px_muff *r, float sr, int os, const uint8_t *q)
                        PT[3][4] = {{22e3f, 10e-9f, 4e-9f, 22e3f}, {33e3f, 10e-9f, 4e-9f, 33e3f}, {20e3f, 10e-9f, 3.9e-9f, 22e3f}};   /* R8, C8, C9, R5 */
     const int m = muff_model(q[4]); const float osr = sr * (float)os;
     r->m = (uint8_t)m;
-    r->t[0] = 0.4f + 1.6f * powf(f01(q[0]), 1.4150375f);                                               /* 0.4 to 2, 1 at noon */
+    r->t[0] = 0.4f + 9.6f * powf(f01(q[0]), 1.4150375f);                                               /* 0.4 to 10, 4 at noon (the original: 0.4 to 2, 1 at noon) */
     r->t[1] = 2.0f * f01(q[2]);
     r->klp = rod_g(LP[m], osr);
     r->khp = rod_g(1.0f / (2.0f * PI_F * 100e-9f * 110e3f), osr);
