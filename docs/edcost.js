@@ -10,7 +10,7 @@ export const LOAD_LIMIT = 85;          // where the pedal sheds a block
 export const WARN_AT = 74;
 
 // a reading to judge by: the PING, and the sound it was taken with. shed: the blocks the pedal had switched off for the load
-export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], order: [...(preset.order || [])], rtSplit: preset.rtSplit || 0, rtMerge: preset.rtMerge || 0, valveOn: !!preset.valveOn, shed: [...shed], c1: ping.c1 !== false, fast: !!ping.fast, out: ping.profOut });
+export const reading = (ping, preset, shed = []) => ({ load: ping.load, prof: ping.prof || null, on: preset.on.map(Boolean), type: [...preset.type], order: [...(preset.order || [])], rtSplit: preset.rtSplit || 0, rtMerge: preset.rtMerge || 0, rtB: preset.rtB || 0, valveOn: !!preset.valveOn, shed: [...shed], c1: ping.c1 !== false, fast: !!ping.fast, out: ping.profOut });
 // the table's figures are at 360 MHz: what they come to on a pedal that runs at 396 (CLOCK SPEED; x: a reading or a PING)
 export const clockScale = (x) => (x && x.fast ? 360 / 396 : 1);
 
@@ -30,13 +30,24 @@ export function ownCost(r, blocks, preset, b) {
 // that is not a bank, the firmware's own work included, and most (BANK_SHARE) of the banks' figures. MONO SYNTH, SMART HARMONY and FEEDBACK (TRACKERS) hand the end over
 // too, but do nearly all their work on the first core: alone they count as blocks at the chain's front. Fitted to 60 chains measured on a BlackBox and checked on others (2026-12-30: 12 with an amp off by 1 point on
 // average, 12 at most; 8 and 39 before).
-// With parallel paths only what comes after the merge counts as the end. NAM's own figure already has both cores in it: beside such a bank
-// they even out a little better (POLY OCTAVE + NAM), beside parallel paths they share it a dearer way (px_engine_lp_wants). Not on one core.
+// With parallel paths the end of each path, the merge and what follows it go over together. NAM's own figure already has both cores in it: beside such a bank
+// they even out a little better (POLY OCTAVE + NAM). Not on one core.
 // Without such a bank a chain that is heavy enough is shared too (tail_heavy): the end runs on the second core while the first does the rest, so the load is the
 // larger of the two (the first with the firmware's own work, idle), and the smaller comes off. The pedal decides by a fixed table, HEAVY (px_tail.h TAIL_COST, thousands of cycles a block), not by what it measures.
 const BANKS = { SYN: ["ARCADE", "ENSEMBLE", "CHOIR", "HAMMOND", "MONO SYNTH"], PIT: ["POLY OCTAVE", "POG OCTAVE HQ", "LOWEST OCTAVE HQ", "SMART HARMONY", "DETUNE"], SFX: ["FEEDBACK"], DRV: ["POLY OCT FUZZ"] };
 const TRACKERS = ["MONO SYNTH", "SMART HARMONY", "FEEDBACK"], BANK_SHARE = 0.87, DETUNE_SHARE = 1.3;   // (DETUNE is no bank: two voices, and it costs more beside a chain's end)
-const TAIL = ["AMP", "CAB", "DLY", "REV", "MOD", "EQ"], NAM_BANK = 8, NAM_PARALLEL = 10;
+const TAIL = ["AMP", "CAB", "DLY", "REV", "MOD", "EQ"], NAM_BANK = 8;
+// the blocks of the chain's end, last first over the order: atEnd(i, b) says whether block b at place i is one (engine/px_tail.h tail_heavy). A block that is not of the
+// kind ends its own path; after the merge it ends both, and nothing before the split goes over
+function ends(blocks, preset) {
+  const rt = !!preset.rtSplit, open = [true, true];
+  return (i, b) => {
+    const tail = TAIL.includes(blocks[b].label), post = !rt || i >= preset.rtMerge, path = !post && ((preset.rtB || 0) >> b) & 1 ? 1 : 0;
+    if (rt && i < preset.rtSplit || post && !tail) open[0] = open[1] = false;
+    else if (!tail) open[path] = false;
+    return open[path];
+  };
+}
 export const HEAVY = {
   GT: { "NOISE GATE": 1, "TIGHT GATE": 5, "NOISE SUPPRESSOR": 8 },
   DYN: { "SQUASH": 3, "STUDIO": 3, "OPTO LA-2": 3, "SLOW SWELL": 4 },
@@ -54,12 +65,12 @@ export const HEAVY = {
 };
 export const HEAVY_BASE = 10, HEAVY_VALVE = 30, HEAVY_FROM = 280, HEAVY_WORTH = 40;
 function heavy(blocks, preset, on) {
-  const order = preset.order || [], merge = preset.rtSplit ? preset.rtMerge : 0;
-  let all = HEAVY_BASE + (preset.valveOn ? HEAVY_VALVE : 0), tail = 0, end = true;
+  const order = preset.order || [], atEnd = ends(blocks, preset);
+  let all = HEAVY_BASE + (preset.valveOn ? HEAVY_VALVE : 0), tail = 0;
   for (let i = order.length - 1; i >= 0; i--) {
     const b = order[i], label = blocks[b]?.label;
     if (label !== "GT" && !on.includes(b)) continue;       // (the gate always runs)
-    end &&= i >= merge && TAIL.includes(label);
+    const end = atEnd(i, b);
     const c = HEAVY[label]?.[blocks[b].types[preset.type[b]]?.name] || 0;
     all += c; if (end) tail += c;
   }
@@ -69,17 +80,17 @@ export function relief(blocks, preset, share = (b) => tableCost(blocks, b, prese
   const name = (b) => blocks[b].types[preset.type[b]]?.name, on = preset.on.flatMap((v, b) => (v && blocks[b] ? [b] : []));
   const bank = (b) => !!BANKS[blocks[b].label]?.includes(name(b)), amp = blocks.findIndex((B) => B.label === "AMP");
   if (amp < 0) return 0;
-  if (name(amp) === "NAM") return !on.includes(amp) ? 0 : preset.rtSplit ? -NAM_PARALLEL : on.some(bank) ? NAM_BANK : 0;
+  if (name(amp) === "NAM") return on.includes(amp) && on.some(bank) ? NAM_BANK : 0;
   const banks = on.some(bank);
   if (!on.some((b) => ["AMP", "CAB", "DLY", "REV"].includes(blocks[b].label))) return 0;
   if (!banks && !heavy(blocks, preset, on)) return 0;
-  const order = preset.order || [], merge = preset.rtSplit ? preset.rtMerge : 0;
+  const order = preset.order || [], atEnd = ends(blocks, preset);
   const split = on.some((b) => bank(b) && !TRACKERS.includes(name(b))), idle = COST_MEASURED.idle;
-  let tail = 0, head = 0, shared = 0, sum = 0, end = true;
+  let tail = 0, head = 0, shared = 0, sum = 0;
   for (let i = order.length - 1; i >= 0; i--) {
     const b = order[i];
     if (!on.includes(b)) continue;
-    end &&= i >= merge && TAIL.includes(blocks[b].label);
+    const end = atEnd(i, b);
     const c = share(b); sum += c;
     if (end) tail += c; else if (split && bank(b)) shared += c * (name(b) === "DETUNE" ? DETUNE_SHARE : BANK_SHARE); else head += c;
   }

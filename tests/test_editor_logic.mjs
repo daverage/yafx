@@ -160,10 +160,14 @@ await check("the load estimate knows what the second core takes over (measured o
   const q = (...o) => { const p = { on: L.map(() => 0), type: L.map(() => 0), order: L.map((_, i) => i), rtSplit: 0 }; for (const [l, t = 0] of o) { p.on[L.indexOf(l)] = 1; p.type[L.indexOf(l)] = t; } return p; };
   assert.equal(relief(blocks, q(["AMP"], ["CAB"])), 0, "no octave or synth: nothing is shared");
   assert.equal(relief(blocks, q(["PIT", 1], ["AMP"])), 0, "nor behind an octave that runs on one core");
-  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 4 }), 0, "nor inside parallel paths");
   const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a}, not ${b}`), idle = COST_MEASURED.idle;
   // behind a bank both cores share: half of all that is not the bank (the firmware's own work too), and 0.87 of the bank
-  near(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 3 }), (idle + fit(3, 0)) / 2 + 0.13 * fit(1, 0), "but after they merge it is");
+  near(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 3 }), (idle + fit(3, 0)) / 2 + 0.13 * fit(1, 0), "behind an octave the amp after the merge is shared");
+  near(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 7 }), relief(blocks, q(["PIT"], ["AMP"])), "paths on and nothing on B: as without them");
+  near(relief(blocks, { ...q(["PIT"], ["AMP"]), rtSplit: 1, rtMerge: 7, rtB: 1 << 1 }), relief(blocks, q(["PIT"], ["AMP"])), "the octave on the other path");
+  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), order: [0, 3, 1, 2, 4, 5, 6], rtSplit: 1, rtMerge: 3 }), 0, "an effect behind the amp on its own path keeps it");
+  near(relief(blocks, { ...q(["PIT"], ["AMP"]), order: [0, 3, 1, 2, 4, 5, 6], rtSplit: 1, rtMerge: 3, rtB: 1 << 1 }), relief(blocks, q(["PIT"], ["AMP"])), "on the other path it does not");
+  assert.equal(relief(blocks, { ...q(["PIT"], ["AMP"]), order: [0, 3, 1, 2, 4, 5, 6], rtSplit: 2, rtMerge: 4 }), 0, "an amp before the split is not the end");
   near(relief(blocks, q(["PIT"], ["AMP"], ["CAB"])), (idle + fit(3, 0) + fit(4, 0)) / 2 + 0.13 * fit(1, 0), "half of the chain's end");
   near(relief(blocks, q(["PIT"], ["CAB"])), fit(4, 0), "never more than the end itself");
   // a heavy chain with no bank (px_tail.h tail_heavy): the larger of the front with the firmware's work, and the end

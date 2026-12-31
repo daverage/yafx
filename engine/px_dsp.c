@@ -2829,7 +2829,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         }
         if (b != PX_B_GATE && !p->on[b]) {
             if (e->sgn[b] != 1.0f || e->sgl[b] != 1.0f) {   /* shed: its gain goes on the block before it (so the tail's cut, px_tail.h, stays where it is) */
-                if (!ns || st[ns - 1] >= 0xF0) { st[ns] = 0xE0; tr[ns] = pa[ns] = pz[ns] = 1.0f; ns++; }
+                if (!ns || (st[ns - 1] >= 0xF0 && st[ns - 1] != TAIL_MERGE)) { st[ns] = 0xE0; tr[ns] = pa[ns] = pz[ns] = 1.0f; ns++; }
                 pa[ns - 1] *= e->sgl[b]; pz[ns - 1] *= e->sgn[b]; e->sgl[b] = e->sgn[b];
             }
             continue;
@@ -2888,37 +2888,59 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
     if (p->valve_on || e->triode.mix > 0.0f) triode_block(e, xb, n);
     if (px_clock) e->pf[PX_PF_IN] += px_clock() - pi0;
     static float xs[PX_MAX_BLOCK];                     /* D3: the other branch (static: CPU1's stack is small) */
-    int nf = ns;                                       /* the chain's end that the second core may take starts here (px_tail.h) */
+    uint32_t over = 0;                                 /* the steps the second core may take: the chain's end, each path's and the merge with it (px_tail.h) */
+    int nt = 0;
     tail_item it[TAIL_N];
 #if PX_WP4_ERB
     int rig = 0;
-    while (nf > 0 && st[nf - 1] < 0xE0 && tail_kind(st[nf - 1])) rig |= st[--nf] >= PX_B_AMP;
+    for (int s = ns - 1, in = 1; s >= 0; s--) {
+        if (st[s] == TAIL_MERGE) { if (!in) break; }   /* (then path B's end) */
+        else if (st[s] == 0xF1) { in = 1; continue; }  /* (path A's) */
+        else if (st[s] == 0xF0) break;
+        else if (st[s] == 0xE0 || !tail_kind(st[s])) in = 0;
+        else if (in) rig |= st[s] >= PX_B_AMP;
+        if (in) over |= 1u << s;
+    }
     const int want = px_tail_on && rig && n == PX_MAX_BLOCK;
     const int here = !want && tp.st != TP_ON;          /* the whole chain on this core */
-    if (here) { nf = ns; tp.st = TP_OFF; }
-    for (int s = 0; s < nf; s++) if (st[s] < 0xE0 && (tp.mask >> st[s] & 1u)) { tail_join(); break; }   /* (it was the tail's until now) */
+    if (here) { over = 0; tp.st = TP_OFF; }
+    for (int s = 0; s < ns; s++) if (!(over >> s & 1u) && st[s] < 0xE0 && (tp.mask >> st[s] & 1u)) { tail_join(); break; }   /* (it was the tail's until now) */
+    /* a NAM on one path plays a block late (px_rig.h nam_pipe): the other path, one with blocks, as late */
+    static uint8_t lagged;
+    int lag = 0;
+    if (rt && px_nam_lp_on && n == PX_MAX_BLOCK && p->on[PX_B_AMP] && e->amp_nam && rt_n[1] && rt_n[2])
+        for (int i = rt; i < rt_m; i++) if (e->ord[i] == PX_B_AMP) lag = px_rt_branch_b(p, PX_B_AMP) ? 1 : 2;
+    if (!lag) lagged = 0;
 #endif
+    int on_a = 0;
     for (int s = 0; s < ns; s++) {
         const int sblk = st[s];
         if (sblk == 0xE0) { sg_ramp(xb, n, pa[s], pz[s]); continue; }
         if (sblk < 0xE0 && tail_kind(sblk)) {
             const float fa = e->bfa[sblk], fz = e->bf[sblk];
-            tail_item t = { (uint8_t)sblk, (uint8_t)(sblk == PX_B_MOD ? mod_t : 0), fa < 1.0f || fz < 1.0f, tr[s], fa, fz, e->sgn[sblk], pa[s], pz[s] };
-            if (s >= nf) { it[s - nf] = t; continue; }
+            tail_item t = { (uint8_t)sblk, (uint8_t)(sblk == PX_B_MOD ? mod_t : 0), fa < 1.0f || fz < 1.0f, (uint8_t)on_a, tr[s], fa, fz, e->sgn[sblk], pa[s], pz[s] };
+            if (over >> s & 1u) { it[nt++] = t; continue; }
             tail_one(e, &t, xb, n);
             e->dn = ((n - 1) & 1) ? 1e-15f : -1e-15f;
             continue;
         }
         if (sblk >= 0xF0) {                            /* the parallel routing */
-            if (sblk == 0xF0) for (int k = 0; k < n; k++) xs[k] = xb[k];                 /* split: branch A starts from the signal */
-            else if (sblk == 0xF1) for (int k = 0; k < n; k++) { const float t = xb[k]; xb[k] = xs[k]; xs[k] = t; }   /* A is parked; B starts from the signal */
+            if (sblk == 0xF0) { on_a = 1; for (int k = 0; k < n; k++) xs[k] = xb[k]; }   /* split: branch A starts from the signal */
+            else if (sblk == 0xF1) { on_a = 0; for (int k = 0; k < n; k++) { const float t = xb[k]; xb[k] = xs[k]; xs[k] = t; } }   /* A is parked; B starts from the signal */
             else {                                     /* merge: A and B, each at its level (ramped over the block) */
                 /* an empty branch is silent, not the dry signal: with everything on A (or on B) the sound is the serial chain's. Both empty: the dry signal once, as without routing */
                 const int none = rt_n[1] == 0 && rt_n[2] == 0;
                 const float ta = none ? 1.0f : px_rt_gain(p->rt_ga) * (rt_n[1] == 0 || (e->rt_mute & 1u) ? 0.0f : 1.0f), tb = none ? 0.0f : px_rt_gain(p->rt_gb) * (rt_n[2] == 0 || (e->rt_mute & 2u) ? 0.0f : 1.0f);
-                float ga = e->rt_g[0] < 0.0f ? ta : e->rt_g[0], gb = e->rt_g[1] < 0.0f ? tb : e->rt_g[1];
-                const float kr = 1.0f / (0.004f * sr + 1.0f);   /* a branch coming or going (its last block switched, or a level) takes about 4 ms: no step */
-                for (int k = 0; k < n; k++) { ga += (ta - ga) * kr; gb += (tb - gb) * kr; xb[k] = xs[k] * ga + xb[k] * gb; }
+                const float ga = e->rt_g[0] < 0.0f ? ta : e->rt_g[0], gb = e->rt_g[1] < 0.0f ? tb : e->rt_g[1];
+                const tail_item m = { TAIL_MERGE, 0, 0, 0, tb, ga, gb, ta, pa[s], pz[s] };
+#if PX_WP4_ERB
+                if (lag) {
+                    float *const o = lag == 1 ? xs : xb;
+                    for (int k = 0; k < n; k++) { const float x = o[k]; o[k] = lagged ? tp_a[k] : 0.0f; tp_a[k] = x; }
+                    lagged = 1;
+                }
+#endif
+                if (over >> s & 1u) it[nt++] = m; else rt_mix(e, &m, xb, xs, n);
                 e->rt_g[0] = ta; e->rt_g[1] = tb;
             }
             continue;
@@ -3063,7 +3085,7 @@ PX_HOT void px_engine_part(px_engine *e, const float *in, float *out, int n, int
         if (px_clock) { const uint32_t d = px_clock() - pt0; e->pf[sblk] += d; e->pfs[sblk] += ((float)d - e->pfs[sblk]) * 0.0625f; }
     }
 #if PX_WP4_ERB
-    if (!here) tail_run(e, it, ns - nf, xb, n, want);
+    if (!here) tail_run(e, it, nt, xb, xs, n, want);
     else if (rig && n == PX_MAX_BLOCK) { memcpy(tp_b, xb, sizeof tp_b); tp.st = TP_FIRST; }   /* (kept: the hand-over can begin with the next block) */
 #endif
     const uint32_t po0 = px_clock ? px_clock() : 0u;   /* 0.11.0: the output stage's time, pf[PX_PF_OUT] */

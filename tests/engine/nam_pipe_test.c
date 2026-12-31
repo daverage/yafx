@@ -18,6 +18,7 @@ static void run(const px_preset_t *p, float *out, int split)
 {
     px_engine_init(&e, 44100.0f);
     px_engine_set(&e, p);
+    e.rt_g[0] = e.rt_g[1] = -1.0f;                     /* the paths' levels there at once: they rise over the first block, which the split plays as silence */
     for (int b = 0; b < AB; b++) {
         pxn_mode_v = split ? 5 : 0;
         px_nam_lp_on = split && px_engine_lp_wants(&e) ? 2 : 0;
@@ -58,6 +59,22 @@ int main(void)
             printf("%-14s model %2d: %d samples differ, error %.0f dB, max %g, level %.4f\n", PRE[c].n, m, d, db, (double)mx, sqrt(sum / (FR * (AB - 41))));
             if (d || sum < 1e-6) bad++;
         }
+    /* parallel paths: the NAM on A or on B, the path beside it as late, and before the split or after the merge */
+    for (int c = 0; c < 4; c++) {
+        px_preset_t p; px_preset_factory(&p, 0); px_order_default(p.order); p.valve_on = 0;
+        for (int b = 0; b < PX_NBLK; b++) { p.on[b] = 0; if (b != PX_B_GATE) for (int k = 0; k < 5; k++) p.p[b][k] = 50; }
+        p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DRIVE] = 1; p.type[PX_B_AMP] = PX_AMP_NAM; p.p[PX_B_AMP][0] = (uint8_t)px_nam_knob(0);
+        p.type[PX_B_DRIVE] = PX_DRV_TS9; p.type[PX_B_CAB] = 1;
+        int gi = 0, m = PX_NBLK; while (p.order[gi] != PX_B_GATE) gi++;
+        if (c == 3) { m = 0; while (p.order[m] != PX_B_AMP) m++; }
+        const unsigned mb = c == 0 ? 0u : c == 2 ? 1u << PX_B_AMP | 1u << PX_B_CAB : 1u << PX_B_DRIVE;
+        p.rt_split = (uint8_t)(gi + 1); p.rt_merge = (uint8_t)m; p.rt_ga = p.rt_gb = 80; p.rt_b0 = mb & 127u; p.rt_b1 = (uint8_t)(mb >> 7);
+        run(&p, ref, 0); run(&p, got, 1);
+        int d = 0; double sum = 0;
+        for (int i = FR * 40; i < FR * (AB - 1); i++) { d += got[i + FR] != ref[i]; sum += (double)ref[i] * ref[i]; }
+        printf("paths, %s: %d samples differ, level %.4f\n", c == 0 ? "NAM on A, B empty" : c == 1 ? "NAM on A, a drive on B" : c == 2 ? "NAM on B, a drive on A" : "NAM after the merge", d, sqrt(sum / (FR * (AB - 41))));
+        if (d || !(sum > 1e-6) || !px_routing_ok(&p, p.order)) bad++;
+    }
     printf("nam_pipe_test: %s\n", bad ? "FAILED" : "ok");
     return bad != 0;
 }

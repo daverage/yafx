@@ -10,12 +10,24 @@
  * - The numbers are the one-core ones, bit for bit (tests/engine/tail_test.c).
  * - The settings change only while no tail runs (tail_join: px_engine_knobs, px_engine_globals, a glide). What a fade
  *   moves on every block goes over with the samples.
+ * - Parallel paths: the end of each path, the merge and what follows it go over together (path A's samples in tp_a). A merge is an
+ *   item of its own (TAIL_MERGE).
  * - Coming and going (a block switched on or off) is a crossfade over one block between the sound and the same sound a block
  *   later: no jump. */
 #pragma once
 static inline int tail_kind(int b) { return b >= PX_B_AMP || b == PX_B_MOD || b == PX_B_EQ; }
-#define TAIL_N 6                                       /* the kinds there are */
-typedef struct { uint8_t b, type, fading; float trim, fa, fz, sg, pa, pz; } tail_item;   /* sg: the gain of the signal without it; pa, pz: the gain after it (shed blocks: px_dsp.c sg_gain) */
+#define TAIL_N 7                                       /* the kinds there are, and the merge */
+#define TAIL_MERGE 0xF2                                /* (its mark in px_engine_part's list) */
+typedef struct { uint8_t b, type, fading, a; float trim, fa, fz, sg, pa, pz; } tail_item;   /* sg: the gain of the signal without it; pa, pz: the gain after it (shed blocks: px_dsp.c sg_gain) */
+/* a: on path A (xs). The merge: sg, trim the levels of A and B it glides to, from fa, fz */
+static __attribute__((noinline)) void rt_mix(const px_engine *e, const tail_item *t, float *xb, const float *xs, int n)
+{
+    const float kr = 1.0f / (0.004f * e->sr + 1.0f);   /* a branch coming or going (its last block switched, or a level) takes about 4 ms: no step */
+    const float ta = t->sg, tb = t->trim;
+    float ga = t->fa, gb = t->fz;
+    for (int k = 0; k < n; k++) { ga += (ta - ga) * kr; gb += (tb - gb) * kr; xb[k] = xs[k] * ga + xb[k] * gb; }
+    if (t->pa != 1.0f || t->pz != 1.0f) sg_ramp(xb, n, t->pa, t->pz);
+}
 /* one block of the tail over n samples: its sound, its fade, its time */
 static __attribute__((noinline)) void tail_one(px_engine *e, const tail_item *t, float *xb, int n)
 {
@@ -44,6 +56,10 @@ static __attribute__((noinline)) void tail_one(px_engine *e, const tail_item *t,
     if (t->pa != 1.0f || t->pz != 1.0f) sg_ramp(xb, n, t->pa, t->pz);
     if (px_clock) { const uint32_t d = px_clock() - t0; e->pf[t->b] += d; e->pfs[t->b] += ((float)d - e->pfs[t->b]) * 0.0625f; }
 }
+static void tail_item_run(px_engine *e, const tail_item *t, float *xb, float *xs, int n)
+{
+    if (t->b == TAIL_MERGE) rt_mix(e, t, xb, xs, n); else tail_one(e, t, t->a ? xs : xb, n);
+}
 #if PX_WP4_ERB
 enum { TP_OFF, TP_FIRST, TP_ON, TP_NEW };              /* FIRST: here, and tp_b holds the block before; NEW: a preset just set, silent: straight to ON, from silence */
 int px_tail_on, px_tail_fail;
@@ -57,6 +73,7 @@ static struct {
 } tp;
 static volatile uint32_t tp_done __attribute__((aligned(32)));   /* CPU1's */
 static float tp_b[PX_MAX_BLOCK] PX_LO(tp_b);           /* to the second core, and back */
+static float tp_a[PX_MAX_BLOCK] PX_LO(tp_a);           /* path A's, to the second core. With NAM (never both): the path beside it, a block late (px_engine_part) */
 #define TP_CHECK(q, n) (((q) ^ 0x5A17C0DEu) + (uint32_t)(n))
 int px_tail_serve(void)
 {
@@ -67,7 +84,7 @@ int px_tail_serve(void)
     if (tp.check != TP_CHECK(q, n)) return 0;          /* (a misread: read again) */
     for (int i = 0; i < n; i++) {
         if (i && pxn_lp_poll) pxn_lp_poll();
-        tail_one(tp.e, &tp.it[i], tp_b, PX_MAX_BLOCK);
+        tail_item_run(tp.e, &tp.it[i], tp_b, tp_a, PX_MAX_BLOCK);
     }
     PXN_SYNC();
     tp_done = q;
@@ -88,7 +105,7 @@ static void tail_join(void)                            /* the tail handed over i
 static void tail_reset(void) { tp.req = tp_done; tp.st = TP_NEW; tp.stick = 0; tp.mask = 0; px_tail_fail = 0; memset(tp_b, 0, sizeof tp_b); }
 void px_tail_recover(void) { px_tail_on = 0; tail_reset(); }
 /* the tail it[0..nt) on xb, here or over there. want: hand it over from now on */
-static __attribute__((noinline)) void tail_run(px_engine *e, const tail_item *it, int nt, float *xb, int n, int want)
+static __attribute__((noinline)) void tail_run(px_engine *e, const tail_item *it, int nt, float *xb, float *xs, int n, int want)
 {
     if (tp.st == TP_NEW) tp.st = want ? TP_ON : TP_OFF;
     if (tp.st != TP_OFF) tail_join();
@@ -97,7 +114,10 @@ static __attribute__((noinline)) void tail_run(px_engine *e, const tail_item *it
         for (int k = 0; k < n; k++) { const float x = xb[k]; xb[k] = tp_b[k]; tp_b[k] = x; }
         if (px_tail_fail) return;
         tp.e = e; tp.n = nt; tp.mask = 0;
-        for (int i = 0; i < nt; i++) { tp.it[i] = it[i]; tp.mask |= 1u << it[i].b; }
+        for (int i = 0; i < nt; i++) {
+            tp.it[i] = it[i];
+            if (it[i].b == TAIL_MERGE) memcpy(tp_a, xs, sizeof tp_a); else tp.mask |= 1u << it[i].b;
+        }
         const uint32_t q = tp.req + 1u;
         tp.check = TP_CHECK(q, nt);
         PXN_SYNC();
@@ -105,7 +125,7 @@ static __attribute__((noinline)) void tail_run(px_engine *e, const tail_item *it
         PXN_SYNC();
         return;
     }
-    for (int i = 0; i < nt; i++) tail_one(e, &it[i], xb, n);
+    for (int i = 0; i < nt; i++) tail_item_run(e, &it[i], xb, xs, n);
     tp.mask = 0;
     const int st = tp.st;                              /* OFF: keep this block; FIRST: from now to a block late; ON: back */
     const float dg = 1.0f / (float)n;
@@ -153,14 +173,16 @@ static int tail_bank(const px_preset_t *p)             /* an octave or a synth t
 static int tail_heavy(const px_engine *e)              /* too much for one core, and enough of it at the chain's end */
 {
     const px_preset_t *p = &e->run;
-    const int lo = p->rt_split && px_routing_ok(p, e->ord) ? p->rt_merge : 0;
-    int all = TAIL_BASE + (p->valve_on ? TAIL_VALVE : 0), end = 0, in = 1;
+    const int rt = p->rt_split && px_routing_ok(p, e->ord), sp = rt ? p->rt_split : 0, lo = rt ? p->rt_merge : 0;
+    int all = TAIL_BASE + (p->valve_on ? TAIL_VALVE : 0), end = 0, in[2] = {1, 1};   /* (path A, or no paths; path B) */
     for (int i = PX_NBLK - 1; i >= 0; i--) {
         const int b = e->ord[i];
         if (b != PX_B_GATE && !p->on[b]) continue;
-        if (i < lo || !tail_kind(b)) in = 0;           /* (the parallel branches stay on CPU0) */
+        const int pb = i < lo && i >= sp && px_rt_branch_b(p, b);
+        if (i < sp || (i >= lo && !tail_kind(b))) in[0] = in[1] = 0;   /* (before the split; or after the merge: it holds both paths here) */
+        else if (!tail_kind(b)) in[pb] = 0;
         const int c = tail_cost(p, b);
-        all += c; if (in) end += c;
+        all += c; if (in[pb]) end += c;
     }
     return all >= TAIL_HEAVY && end >= TAIL_WORTH;
 }

@@ -397,10 +397,10 @@ static void px_nam_lp_clear(void) { pxn_lp_reset(); px_nb_have = 0; px_nam_lp_fa
 /* the second core stopped in the middle of a block (and is held now): the network from silence */
 void px_nam_lp_recover(void) { px_nam_lp_on = 0; pxn_reset(&px_nam_m); px_nam_lp_clear(); }
 int px_nam_lp_serve(void) { return px_nam_m.ready ? pxn_lp_b(&px_nam_m) : 0; }   /* (not ready: its queue is the delay's memory now) */
-int px_engine_lp_wants(const px_engine *e)             /* (parallel paths: the other one would have to be as late) */
+int px_engine_lp_wants(const px_engine *e)             /* (parallel paths: px_engine_part makes the other one as late) */
 {
     const px_preset_t *p = &e->run;
-    return p->on[PX_B_AMP] && e->amp_nam && px_nam_m.ready && !p->rt_split && pxn_lp_ok();
+    return p->on[PX_B_AMP] && e->amp_nam && px_nam_m.ready && pxn_lp_ok();
 }
 PX_HOT static __attribute__((noinline)) void nam_pipe(float *b)
 {

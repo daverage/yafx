@@ -36,6 +36,10 @@ static void run(const px_preset_t *p0, float *out, int split, int act)
         else if (act == 2 && (b == 300 || b == 425)) p.on[PX_B_SFX] = 0;
         else if (act == 3 && b == 300) p.on[PX_B_REVERB] = 0;
         else if (act == 3 && b == 450) p.on[PX_B_REVERB] = 1;
+        else if (act == 5 && b == 200) p.rt_ga = 60;
+        else if (act == 5 && b == 250) p.rt_gb = 95;
+        else if (act == 5 && (b == 300 || b == 360)) e.rt_mute ^= 2u;
+        else if (act == 5 && (b == 420 || b == 480)) p.on[PX_B_SFX] = (uint8_t)(b == 420);
         else ch = 0;
         if (act == 4 && b == 300) { px_engine_shed(&e, PX_B_CAB); cabg = e.sgn[PX_B_CAB]; }
         if (act == 4 && b == 500) px_engine_unshed1(&e, PX_B_CAB);
@@ -95,6 +99,34 @@ int main(void)
             if (handed != AB) d++;
         }
         if (d || sum < 1e-6 || sum != sum) bad++;
+    }
+    /* parallel paths: the end of each path, the merge and what follows it go over; levels, a mute and blocks changing while playing */
+    for (int c = 0; c < 7; c++) {
+        static const char *const W[] = {"all on A", "all on B", "octave and reverb on B, merge before DELAY", "amp and cab on B, the rest on A", "the amp's path beside a drive's", "nothing on B, blocks moving", "a ring modulator after the merge"};
+        px_preset_t p; px_preset_factory(&p, 0); px_order_default(p.order); p.valve_on = 0;
+        for (int b = 0; b < PX_NBLK; b++) { p.on[b] = 0; if (b != PX_B_GATE) for (int k = 0; k < 5; k++) p.p[b][k] = 50; }
+        p.on[PX_B_DRIVE] = p.on[PX_B_AMP] = p.on[PX_B_CAB] = p.on[PX_B_DELAY] = p.on[PX_B_REVERB] = 1;
+        p.type[PX_B_DRIVE] = PX_DRV_TS9; p.type[PX_B_AMP] = PX_AMP_5150; p.type[PX_B_CAB] = p.type[PX_B_DELAY] = 0; p.type[PX_B_REVERB] = 1; p.type[PX_B_SFX] = PX_SFX_RING;
+        p.p[PX_B_DELAY][0] = 20;
+        int gi = 0, m = PX_NBLK; while (p.order[gi] != PX_B_GATE) gi++;
+        unsigned mb = 0;
+        if (c == 1) mb = (1u << PX_NBLK) - 1u;
+        if (c == 2) { p.on[PX_B_PITCH] = 1; p.type[PX_B_PITCH] = PX_PIT_POLYOCT_HQ; mb = 1u << PX_B_PITCH | 1u << PX_B_MOD; p.on[PX_B_MOD] = 1; m = 0; while (p.order[m] != PX_B_DELAY) m++; }
+        if (c == 3) mb = 1u << PX_B_AMP | 1u << PX_B_CAB;
+        if (c == 4) mb = 1u << PX_B_DRIVE | 1u << PX_B_SFX;
+        if (c == 6) {                                  /* only what follows it goes over, not the amp */
+            uint8_t o[PX_NBLK]; int k = 0; p.on[PX_B_SFX] = 1;
+            for (int i = 0; i < PX_NBLK; i++) if (p.order[i] != PX_B_SFX) { if (p.order[i] == PX_B_CAB) { m = k; o[k++] = PX_B_SFX; } o[k++] = p.order[i]; }
+            memcpy(p.order, o, sizeof o); mb = 1u << PX_B_DRIVE;
+        }
+        p.rt_split = (uint8_t)(gi + 1); p.rt_merge = (uint8_t)m; p.rt_ga = p.rt_gb = 80; p.rt_b0 = mb & 127u; p.rt_b1 = (uint8_t)(mb >> 7);
+        const int act = c == 5 ? 1 : c == 4 || c == 3 ? 5 : 0, ok = px_routing_ok(&p, p.order);
+        run(&p, ref, 0, act); run(&p, got, 1, act);
+        int amp = 0; for (int i = 0; i < tp.st * TAIL_N && i < TAIL_N; i++) amp |= tp.it[i].b == PX_B_AMP;
+        int d = 0; double sum = 0;
+        for (int i = 0; i < FR * (AB - 1); i++) { d += got[i + FR] != ref[i]; sum += (double)ref[i] * ref[i]; }
+        printf("paths, %s: %d samples differ, %d blocks handed over, the amp among them %d, level %.4f\n", W[c], d, handed, amp, sqrt(sum / (FR * AB)));
+        if (!ok || d || handed != AB || amp != (c != 6) || !(sum > 1e-6)) bad++;
     }
     {                                                  /* the CAB shed in the middle of the tail: its gain goes with the AMP, on the second core. (Not bit for bit: the gain is read a block apart) */
         px_preset_t p; px_preset_factory(&p, 0); px_order_default(p.order); p.rt_split = 0; p.valve_on = 0;
