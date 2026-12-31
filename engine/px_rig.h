@@ -90,28 +90,16 @@ static void drive_setup(px_drive_state *state, float sr, int os, int t,
     /* clipper */
     state->clip = d->clip;
     state->bias = (float)d->bias * 0.01f;
-    state->gate = 0.0f;
     state->off = px_tanh(state->bias);
-    state->dcb = (d->clip == CL_ASYM || d->clip == CL_FUZZ || d->clip == CL_OCTA || d->clip == CL_FUZZ_FACE);
+    state->dcb = (d->clip == CL_ASYM);
     state->dck = 2.0f * PI_F * 12.0f / osr;
 
     /* post tone, oversampled */
-    state->tm = d->tm; state->np = 1;
+    state->np = 1;
     switch (d->tm) {
-    case TM_MUFF:                                      /* LP / HP crossfade: the classic mid scoop */
-        bq_lowpass(&state->t1, osr, (float)d->t0, 0.6f);
-        bq_highpass(&state->t2, osr, (float)d->t1, 0.6f);
-        state->mix = tone;
-        state->np = 2;
-        break;
     case TM_HM2:
         bq_peak(&state->t1, osr, (float)d->t0, 0.9f, role_val(rd, q, R_LOW, 0.5f) * 15.0f);
         bq_peak(&state->t2, osr, (float)d->t1, 0.7f, role_val(rd, q, R_HIGH, 0.5f) * 15.0f);
-        state->np = 2;
-        break;
-    case TM_MT2:
-        bq_peak(&state->t1, osr, (float)d->t0, 0.8f, (role_val(rd, q, R_LOW, 0.5f) - 0.5f) * 24.0f);
-        bq_highshelf(&state->t2, osr, (float)d->t1, (role_val(rd, q, R_HIGH, 0.5f) - 0.5f) * 24.0f);
         state->np = 2;
         break;
     default:

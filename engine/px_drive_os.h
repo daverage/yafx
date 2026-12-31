@@ -22,25 +22,7 @@ PX_AINL static inline float clip_run(const px_drive_state *state, float d, const
         a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
         return d < 0.0f ? -y : y;
     case CL_GE: return d / (1.0f + px_abs(d));
-    case CL_LED:
-        a = px_abs(d); y = a >= 1.0f ? 1.0f : a * (1.5f - 0.5f * a * a);
-        return d < 0.0f ? -y : y;
-    case CL_MOS:
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return 0.5f * (px_tanh(d) + (d < 0.0f ? -y : y));
-    case CL_MUFF:                                      /* two cascaded clipping stages */
-        d = px_tanh(d) * 3.0f;
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return d < 0.0f ? -y : y;
-    case CL_FUZZ:                                      /* starved transistor: asymmetric, optional gate */
-        if (state->gate > 0.0f) { a = px_abs(d); if (a < state->gate) d *= a / state->gate; }
-        d += state->bias;
-        return d >= 0.0f ? px_tanh(d) : 0.7f * px_tanh(1.4f * d);
-    case CL_OCTA:                                      /* full-wave rectifier: octave up, then fuzz */
-        a = px_abs(d); y = a < 0.7f ? a : 1.0f - 0.09f / (a - 0.4f);
-        return 0.7f * px_tanh(1.5f * a) + 0.3f * (d < 0.0f ? -y : y);
-    case CL_FUZZ_FACE: return fuzz_face_clip(d);
-    default: return px_tanh(d * 0.4f) * 2.5f;          /* clean boost */
+    default: return fuzz_face_clip(d);                 /* CL_FUZZ_FACE */
     }
 }
 static inline float drive_pre(px_drive_state *state, float x)   /* base rate */
@@ -254,7 +236,7 @@ static __attribute__((noinline)) void triode_block(px_engine *e, float *samples,
         if (dcb) { dcs += (d - dcs) * dck; d -= dcs; }                                                 \
         t[i] = d;                                                                                      \
     } break
-static C2P_INL void drive_block(px_drive_state *state, float *u, int n, int os, float *t, float *h)   /* (static buffers: off the interrupt's stack) */
+static C2P_INL void drive_block(px_drive_state *state, float *u, int n, int os, float *t)   /* (static buffers: off the interrupt's stack) */
 {
     const px_drive_state cs = *state;                  /* (the clippers only read it) */
     const float gain = state->gain, dck = state->dck;
@@ -265,21 +247,10 @@ static C2P_INL void drive_block(px_drive_state *state, float *u, int n, int os, 
     case CL_ASYM: DRIVE_CLIP_LOOP(CL_ASYM);
     case CL_HARD: DRIVE_CLIP_LOOP(CL_HARD);
     case CL_GE: DRIVE_CLIP_LOOP(CL_GE);
-    case CL_LED: DRIVE_CLIP_LOOP(CL_LED);
-    case CL_MOS: DRIVE_CLIP_LOOP(CL_MOS);
-    case CL_MUFF: DRIVE_CLIP_LOOP(CL_MUFF);
-    case CL_FUZZ: DRIVE_CLIP_LOOP(CL_FUZZ);
-    case CL_OCTA: DRIVE_CLIP_LOOP(CL_OCTA);
-    case CL_FUZZ_FACE: DRIVE_CLIP_LOOP(CL_FUZZ_FACE);
-    default: DRIVE_CLIP_LOOP(-1);
+    default: DRIVE_CLIP_LOOP(CL_FUZZ_FACE);
     }
     state->dcs = dcs;
-    if (state->tm == TM_MUFF) {
-        memcpy(h, t, (unsigned)n * sizeof(float));
-        bq_block(&state->t1, t, n);
-        bq_block(&state->t2, h, n);
-        for (int i = 0; i < n; i++) t[i] = t[i] + (h[i] - t[i]) * state->mix;
-    } else if (state->np & 2) {
+    if (state->np & 2) {
         bq_block2(&state->t1, &state->t2, t, n);
     } else bq_block(&state->t1, t, n);
     if (state->np & 4) bq_block(&state->t3, t, n);
@@ -291,7 +262,7 @@ static __attribute__((noinline)) void drive_buffer(px_drive_state *state, px_hb 
     float *up = px_os_u, *tone = px_os_t, *middle = px_os_m, *exchange = px_os_d;
     for (int i = 0; i < n; ++i) samples[i] = drive_pre(state, samples[i]);
     os_up(filters, samples, up, n, os, middle, exchange);
-    drive_block(state, up, os * n, os, tone, exchange);
+    drive_block(state, up, os * n, os, tone);
     os_down(filters, up, samples, n, os, middle, exchange);
 }
 

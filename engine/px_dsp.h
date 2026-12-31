@@ -286,8 +286,8 @@ typedef struct {
 
 typedef struct {
     px_bq hp, shelf, lp, mid, t1, t2, t3;
-    float gain, level, blend, bias, off, gate, dcs, dck, shelf_lo, mix;
-    int   clip, tm, np, pre, dcb;
+    float gain, level, blend, bias, off, dcs, dck, shelf_lo;
+    int   clip, np, pre, dcb;
 } px_drive_state;
 
 /* v49: the HQ octave's analysis: 29 complex band-pass filters from 60 Hz to 2.05 kHz, each 37.5 Hz + 4 % of its

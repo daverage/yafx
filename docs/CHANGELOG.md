@@ -4,6 +4,21 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.27.0
+
+- **JCM900 B, a new amp:** the lead channel of the Marshall JCM900 Dual Reverb, worked out from the circuit drawings, not from a capture. The amp that was called JCM900 is now **JCM900 A**; presets and preset files that use it still load. [What the controls do](SOUNDS-AND-CONTROLS.md)
+- **The Leveller leaves your boosts alone.** It counted a boost in front of an amp as extra loudness and turned the sound down, by up to 12 dB, although the amp had already compressed it. It now counts only the level controls from the last amp or drive on. A boost into an amp therefore adds drive but hardly any loudness, on a clean amp too: **for a louder solo, raise the scene's patch volume.**
+- **The Leveller's AUTO is gone.** It followed whatever you happened to play and could be 11 dB out. The Leveller now needs the level training. If yours was on AUTO, it uses your training, or is off until you do one.
+- **High-gain amps no longer cut out** as notes die away. An offset inside the amp could hold its power stage shut. This changes the sound of the amps modelled on captures slightly; their loudness is as before.
+- **Effects switch on and off cleanly:** no small step at the end of the fade, no old sound when you switch one on again, and no click from the pitch effects.
+- **ACOUSTIC SIM** no longer goes quiet for several seconds after you turn the guitar down. **JCM900 A** is less harsh at high GAIN.
+- **SYNTH NOISE** also works with a strong boost or drive in front of MONO SYNTH.
+- **Fuzz presets start with TONE at 50.** FUZZ FACE and POLY OCT FUZZ in the factory presets still had an older, brighter TONE. Presets you have saved are not changed.
+- **Presets saved before 0.26.0:** the installer and the editor's import now move the LEVEL of the effects matched in 0.26.0 with the Leveller on too, and in every scene of a preset that used CONTINUUM.
+- **MIDI:** AMP has 10 models now. If a controller chooses an amp by Control Change, set it again. [MIDI guide](MIDI.md)
+- The editor's load figures were measured again on a BlackBox.
+- **Tested on a real BlackBox** for load and dropouts, not on a Pocket X. The new amp and the Leveller have not been judged by ear yet. Back up your presets in the web editor before you update.
+
 ## YAFX 0.26.0
 
 - **Seven effects now match the guitar's loudness.** Every effect type was measured on the five bundled loops, and these were corrected: **SWEDE HM-2** (3.9 dB louder), **M77 OD** (1.7 louder), **KLON** (1.9 quieter), **MUFF** (2.0 quieter) and **ACOUSTIC SIM** (2.1 quieter).

@@ -448,8 +448,8 @@ int px_live_index(int b, int type)
 }
 
 /* ============================================================== drives ===== */
-enum { CL_SOFT, CL_ASYM, CL_HARD, CL_GE, CL_LED, CL_MOS, CL_MUFF, CL_FUZZ, CL_OCTA, CL_BOOST, CL_FUZZ_FACE };
-enum { TM_LP, TM_MUFF, TM_HM2, TM_MT2 };
+enum { CL_SOFT, CL_ASYM, CL_HARD, CL_GE, CL_FUZZ_FACE };
+enum { TM_LP, TM_HM2 };
 typedef struct {
     float hp, shelf, lp, mid, mid_db, mid_q10;                       /* pre-clip (base rate) */
     float g0, g1;                                                    /* gain range, dB */
@@ -1424,11 +1424,10 @@ static void fuzz_setup(px_drive_state *state, float sr, int os, float fuzz)
     bq_lowpass(&state->lp, sr, (float)d->lp, 0.7f); state->pre |= 2;
     state->clip = d->clip;
     state->bias = (float)d->bias * 0.01f;
-    state->gate = 0.0f;
     state->off = px_tanh(state->bias);
     state->dcb = 1;
     state->dck = 2.0f * PI_F * 12.0f / osr;
-    state->tm = d->tm; state->np = 1;
+    state->np = 1;
     bq_lowpass(&state->t1, osr, (float)d->t0 * powf((float)d->t1 / (float)d->t0, tone), 0.7f);
     state->blend = 0.0f;
     state->level = 0.07f * 2.0f * level * powf(10.0f, -3.0f * 0.05f);   /* (v36 trim of the Fuzz Face row) */
