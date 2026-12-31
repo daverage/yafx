@@ -69,6 +69,7 @@ export const ABOUT = {
   "DRV:M77 OD": "A hot boost and overdrive in the style of the MXR Custom Badass Modified OD.",
   "DRV:SWEDE HM-2": "The Swedish buzz-saw distortion, in the style of the Boss HM-2.",
   "DRV:RODENT": "A thick, gritty distortion in the style of the ProCo RAT, from crunch to fuzz. Choose between three kinds of diode.",
+  "DRV:MUFF": "A smooth, sustaining fuzz with scooped mids, in the style of the Electro-Harmonix Big Muff. Three versions of the pedal.",
 
   // ---- amps ----
   "AMP:TWIN": "A big, clean American amp in the style of the Fender Twin Reverb. Put a Cab after it.",

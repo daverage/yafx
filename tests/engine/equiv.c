@@ -8,6 +8,7 @@
  * Build it as the pedal builds the engine, -fno-builtin -ffp-contract=off: the pedal has no square-root instruction
  * (px_math.c's sqrtf is used) and does not fuse a multiply with an add; a PC compiler left to itself does both. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <math.h>
@@ -48,12 +49,15 @@ static uint64_t run(const px_preset_t *p, int wet, int frames, int bs)
     }
     return h;
 }
+/* how many types of each block are played: this engine's, or fewer when given (equiv.sh gives the other engine's: a type added at the end of a list would
+ * otherwise change which types the random chains take, and hide a real difference among those) */
+static int nt[PX_NBLK];
 static void rnd_preset(px_preset_t *p, int nam)
 {
     px_preset_factory(p, (int)(rnd() % 24));
     for (int z = 0; z < PX_NBLK; z++) {
         p->on[z] = (rnd() & 3) != 0;
-        do p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)px_ntypes(z))); while (px_type_retired(z, p->type[z]));   /* F1: live types only (the web app converts the others) */
+        do p->type[z] = (uint8_t)(rnd() % (z == PX_B_GATE ? 2u : (unsigned)nt[z])); while (px_type_retired(z, p->type[z]));   /* F1: live types only (the web app converts the others) */
         if (z == PX_B_GATE && p->type[z]) p->type[z] = PX_GATE_SUPPRESSOR;   /* (NOISE GATE and SUPPRESSOR, whose id moved when HUM became a global setting: the third id is reserved since NOISE REDUCER went, TIGHT GATE is newer) */
         for (int k = 0; k < 5; k++) { const uint32_t r = rnd() % 8; p->p[z][k] = (uint8_t)(r == 0 ? 0 : r == 1 ? 100 : rnd() % 101); }
     }
@@ -64,12 +68,15 @@ static void rnd_preset(px_preset_t *p, int nam)
 int main(int argc, char **argv)
 {
     const char *sec = argc > 1 ? argv[1] : "ACD";
+    for (int z = 0; z < PX_NBLK; z++) nt[z] = px_ntypes(z);
+    if (!strcmp(sec, "types")) { for (int z = 0; z < PX_NBLK; z++) printf("%d ", nt[z]); return 0; }
+    for (int z = 0; z < PX_NBLK && 2 + z < argc; z++) if (atoi(argv[2 + z]) < nt[z]) nt[z] = atoi(argv[2 + z]);
     mksig();
     static const uint8_t V[8][5] = {{0, 0, 0, 0, 0}, {100, 100, 100, 100, 100}, {50, 50, 50, 50, 50}, {0, 50, 100, 0, 50},
                                     {100, 0, 50, 100, 0}, {30, 70, 10, 90, 60}, {80, 20, 95, 5, 40}, {65, 100, 0, 75, 100}};
     int n = 0;
     if (strchr(sec, 'A'))
-    for (int blk = 0; blk < PX_NBLK; blk++) for (int t = 0; t < px_ntypes(blk); t++) {
+    for (int blk = 0; blk < PX_NBLK; blk++) for (int t = 0; t < nt[blk]; t++) {
         if (px_type_retired(blk, t)) continue;
         for (int a = 0; a < 8; a++) {
             px_preset_t p; px_preset_factory(&p, 7);

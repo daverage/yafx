@@ -18,9 +18,12 @@ FE=$(git ls-tree -d --name-only "$REF" third_party/felucca-engines third_party/f
 git archive "$REF" engine firmware/px_math.c $FE | tar -x -C "$B/ref"
 $CC -O2 -w -fno-builtin -ffp-contract=off -I"$B/ref/engine" -o "$B/ref-run" tests/engine/equiv.c "$B/ref/firmware/px_math.c" -lm
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine -o "$B/new-run" tests/engine/equiv.c firmware/px_math.c -lm
-"$B/ref-run" > "$B/ref.txt"
-"$B/new-run" > "$B/new.txt"
+# types added since REF are left out: both engines play the same runs, the random chains too (types are only ever added at the end of a list)
+NT="$("$B/ref-run" types)"; NN="$("$B/new-run" types)"
+"$B/ref-run" ACD $NN > "$B/ref.txt" & P=$!
+"$B/new-run" ACD $NT > "$B/new.txt"; wait $P
+[ "$NT" = "$NN" ] || echo "equiv: types a block then $NT, now $NN (the added ones are not compared)"
 if cmp -s "$B/ref.txt" "$B/new.txt"; then echo "equiv: identical to $REF, $(tail -1 "$B/new.txt")"; exit 0; fi
-echo "equiv: DIFFERS from $REF"
+echo "equiv: DIFFERS from $REF in $(diff "$B/ref.txt" "$B/new.txt" | grep -c "^<") runs; the first:"
 diff "$B/ref.txt" "$B/new.txt" | head -8
 exit 1

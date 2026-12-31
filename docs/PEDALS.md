@@ -107,6 +107,14 @@ From [Rodent](https://github.com/accraze/rodent) 0.2.0 by accraze (GPL-3.0-or-la
 
 Changed: the engine's half-band oversampling (x4, or x2 in front of a NAM amp) in place of two 8th-order Butterworths, and the engine's rational tanh. `tests/engine/rodent_test.c` holds the original's processing line for line and compares harmonics up to 8 kHz at eight settings, three notes and three levels: loudness within 0.23 dB, 0.9 dB at worst on a harmonic about 35 dB down. All of that is the rational tanh: with the exact one the two agree to 0.03 dB. The type is trimmed to the guitar's loudness at the settings it starts with (DIST 50, FILTER 30, LEVEL 50, silicon). **Load not measured on a pedal yet** (12 % is an estimate).
 
+## MUFF (DRV): a Big Muff style fuzz, ported
+
+From [BYOD](https://github.com/Chowdhury-DSP/BYOD) by Jatin Chowdhury (GPL-3.0), `BigMuffDrive` with two stages and `BigMuffTone`, their maths and values kept (`engine/px_muff.h`). MODEL is its presets Triangle, Ram's Head and Russian. SUSTAIN and TONE at 50 and MIDS at 50 are those presets' settings.
+
+Its clipping stage solves the diodes in the feedback by Newton's method, 4 or 8 rounds a sample with an exponential each. Written with the capacitor's state on the other side it is `a v + b sinh(v / Vt) = w`, one fixed curve for each model and rate, so the pedal looks `v` up (`tools/gen_muff.py`, 257 points, straight lines between). The tone control and the last high-pass run at 44.1 kHz instead of the oversampled rate.
+
+`tests/engine/muff_test.c` compares with the original's equations solved in double precision, at eight settings, three notes and three levels: harmonics up to 8 kHz within 0.34 dB, loudness within 0.05 dB. **Load not measured on a pedal yet** (13 % is an estimate).
+
 ## Not done / open
 * None of this has been **heard or measured on the pedal**. Level matching between the types and the factory presets is not done (their SFX trim is 0).
 * EP BOOST uses the EP-3 circuit family. The Xotic V2 trace and a level-matched DI comparison could inform a future model.

@@ -317,6 +317,12 @@ export const HELP = {
     FILTER: "Takes treble off. Higher is darker: the opposite of a tone knob.",
     LEVEL: "Output level. Higher drives an amp after it harder.",
     DIODES: "What clips the sound: Silicon is the classic pedal, LED is much louder and more open, Germanium is quieter and more squashed." },
+  "DRV:MUFF": {
+    SUSTAIN: "Amount of fuzz and sustain.",
+    TONE: "Low is dark and heavy, high is bright and cutting. The mids are scooped in between.",
+    LEVEL: "Output level. Higher drives an amp after it harder.",
+    MIDS: "How deep the scoop in the mids is. 50 is the real pedal; higher brings the mids up.",
+    MODEL: "Which Big Muff: Triangle, Ram's Head or Russian." },
   "AMP:TWIN": AMP_KNOBS,
   "AMP:AC15 TB": AMP_KNOBS,
   "AMP:JCM900": AMP_KNOBS,

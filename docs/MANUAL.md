@@ -343,6 +343,7 @@ Open [the installer](https://daverage.github.io/yafx/install.html) in Chrome or 
 | M77 OD | A hot boost and overdrive in the style of the MXR Custom Badass Modified OD. |
 | SWEDE HM-2 | The Swedish buzz-saw distortion, in the style of the Boss HM-2. |
 | RODENT | A thick, gritty distortion in the style of the ProCo RAT, from crunch to fuzz. FILTER is darker as you turn it up. DIODES: Silicon (the classic), LED (louder, more open) or Germanium (quieter, more squashed). |
+| MUFF | A smooth, sustaining fuzz with scooped mids, in the style of the Electro-Harmonix Big Muff. MODEL chooses the Triangle, Ram's Head or Russian version; MIDS sets how deep the scoop is, 50 is the real pedal. |
 
 ### Special FX (SFX)
 

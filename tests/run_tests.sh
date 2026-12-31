@@ -115,6 +115,8 @@ $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/signature_test.c
 build/signature_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/rodent_test.c firmware/px_math.c -lm -o build/rodent_test   # RODENT against the plugin it was ported from
 build/rodent_test
+$CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/muff_test.c firmware/px_math.c -lm -o build/muff_test   # MUFF against the module it was ported from
+build/muff_test
 $CC -O2 -w -fno-builtin -ffp-contract=off -Iengine tests/engine/hum_test.c firmware/px_math.c -lm -o build/hum_test
 run_summary 1 build/hum_test
 $CC -O2 -w tests/tunersim.c -lm -o build/tunersim
