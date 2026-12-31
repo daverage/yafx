@@ -106,6 +106,7 @@ The editor's **MIDI** section ([`docs/editor.html`](editor.html), `docs/edmidi.j
   follow the value; a control can work in every preset or only in one; a switch can step to the next or the previous
   preset; Program Change 0 to 51 loads preset 1 to 52. Learned controls are kept in the browser and work only while the
   page is open and connected: the pedal itself stores no mapping.
+- **Momentary footswitches.** Choose **New switches → Momentary** before learning a block’s **On / off**, or change its mode under **Learned controls**. On the M-VAVE Chocolate Plus choose **Press Down – Release**. Use the same MIDI channel and CC in both banks, with value 127 in A (press) and 0 in B (release). The block turns on at 64 or above and off below 64. A switch that sends nothing on release cannot turn the block off when you lift your foot.
 - **Scenes.** The table's first row has the four scene numbers. They can be learned too, for a controller plugged into the computer.
 - **Monitor.** What the controllers send and what it did, and the pedal's own messages (with SEND on), each named. A
   setting turned on the pedal lights its cell in the table, which is the quick way to find its number.

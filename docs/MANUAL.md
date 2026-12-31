@@ -225,6 +225,8 @@ Details of the leveller and level training are in [SOUNDS-AND-CONTROLS.md](SOUND
 
 ![The MIDI page](manual/11-midi.png)
 
+In the web editor’s **MIDI → Controls**, choose **New switches → Momentary**, click a block’s **On / off**, then press the footswitch. Send the same CC with 127 on press and 0 on release. Keep the editor connected. You can also change an existing switch under **Learned controls**.
+
 Press **HOME + FX** together to open the MIDI page: **Channel** (OMNI or 1 to 16), **Send** (whether the pedal sends its own changes), **USB audio**, and **Reamp** with its in and out levels. Program Change 0 to 51 loads slots 1 to 52; Control Change sets the sound and MASTER is CC 7. The pedal also sends Program and Control Change for what you do on it. The full table of CC numbers, USB audio and reamping are in [MIDI.md](MIDI.md) and [USB-AUDIO.md](USB-AUDIO.md).
 
 ## 11 Web editor

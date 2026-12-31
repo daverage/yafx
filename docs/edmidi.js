@@ -12,6 +12,7 @@ const KEY = "openpocket-midi-v1";
 let cfg = { mappings: [], pc: true };
 let learning = null;                  // the target waiting for a control: { kind, b, k, step, mode }
 let learnt = "";                      // what the last learning ended with, said where the waiting was said
+let switchMode = "toggle";
 let scope = "all";                    // new controls work in every preset ("all") or only in the current one ("preset")
 const log = [];                       // the monitor's lines, newest first
 const heard = new Map();              // controller input id -> its name
@@ -116,7 +117,7 @@ function startLearn(tgt) {
 }
 function bind(m, from) {
   // a step to the next preset has to work in every preset
-  const tgt = learning, slot = scope === "preset" && tgt.kind !== "preset" ? app.st.slot : null;
+  const tgt = learning.kind === "on" ? { ...learning, mode: switchMode } : learning, slot = scope === "preset" && tgt.kind !== "preset" ? app.st.slot : null;
   learning = null;
   cfg.mappings = learn(cfg.mappings, m, tgt, slot, `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
   saveCfg();
@@ -257,6 +258,10 @@ function cell(tgt, title, cc, extra) {
     h("span", { class: "cc-c", text: on_ ? "Move a control…" : cc === null ? "No CC" : `CC ${cc}${extra ? ` · ${extra}` : ""}` }),
     got.map((m) => h("span", { class: "cc-l", text: `← ${srcName(m.src)}` })));
 }
+function switchOptions() {
+  return [h("option", { value: "toggle", text: "Toggle · flip on press" }),
+    h("option", { value: "follow", text: "Momentary · follow CC" })];
+}
 function renderMap() {
   const el = $("midimap");
   el.textContent = "";
@@ -265,6 +270,8 @@ function renderMap() {
   const sc = h("select", { id: "midiscope", "aria-label": "Where a learned control works", onchange: () => { scope = sc.value; } },
     h("option", { value: "all", text: "in every preset" }), h("option", { value: "preset", text: `only in ${cur}` }));
   sc.value = scope;
+  const sw = h("select", { id: "midiswitch", onchange: () => { switchMode = sw.value; } }, ...switchOptions());
+  sw.value = switchMode;
   const pc = toggle(cfg.pc, (x) => { cfg.pc = x; saveCfg(); }, "Program Change loads presets", "midipc");
   const stepBtn = (step) => {
     const tgt = { kind: "preset", step }, on_ = learning && sameTgt(learning, tgt), got = learnedFor(tgt);
@@ -275,7 +282,7 @@ function renderMap() {
     const T = typeOf(p, b), has = b < NBLK_CC, num = (f, ...a) => (has ? f(b, ...a) : null);   // (Delay and Reverb have no numbers of their own)
     return h("tr", { style: `--c:${B.color}` },
       h("th", { scope: "row" }, h("div", { class: `cc-t${p.on[b] ? " on" : ""}` }, h("b", { text: B.title }), h("small", { text: T.title }))),
-      h("td", {}, cell({ kind: "on", b, mode: "toggle" }, "On / off", num(ccOn), `flip ${ccToggle(b)}`)),
+      h("td", {}, cell({ kind: "on", b }, "On / off", num(ccOn), `flip ${ccToggle(b)}`)),
       h("td", {}, cell({ kind: "type", b }, "Type", num(ccType))),
       Array.from({ length: NPAR }, (_, k) => h("td", {}, T.params[k] ? cell({ kind: "param", b, k }, T.params[k].title, num(ccParam, k))
         : h("span", { class: "cc-cell none", title: `${T.title} has no setting ${k + 1}${has ? `: the pedal stores CC ${ccParam(b, k)} and ignores it` : ""}.` }, h("span", { class: "cc-n", text: "–" }), h("span", { class: "cc-c", text: has ? `CC ${ccParam(b, k)}` : "" })))));
@@ -291,9 +298,11 @@ function renderMap() {
       h("p", {}, h("b", { text: "Through this page. " }), "For a controller plugged into this computer: click a control below, then move a knob or press a switch on the controller. The page passes it on while it is open.")),
     h("div", { class: "learnbar" },
       h("label", {}, "A control I teach works ", sc),
+      h("label", {}, "New switches ", sw),
       h("span", { class: "grow" }),
       stepBtn(-1), stepBtn(1),
       h("div", { class: "togrow" }, pc, h("label", { for: "midipc", text: "Program Change loads presets" }))),
+    h("p", { class: "dim small", text: "For momentary control, set your controller to send the same CC on press (127) and release (0). Then click On / off and press the switch." }),
     h("p", { class: `learnstate${learning ? " on" : ""}`, id: "learnstate", role: "status", text: learning
       ? `Waiting for a control for ${tgtName(learning)}: move a knob or press a switch on your controller${heard.size ? "" : " (none is connected yet)"}. Esc stops.` : learnt }),
     h("div", { class: "cc-wrap" }, h("table", { class: "cc" },
@@ -308,7 +317,7 @@ function renderMap() {
         h("option", { value: app.st.slot, text: `Only ${cur}` }));
       where.value = m.slot === null ? "all" : String(m.slot);
       const mode = m.tgt.kind === "on" && h("select", { "aria-label": "How the switch acts", onchange: () => { m.tgt.mode = mode.value; saveCfg(); } },
-        h("option", { value: "toggle", text: "Each press flips it" }), h("option", { value: "follow", text: "On while the value is 64 or more" }));
+        ...switchOptions());
       if (mode) mode.value = m.tgt.mode;
       return h("div", { class: "lrow" }, h("span", { class: "chip", text: srcName(m.src) }), h("span", { class: "arrow", "aria-hidden": "true", text: "→" }), h("b", { text: tgtName(m.tgt) }), h("span", { class: "grow" }), mode, where,
         h("button", { type: "button", class: "btn icon small", "aria-label": `Forget ${srcName(m.src)} for ${tgtName(m.tgt)}`, onclick: () => forget(m.id) }, icon("x")));

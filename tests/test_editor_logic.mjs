@@ -69,6 +69,12 @@ await check("a learned control: one control per target and one target per contro
   assert.deepEqual(resolve(m, { ch: 1, cc: 12 }, 3).map((x) => x.id), ["c"]);
   assert.deepEqual(resolve(m, { ch: 2, cc: 12 }, 3), [], "another channel is another control");
 });
+await check("momentary switch follows press and release after reload", () => {
+  const src = { ch: 1, cc: 27 };
+  const maps = learn([], src, { kind: "on", b: 7, mode: "follow" }, null, "drive");
+  const [map] = resolve(cleanMappings(JSON.parse(JSON.stringify(maps)), 2), src, 0);
+  assert.deepEqual([127, 0, 64, 63].map(v => action(map, v, {}).v), [1, 0, 1, 0]);
+});
 await check("what a learned control does: settings, switches (flip or follow), types, preset steps", () => {
   const ctx = { on: (b) => b === 9, ntypes: () => 8 };
   assert.deepEqual(action({ tgt: { kind: "param", b: 5, k: 1 } }, 127, ctx), { do: "param", b: 5, k: 1, v: 100 });

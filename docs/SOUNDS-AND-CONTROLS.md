@@ -222,6 +222,8 @@ Top right of PLAY: the **battery**, from the chip's own VBAT/4 channel (`USB` wh
 diagnostics page shows the same reading in volts.
 
 ## MIDI over USB-C ([MIDI.md](MIDI.md))
+
+For a boost while held, choose **Momentary** under **New switches** on the editor’s MIDI page and teach the boost block’s **On / off** control. The block follows the incoming CC (64–127 on, 0–63 off). **Toggle** flips it on each press.
 **HOME + FX** together: the MIDI page (CHANNEL OMNI or 1 to 16, SEND, USB AUDIO, REAMP and its IN and OUT levels: [USB-AUDIO.md](USB-AUDIO.md)). Program Change 0 to 51 loads slot 1 to 52;
 Control Change sets the sound; the pedal sends Program Change and Control Change for what you do on it.
 
