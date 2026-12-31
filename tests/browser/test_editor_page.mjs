@@ -542,8 +542,8 @@ await page.keyboard.press("/");
 ok(await page.evaluate(() => document.activeElement.id === "psearch"), "the / key goes to the search field");
 await page.fill("#psearch", "fuzz");
 const found = await page.locator("#list .row").allTextContents();
-ok(found.length < 52 && ["Fuzz face", "Silicon fuzz", "Poly fuzz", "Fuzz + wah"].every((n) => found.some((t) => t.includes(n))) && !found.some((t) => /CE chorus/.test(t)),
-  `search "fuzz": ${found.length} presets, by name or by what they hold (FUZZ FACE, SILICON FUZZ, POLY FUZZ, FUZZ + WAH)`);
+ok(found.length < 52 && ["Fuzz face", "Poly fuzz", "Fuzz + wah"].every((n) => found.some((t) => t.includes(n))) && !found.some((t) => /CE chorus/.test(t)),
+  `search "fuzz": ${found.length} presets, by name or by what they hold (FUZZ FACE, POLY FUZZ, FUZZ + WAH)`);
 await page.fill("#psearch", "zzzz");
 ok(/No preset matches/.test(await text("#listempty")), "a search with no result says so");
 await page.fill("#psearch", "");

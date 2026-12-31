@@ -760,20 +760,21 @@ void px_preset_base(px_preset_t *p) { base_preset(p); }
  * of each effect, and 26 user slots (27..52), blank (INIT NN: the gate only) until the player saves there. Each is the blank base (the gate on, everything else off)
  * with up to six blocks switched on; lvl is its PRESET LEVEL (the gate block's 3rd setting, 50 = 0 dB, 0.3 dB a step; 0 here means 50) as calibrated, so that every sound
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
- *   01..05 clean, boost, amp and dynamics   06..08 drive and fuzz   09..11 wah and talk box   12..17 modulation, bass   18..20 pitch   21..24 synths   25..26 special effects
- * After 0.20.0: 04, 05, 10, 12, 16, 18 and 26 are new (were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES, NOISY ROOM); the others keep their slots */
+ *   01..05 clean, boost, amp and dynamics   06..08 drive and fuzz   09..11 wah and talk box   12..17 modulation, bass, acoustic   18..20 pitch   21..24 synths   25..26 special effects
+ * After 0.20.0: 04, 05, 10, 12, 16, 18 and 26 are new (were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES, NOISY ROOM); the others keep their slots.
+ * After 0.27.0: 02, 07, 17, 23, 25 and 28 are new (were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER, PARALLEL FUZZ): more of the amps, drives and synths */
 typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; uint8_t rt_ga, rt_gb; uint16_t rt_bmask; } fact_spec;   /* rt_ga != 0: parallel routing, split after the gate, merge at the end, rt_bmask = the blocks on branch B */   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
     /* 01..05 clean, boost, amp and dynamics */
     {"CLEAN COMP",    51, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0)}},
-    {"STUDIO CLEAN",  49, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_EQ, PX_EQ_PARAM, 52, 45, 58, 45, 55)}},
+    {"AC15 CHIME",    45, {FB(PX_B_COMP, PX_CMP_STUDIO, 35, 40, 50, 60, 0), FB(PX_B_AMP, PX_AMP_AC15, 40, 45, 50, 58, 50), FB(PX_B_CAB, PX_CAB_212BLUE, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_ROOM, 45, 50, 25, 0, 0)}},
     {"TREBLE BOOST",  43, {FB(PX_B_BST, PX_BST_RANGEMASTER, 58, 25, 10, 50, 0)}},
     {"SURF TWIN",      59, {FB(PX_B_COMP, PX_CMP_STUDIO, 30, 40, 15, 60, 0), FB(PX_B_AMP, PX_AMP_TWIN, 30, 45, 45, 60, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 55, 50, 0, 0), FB(PX_B_MOD, PX_MOD_BIASTREM, 42, 45, 50, 0, 0), FB(PX_B_REVERB, PX_REV_SPRING, 50, 55, 30, 50, 0)}},
     {"SHIMMER SWELL", 31, {FB(PX_B_COMP, PX_CMP_SWELL, 45, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_TAPE, 35, 40, 30, 45, 20), FB(PX_B_REVERB, PX_REV_SHIMMER, 65, 50, 40, 45, 0)}},
     /* 06..08 drive and fuzz */
     {"FUZZ FACE",     48, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}},
-    {"SILICON FUZZ",  54, {FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 75, 45, 50, 50, 100)}},
+    {"METAL RHYTHM",  51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 50, 20, 0, 0, 0), FB(PX_B_DRIVE, PX_DRV_TS9, 15, 55, 60, 50, 50), FB(PX_B_AMP, PX_AMP_5150, 50, 50, 45, 52, 55), FB(PX_B_CAB, PX_CAB_412V30, 50, 50, 50, 0, 0)}},
     {"POLY FUZZ",     27, {FB(PX_B_DRIVE, PX_DRV_OCTFUZZ, 60, 50, 60, 50, 100)}},
     /* 09..11 wah and talk box */
     {"ENV WAH",       53, {FB(PX_B_COMP, PX_CMP_SQUASH, 40, 40, 50, 100, 0), FB(PX_B_FILTER, PX_FLT_ENVWAH, 60, 55, 60, 45, 0)}},
@@ -785,7 +786,7 @@ static const fact_spec FACT[] = {
     {"PHASE 90",      51, {FB(PX_B_MOD, PX_MOD_PHASE90, 40, 50, 0, 0, 0)}},
     {"UNI-VIBE",      49, {FB(PX_B_MOD, PX_MOD_UNIVIBE, 45, 65, 70, 0, 0)}},
     {"BASS GUITAR",   50, {FB(PX_B_PITCH, PX_PIT_BASS, 0, 100, 50, 50, 50), FB(PX_B_COMP, PX_CMP_STUDIO, 40, 40, 50, 60, 0)}},
-    {"ROTARY",        51, {FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 55, 0, 0)}},
+    {"ACOUSTIC ROOM", 47, {FB(PX_B_SFX, PX_SFX_ACSIM, 100, 0, 50, 50, 50), FB(PX_B_COMP, PX_CMP_STUDIO, 30, 40, 50, 60, 0), FB(PX_B_REVERB, PX_REV_ROOM, 45, 55, 22, 0, 0)}},
     /* 18..20 pitch */
     {"SMART THIRDS",  57, {FB(PX_B_PITCH, PX_PIT_SMARTHARM, 0, 0, 55, 60, 0), FB(PX_B_DRIVE, PX_DRV_TS9, 45, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_ANALOG, 28, 30, 20, 50, 0)}},
     {"WHAMMY +12",    48, {FB(PX_B_PITCH, PX_PIT_WHAMMY, 100, 50, 35, 0, 0)}},   /* (v106: on the time-domain voice, SHIFT -12..+12) */
@@ -793,14 +794,14 @@ static const fact_spec FACT[] = {
     /* 21..24 synths */
     {"MONO LEAD",     51, {FB(PX_B_SYN, PX_SYN_MONO, 10, 55, 20, 15, 50)}},
     {"JAZZ ORGAN",    62, {FB(PX_B_SYN, PX_SYN_HAMMOND2, 30, 5, 0, 0, 50), FB(PX_B_MOD, PX_MOD_ROTARY, 40, 60, 50, 0, 0)}},
-    {"STRING PAD",    50, {FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}},
+    {"CHOIR HALL",    44, {FB(PX_B_SYN, PX_SYN_CHOIR, 50, 25, 45, 50, 50), FB(PX_B_REVERB, PX_REV_HALL, 60, 50, 30, 40, 0)}},
     {"SYNTH BASS",    51, {FB(PX_B_SYN, PX_SYN_MONO, 70, 50, 40, 0, 50)}},
     /* 25..26 special effects */
-    {"SLICER",        54, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0)}},
+    {"SLICER ECHO",   52, {FB(PX_B_SFX, PX_SFX_SLICER, 50, 75, 30, 0, 0), FB(PX_B_DELAY, PX_DLY_DUAL, 35, 35, 28, 50, 0), FB(PX_B_REVERB, PX_REV_AMBIENT, 45, 50, 20, 0, 0)}},
     {"FEEDBACK LEAD", 51, {FB(PX_B_GATE, PX_GATE_SUPPRESSOR, 50, 20, 0, 0, 0), FB(PX_B_SFX, PX_SFX_FEEDBACK, 70, 45, 0, 40, 40), FB(PX_B_AMP, PX_AMP_SHIRLEY, 60, 50, 55, 50, 50), FB(PX_B_CAB, PX_CAB_412GB, 50, 50, 50, 0, 0), FB(PX_B_DELAY, PX_DLY_DIGITAL, 30, 30, 15, 45, 0)}},
     /* 27..29 parallel routing (D5): A = the guitar, B = a second sound under or beside it */
     {"PAD + CLEAN",   45, {FB(PX_B_COMP, PX_CMP_STUDIO, 40, 35, 50, 55, 0), FB(PX_B_SYN, PX_SYN_ENSEMBLE, 10, 30, 50, 50, 48)}, 80, 55, 1u << PX_B_SYN},
-    {"PARALLEL FUZZ", 64, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_FUZZFACE, 65, 50, 50, 50, 0)}, 80, 50, 1u << PX_B_DRIVE},
+    {"CLEAN + MUFF",  38, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_DRIVE, PX_DRV_MUFF, 50, 50, 50, 50, 50)}, 80, 55, 1u << PX_B_DRIVE},
     {"GUITAR + OCT",  37, {FB(PX_B_COMP, PX_CMP_SQUASH, 35, 40, 50, 100, 0), FB(PX_B_PITCH, PX_PIT_POLYOCT_HQ, 55, 60, 45, 100, 40)}, 80, 60, 1u << PX_B_PITCH},
     /* 30..31 a NAM amp with its cabinet (MODEL 2 = TWIN, 33 = MARK IV) */
     {"NAM CLEAN",         47, {FB(PX_B_AMP, PX_AMP_NAM, 2, 50, 50, 50, 50), FB(PX_B_CAB, PX_CAB_112JN, 50, 50, 50, 0, 0), FB(PX_B_REVERB, PX_REV_HALL, 50, 50, 20, 40, 0)}},

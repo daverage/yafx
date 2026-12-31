@@ -140,18 +140,18 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 
 | Group | Slots |
 |---|---|
-| Clean, boost, amp and dynamics | 01 CLEAN COMP (SQUASH), 02 STUDIO CLEAN (STUDIO + PARAMETRIC), 03 TREBLE BOOST (RANGEMASTER), 04 SURF TWIN (STUDIO, TWIN, 1x12 US OPEN, BIAS TREMOLO, SPRING), 05 SHIMMER SWELL (SLOW SWELL, TAPE EP-3, SHIMMER) |
-| Drive and fuzz | 06 FUZZ FACE, 07 SILICON FUZZ, 08 POLY FUZZ (POLY OCT FUZZ) |
+| Clean, boost, amp and dynamics | 01 CLEAN COMP (SQUASH), 02 AC15 CHIME (STUDIO, AC15, 2x12 BLUE, ROOM), 03 TREBLE BOOST (RANGEMASTER), 04 SURF TWIN (STUDIO, TWIN, 1x12 US OPEN, BIAS TREMOLO, SPRING), 05 SHIMMER SWELL (SLOW SWELL, TAPE EP-3, SHIMMER) |
+| Drive and fuzz | 06 FUZZ FACE, 07 METAL RHYTHM (Noise Suppressor, TS9, 5150, 4x12 V30), 08 POLY FUZZ (POLY OCT FUZZ) |
 | Wah and talk box | 09 ENV WAH (with SQUASH), 10 TALK BOX (with SQUASH), 11 FUZZ + WAH |
-| Modulation and bass | 12 80S CLEAN (SQUASH, DIMENSION, DIGITAL, PLATE), 13 JET FLANGER, 14 PHASE 90, 15 UNI-VIBE, 16 BASS GUITAR (BASS SIM, STUDIO), 17 ROTARY |
+| Modulation, bass and acoustic | 12 80S CLEAN (SQUASH, DIMENSION, DIGITAL, PLATE), 13 JET FLANGER, 14 PHASE 90, 15 UNI-VIBE, 16 BASS GUITAR (BASS SIM, STUDIO), 17 ACOUSTIC ROOM (ACOUSTIC SIM, STUDIO, ROOM) |
 | Pitch | 18 SMART THIRDS (SMART HARMONY in C major, TS9, ANALOG BBD: set KEY and SCALE to your song), 19 WHAMMY +12, 20 -1 STEP (PITCH SHIFT −2) |
-| Synths | 21 MONO LEAD (MONO SYNTH), 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 STRING PAD (ENSEMBLE), 24 SYNTH BASS (MONO SYNTH) |
-| Special effects | 25 SLICER, 26 FEEDBACK LEAD (Noise Suppressor, FEEDBACK, SHIRLEY, 4x12 GREEN, DIGITAL) |
-| Parallel paths | 27 PAD + CLEAN, 28 PARALLEL FUZZ, 29 GUITAR + OCT |
+| Synths | 21 MONO LEAD (MONO SYNTH), 22 JAZZ ORGAN (HAMMOND + ROTARY), 23 CHOIR HALL (CHOIR, HALL), 24 SYNTH BASS (MONO SYNTH) |
+| Special effects | 25 SLICER ECHO (SLICER, DUAL TAP, AMBIENT), 26 FEEDBACK LEAD (Noise Suppressor, FEEDBACK, SHIRLEY, 4x12 GREEN, DIGITAL) |
+| Parallel paths | 27 PAD + CLEAN, 28 CLEAN + MUFF (the clean guitar beside MUFF), 29 GUITAR + OCT |
 | Amp captures | 30 NAM CLEAN (NAM TWIN, 1x12 US OPEN, HALL), 31 NAM LEAD (NAM MARK IV, 4x12 V30, DIGITAL) |
 | Initially blank | 32–52 (INIT 32 to INIT 52, gate only, LEVEL 0 dB) |
 
-Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
+Six slots changed after 0.27.0: 02, 07, 17, 23, 25 and 28 were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER and PARALLEL FUZZ. Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
 measured; the voicing is not yet judged on a pedal).

@@ -72,14 +72,14 @@ Turn PARA to browse the list and press it to load a preset. The factory presets 
 
 | Group | Slots |
 |---|---|
-| Clean, boost and dynamics | 01 Clean comp, 02 Studio clean, 03 Treble boost, 04 EP push, 05 Slow swell |
-| Drive and fuzz | 06 Fuzz face, 07 Silicon fuzz, 08 Poly fuzz |
-| Wah | 09 Env wah, 10 LFO wah, 11 Fuzz + wah |
-| Modulation | 12 CE chorus, 13 Jet flanger, 14 Phase 90, 15 Uni-vibe, 16 Surf trem, 17 Rotary |
-| Pitch | 18 Poly octaves, 19 Whammy +12, 20 -1 step |
-| Synths | 21 Mono lead, 22 Jazz organ, 23 String pad, 24 Synth bass |
-| Special effects and utility | 25 Slicer, 26 Noisy room |
-| Parallel paths (0.19.0) | 27 Pad + clean, 28 Parallel fuzz, 29 Guitar + oct |
+| Clean, boost, amp and dynamics | 01 Clean comp, 02 AC15 chime, 03 Treble boost, 04 Surf twin, 05 Shimmer swell |
+| Drive and fuzz | 06 Fuzz face, 07 Metal rhythm, 08 Poly fuzz |
+| Wah and talk box | 09 Env wah, 10 Talk box, 11 Fuzz + wah |
+| Modulation, bass and acoustic | 12 80s clean, 13 Jet flanger, 14 Phase 90, 15 Uni-vibe, 16 Bass guitar, 17 Acoustic room |
+| Pitch | 18 Smart thirds, 19 Whammy +12, 20 -1 step |
+| Synths | 21 Mono lead, 22 Jazz organ, 23 Choir hall, 24 Synth bass |
+| Special effects | 25 Slicer echo, 26 Feedback lead |
+| Parallel paths | 27 Pad + clean, 28 Clean + Muff, 29 Guitar + oct |
 | Amp captures | 30 NAM clean, 31 NAM lead |
 | Your own | 32 to 52: blank (gate only) for your sounds |
 

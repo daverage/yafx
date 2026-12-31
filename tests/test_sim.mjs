@@ -48,7 +48,7 @@ ok(shot0.length === 240 * 240 * 2, "screen.rgb565: 240 x 240 x 2 bytes");
 await act("/api/press/fs_up");
 s = await state();
 const shot1 = await png("/api/screen.rgb565");
-ok(s.slot === 1 && s.name === "STUDIO CLEAN" && s.last_press === "fs_up" && s.presses === 1, `footswitch up: slot 2 "${s.name}"`);
+ok(s.slot === 1 && s.name === "AC15 CHIME" && s.last_press === "fs_up" && s.presses === 1, `footswitch up: slot 2 "${s.name}"`);
 ok(s.frame !== f0 && !shot0.equals(shot1), "the screen was redrawn (frame counter and pixels changed)");
 const p = await png("/api/screen.png?scale=2");
 ok(p.subarray(1, 4).toString() === "PNG" && p.readUInt32BE(16) === 480 && p.readUInt32BE(20) === 480, "screen.png?scale=2: a 480 x 480 PNG");
