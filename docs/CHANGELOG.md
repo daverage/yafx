@@ -15,7 +15,7 @@ Every release, newest first. This file replaces the per-version WHATS-NEW files.
 - **Editor:** a late answer from the pedal could shift every effect name by one, and an import or a backup would then use the wrong effects. Fixed. Undo and redo cover the parallel paths, the move arrows stay inside a path, Freeze works offline after its first use, and the page names Bluetooth when you are connected over it.
 - **Installer:** Resume asks which pedal you have (it could take a BlackBox for a Pocket X). A backup that could not be put back is kept until a new one has been read. The links to the editor and the notes show again after an update.
 - **An update with the command-line flasher does not put models back:** open the editor afterwards. It names the presets that miss one and offers to put it back.
-- **Not judged by ear yet:** the new presets were levelled by measurement. Not tested on a Pocket X. Back up your presets in the web editor before you update.
+- **Tested on a real BlackBox,** by measurement and by ear. Not tested on a Pocket X. Back up your presets in the web editor before you update.
 
 ## YAFX 0.27.0
 
