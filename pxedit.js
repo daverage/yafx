@@ -616,12 +616,13 @@ function matchOwnLevels(q, dir, has) {
   const fix = (l, i, type, p, set) => {
     const f = LEVEL_FIX[l][type];
     if (!f) return;
-    const was = p[f.k], want = was ? Math.round(f.law[1](f.law[0](was) * 10 ** (-dir * f.db(p) / 20))) : 0, now = Math.max(0, Math.min(100, want));
-    if (now !== was) { set(f.k, now); out.push(`${f.name} LEVEL ${was} is now ${now}${now !== want ? " (as far as it goes: check its loudness)" : ""}`); }
+    const was = p[f.k], g = f.law[0](was), want = g ? Math.round(f.law[1](g * 10 ** (-dir * f.db(p) / 20))) : 0, now = Math.max(0, Math.min(100, want));   // (g 0: silent, and stays so; ACOUSTIC SIM's LEVEL 0 is -12 dB)
+    if (now !== was) set(f.k, now);
+    if (now !== was || now !== want) { out.push(`${f.name} LEVEL ${was} ${now === was ? "stays" : "is now"} ${now}${now !== want ? " (as far as it goes: check its loudness)" : ""}`); }
   };
   for (const [l, i] of has) {
     fix(l, i, q.type[i], [...q.p[i]], (k, v) => { q.p[i][k] = v; });
-    if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np).slice(0, sceneCount(d[0]) - 1)) {
+    if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np)) {   // (a hidden scene's too: it comes back when the scene count goes up)
       const at = m + 2 + i * np;
       fix(l, i, d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i], d.slice(at, at + np), (k, v) => { d[at + k] = v; });
     }
@@ -633,12 +634,12 @@ function matchLevels(q, dir, has) {
   const moved = (vol, on, type) => {
     const db = Object.entries(LEVEL_CHANGE).reduce((s, [l, t]) => s + (has.has(l) && on(has.get(l)) ? t[type(has.get(l))] || 0 : 0), 0);
     const want = vol + dir * Math.round(db / 0.3), now = valveValue(want);
-    if (now !== vol) out.push(`${vol} is now ${now}`);
+    if (now !== vol || now !== want) out.push(`${vol} ${now === vol ? "stays" : "is now"} ${now}`);
     if (now !== want) short.push(now);
     return now;
   };
   q.patchVolume = moved(q.patchVolume, (i) => q.on[i], (i) => q.type[i]);
-  if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np).slice(0, sceneCount(d[0]) - 1)) {   // (a hidden scene's is not in use)
+  if (d && d[0]) for (const { at: m, types: t } of otherSounds(d, nb, np)) {   // (a hidden scene's too)
     const vol = m + 5 + nb * np;
     d[vol] = moved(d[vol], (i) => (d[m] | d[m + 1] << 7) >> i & 1, (i) => (d[t] === undefined || d[t] === 0x7F ? q.type[i] : d[t + i]));
   }
