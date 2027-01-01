@@ -708,7 +708,9 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   p.sceneData = d;
   ok(sceneSounds(go(p).preset).map((x) => x.patchVolume).join() === `10,${10 + 48},${10 + 33}` && d[31 + rec - 1] === 10, "levels: each scene by its own blocks and types");
   d[0] = 5;
-  ok(go(p).preset.sceneData[31 + 2 * rec - 1] === 10, "levels: with two scenes the third record is left alone");
+  ok(go(p).preset.sceneData[31 + 2 * rec - 1] === 10 + 33, "levels: a hidden third scene is matched too (G23): it comes back when the count goes up");
+  const top = clonePreset(p); delete top.sceneData; top.on[a] = 1; top.patchVolume = 100;
+  ok(go(top).preset.patchVolume === 100 && /100 stays 100.*check its loudness/.test(go(top).warn[0]), "levels: a volume already at 100 says so too (G26)");
   const f = (version) => backupFile({ version, cat, slots: [{ slot: 0, saved: true, preset: p }] }).presets[0].v;
   ok(f("0.18.1") === 100 && f("0.21.0") === 101 && f("0.22.0") === 102 && storePlan("0.21.0", "0.22.0") === "convert" && storePlan("0.18.1", "0.22.0") === "convert" && storePlan("0.22.0", "0.22.1") === "keep"
     && storePlan("0.22.0", "0.21.0") === "none", "levels: a backup carries its firmware's layout, and an update from 0.21.0 converts");
@@ -727,6 +729,8 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   }
   ok(go(mk("SYN", 53, [90, 35, 35, 50, 80])).preset.p[b("SYN")][4] === 100 && /check its loudness/.test(go(mk("SYN", 53, [90, 35, 35, 50, 80])).warn[0]), "own levels: LEVEL stops at 100 and the note says so");
   ok(go(mk("DRV", 6, [50, 50, 0, 0, 0])).preset.p[b("DRV")][2] === 0, "own levels: LEVEL 0 stays silent");
+  ok([0, 1, 50].map((v) => go(mk("SFX", 21, [100, 0, 50, 50, v])).preset.p[b("SFX")][4]).join() === "9,10,59", "own levels: ACOUSTIC SIM's LEVEL 0 is -12 dB, not silence, and moves too (G24)");
+  ok([["DRV", 6, [50, 50, 100, 0, 0]], ["SFX", 21, [100, 0, 50, 50, 100]]].every((x) => { const m = go(mk(...x)); return m.warn.length === 1 && /LEVEL 100 stays 100 \(as far as it goes: check its loudness\)/.test(m.warn[0]); }), "own levels: a LEVEL already at 100 says so too (G25)");
   const p = mk("DRV", 6, [50, 50, 50, 0, 0]), d = new Array(31 + 2 * rec + 2 * info.nblk).fill(0), pv = 2 + b("DRV") * info.npar; d[0] = 1;
   for (let s = 0; s < 2; s++) { d[31 + s * rec + pv + 2] = d[31 + s * rec + pv + 3] = 50; d[31 + (s + 1) * rec - 1] = 50; }
   for (let k = 0; k < info.nblk; k++) d[31 + 2 * rec + k] = 0x7F;
@@ -734,6 +738,9 @@ ok(odd.warn.length === 2 && odd.preset.p[amp].join() === q.p[amp].join() && odd.
   p.sceneData = d;
   const s = go(p).preset.sceneData;
   ok(s[31 + pv + 2] === 62 && s[31 + rec + pv + 3] === 32 && s[31 + rec + pv + 2] === 50, "own levels: each scene by its own type");
+  d[0] = 5;
+  ok(go(p).preset.sceneData[31 + rec + pv + 3] === 32, "own levels: a hidden third scene too (G23)");
+  d[0] = 1;
   // the preset's own drive is retired (CONTINUUM): the scenes' own types are matched all the same
   const f = presetToJSON(p, old, 0); f.blocks[b("DRV")].type = "CONTINUUM"; const g = presetFromJSON(f, now, q), gs = g.preset.sceneData;
   ok(gs[31 + rec + pv + 3] === 32 && gs[31 + pv + 2] === 50 && g.warn.some((w) => /SWEDE HM-2 LEVEL 50 is now 32/.test(w)), "own levels: and behind a retired drive");
