@@ -762,7 +762,7 @@ void px_preset_base(px_preset_t *p) { base_preset(p); }
  * plays as loud as the guitar alone at noon (the mean over the five bundled loops):
  *   01..05 clean, boost, amp and dynamics   06..08 drive and fuzz   09..11 wah and talk box   12..17 modulation, bass, acoustic   18..20 pitch   21..24 synths   25..26 special effects
  * After 0.20.0: 04, 05, 10, 12, 16, 18 and 26 are new (were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES, NOISY ROOM); the others keep their slots.
- * After 0.27.0: 02, 07, 17, 23, 25 and 28 are new (were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER, PARALLEL FUZZ): more of the amps, drives and synths */
+ * 0.28.0: 02, 07, 17, 23, 25 and 28 are new (were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER, PARALLEL FUZZ): more of the amps, drives and synths */
 typedef struct { const char *name; uint8_t lvl; struct { int8_t b1; uint8_t type, p[5]; } b[6]; uint8_t rt_ga, rt_gb; uint16_t rt_bmask; } fact_spec;   /* rt_ga != 0: parallel routing, split after the gate, merge at the end, rt_bmask = the blocks on branch B */   /* b1: the block + 1 (0: none) */
 #define FB(blk, type, a, b, c, d, e) {(blk) + 1, type, {a, b, c, d, e}}
 static const fact_spec FACT[] = {
@@ -1173,6 +1173,7 @@ void px_type_defaults(int blk, int type, uint8_t *p)
     case PX_SYN_HAMMOND2: d[0] = 30; d[1] = 5; d[2] = 35; d[3] = 30; break;   /* BLUES, the percussion on, a little drive, Leslie slow */
     case PX_SYN_BS_ARCADE: d[0] = 40; d[1] = 50; d[2] = 35; d[3] = 20; break;   /* pulse 25 %, a mid arpeggio, a little crush */
     }
+    if (blk == PX_B_AMP && type == PX_AMP_NAM) d[0] = 2;                       /* 0.28.0: MODEL on TWIN, built in (the middle is a user slot now, which may be empty) */
     if (blk == PX_B_CAB && type == PX_CAB_IR) d[0] = d[1] = d[2] = 0;         /* the first slot, no cuts, LEVEL 0 dB */
     if (px_type_made(blk, type)) d[PX_FRZ_K] = PX_FRZ_NONE;
     for (int k = 0; k < PX_NPAR; k++) p[k] = d[k];

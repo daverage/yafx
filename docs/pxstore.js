@@ -5,7 +5,8 @@
 import { sceneSizes, hasFourth, threeScenes } from "./pxscene.js";
 import { Editor, storeStatus, layoutOf, releaseOf, filePresets, presetToJSON, presetFromJSON, levellerOn, sceneSounds, FX } from "./pxedit.js";
 import { withFrozen, placeFrozen } from "./pxfrozen.js";
-import { OLD_MODELS, namAt, placeOf, putOld } from "./pxnamold.js";
+import { OLD_MODELS, namAt, placeOf, putOld, otherSlot, followSlot } from "./pxnamold.js";
+import { applySlotChanges } from "./edslotwrite.js";
 import { cmpVersion } from "./pxota.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -184,19 +185,36 @@ async function restoreSettings(ed, s, list, saves, out) {
 }
 
 // Up to 0.27.0 twelve NAM models were built in; four are now. After an update from there: the others that the presets on the pedal play go into the slots that
-// have their places (docs/pxnamold.js), so that every preset sounds as it did. A slot that holds a capture is left alone.
-// -> { put: [names], lost: [names of those that could not be] }
+// have their places (docs/pxnamold.js), so that every preset sounds as it did. A slot that holds a capture is left alone. A slot the pedal keeps for something
+// else (locked): the model goes into a free one, and the presets that play it are set to that one.
+// -> { put: [names], lost: [names of those that could not be], moved: [{ name, slot, presets: [slots] }] }
 export async function restoreModels(ed, from, progress = () => {}, get) {
-  const out = { put: [], lost: [] };
+  const out = { put: [], lost: [], moved: [] };
   if (!(ed.info?.proto >= 31) || cmpVersion(String(from), "0.27.0") > 0) return out;
-  const { slots, models } = await ed.namList(), at = namAt(await ed.catalog()), used = new Set();
+  const { slots, models } = await ed.namList(), at = namAt(await ed.catalog()), used = new Set(), saved = [];
   for (const e of await ed.list()) if (e.saved) {
     const { preset } = await ed.slotGet(e.slot);
+    saved.push({ slot: e.slot, preset });
     for (const s of sceneSounds(preset) || [preset]) used.add(models[placeOf(s, at, models.length)]);
   }
   const todo = OLD_MODELS.filter((m) => used.has(m.slot) && !slots[m.slot]?.used);
   for (const [i, m] of todo.entries()) {
-    try { await putOld(ed, m, (x) => progress((i + x) / todo.length), get); out.put.push(m.name); } catch (_) { out.lost.push(m.name); }
+    const step = (x) => progress((i + x) / todo.length);
+    try {
+      if (!slots[m.slot]?.locked) await putOld(ed, m, step, get);
+      else {
+        const to = otherSlot(slots, todo);
+        if (!to) throw new Error("no free slot");
+        await putOld(ed, m, step, get, to.slot); to.used = true;
+        const changes = saved.flatMap((e) => { const preset = followSlot(e.preset, at, models, m.slot, to.slot); return preset ? [{ slot: e.slot, preset }] : []; });
+        const before = changes.map((c) => ({ slot: c.slot, saved: true, preset: saved.find((e) => e.slot === c.slot).preset })), st = await ed.state();
+        await applySlotChanges(ed, changes, before, null);
+        for (const c of changes) saved.find((e) => e.slot === c.slot).preset = c.preset;
+        if (!st.dirty && changes.some((c) => c.slot === st.slot)) await ed.select(st.slot);   // (what plays now is the preset as it was)
+        out.moved.push({ name: m.name, slot: to.slot, presets: changes.map((c) => c.slot) });
+      }
+      out.put.push(m.name);
+    } catch (_) { out.lost.push(m.name); }
   }
   return out;
 }

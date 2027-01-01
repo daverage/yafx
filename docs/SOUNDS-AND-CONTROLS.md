@@ -90,7 +90,7 @@ These blocks, and the drives TS9, KLON, M77 OD and SWEDE HM-2, are the original 
 
 **NAM** plays Neural Amp Modeler networks: 4 built-in models (TWIN, AC15, JCM900, MARK IV). GAIN sets the level into the network (±12 dB); BASS, MID and TREBLE are an EQ after it. The built-in models have no cabinet: keep a CAB after the AMP. The network's memory is taken from the delay's, so with NAM chosen the delay is at most about 0.3 s, while TIME still shows the longer figure. NAM adds 1.5 ms of latency, except in a preset with parallel paths. So does a modelled amp, Cab, Delay or Reverb after an octave or a synth, or at the end of a chain that is too much for one core, such as a high-gain amp with a drive before it and Cab, Delay and Reverb after it (the second core runs them). Once a preset has it, it keeps it until the next preset. Changing the model stops the sound for a moment.
 
-**Your own captures:** 19 slots, U1 to U19 while empty. U12 to U19 are at the places in MODEL of the eight models that were built in up to 0.27.0 (SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED), so no saved preset or MIDI value moves; the editor has those eight as files. The web editor loads them from .nam files (A2 format, 48 or 44.1 kHz), sets their level like the built-in ones and fits a 48 kHz capture to the pedal's 44.1 kHz. They cost the same as the built-in models. A capture with a cabinet in it wants CAB off. See the [manual](MANUAL.md).
+**Your own captures:** 19 slots, U1 to U19 while empty. U12 to U19 are at the places in MODEL of the eight models that were built in up to 0.27.0 (SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED), so no saved preset or MIDI value moves; the editor has those eight as files. A slot from U12 on that holds other data on your pedal is left alone and cannot be used. The web editor loads them from .nam files (A2 format, 48 or 44.1 kHz), sets their level like the built-in ones and fits a 48 kHz capture to the pedal's 44.1 kHz. They cost the same as the built-in models. A capture with a cabinet in it wants CAB off. See the [manual](MANUAL.md).
 
 **FROZEN** is an amp the web editor's **Freeze** makes: one amp fitted to the Valve, boost, drive, EQ and amp together, for less DSP. It belongs to the patch and takes no capture slot. GAIN at 0 dB, and BASS, MID and TREBLE at 50, are the sound as it was frozen; GAIN is the level going in, as the guitar's volume. See the [manual](MANUAL.md).
 
@@ -100,7 +100,7 @@ These blocks, and the drives TS9, KLON, M77 OD and SWEDE HM-2, are the original 
 
 **Changes from the original:** AMP and CAB settings glide over 23 ms, because a footswitch can now move a setting from end to end at once. At rest the sound is the same.
 
-**Processor load** of these blocks, each alone, measured on a BlackBox: the drives 10 to 11 %, TWIN 16, AC15 TB, JCM900 A and SHIRLEY 28, the other modelled amps 33 to 34, NAM 45 (JCM900 B is not measured yet), the cabs 5 to 6 (USER IR about 8, an estimate, not measured yet), the delays 3 to 5, the reverbs 9 to 13. Their settings hardly change it.
+**Processor load** of these blocks, each alone at 360 MHz, measured on a BlackBox: KLON, M77 OD, SWEDE HM-2, RODENT and MUFF 9 to 12 %, TWIN 15, JCM900 B 21, AC15 TB and SHIRLEY 24, JCM900 A 26, the other modelled amps 28 to 29, NAM 43, the cabs 5 to 6 (USER IR 8), the delays 3 to 5, the reverbs 8 to 12. Their settings hardly change it.
 
 ### AMP — 8 amps, fitted to captures of the real ones (GAIN, BASS, MID, TREBLE, PRESENCE)
 Each amp is fitted by computer to a capture of the real amp . With the knobs at noon it sounds like the capture.
@@ -151,7 +151,7 @@ within 0.5 dB and the peaks under -3 dBFS). The estimated processor share of eve
 | Amp captures | 30 NAM CLEAN (NAM TWIN, 1x12 US OPEN, HALL), 31 NAM LEAD (NAM MARK IV, 4x12 V30, DIGITAL) |
 | Initially blank | 32–52 (INIT 32 to INIT 52, gate only, LEVEL 0 dB) |
 
-Six slots changed after 0.27.0: 02, 07, 17, 23, 25 and 28 were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER and PARALLEL FUZZ. Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
+Six slots changed in 0.28.0: 02, 07, 17, 23, 25 and 28 were STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER and PARALLEL FUZZ. Seven slots changed in 0.21.0: 04, 05, 10, 12, 16, 18 and 26 were EP PUSH, SLOW SWELL, LFO WAH, CE CHORUS, SURF TREM, POLY OCTAVES and NOISY ROOM.
 
 Presets you have saved are not touched: this is only what an unsaved slot plays and what **restore** gives back. The settings are a first set by ear-less measurement (the loudness and the processor share are
 measured; the voicing is not yet judged on a pedal).

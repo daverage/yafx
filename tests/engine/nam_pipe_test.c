@@ -39,6 +39,10 @@ int main(void)
     int bad = 0;
     for (int i = 0; i < FR * AB; i++) sig[i] = 0.3f * sinf((float)i * 0.0157f) * (float)(i % 9000 < 5000) + 0.01f * ((float)(rnd() & 0xFFFFu) / 32768.0f - 1.0f);
     pxn_set_helper(hrun, hwait);
+    {   /* NAM as it is picked: a built-in model, never a slot that may be empty */
+        uint8_t d[PX_NPAR]; px_type_defaults(PX_B_AMP, PX_AMP_NAM, d);
+        if (px_nam_at(px_nam_model(d[0])) < 0) { printf("FAIL: NAM starts on a user slot (MODEL %d)\n", d[0]); return 1; }
+    }
     for (int c = 0; c < 4; c++)
         for (int m = 0; m < (c ? 1 : PX_NAM_N); m++) {
             if (px_nam_at(m) < 0) continue;            /* (a slot for a capture) */

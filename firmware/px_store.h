@@ -312,18 +312,25 @@ static void st_load(void)
     memset(st_slot, 0xFF, sizeof st_slot);
     st_hdr_t bh;
     uint32_t foreign = 0, fseq = 0;               /* a copy of another format: never overwritten */
+    uint32_t bad = 0, at = 0;                     /* the copies whose second read failed (0.28.0: then the other one is taken, not an empty store) */
     memset(&bh, 0, sizeof bh);
+again:
     for (i = 0; i < 2u; i++) {
+        if (bad >> i & 1u) continue;
         if (ota_fread(BASE[i], &h, sizeof h) || h.magic != ST_MAGIC) continue;
         if ((h.ver != ST_VER && h.ver != ST_BASE_VER) || h.nslot != ST_NSLOT) { if (!foreign || (int32_t)(h.seq - fseq) > 0) fseq = h.seq; foreign = 1; continue; }
         if (st_read_copy(BASE[i], &h) == h.crc && (!best || (int32_t)(h.seq - bseq) > 0)) {
-            best = BASE[i];
+            best = BASE[i]; at = i;
             bseq = h.seq;
             st_last = h.last;
             st_midi = h.pad[0];
             st_usb = h.pad[1] & ~ST_MIG; st_ui = h.pad[2];
             bh = h;
         }
+    }
+    if (best && st_read_copy(best, &bh) != bh.crc) {   /* read the winner again (the loop left the other in st_slot); failed: never keep a mix of both copies */
+        bad |= 1u << at; best = 0; bseq = 0;
+        goto again;
     }
     uint8_t cfgraw[16];                           /* v75: the global settings of the winning copy */
     memset(cfgraw, 0xFF, sizeof cfgraw);
@@ -336,9 +343,6 @@ static void st_load(void)
     memset(cfgraw, 0xFF, sizeof cfgraw);          /* the face buttons' */
     if (best) ota_fread(best + ST_BTN_OFF, cfgraw, sizeof cfgraw);
     st_btn_unpack(cfgraw);
-    if (best) {                                   /* read the winner again (the loop left the other in st_slot) */
-        if (st_read_copy(best, &bh) != bh.crc) best = 0;   /* the re-read failed: never keep a mix of both copies */
-    }
     memset(st_fx, 0xFF, sizeof st_fx);
     memset(st_scene_d, 0, sizeof st_scene_d);
     if (best) {

@@ -7,7 +7,8 @@ import { app, $, h, fill, icon, on, emit, slotName, say, task, sleep, confirmDia
 import { parseNam, retime48, levelTrim, packModel, readDi } from "./pxnam.js";
 import { sendParam, setOn } from "./edsound.js";
 import { sceneSounds } from "./pxedit.js";
-import { OLD_MODELS, oldText, oldOfFile, putOld, captureStore as store, captureKey, namAt, placeOf } from "./pxnamold.js";
+import { writeSlots } from "./edpresets.js";
+import { OLD_MODELS, oldText, oldOfFile, putOld, otherSlot, followSlot, knobOf as knobIn, captureStore as store, captureKey, namAt, placeOf } from "./pxnamold.js";
 
 let shown;                              // what the sound played when the panel was drawn
 let list = null, di = null;             // the pedal's slots and what each place of MODEL is ({ slots, models }), the clip the level is measured on
@@ -25,7 +26,7 @@ async function readFiles() {
 // ---- which presets play a slot ----
 const ampAt = () => namAt(app.cat);
 const modelOf = (p) => list.models[placeOf(p, ampAt(), list.models.length)];   // a slot's number, a built-in model's name, undefined
-export function knobOf(slot) { const n = list.models.length, at = (m) => Math.ceil(m * 101 / n), m = list.models.indexOf(slot); return (at(m) + at(m + 1) - 1) >> 1; }   // the middle of its span, as the pedal's knob
+export const knobOf = (slot) => knobIn(list.models, slot);
 function play(slot) { const { b } = ampAt(); sendParam(b, 0, knobOf(slot)); emit("state", {}); if (!app.st.preset.on[b]) setOn(b, true); }
 const usedBy = (slot) => app.bank.flatMap((e, i) => (e?.saved && e.preset && (sceneSounds(e.preset) || [e.preset]).some((s) => modelOf(s) === slot) ? [i] : []));
 
@@ -101,21 +102,42 @@ async function remove(s) {
 }
 
 // ---- the models that were built in up to 0.27.0 ----
-const gone = () => (app.info.proto >= 31 ? OLD_MODELS.filter((m) => !list.slots[m.slot].used && !list.slots[m.slot].locked) : []);
+// (one whose own slot the pedal keeps for something else goes into a free one: it is listed until it is on the pedal, and as long as a sound plays the place it had)
+const elsewhere = (m) => (list.slots[m.slot].locked ? [...files].find(([, f]) => oldOfFile(f.file) === m)?.[0] : undefined);
+const missing = (m) => usedBy(m.slot).length > 0 || modelOf(app.st.preset) === m.slot;
+const gone = () => (app.info.proto >= 31 ? OLD_MODELS.filter((m) => !list.slots[m.slot].used && (elsewhere(m) === undefined || missing(m))) : []);
+// it goes into a free slot and the presets are set to that one -> what to say
+async function addElsewhere(m, progress, playIt) {
+  let slot = elsewhere(m);
+  if (slot === undefined) {
+    slot = otherSlot(list.slots, OLD_MODELS.filter((o) => o !== m && missing(o)))?.slot;
+    if (slot === undefined) throw new Error("all the slots are in use: remove a capture first");
+    await putOld(app.ed, m, progress, undefined, slot, freeName(m.name));
+    await reload();
+  }
+  const changes = [], here = modelOf(app.st.preset) === m.slot;
+  for (const e of await app.ed.list()) if (e.saved) { const preset = followSlot((await app.ed.slotGet(e.slot)).preset, ampAt(), list.models, m.slot, slot); if (preset) changes.push({ slot: e.slot, preset }); }
+  if (changes.length) await writeSlots(changes);
+  if (playIt || (here && modelOf(app.st.preset) === m.slot)) play(slot);
+  return `${m.name} is on the pedal, in ${tag(slot)}: its own slot is not free here.${changes.length ? ` ${plural(changes.length, "preset")} (${changes.map((c) => slotName(c.slot)).join(", ")}) set to it.` : ""}`;
+}
 function addOld(models, playIt) {
   return task(models.length === 1 ? `Adding ${models[0].name}` : `Adding ${models.length} models`, async (progress) => {
-    try { for (const [i, m] of models.entries()) await putOld(app.ed, m, (x) => progress((i + x) / models.length)); }
+    const own = models.filter((m) => !list.slots[m.slot].locked), said = [], part = (i) => (x) => progress((i + x) / models.length);
+    try { for (const [i, m] of own.entries()) await putOld(app.ed, m, part(i)); }
     finally { await reload(); }
-    if (playIt) play(models[0].slot);
-    return `${models.map((m) => m.name).join(", ")} ${models.length === 1 ? "is" : "are"} on the pedal.`;
+    if (own.length) said.push(`${own.map((m) => m.name).join(", ")} ${own.length === 1 ? "is" : "are"} on the pedal.`);
+    if (playIt && own.length) play(own[0].slot);
+    for (const [i, m] of models.filter((o) => !own.includes(o)).entries()) said.push(await addElsewhere(m, part(own.length + i), playIt && !own.length));
+    return said.join(" ");
   });
 }
 function oldRows() {
-  const g = gone(), missed = g.filter((m) => usedBy(m.slot).length || modelOf(app.st.preset) === m.slot), n = new Set(missed.flatMap((m) => usedBy(m.slot))).size;
+  const g = gone(), missed = g.filter(missing), away = missed.filter((m) => list.slots[m.slot].locked), n = new Set(missed.flatMap((m) => usedBy(m.slot))).size;
   if (!g.length) return [];
-  return [missed.length > 0 && h("p", { class: "cap-note" }, `${n ? plural(n, "saved preset") : "This sound"} ${n > 1 ? "use" : "uses"} the place of ${missed.map((m) => m.name).join(", ")}, not built in any more. `,
+  return [missed.length > 0 && h("p", { class: "cap-note" }, `${n ? plural(n, "saved preset") : "This sound"} ${n > 1 ? "use" : "uses"} the place of ${missed.map((m) => m.name).join(", ")}, not built in any more. ${away.length ? `The slot of ${away.map((m) => m.name).join(", ")} is not free on this pedal: it goes into another, and your presets are set to that one. ` : ""}`,
     h("button", { type: "button", class: "btn small", id: "namback", text: missed.length === 1 ? "Put it back" : "Put them back", onclick: () => addOld(missed) })),
-  h("details", { class: "cap-old" }, h("summary", { text: "Models that were built in before" }), h("p", { class: "dim", text: "Each takes one slot, its own, and sounds as it did." }),
+  h("details", { class: "cap-old" }, h("summary", { text: "Models that were built in before" }), h("p", { class: "dim", text: "Each takes one slot, its own when that is free, and sounds as it did." }),
     h("div", { class: "cap-olds" }, g.map((m) => h("button", { type: "button", class: "btn small", "data-old": m.slot, onclick: () => addOld([m], true) }, icon("plus"), ` ${m.name}`))))];
 }
 

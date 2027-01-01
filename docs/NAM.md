@@ -1,7 +1,7 @@
 # Neural amp models (NAM A2) on the pedal (v37)
 
 > **YAFX 0.20.0 and this page.** This page describes the original OpenPocket (v42 and earlier), whose NAM engine YAFX uses again since
-> 0.20.0. After 0.27.0 it has 4 factory models (TWIN, AC15, JCM900, MARK IV) and 19 user slots; the other eight below are files the editor can add (`docs/nam`, `docs/pxnamold.js`) (`firmware/px_models.h`, `docs/pxnam.js`, `docs/ednam.js`;
+> 0.20.0. Since 0.28.0 it has 4 factory models (TWIN, AC15, JCM900, MARK IV) and 19 user slots; the other eight below are files the editor can add (`docs/nam`, `docs/pxnamold.js`) (`firmware/px_models.h`, `docs/pxnam.js`, `docs/ednam.js`;
 > how to use them is in the [manual](MANUAL.md)), but not the model library, the TONE3000 browser or the vector-unit paths. A 48 kHz capture is
 > now fitted to 44.1 kHz: its taps go to the nearest frame and each kernel is solved to keep its frequency response (`retime48`). Its split between the cores
 > is a new one: see "The second core", pattern 5, in the [hardware handbook](HARDWARE-HANDBOOK.md).
@@ -14,7 +14,7 @@ network instead of an amp built from circuit stages. It plays the networks of NA
 
 | Knob | What it does |
 | --- | --- |
-| MODEL | which network: the 12 factory models, then the 16 user slots (`U1 EMPTY` ... until you load one) |
+| MODEL | which network: the 4 built-in models and the 19 slots for your own captures (`U1 EMPTY` ... until you load one). It starts on TWIN |
 | GAIN | the level into the network, ±12 dB around the level of the captures (noon) |
 | BASS, MID, TREBLE | an EQ after the network: ±10 dB at 120 Hz, ±8 dB at 800 Hz, ±10 dB above 2.5 kHz |
 

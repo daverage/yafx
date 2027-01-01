@@ -1,6 +1,6 @@
 # YAFX user manual
 
-How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.27.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
+How to play, edit and look after a Yet Another FX pedal (Donner Pocket X or M-VAVE BlackBox running YAFX 0.28.0). It covers the buttons and what they do together, every page on the pedal, the web editor, MIDI and USB, and what to do when something goes wrong.
 
 Contents: [1 The pedal](#1-the-pedal) · [2 Playing](#2-playing) · [3 Editing a sound](#3-editing-a-sound) · [4 Saving and presets](#4-saving-and-presets) · [5 Footswitches](#5-footswitches) · [6 Scenes, paths and patch volume](#6-scenes-paths-and-patch-volume) · [7 Valve input](#7-valve-input) · [8 Tuner](#8-tuner) · [9 Global settings](#9-global-settings) · [10 MIDI and USB](#10-midi-and-usb) · [11 Web editor](#11-web-editor) · [12 Installing and updating](#12-installing-and-updating) · [13 If something goes wrong](#13-if-something-goes-wrong) · [Effects reference](#effects-reference) · [Button cheat sheet](#button-cheat-sheet)
 
@@ -415,7 +415,7 @@ An amp has no speaker in it: switch on a Cab after it, or use a real one. The bu
 
 If the capture has the cabinet in it, the editor offers to switch Cab off. A capture made at 48 kHz is **Fitted** to the pedal's 44.1 kHz; **As made** plays it without that, with its tone about 8 % lower, so that you can compare. **Rename** and this choice need the file, which the editor keeps in your browser on that computer. The pedal cannot send a capture back, and a preset backup does not have the captures in it: keep your .nam files. A preset whose capture was removed plays without an amp.
 
-**Models that were built in before.** Up to 0.27.0 there were eight more: SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED. They are files now, so that you choose which ones take up room. The web installer puts the ones your presets use into their own slots when it updates the pedal, so those presets sound as they did. To add one yourself, open **Models that were built in before** under **Your captures**. If a saved preset uses one that is missing, the editor says so there and offers to put it back.
+**Models that were built in before.** Up to 0.27.0 there were eight more: SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED. They are files now, so that you choose which ones take up room. The web installer puts the ones your presets use into their own slots when it updates the pedal, so those presets sound as they did. On some pedals a few of those slots (U12 to U19) hold other data, which YAFX leaves alone: they cannot be used, and the model goes into another free slot and your presets are set to that one. To add one yourself, open **Models that were built in before** under **Your captures**. If a saved preset uses one that is missing, the editor says so there and offers to put it back. If every slot is in use, remove a capture first.
 
 If the pedal finds something of the official firmware in one of the slots U12 to U19, it leaves it alone and that slot cannot be used. The editor then counts fewer slots.
 

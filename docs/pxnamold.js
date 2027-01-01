@@ -3,6 +3,7 @@
 // trained on is in each file). `model` is the place in MODEL it had, `slot` the slot that has that place since (engine/px_rig.h px_nam_at): a capture put
 // there plays in every preset that used the built-in one, at the level it had.
 import { parseNam, packModel } from "./pxnam.js";
+import { otherSounds } from "./pxscene.js";
 
 export const OLD_MODELS = [
   { name: "SUPER 59", model: 2, slot: 11, file: "super-59.nam", level: 16.54 },
@@ -39,9 +40,28 @@ export async function captureStore(mode, fn) {
 export const captureKey = (identity, slot) => `${identity.replace(/_.*$/, "")}:${slot}`;
 const PATH = "nam/";                    // (a file the player picks has no "/" in its name)
 export const oldOfFile = (file) => OLD_MODELS.find((m) => PATH + m.file === file);
-// one of them into its slot, and its file with the others
-export async function putOld(ed, m, progress, get) {
+// one of them into its slot (or another), and its file with the others
+export async function putOld(ed, m, progress, get, slot = m.slot, name = m.name) {
   const text = await oldText(m, get);
-  await ed.namPut(m.slot, packOld(m, text), progress);
-  await captureStore("readwrite", (o) => o.put({ key: captureKey(ed.info.identity, m.slot), name: m.name, file: PATH + m.file, text }));
+  await ed.namPut(slot, packOld(m, text, name), progress);
+  await captureStore("readwrite", (o) => o.put({ key: captureKey(ed.info.identity, slot), name, file: PATH + m.file, text }));
+}
+
+// ---- a model whose own slot the pedal keeps for something else goes into another one, and the presets follow ----
+// an empty slot for it: not one that has the place of a model in `need`
+export const otherSlot = (slots, need = []) => slots.find((s) => !s.used && !s.locked && !need.some((m) => m.slot === s.slot));
+// the setting of MODEL that plays a slot: the middle of its span, as the pedal's knob
+export function knobOf(models, slot) { const n = models.length, at = (m) => Math.ceil(m * 101 / n), m = models.indexOf(slot); return (at(m) + at(m + 1) - 1) >> 1; }
+// a preset that plays slot `from` in any scene, made to play slot `to`; null: none of its scenes does
+export function followSlot(q, at, models, from, to) {
+  const out = { ...q, p: q.p.map((r) => [...r]), ...(q.sceneData && { sceneData: [...q.sceneData] }) }, { b, t } = at, knob = knobOf(models, to), nb = q.p.length, np = q.p[0].length, d = out.sceneData;
+  const plays = (type, v) => type === t && models[Math.floor(v * models.length / 101)] === from;
+  let n = 0;
+  if (t < 0) return null;
+  if (plays(q.type[b], q.p[b][0])) { out.p[b][0] = knob; n++; }
+  if (d?.[0]) for (const o of otherSounds(d, nb, np)) {
+    const k = o.at + 2 + b * np, own = d[o.types + b] ?? 127;
+    if (plays(own === 127 ? q.type[b] : own, d[k])) { d[k] = knob; n++; }
+  }
+  return n ? out : null;
 }

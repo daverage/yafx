@@ -21,7 +21,13 @@ static uint32_t ota_crc16(const uint8_t *p, uint32_t n, uint32_t c)
     while (n--) { c ^= (uint32_t)*p++ << 8; for (int i = 0; i < 8; i++) c = c & 0x8000u ? (c << 1) ^ 0x1021u : c << 1; c &= 0xFFFFu; }
     return c;
 }
-static int ota_fread(uint32_t off, void *p, uint32_t n) { memcpy(p, nor + off, n); return 0; }
+static uint32_t rot_at = ~0u; static int rot_after, rot_reads;   /* a read fault: the byte at rot_at comes back wrong from its rot_after-th read on */
+static int ota_fread(uint32_t off, void *p, uint32_t n)
+{
+    memcpy(p, nor + off, n);
+    if (rot_at >= off && rot_at < off + n && ++rot_reads >= rot_after) ((uint8_t *)p)[rot_at - off] ^= 0x01u;
+    return 0;
+}
 static int fl_erase4k(uint32_t off, uint32_t *t)
 {
     (void)t;
@@ -115,6 +121,16 @@ int main(void)
     st_get(0, &q); CHECK(q.p[PX_B_DRIVE][0] == 24 && q.order[0] == PX_B_GATE, "slot 1: the newest of 25 saves");
     st_get(ST_NSLOT - 1u, &q);
     CHECK(q.p[PX_B_DRIVE][0] == 23 && q.order[0] == PX_B_SYN && px_order_valid(q.order), "last slot (second sector): its newest save, with its block order");
+    /* the newest copy passes its check and then reads back wrong: the older copy is used, not an empty store; both wrong: an empty one, never a mix */
+    {
+        const uint32_t newest = st_cur, seq = st_seq;
+        rot_at = st_slot_off(newest, 0) + 3u; rot_after = 2; rot_reads = 0; reboot();
+        st_get(0, &q);
+        CHECK(rot_reads >= 2 && st_ok && st_cur && st_cur != newest && st_seq == seq - 1u && st_saved(0) && q.p[PX_B_DRIVE][0] == 22, "the newest copy fails its second read: the older one, one save back");
+        st_get(5, &q); CHECK(st_saved(5) && !strcmp(q.name, "MY LEAD"), "and the other presets are there");
+        rot_at = ~0u; reboot();
+        st_get(0, &q); CHECK(st_cur == newest && q.p[PX_B_DRIVE][0] == 24, "read right again: the newest copy, nothing was written");
+    }
     /* a store of any other format (an older OpenPocket) is left alone: the factory presets, and nothing is written over it */
     {
         static uint8_t keep[0x100000];

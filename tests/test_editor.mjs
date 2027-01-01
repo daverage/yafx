@@ -987,9 +987,22 @@ await s.end();
   const knob = (m) => Math.ceil((m + 0.5) * 101 / 23) - 1, st0 = await e.state();
   for (const [k, m] of [[20, 10], [21, 8], [22, 2], [23, 0]]) { const q = structuredClone(st0.preset); q.name = `NAM ${m}`; q.on[nam.b] = 1; q.type[nam.b] = nam.t; q.p[nam.b][0] = knob(m); ok(!(await e.slotPut(k, q, false)), `a preset on model ${m}`); }
   await e.commit();
-  ok(JSON.stringify(await restoreModels(e, "0.28.0", undefined, get)) === '{"put":[],"lost":[]}', "NAM: an update from a version with four built in adds nothing");
+  ok(JSON.stringify(await restoreModels(e, "0.28.0", undefined, get)) === '{"put":[],"lost":[],"moved":[]}', "NAM: an update from a version with four built in adds nothing");
+  await e.select(22);                                 // (the pedal plays the one whose model's slot is locked)
+  const others = JSON.stringify(await Promise.all([20, 21, 23].map((k) => e.slotGet(k))));
   const back = await restoreModels(e, "0.27.0", undefined, get), l4 = await e.namList();
-  ok(back.put.join() === "JVM OD2,5150" && back.lost.join() === "SUPER 59" && l4.slots[17].name === "5150" && l4.slots[15].name === "JVM OD2" && l4.slots[13].name === "TEST AMP" && l4.slots.filter((x) => x.used).length === 4, `NAM: an update from 0.27.0: the models the presets play go into the slots of their places (${JSON.stringify(back)})`);
+  ok(back.put.join() === "SUPER 59,JVM OD2,5150" && !back.lost.length && l4.slots[0].name === "SUPER 59" && l4.slots[17].name === "5150" && l4.slots[15].name === "JVM OD2" && l4.slots[13].name === "TEST AMP" && l4.slots.filter((x) => x.used).length === 5, `NAM: an update from 0.27.0: the models the presets play go into the slots of their places (${JSON.stringify(back)})`);
+  const s22 = (await e.slotGet(22)).preset, now = await e.state();
+  ok(JSON.stringify(back.moved) === '[{"name":"SUPER 59","slot":0,"presets":[22]}]' && l4.models[Math.floor(s22.p[nam.b][0] * 23 / 101)] === 0 && s22.name === "NAM 2" && now.slot === 22 && now.preset.p[nam.b][0] === s22.p[nam.b][0]
+    && JSON.stringify(await Promise.all([20, 21, 23].map((k) => e.slotGet(k)))) === others, "NAM: a model whose own slot is locked goes into a free one; its preset is set to that, also as it plays now; the others are untouched");
+  const { followSlot, knobOf } = await import("../docs/pxnamold.js"), { sceneSizes, otherSounds } = await import("../docs/pxscene.js"), nb = st0.preset.p.length, np = st0.preset.p[0].length;
+  {
+    const q = structuredClone(st0.preset), d = new Array(sceneSizes(nb, np).four).fill(0), o = otherSounds(d, nb, np), at = { b: nam.b, t: nam.t }, set = (i, t, v) => { d[o[i].types + nam.b] = t; d[o[i].at + 2 + nam.b * np] = v; };
+    d[0] = 9; q.type[nam.b] = nam.t; q.p[nam.b][0] = knob(0); set(0, 127, knob(2)); set(1, 0, knob(2)); set(2, nam.t, knob(2)); q.sceneData = d;
+    const got = followSlot(q, at, l4.models, 11, 0), v = (x, i) => x.sceneData[o[i].at + 2 + nam.b * np], k0 = knobOf(l4.models, 0);
+    ok(got.p[nam.b][0] === knob(0) && v(got, 0) === k0 && v(got, 1) === knob(2) && v(got, 2) === k0 && v(q, 0) === knob(2) && l4.models[Math.floor(k0 * 23 / 101)] === 0, "NAM: in other scenes too, but not in one that plays another amp type");
+    ok(followSlot(got, at, l4.models, 11, 0) === null, "NAM: and a preset that does not play the slot is left alone");
+  }
   ok((await restoreModels(e, "0.27.0", undefined, get)).put.length === 0 && OLD_MODELS.length === 8, "NAM: once");
   ok((await p.dump()).split("|")[2] === "1", "NAM: only the pedal's own ranges were written");
   await p.end();
@@ -997,7 +1010,7 @@ await s.end();
   ok(nor.subarray(0xAA000, 0xAE000).equals(after.subarray(0xAA000, 0xAE000)), "NAM: what was there is there still, to the byte");
   p = sim(["--flash", file]); await p.ready; e = new Editor(p.access); await e.connect();
   const l5 = await e.namList();
-  ok(l5.slots.filter((x) => x.locked).map((x) => x.slot).join() === "11,12" && l5.slots.filter((x) => x.used).map((x) => x.slot).join() === "2,13,15,17", "NAM: after a power cycle the emptied slot and the others are still ours");
+  ok(l5.slots.filter((x) => x.locked).map((x) => x.slot).join() === "11,12" && l5.slots.filter((x) => x.used).map((x) => x.slot).join() === "0,2,13,15,17", "NAM: after a power cycle the emptied slot and the others are still ours");
   await p.end();
 }
 

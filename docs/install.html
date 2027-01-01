@@ -52,7 +52,7 @@
     <p class="note" data-t="s2how"></p>
     <p class="note warnbox" data-t="s2warn"></p>
     <p class="note warnbox"><strong>Original OpenPocket presets are not compatible with YAFX.</strong> Back up your presets and original firmware before installing.</p>
-    <p class="note warnbox" id="known-limits"><strong>Donner Pocket X: not yet tested on a real pedal.</strong> Earlier releases have been tested on a real M-VAVE BlackBox only. 0.27.0 runs on one too. If you install it on a Pocket X, please <a href="https://github.com/daverage/yafx/issues">tell us how it goes</a>.<br><strong>Bluetooth is in alpha.</strong> Off by default. Program Change and Control Change were tested from a Mac on BlackBox. The web editor also works over Bluetooth; audio and firmware updates still use USB. <a href="guide.html?doc=MIDI#bluetooth-midi-alpha">Setup and limits</a>.</p>
+    <p class="note warnbox" id="known-limits"><strong>Donner Pocket X: not yet tested on a real pedal.</strong> Earlier releases have been tested on a real M-VAVE BlackBox only. 0.28.0 is being tested on one too. If you install it on a Pocket X, please <a href="https://github.com/daverage/yafx/issues">tell us how it goes</a>.<br><strong>Bluetooth is in alpha.</strong> Off by default. Program Change and Control Change were tested from a Mac on BlackBox. The web editor also works over Bluetooth; audio and firmware updates still use USB. <a href="guide.html?doc=MIDI#bluetooth-midi-alpha">Setup and limits</a>.</p>
     <div class="row">
       <button class="go" id="install" disabled data-t="install"></button>
       <button class="alt" id="resume" hidden data-t="resume"></button>
@@ -69,10 +69,14 @@
     </details>
   </section>
 
-  <section class="card" id="whatsnew" data-version="0.27.0">
-    <h2>What’s new in 0.27.0</h2>
+  <section class="card" id="whatsnew" data-version="0.28.0">
+    <h2>What’s new in 0.28.0</h2>
     <ul>
-      <li><b>JCM900 B:</b> a new amp, the lead channel of the Marshall JCM900. The amp you had is now called JCM900 A.</li>
+      <li><b>USER IR:</b> load your own cabinet impulse responses, up to 21 WAV files, in the web editor.</li>
+      <li><b>More room for your own amp captures:</b> 19 slots instead of 11. TWIN, AC15, JCM900 and MARK IV stay built in. The other eight models are now files: the installer puts back the ones your presets use, and the editor has them all. On some pedals a few slots cannot be used.</li>
+      <li><b>Six new factory presets:</b> AC15 CHIME, METAL RHYTHM, ACOUSTIC ROOM, CHOIR HALL, SLICER ECHO and CLEAN + MUFF. They replace similar ones; presets you have saved stay.</li>
+      <li><b>Safer editor and installer:</b> a slow answer from the pedal can no longer mix up the effect names, Resume asks which pedal you have, and undo works with parallel paths.</li>
+      <li>0.27.0: <b>JCM900 B:</b> a new amp, the lead channel of the Marshall JCM900. The amp you had is now called JCM900 A.</li>
       <li><b>The Leveller leaves your boosts alone.</b> A boost into an amp or a drive no longer makes the sound quieter. For a louder solo, raise the scene’s patch volume. The Leveller now needs the level training: its AUTO setting is gone.</li>
       <li><b>High-gain amps no longer cut out</b> as notes die away, and ACOUSTIC SIM no longer goes quiet after you turn down.</li>
       <li><b>Effects switch on and off cleanly,</b> without a click or a piece of old sound.</li>
@@ -220,7 +224,7 @@ toeditor: "Open YAFX Editor",
     bk_old: " Presets saved by a firmware older than 0.18.0 are not converted; the backup file holds them.",
     bk_lost: " The pedal could not be reached to put your presets and settings back: import the backup file in the editor, which converts the presets.",
     bk_done: " Your presets and settings are back on the pedal", bk_conv: ", converted: ", bk_fail: " Not written back (import the backup file in the editor): slots ", bk_set: " Set these again: ",
-    bk_nam: " NAM models your presets use, which are not built in any more, are in your capture slots: ", bk_namlost: " Your presets use NAM models that are not built in any more. Add them in the editor, under Amp, NAM: ",
+    bk_nam: " NAM models your presets use, which are not built in any more, are in your capture slots: ", bk_namlost: " Your presets use NAM models that are not built in any more. Add them in the editor, under Amp, NAM (it needs a free capture slot for each): ",
     bk_midi: " If you had changed the MIDI channel, set it again on the pedal's MIDI page.",
     bk_found: " The pedal also held other presets from an earlier install; they are in a second backup file.",
     e_foreign: "The pedal is in the update mode of another firmware: ", e_pkg: "YAFX package missing on this site: ",
@@ -261,7 +265,7 @@ async function loadManifest() {
     if (!SEMVER_RE.test(String(m.version)) || !Array.isArray(m.packages) || !m.packages.length) throw new Error("Invalid firmware manifest");
     manifest = m;
     $("pkgver").textContent = `v${m.version}`;
-    if (cmpVersion(m.version, "0.27.0") < 0) $("whatsnew").hidden = true;
+    if (cmpVersion(m.version, "0.28.0") < 0) $("whatsnew").hidden = true;
     for (const p of m.packages) {
       const link = document.createElement("a");
       link.href = FW + p.file;
@@ -473,6 +477,7 @@ async function putStoreBack(product) {
     else extraMsg += t("bk_done") + (r.changes.length ? t("bk_conv") + r.changes.join(". ") : "") + ".";
     if (r.lost.length) extraMsg += t("bk_set") + r.lost.join(", ") + ".";
     const old = await restoreModels(ed, k.file.firmware, (p) => { $("bar").style.width = (p * 100).toFixed(1) + "%"; });
+    old.moved.forEach((x) => log(`NAM model ${x.name}: its own slot is not free on this pedal, so it is in U${x.slot + 1}; presets set to it: ${x.presets.map((n) => n + 1).join(", ")}`));
     if (old.put.length) { log("NAM models put into slots: " + old.put.join(", ")); extraMsg += t("bk_nam") + old.put.join(", ") + "."; }
     if (old.lost.length) { log("NAM models not put back: " + old.lost.join(", ")); extraMsg += t("bk_namlost") + old.lost.join(", ") + "."; }
     extraMsg += t("bk_midi");

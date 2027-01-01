@@ -4,6 +4,19 @@ Historical releases retain their original names and version numbers. YAFX is the
 
 Every release, newest first. This file replaces the per-version WHATS-NEW files.
 
+## YAFX 0.28.0
+
+- **USER IR: your own cabinets.** The CAB block plays impulse responses you load from WAV files in the web editor: 21 slots, with LOW CUT, HIGH CUT and LEVEL. The pedal matches their loudness to the built-in cabinets. [How to load them](MANUAL.md)
+- **19 slots for your own NAM captures,** up from 11. To make room, four models stay built in (TWIN, AC15, JCM900 and MARK IV). The other eight (SUPER 59, SHIRL CL, SHIRLEY, JCM2000, JVM OD2, PRO MOD, 5150 and 6505 RED) are files now, the same to the bit. **The web installer puts back the ones your presets use,** and the editor has them all under **Your captures**.
+- **Some of the new slots may not be usable on your pedal.** U12 to U19 are in memory where the original firmware can keep data. YAFX never overwrites what it finds there. A model whose own slot is taken goes into a free one, and your presets are set to it.
+- **NAM starts on TWIN** when you choose it. Before, it would start on the model in the middle of the list, which is a slot of yours now and may be empty.
+- **Six new factory presets:** 02 AC15 CHIME, 07 METAL RHYTHM, 17 ACOUSTIC ROOM, 23 CHOIR HALL, 25 SLICER ECHO and 28 CLEAN + MUFF, in place of STUDIO CLEAN, SILICON FUZZ, ROTARY, STRING PAD, SLICER and PARALLEL FUZZ. Presets you have saved are not touched.
+- **A read fault at power-on no longer hides your presets.** If the newest copy of the presets reads back wrong, the pedal now uses the copy before it. It started with an empty bank before.
+- **Editor:** a late answer from the pedal could shift every effect name by one, and an import or a backup would then use the wrong effects. Fixed. Undo and redo cover the parallel paths, the move arrows stay inside a path, Freeze works offline after its first use, and the page names Bluetooth when you are connected over it.
+- **Installer:** Resume asks which pedal you have (it could take a BlackBox for a Pocket X). A backup that could not be put back is kept until a new one has been read. The links to the editor and the notes show again after an update.
+- **An update with the command-line flasher does not put models back:** open the editor afterwards. It names the presets that miss one and offers to put it back.
+- **Not judged by ear yet:** the new presets were levelled by measurement. Not tested on a Pocket X. Back up your presets in the web editor before you update.
+
 ## YAFX 0.27.0
 
 - **JCM900 B, a new amp:** the lead channel of the Marshall JCM900 Dual Reverb, worked out from the circuit drawings, not from a capture. The amp that was called JCM900 is now **JCM900 A**; presets and preset files that use it still load. [What the controls do](SOUNDS-AND-CONTROLS.md)

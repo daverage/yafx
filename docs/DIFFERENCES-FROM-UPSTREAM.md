@@ -5,7 +5,7 @@ contributors for the chip research, the installer, the update path and the first
 gone in different directions. This page says exactly where, so you can choose which firmware you want.
 
 **What was compared:** `isod89/openpocket` `main` at commit `995c84b` (v42, the latest at the time of writing) against this
-repository at 0.27.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
+repository at 0.28.0. Both projects share the original OpenPocket history; the comparison baseline is not necessarily the fork point.
 Counts below come from the two source trees; where something is only read from source and not tested on a pedal, it
 says so.
 
@@ -18,12 +18,12 @@ does not have is the original's pitch-tracking synths. Neither is intended to re
 
 ## At a glance
 
-| | Original (v42) | YAFX (0.27.0) |
+| | Original (v42) | YAFX (0.28.0) |
 |---|---|---|
 | Focus | Amps, cabinets, drives, delay, reverb, modulation, pitch | Pitch, synths, boosts, filters, modulation; amps, cabinets, delay and reverb beside them |
 | Effect blocks | 12: gate, comp, pitch, special FX, synth, drive, amp, cab, EQ, mod, delay, reverb | 14 reorderable: gate, boost / preamp, dynamics, pitch, synth, filter, drive / fuzz, special FX, amp, cab, EQ, modulation, delay, reverb. A separate Valve input stage sits ahead of them |
-| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | The same 8 amps and JCM900 B, the same 7 cabinets, and 21 slots for your own cabinet IRs (after 0.27.0) |
-| Neural amp models (NAM A2) | 12 factory models, 16 user slots, TONE3000 download in the editor | 4 of those models built in and the other 8 as files in the editor (after 0.27.0), and 19 user slots filled from .nam files; 48 kHz captures are fitted to 44.1 kHz |
+| Amps and cabinets | 8 fitted amps, 7 cabinets, user cabinet IRs | The same 8 amps and JCM900 B, the same 7 cabinets, and 21 slots for your own cabinet IRs (new in 0.28.0) |
+| Neural amp models (NAM A2) | 12 factory models, 16 user slots, TONE3000 download in the editor | 4 of those models built in and the other 8 as files in the editor (new in 0.28.0), and 19 user slots filled from .nam files; 48 kHz captures are fitted to 44.1 kHz |
 | Delay and reverb | 8 delays, 8 reverbs | The same 8 delays and 8 reverbs; tails do not ring on after a preset change |
 | Drive pedals | TS9, Klon, M77, HM-2, Fuzz Face | TS9, Klon, M77, HM-2, Fuzz Face, Poly Oct Fuzz, Acoustic Drive, and four ported from open source: Rodent (RAT style), Muff (Big Muff), Brit Crunch and Monarch (King of Tone) |
 | Freeze | none | The editor turns a drive and its amp into one lighter fitted amp, kept with the preset |
@@ -77,7 +77,7 @@ rescue routes, USB MIDI and USB audio, the host-side tests and the build in a pi
 ## Before you switch from the original
 
 - **Original OpenPocket presets are not compatible with YAFX.** Back up your presets from the original editor and rebuild your sounds in YAFX. The reverse direction is also incompatible.
-- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.27.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
+- **Technical storage note:** upstream v42 stores presets in format 5; YAFX 0.28.0 reads formats 10 and 11 only. The current source leaves older stores unread and unwritten (`st_ok = 0`). Direct on-device migration and recovery of the old store have not been verified. This does not change the confirmed preset incompatibility.
 - **Keep the official firmware file** for your pedal. The installer takes the pedal back to it. See
   [RESCUE.md](RESCUE.md) if a pedal will not boot.
 - **Going back to the original** is also an install from the original's installer page. Your presets from this

@@ -937,6 +937,25 @@ await sleep(200);
   ok((await pedalState()).writesOk, "captures: only the pedal's own range was written");
 }
 
+// ---- a former built-in model whose own slot the pedal keeps for something else ----
+{
+  await clearToasts(); await page.locator('#captures .cap-row[data-slot="17"] button', { hasText: "Remove" }).click(); await dialog(); await page.click("#dlg-ok");
+  await page.waitForFunction(() => !document.querySelector('#captures .cap-row[data-slot="17"]'));
+  await page.keyboard.press("Escape"); await pickOpt("#p0", /^\s*U18 empty/i); await sleep(300);
+  await page.click("#save"); ok(await toast(/Saved as/), "locked slot: a preset saved on the place of 5150");
+  const kept = (await pedalState()).slot;
+  const end = new Promise((r) => sim.once("exit", r)); sim.stdin.end(); await end; await page.evaluate(() => window.__simGone());
+  await page.waitForSelector('body[data-conn="lost"]', { timeout: 8000 });
+  const nor = readFileSync(FLASH); nor.fill(0xFF, 0xB6000, 0xB8000); nor[0xB6000 + 5000] = 0x12; writeFileSync(FLASH, nor);
+  startSim(); await page.waitForSelector('body[data-conn="ready"]', { timeout: 20000 });
+  await page.evaluate((s) => document.querySelector(`#ps${s}`)?.click(), kept); await go("sound"); await page.locator('#tiles .tile[data-b="10"] .tsel').click();
+  ok(await page.waitForFunction(() => /The slot of 5150 is not free on this pedal/.test(document.querySelector("#captures .cap-note")?.textContent), null, { timeout: 8000 }).then(() => true, () => false), "locked slot: the editor says where 5150 will go");
+  await shot("editor_16_locked_slot.png"); await clearToasts(); await page.click("#namback");
+  ok(await toast(/5150 is on the pedal, in U\d+: its own slot is not free here. 1 preset/, 20000), "locked slot: 5150 goes into a free slot and the preset is set to it");
+  ok(await page.waitForFunction(() => /5150/.test(document.querySelector("#captures .cap-row.now")?.textContent) && !document.getElementById("namback") && !document.querySelector('#captures [data-old="17"]'), null, { timeout: 8000 }).then(() => true, () => false), "locked slot: it plays, and is not offered again");
+  ok((await pedalState()).writesOk && readFileSync(FLASH)[0xB6000 + 5000] === 0x12, "locked slot: what was there is there still");
+}
+
 // ---- the user's cabinet IRs ----
 {
   const until = (fn) => page.waitForFunction(fn, null, { timeout: 6000 }).then(() => true, () => false);

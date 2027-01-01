@@ -2,7 +2,7 @@
 // YAFX Editor: the service worker that lets the editor open from the home screen and without a network (it only talks to the pedal).
 // It handles the editor's own files and the two font hosts, and nothing else: the installer, the firmware packages and
 // firmware/manifest.json always go to the network. Bump CACHE with a release so old copies are dropped.
-const CACHE = "yafx-editor-0.27.0";
+const CACHE = "yafx-editor-0.28.0";
 const SHELL = ["editor.html", "editor.css", "editor.js", "edabout.js", "edcore.js", "edcost.js", "edfreeze.js", "edfwcheck.js", "edglobal.js", "edglobalsync.js",
   "edhelp.js", "edhistory.js", "edicons.js", "edir.js", "edmidi.js", "ednam.js", "edpresets.js", "edroute.js", "edscenes.js", "edslotwrite.js", "edsound.js", "edstage.js",
   "edtunerpoll.js", "edpwa.js", "pxble.js", "pxcost.js", "pxedit.js", "pxfreeze.js", "pxfreeze.wasm", "pxfreezefit.js", "pxfreezerun.js", "pxfreezeworker.js", "pxfrozen.js", "pxir.js", "pxmidi.js", "pxnam.js", "pxnamold.js", "nam_di.wav", "pxota.js", "pxpkg.js", "pxroute.js", "pxscene.js", "pxstore.js", "pxfactory.js",
